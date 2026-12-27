@@ -377,6 +377,22 @@ impl<'a> Session<'a> {
                 }
             }
         }
+        // 6894: an entry of a list I am in is mine to do — its author's device
+        // may not know yet that I joined.
+        if looks {
+            let list_id = get(incoming, "listId")?;
+            let lists = self.load_lists();
+            if let Some(i) = if truthy(list_id) { position(&lists, list_id)? } else { None } {
+                let by = get(Some(&lists[i]), "invitedBy")?;
+                let mut inside = false;
+                for m in iterate_or_empty(get(Some(&lists[i]), "invitedMembers")?)? {
+                    inside = inside || has(&ids, get(Some(&m), "deviceId")?);
+                }
+                if inside && (!truthy(by) || has(&ids, by)) {
+                    looks = false;
+                }
+            }
+        }
         if looks {
             map.0.retain(|(id, _)| !has(&ids, Some(id)));
         }
@@ -504,7 +520,7 @@ impl<'a> Session<'a> {
         let before = all[idx].clone();
         let mut next = before.spread();
         next.set("updatedAt", self.now_iso());
-        for k in ["revoked", "invitedMembers", "invitedBy", "requiresApproval"] {
+        for k in ["revoked", "invitedMembers", "invitedBy", "requiresApproval", "viewer"] {
             next.remove(k);
         }
         let next = Jv::Obj(next);
@@ -627,7 +643,7 @@ impl<'a> Session<'a> {
         }
         let mut next = stored[idx].spread();
         next.set("updatedAt", self.now_iso());
-        for k in ["revoked", "invitedMembers", "invitedBy"] {
+        for k in ["revoked", "invitedMembers", "invitedBy", "viewer"] {
             next.remove(k);
         }
         let next = Jv::Obj(next);
@@ -641,6 +657,7 @@ impl<'a> Session<'a> {
                 let mut o = t.spread();
                 o.remove("invitedMembers");
                 o.remove("invitedBy");
+                o.remove("viewer");
                 o.set("updatedAt", self.now_iso());
                 *t = Jv::Obj(o);
                 touched.push(t.clone());
@@ -724,6 +741,10 @@ impl<'a> Session<'a> {
                 break;
             }
         }
+        let mut list_members_mine = false;
+        for id in &new_ids {
+            list_members_mine = list_members_mine || has(&ids, Some(id));
+        }
         let mut tasks = self.load()?;
         let mut mutated = false;
         for t in tasks.iter_mut() {
@@ -754,6 +775,7 @@ impl<'a> Session<'a> {
                     o.remove("invitedMembers");
                     o.remove("invitedBy");
                     o.remove("requiresApproval");
+                    o.remove("viewer");
                     o.set("updatedAt", stamp.clone());
                     mutated = true;
                 }
@@ -773,6 +795,10 @@ impl<'a> Session<'a> {
                 Some(Jv::Str(s)) => s.len(),
                 Some(_) => usize::MAX,
             };
+            // I take part from now on: what I only looked at is mine to do too (6894).
+            if list_members_mine {
+                o.remove("viewer");
+            }
             if next_members.len() != had || same(o.get("updatedAt"), Some(&stamp)) {
                 o.set("invitedMembers", Jv::Arr(next_members));
                 o.set("updatedAt", stamp.clone());

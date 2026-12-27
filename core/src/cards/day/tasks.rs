@@ -1957,7 +1957,14 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             Some(super::task_editor::switch_fields(g("switches"), yes("hasDue"), yes("repeats"))?)
         }
         // 4477vv: what the page of a group's task has more of.
-        "visibleStart" => Some(Jv::Bool(super::task_group::visible_start(g("task"), g("left"))?)),
+        "visibleStart" => Some(Jv::Bool({
+            let own = super::own_list::Own { me: None, name: None, ids: &[] };
+            let setter = match g("task") {
+                Some(t @ Jv::Obj(_)) => s.setter_of(Some(t), &own)?,
+                _ => None,
+            };
+            super::task_group::visible_start(g("task"), g("left"), setter.as_ref())?
+        })),
         "turnsFor" => {
             let takes_part = matches!(g("includeSelf"), Some(Jv::Bool(true)));
             Some(super::task_group::turns_for(g("myDeviceId"), takes_part, g("people"), g("first"))?)

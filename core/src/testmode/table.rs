@@ -717,7 +717,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4477up: what a partner's packets do to the stored tasks and lists (5.41), for the web and the native app; its own test records only.
     row("calendar.task-received", "calendar", &[], &["5.41"], &["invite", "list", "status", "look", "withdraw", "keep", "late", "leave"], None),
     // 4477vg: a shared list as its page and „+ Eintrag" write it (core `own_list.rs`), its own test records only, nothing is sent.
-    row("calendar.list-share", "calendar", &[], &["5.39", "5.41", "5.46", "5.66"], &["share", "entry", "people", "alone", "viewers", "refused", "private"], None),
+    row("calendar.list-share", "calendar", &[], &["5.39", "5.41", "5.46", "5.66"], &["share", "entry", "people", "alone", "viewers", "refused", "private", "maker-gets", "maker-looks"], None),
     // 4477vq: the small chat at the foot of a shared list — the real strip over a made-up conversation, its way out caught (list-chat-check.ts).
     row("calendar.list-chat", "calendar", &[], &["5.51"], &["empty", "shown", "older", "folded", "send", "several"], None),
     // 4477sw: a task for others as its page writes it (core `own_task.rs`), its own test records only, nothing is sent.

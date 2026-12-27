@@ -342,7 +342,7 @@ import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '
 import { actDay, askDay } from '@/app/lib/day-core';
 import { TIME_BLOCKS_KEY } from '@/app/lib/calendar-keys';
 import { loadTimeBlocks } from '@/app/lib/time-blocks-store';
-import { deliveryKindOfPendingTask, handleTaskInvite, handleTaskInviteDecline, handleTaskInviteRevoke, handleTaskListInvite, handleTaskListInviteRevoke, handleTaskListItemStatus, handleTaskStatusUpdate, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
+import { deliveryKindOfPendingTask, handleTaskInvite, handleTaskInviteDecline, handleTaskInviteRevoke, handleTaskListInvite, handleTaskListInviteRevoke, handleTaskListItemStatus, handleTaskStatusUpdate, isTaskInviteConsistent, pendingItemKey, taskInviteFor, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { NO_NAME } from '@/app/lib/shareable-name';
 import { setTimetableEditors as setEditors5017 } from '@/app/lib/group-timetable';
 import { dayCells as dayCells5182, defaultTimetableDay, nextSchoolDay, schoolDayFrom } from '@/app/lib/group-timetable';
@@ -5932,6 +5932,7 @@ const listShare = scenarioOf({
     const made: string[] = [];
     let id = '';
     let first = '';
+    const lists: string[] = [];
     try {
       await ctx.step('share', async () => {
         const r = saveTaskList(null, { title: 'Testlauf: geteilt', members: as(P, MY2, P) }, me);
@@ -5987,15 +5988,57 @@ const listShare = scenarioOf({
         if (r.to.length || list(id)?.invitedMembers?.length) throw new Error('the list is still shared');
         if (made.some((t) => stored(t)?.invitedMembers?.length)) throw new Error('an entry of it is still shared');
       });
+      // 6894: whoever made the list and takes no part gets its new entries to look at.
+      const T0 = '2026-11-10T08:00:00.000Z';
+      const rows = (...who: string[]) => who.map((deviceId) => ({ deviceId, name: '', status: 'open', updatedAt: T0 }));
+      await ctx.step('maker-gets', async () => {
+        const theirs = `tm-share-list-${crypto.randomUUID().slice(0, 8)}`;
+        lists.push(theirs);
+        const msg = { _t: 'task_list_invite', listId: theirs, senderDeviceId: P, senderName: '', members: rows(ME), list: { id: theirs, title: 'Testlauf: ohne Ersteller', createdAt: T0, updatedAt: T0, invitedMembers: rows(ME), items: [] } };
+        if (!handleTaskListInvite(msg as unknown as Parameters<typeof handleTaskListInvite>[0], ME, NO_NAME, P)) throw new Error('the list was refused');
+        const r = addListEntry(theirs, 'Testlauf: für den Ersteller', me);
+        const id = r.task?.id ?? '';
+        if (id) made.push(id);
+        if (!r.task || r.to.join() !== P || ids(r.task.invitedMembers) !== ME) throw new Error(`the entry goes to ${r.to.join()} and holds ${ids(r.task?.invitedMembers)}`);
+        const packet = taskInviteFor({ _t: 'task_invite', taskId: id, senderDeviceId: ME, senderName: NO_NAME, task: r.task, members: [] } as Parameters<typeof taskInviteFor>[0], P);
+        if (packet.viewer !== true) throw new Error('the maker of the list gets the entry as theirs to do');
+        const page = saveTask(id, { patch: { title: 'Testlauf: geändert' }, members: as(Q), viewers: [] }, me);
+        if (page.to.join() !== [Q, P].join() || page.removed?.length) throw new Error(`the changed entry goes to ${page.to.join()}, taken out: ${page.removed?.join()}`);
+        if (taskVisibleStart(stored(id), [V])) throw new Error('the maker of the list counts as the whole group');
+      });
+      await ctx.step('maker-looks', async () => {
+        const mine = saveTaskList(null, { title: 'Testlauf: nicht für mich', members: as(Q), includeSelf: false }, me).list?.id ?? '';
+        lists.push(mine);
+        const entry = `tm-share-entry-${crypto.randomUUID().slice(0, 8)}`;
+        made.push(entry);
+        const arrive = (updatedAt: string) => handleTaskInvite({
+          _t: 'task_invite', taskId: entry, senderDeviceId: Q, senderName: '', members: rows(Q), viewer: true,
+          task: { id: entry, title: 'Testlauf: von einem Mitglied', status: 'open', createdAt: T0, updatedAt, listId: mine, invitedBy: Q, invitedMembers: rows(Q) },
+        } as unknown as Parameters<typeof handleTaskInvite>[0], ME, NO_NAME, Q);
+        if (!arrive(T0) || stored(entry)?.viewer !== true || ids(stored(entry)?.invitedMembers) !== Q) throw new Error(`it arrived as ${JSON.stringify(stored(entry))}`);
+        if (answerTask('tick', entry, me).state !== 'viewer') throw new Error('it is mine to tick');
+        saveTaskList(mine, { title: 'Testlauf: nicht für mich', members: as(Q), includeSelf: true }, me);
+        const joined = () => !stored(entry)?.viewer && ids(stored(entry)?.invitedMembers) === [ME, Q].sort().join();
+        if (!joined()) throw new Error(`I take part now, the entry is ${JSON.stringify(stored(entry))}`);
+        // Its author does not know yet that I joined.
+        arrive(new Date(Date.now() + 60_000).toISOString());
+        if (!joined()) throw new Error(`the author's next state took me out: ${JSON.stringify(stored(entry))}`);
+      });
     } finally {
       for (const t of made) {
+        if (!stored(t)) continue;
         if (stored(t)?.invitedMembers?.length) updateTask(t, { invitedMembers: undefined });
-        updateTask(t, { viewers: undefined });
+        updateTask(t, { viewers: undefined, invitedBy: undefined });
         removeTask(t);
       }
       if (id && list(id)) {
         updateTaskList(id, { invitedBy: ME } as Parameters<typeof updateTaskList>[1]);
         removeTaskList(id);
+      }
+      for (const l of lists.filter((x) => list(x))) {
+        // Unshared first, so no withdrawal leaves this device.
+        updateTaskList(l, { invitedBy: undefined, invitedMembers: undefined } as unknown as Parameters<typeof updateTaskList>[1]);
+        removeTaskList(l);
       }
     }
   },

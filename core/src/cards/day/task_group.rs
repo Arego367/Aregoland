@@ -21,8 +21,11 @@ type R<T> = Result<T, CoreError>;
 /// A new task (none) is seen by everyone in the group; a stored one when it
 /// has viewers, or when `left` — the group's people who do not get it — names
 /// nobody, so there was nobody to leave out.
-pub fn visible_start(task: Option<&Jv>, left: Option<&Jv>) -> R<bool> {
-    let some = |v: Option<&Jv>| matches!(v, Some(Jv::Arr(a)) if !a.is_empty());
+///
+/// `setter` = who made the task's list without taking part (6894): they see it
+/// either way and say nothing of the group.
+pub fn visible_start(task: Option<&Jv>, left: Option<&Jv>, setter: Option<&Jv>) -> R<bool> {
+    let some = |v: Option<&Jv>| matches!(v, Some(Jv::Arr(a)) if a.iter().any(|x| setter.is_none() || !same(Some(x), setter)));
     Ok(match def(task).filter(|t| !matches!(t, Jv::Null)) {
         Some(t) => some(get(Some(t), "viewers")?) || !some(left),
         None => true,
