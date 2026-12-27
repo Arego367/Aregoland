@@ -34,6 +34,7 @@ const KEY = localKey("aregoland_contact_requests", {
   travels: "sender",
   how: "Der Server stellt die Anfrage als Inbox-Umschlag jedem meiner Geräte zu.",
 });
+export { KEY as CONTACT_REQUESTS_KEY };
 
 export interface IncomingContactRequest {
   /** Geräte-ID des Anfragenden (intern, Routing/Krypto). */

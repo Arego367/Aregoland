@@ -56,6 +56,7 @@ class OwnSession(
         // phone — the next session start makes up for it) rides the login as
         // `sealCert`, so the server hands it to whoever gets this device's key.
         val cert = seal?.ensureCert(identity)
+        seal?.tidyLearned()
         return open(server, identity.deviceId, identity.publicKeyJwk, keys.signer(identity), cert).also { session = it }
     }
 

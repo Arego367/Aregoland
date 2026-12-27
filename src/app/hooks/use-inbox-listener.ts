@@ -212,7 +212,7 @@ import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, 
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
-import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert } from "@/app/lib/learned-identity-keys";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert, tidyLearnedKeys } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert, getOpeningKey, type SealCert } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, provenAccountKey, carriedAccountAnchor } from "@/app/lib/account-key-cert";
@@ -409,6 +409,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         } catch { /* das Aufräumen darf nichts aufhalten */ }
         // 6897: and the keys of calls long over.
         try { sweepCallSenderKeys(loadSpaces().map((s) => s.id), readLocalList<string>(DELETED_KEY)); } catch { /* tidying holds nothing up */ }
+        // 6930: and the learned keys of people nothing here names any more.
+        try { tidyLearnedKeys(); } catch { /* tidying holds nothing up */ }
         // 7102: and delete requests of a house that are not for this device.
         try { dropForeignDeleteRequests(); } catch { /* tidying holds nothing up */ }
       }, () => undefined);

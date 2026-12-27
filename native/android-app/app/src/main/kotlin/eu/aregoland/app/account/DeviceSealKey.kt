@@ -111,6 +111,19 @@ class DeviceSealKey(
         return out.opt("cert").orNull() as? String
     }
 
+    @Volatile
+    private var tidied = false
+
+    /**
+     * Once per process: what was learned about people nothing here names any
+     * more goes 30 days later (TS `tidyLearnedKeys`, 6930). Never throws.
+     */
+    fun tidyLearned() {
+        if (tidied) return
+        tidied = true
+        runCatching { act(JSONObject().put("op", "tidy")) }
+    }
+
     /** The seal key's public JWK (JSON text) as stored, or null; lays nothing (the relay mailbox's box, 6607c). */
     fun publicKey(): String? = record()?.opt("publicKeyJwk")?.orNull()?.toString()
 

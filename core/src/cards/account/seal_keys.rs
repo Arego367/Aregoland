@@ -21,6 +21,8 @@
 //!   check, a name kept unless the peer withholds it, a checked seal key kept
 //!   while the identity key stays the same, a seal cert learned only when it
 //!   holds and is newer, and the key a sealed envelope to a device uses.
+//!   An entry nobody on this device needs any more goes 30 days after it was
+//!   last learned or needed (`tidy`, 6930, asked once per app start).
 //! * **The id arithmetic** (`deviceIdHex`, `deviceIdSelfCertifies`,
 //!   `isKeySelfCertifying`): one answer for „does this key fit this id".
 //!
@@ -45,6 +47,56 @@ use crate::viewmodel::{Context, CoreError};
 
 const SEAL_CERT_DOMAIN: &str = "aregoland-seal-key:v1|";
 const SEAL_CERT_ACCOUNT_DOMAIN: &str = "aregoland-seal-key:v1:account|";
+
+/// 6930: how long a learned entry stays that nothing here names any more — as
+/// long as a declined request is remembered (`requests.rs` `DECLINED_MS`).
+pub const LEARNED_KEEP_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+
+/// 6930: the stores that name a person this device still deals with: people,
+/// houses, groups, guardians, open requests, chats and calls, and what waits
+/// to be sent (it is sealed only when it goes). The block list and the
+/// declined marks are none: they need no key.
+const NAMED_IN: &[&crate::doors::LocalKey] = &[
+    &keys::AREGOLAND_CONTACTS,
+    &keys::AREGOLAND_CONTACT_DEVICE_ROSTERS,
+    &keys::AREGOLAND_IDENTITY_CONTACTS,
+    &keys::AREGOLAND_ACCOUNT_DEVICES,
+    &keys::AREGOLAND_SPACES,
+    &keys::AREGOLAND_GROUP_MEMBERS,
+    &keys::AREGOLAND_GROUP_META,
+    &keys::AREGOLAND_LINKED_CHILDREN,
+    &keys::AREGOLAND_GUARDIAN_ANCHORS,
+    &keys::AREGOLAND_GUARDIAN_APPROVED,
+    &keys::AREGOLAND_CO_GUARDIAN_CONSENTS,
+    &keys::AREGOLAND_CONTACT_REQUESTS,
+    &keys::AREGOLAND_CONTACT_OUTBOX,
+    &keys::AREGOLAND_PENDING_SHARES,
+    &keys::AREGOLAND_CONTACT_NESTS,
+    &keys::AREGOLAND_CONTACT_SHARES,
+    &keys::AREGOLAND_PENDING_CONTACT_REVOKES,
+    &keys::AREGOLAND_PENDING_GUARDIAN_RELAYS,
+    &keys::AREGOLAND_PENDING_GUARDIAN_DELIVERIES,
+    &keys::AREGOLAND_CROSS_OWNER_OUTBOX,
+    &keys::AREGOLAND_DELIVERY_QUEUE,
+    &keys::AREGOLAND_PENDING_JOIN_REQUESTS,
+    &keys::AREGOLAND_HELD_JOIN_RESPONSES,
+    &keys::AREGOLAND_PARENT_INBOX,
+    &keys::AREGOLAND_PARENT_CALENDAR_INBOX,
+    &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX,
+    &keys::AREGOLAND_PARENT_GROUP_CREATE_INBOX,
+    &keys::AREGOLAND_PARENT_GROUP_JOIN_INBOX,
+    &keys::AREGOLAND_PARENT_SPACE_JOIN_INBOX,
+    &keys::AREGOLAND_CHILD_LINK_PENDING,
+    &keys::AREGOLAND_CHILD_LINK_REQUESTS,
+    &keys::AREGOLAND_CHILD_LINK_CONSENT_REQUESTS,
+    &keys::AREGOLAND_PAIRING_OFFERS,
+    &keys::AREGOLAND_CHATS,
+    &keys::AREGOLAND_CALL_LOG,
+    &keys::AREGOLAND_NEST_MAIL_HELD,
+    &keys::AREGOLAND_SPACE_LEAVE_PENDING,
+    &keys::AREGOLAND_GROUP_INVITATIONS_HELD,
+    &keys::AREGOLAND_CALENDAR_INVITES_HELD,
+];
 
 #[derive(Debug, Clone)]
 pub enum Query {
@@ -95,6 +147,8 @@ pub enum Action {
     /// TS `learnPresenceKeyAndSealCert` (and `learnIdentityKeyFromPresence`
     /// without certs): `{learned, newSeal}`.
     LearnPresence { device: String, jwk: Jv, name: Option<String>, certs: Option<Jv> },
+    /// `tidyLearnedKeys` (6930): the number of entries that went.
+    Tidy,
 }
 
 /// A member holding JSON text; absent = `undefined` (`None`).
@@ -154,6 +208,7 @@ impl Action {
             "store" => Action::Store { device: m.string("device")?, jwk: jv(&mut m, "jwk")?, name: m.opt_string("name")?, drop_name: m.opt_value("dropName")?.is_some_and(|v| crate::js::truthy(Some(&v))) },
             "learnSeal" => Action::LearnSeal { device: m.string("device")?, identity: jv(&mut m, "identity")?, cert: jv(&mut m, "cert")? },
             "learnPresence" => Action::LearnPresence { device: m.string("device")?, jwk: jv(&mut m, "jwk")?, name: m.opt_string("name")?, certs: opt_jv(&mut m, "certs")? },
+            "tidy" => Action::Tidy,
             other => return Err(format!("seal keys action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -446,6 +501,61 @@ fn learn_seal(lineage: &Lineage, cx: &Context, device: &str, identity: &Jv, cert
     (true, new_seal)
 }
 
+/// Every run of exactly 24 hex digits in `text` — the form of a full id.
+fn ids_in(text: &[u8], mut found: impl FnMut(&str)) {
+    for run in text.split(|b| !matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        if run.len() == 24 {
+            if let Ok(id) = std::str::from_utf8(run) {
+                found(id);
+            }
+        }
+    }
+}
+
+/// 6930: an entry older than [`LEARNED_KEEP_MS`] goes when no store of
+/// [`NAMED_IN`] names its id; a named one is stamped anew, so it stays another
+/// 30 days after its person is gone. A store that cannot be read stops the
+/// run: nobody is forgotten on a guess.
+fn tidy(cx: &Context) -> Result<usize, CoreError> {
+    let map = load_map(cx);
+    let now = cx.clock.now() as f64;
+    let old: std::collections::HashSet<String> = map
+        .entries()
+        .into_iter()
+        // Without a stamp, or with one ahead of the clock, nothing says it is fresh.
+        .filter(|(_, e)| !matches!(e.get("ts"), Some(Jv::Num(t)) if *t <= now && now - t < LEARNED_KEEP_MS))
+        .map(|(id, _)| id)
+        .collect();
+    if old.is_empty() {
+        return Ok(0);
+    }
+    let mut named = std::collections::HashSet::new();
+    for key in NAMED_IN {
+        if let Some(text) = cx.store.get(key)? {
+            ids_in(&text, |id| {
+                if old.contains(id) {
+                    named.insert(id.to_string());
+                }
+            });
+        }
+    }
+    let mut next = load_map(cx);
+    for id in &old {
+        match entry(&map, id).filter(|e| named.contains(id) && matches!(e, Jv::Obj(_))) {
+            Some(e) => {
+                let mut o = e.spread();
+                o.set("ts", Jv::Num(now));
+                next.set(id, Jv::Obj(o));
+            }
+            None => {
+                next.remove(id);
+            }
+        }
+    }
+    save_map(cx, &next);
+    Ok(old.len() - named.len())
+}
+
 fn key_fits(device: &str, jwk: &Jv) -> bool {
     !device.is_empty() && matches!(jwk, Jv::Obj(_) | Jv::Arr(_)) && self_certifying(&Jv::s(device), jwk)
 }
@@ -539,6 +649,10 @@ pub fn act(lineage: &Lineage, cx: &Context, a: Action) -> Result<(Value, bool), 
                 }
             }
             (json!({ "learned": true, "newSeal": new_seal }), true)
+        }
+        Action::Tidy => {
+            let gone = tidy(cx)?;
+            (json!(gone), gone > 0)
         }
     })
 }

@@ -25,7 +25,7 @@ import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 export const LEARNED_IDENTITY_KEYS_KEY = localKey("aregoland_learned_identity_keys", {
   stays: "cache",
-  why: "Gelernte öffentliche Schlüssel anderer; bei jedem Treffen neu lernbar.",
+  why: "Gelernte öffentliche Schlüssel anderer; bei jedem Treffen neu lernbar. Wer hier nirgends mehr vorkommt, geht nach 30 Tagen (6930).",
 });
 
 /*
@@ -64,6 +64,15 @@ export function storeLearnedIdentityKey(
 ): void {
   if (!deviceId || !jwk) return;
   keysAct({ op: "store", device: deviceId, jwk: wire(jwk), name, dropName: opts?.dropName ? true : undefined });
+}
+
+/**
+ * 6930: what was learned about a person goes 30 days after it was last learned
+ * or needed — nobody here has them as a contact, in a house, a group, a chat or
+ * in anything waiting to be sent. Runs once per start; answers how many went.
+ */
+export function tidyLearnedKeys(): number {
+  return keysAct<number>({ op: "tidy" });
 }
 
 /** 3356c: a NEW seal key means what this guardian holds for that device must be resealed. */

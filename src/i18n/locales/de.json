@@ -9935,6 +9935,14 @@
             "contact": "Ein entfernter Kontakt hat keine Geräte"
           }
         },
+        "learned-keys": {
+          "title": "Gelernte Schlüssel – gehen nach 30 Tagen",
+          "steps": {
+            "gone": "Der Schlüssel eines Fremden ist nach 31 Tagen weg",
+            "fresh": "Nach 29 Tagen ist er noch da",
+            "named": "Bei einer offenen Anfrage bleibt er"
+          }
+        },
         "store-room": {
           "title": "Speicher – es ist noch Platz",
           "steps": {

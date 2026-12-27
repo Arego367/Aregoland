@@ -10751,6 +10751,29 @@ const fullStoreRest = scenarioOf({
 });
 
 /**
+ * 6930 (card 2 2.5.20): what this device learned about other people — key,
+ * seal certificate, name — does not stay for good (learned-keys-check.ts).
+ * `gone` — learned 31 days ago and named nowhere: away; `fresh` — 29 days ago:
+ * still there; `named` — 31 days ago but with an open contact request: stays,
+ * and goes 30 days after the request is answered. Made-up people, nothing is
+ * sent, what lay there before lies there again.
+ */
+const learnedKeys = scenarioOf({
+  id: 'connection.learned-keys',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const { learnedKeysTidied } = await import('@/app/lib/testmode/learned-keys-check');
+    const got = learnedKeysTidied();
+    await ctx.step('gone', async () => { if (!got.gone) throw new Error('nach 31 Tagen ohne Bezug ist der gelernte Schlüssel noch da'); });
+    await ctx.step('fresh', async () => { if (!got.fresh) throw new Error('nach 29 Tagen ist der gelernte Schlüssel schon weg'); });
+    await ctx.step('named', async () => {
+      if (!got.asked) throw new Error('der Schlüssel einer offenen Anfrage ist weg');
+      if (!got.again) throw new Error('nach der Antwort bleibt der Schlüssel nicht genau 30 Tage');
+    });
+  },
+});
+
+/**
  * 6900 (card 11 11.12, card 0 0.48): a group call keeps its keys while the
  * key store is full (full-store-keys-check.ts). `own` — the own key made then
  * is there; `peers` — so are two partners' keys that came then, the second
@@ -28288,6 +28311,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   fullStoreKeys,
   fullStoreLists,
   fullStoreRest,
+  learnedKeys,
   deliveryDoor,
   storeRoomLeft,
   callWords,
