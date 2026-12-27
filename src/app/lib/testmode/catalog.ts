@@ -294,7 +294,7 @@ import { CONFLICT_DISMISSAL_KEY, conflictTarget, dismissConflictKey, loadConflic
 import type { ReceivedEventAlternativeProposal } from '@/app/lib/event-alternative-proposals';
 import type { ShareableName } from '@/app/lib/shareable-name';
 import { WEEK_PLAN_HANDLED_KEY, WEEK_PLAN_STEP_COUNT, isWeekHandled, isWeekPlanImpulseDue, markWeekHandled, previousWeekDayIsos, weekDayIsos, weekStartIso } from '@/app/lib/week-plan';
-import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
+import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, localWriteFailure, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
 import { callStart, hasRelay, loadRelayStart, setRelayStart } from '@/app/lib/call-path';
 import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
@@ -345,7 +345,8 @@ import {
 import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending, withdrawTaskAttachments } from '@/app/lib/group-attachments';
 import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '@/app/lib/day-wire-guard';
 import { actDay, askDay } from '@/app/lib/day-core';
-import { TIME_BLOCKS_KEY } from '@/app/lib/calendar-keys';
+import { CAL_EVENTS_KEY, TIME_BLOCKS_KEY } from '@/app/lib/calendar-keys';
+import { dayStorageKeys } from '@/app/lib/day-storage-keys';
 import { loadTimeBlocks } from '@/app/lib/time-blocks-store';
 import { deliveryKindOfPendingTask, handleTaskInvite, handleTaskInviteDecline, handleTaskInviteRevoke, handleTaskListInvite, handleTaskListInviteRevoke, handleTaskListItemStatus, handleTaskStatusUpdate, isTaskInviteConsistent, pendingItemKey, taskInviteFor, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { NO_NAME } from '@/app/lib/shareable-name';
@@ -8818,6 +8819,41 @@ const calendarConflicts = scenarioOf({
         else writeLocal(CONFLICT_DISMISSAL_KEY, before);
       }
       if (found) throw new Error(found);
+    });
+  },
+});
+
+/**
+ * 4477aeq (card 5, card 0 0.48): the card of the full storage over Alltag.
+ * `list` — the core names what Alltag keeps, appointments, tasks and time
+ * blocks among it; `state` — a time block the store refuses turns the card on,
+ * the next write that goes through turns it off. The stored blocks are written
+ * as they are, nothing changes; refused in one synchronous moment.
+ */
+const calendarStorageFull = scenarioOf({
+  id: 'calendar.storage-full',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const { whileStoreRefuses, roomIsBack } = await import('@/app/lib/testmode/full-store-lists-check');
+    let keys: string[] = [];
+    await ctx.step('list', async () => {
+      keys = dayStorageKeys();
+      const missing = [CAL_EVENTS_KEY, TASKS_KEY, TIME_BLOCKS_KEY].filter((k) => !keys.includes(k));
+      if (missing.length > 0) throw new Error(`nicht in der Liste: ${missing.join(', ')}`);
+    });
+    await ctx.step('state', async () => {
+      const before = readLocal(TIME_BLOCKS_KEY);
+      try {
+        whileStoreRefuses(() => { writeLocal(TIME_BLOCKS_KEY, before ?? '[]'); });
+        const full = localWriteFailure(...keys);
+        if (full !== 'full') throw new Error(`Zeitblöcke abgelehnt, die Karte hört: ${String(full)}`);
+        roomIsBack();
+        const after = localWriteFailure(...keys);
+        if (after !== null) throw new Error(`wieder Platz, die Karte hört noch: ${after}`);
+      } finally {
+        if (before === null) dropLocal(TIME_BLOCKS_KEY);
+      }
     });
   },
 });
@@ -28668,6 +28704,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   calendarConflicts,
   calendarDrag,
   calendarFormDefaults,
+  calendarStorageFull,
   calendarSearch,
   weekPlan,
   callScenario('accept', 'audio'),

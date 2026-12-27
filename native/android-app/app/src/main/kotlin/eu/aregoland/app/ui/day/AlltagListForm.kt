@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -125,6 +126,7 @@ fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, on
 private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, onShopping: (() -> Unit)?) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val stored = r.of?.title.orEmpty()
     val locked = r.of?.locked == true
     var title by rememberSaveable { mutableStateOf(stored) }
@@ -158,7 +160,12 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         val names = r.people.rows.associate { it.id to it.snapshot }
         val seen = if (r.group == null) null else r.left(people).map { it.id }.filter { row -> viewers.any { r.people.same(it, row) } }
         scope.launch {
-            val saved = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names, seen) }.getOrNull() }
+            val done = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names, seen) } }
+            if (done.isFailure) {
+                writing = false
+                return@launch notKept(day, context, scroll)
+            }
+            val saved = done.getOrNull()
             if (saved != null) onSaved(saved) else onDone()
         }
     }
@@ -167,8 +174,10 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         if (id == null || writing) return
         writing = true
         scope.launch {
-            withContext(Dispatchers.Default) { runCatching { day.lists.remove(id) } }
-            onDone()
+            val done = withContext(Dispatchers.Default) { runCatching { day.lists.remove(id) } }
+            if (done.isSuccess) return@launch onDone()
+            writing = false
+            notKept(day, context, scroll)
         }
     }
 
@@ -236,6 +245,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StorageNotice(day)
                 if (locked) LockedLine(label(if (r.of?.viewOnly == true) R.string.day__editorListViewerHint else R.string.day__editorListReadOnlyHint))
                 if (onShopping != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

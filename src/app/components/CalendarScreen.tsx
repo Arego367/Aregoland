@@ -42,7 +42,7 @@ import { ColumnPageContext, ColumnPageOpenContext, ColumnSlotContext, useColumnP
 import { createPortal } from "react-dom";
 import Tabs from "./Tabs";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
-import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
+import { dayStorageKeys } from "@/app/lib/day-storage-keys";
 import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
@@ -1197,6 +1197,8 @@ export default function CalendarScreen({
   onOpenContact,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
+  // What the card of the full storage listens to (4477aeq).
+  const storageKeys = useMemo(dayStorageKeys, []);
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
   // 2944b #7/#8 — Termin-Änderungen rechnen den nächsten Stand aus dem
   // AKTUELLEN (`eventsRef`), speichern ihn, setzen ihn — und erst DANACH laufen
@@ -2730,7 +2732,7 @@ export default function CalendarScreen({
           Auskunft mehrfach — das drängt, statt zu informieren (**P13**).
           Der Zustand bleibt stehen, bis wieder etwas durchgeht. */}
       <StorageFailureNotice
-        keys={DAY_STORAGE_KEYS}
+        keys={storageKeys}
         title={t('calendar.storageFullTitle')}
         fullBody={t('calendar.storageFullBody')}
         className="mx-4 mt-3"

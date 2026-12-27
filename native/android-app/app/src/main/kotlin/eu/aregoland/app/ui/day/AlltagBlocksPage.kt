@@ -273,24 +273,27 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         return
     }
 
-    /** One change at a time; the list is read again before the next. [then] runs once it is stored. */
-    fun <T : Any> write(change: () -> T?, then: (T) -> Unit) {
+    /** One change at a time; the list is read again before the next. [then] runs once it is stored, [failed] when the store refused it. */
+    fun <T : Any> write(change: () -> T?, failed: suspend () -> Unit = { notKept(day, context, scroll) }, then: (T) -> Unit) {
         if (writing) return
         writing = true
         scope.launch {
-            val (done, stand) = withContext(Dispatchers.Default) { runCatching(change).getOrNull() to runCatching { day.blocks.page() }.getOrNull() }
+            val (tried, stand) = withContext(Dispatchers.Default) { runCatching(change) to runCatching { day.blocks.page() }.getOrNull() }
             if (stand != null) {
                 page = stand
                 onStand(stand.blocks)
             }
-            if (done != null) then(done)
+            tried.getOrNull()?.let(then)
             writing = false
+            // Refused: what was typed stays, the card at the top says why.
+            if (tried.isFailure) failed()
         }
     }
 
     val shown = page
     if (typing && shown != null) {
         AlltagBlockTypesPage(
+            day = day,
             types = shown.types,
             paint = paint,
             row = row,
@@ -299,8 +302,8 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                 row = next
                 scope.launch { withContext(Dispatchers.Default) { paint.saveRow(next) } }
             },
-            onSave = { id, f, said, done -> write({ day.blocks.putType(id, f, said).takeIf { it } }) { done() } },
-            onRemove = { id, done -> write({ day.blocks.removeType(id).takeIf { it } }) { done() } },
+            onSave = { id, f, said, failed, done -> write({ day.blocks.putType(id, f, said).takeIf { it } }, failed) { done() } },
+            onRemove = { id, failed, done -> write({ day.blocks.removeType(id).takeIf { it } }, failed) { done() } },
             onBack = { typing = false },
             onMenu = onMenu,
         )
@@ -379,6 +382,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         val p = page ?: return@Scaffold
         Box(Modifier.fillMaxSize().padding(inner).onGloballyPositioned { seen = it.boundsInWindow() }.verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                StorageNotice(day)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlocksHeading(label(R.string.calendar__timeBlocksYours))
                     if (p.blocks.isEmpty()) {
@@ -396,7 +400,10 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                         view = { seen },
                         gap = 8.dp,
                         onMove = { id, to, refused ->
-                            if (writing) refused() else write({ runCatching { day.blocks.move(id, to) }.getOrDefault(false) }) { ok -> if (!ok) refused() }
+                            if (writing) refused() else write({ runCatching { day.blocks.move(id, to) } }) { moved ->
+                                if (!moved.getOrDefault(false)) refused()
+                                if (moved.isFailure) scope.launch { notKept(day, context, scroll) }
+                            }
                         },
                     ) { id, i, grip ->
                         val b = p.blocks.firstOrNull { it.id == id } ?: return@SortColumn

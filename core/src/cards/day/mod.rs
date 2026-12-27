@@ -476,6 +476,8 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Frame, "conflicts") => Some(list(frame::conflicts(g("sources"), g("from"), g("days"), g("dismissed"))?)),
         (Part::Frame, "search") => Some(list(frame::search(g("events"), g("query"), g("from"), g("to"), g("labels"), g("people"))?)),
         (Part::Frame, "dayMap") => Some(frame::day_map(g("sources"), g("rangeStart"), g("rangeEnd"))?),
+        (Part::Frame, "storage") => frame::storage(cx),
+        (Part::Frame, "storageKeys") => Some(list(frame::storage_keys())),
         (Part::Frame, "withdrawn") => Some(list(frame::withdrawn(g("echoes"))?)),
         (Part::Frame, "withdrawnId") => frame::withdrawn_id(g("id"))?,
         (Part::Frame, "shownCalendar") => Some(Jv::s(&frame::shown_calendar(Some(a))?)),
@@ -573,6 +575,8 @@ impl ViewModel for Day {
     fn act(&mut self, cx: &Context, a: DayAction) -> Result<Value, CoreError> {
         // The tasks tell their own writes (`Session::commit_told`): the day's read settles weeks each time and mostly writes nothing.
         let told = a.part == Part::Tasks;
+        let before = cx.store.refusals();
+        let by_itself = a.part == Part::Tasks && tasks::answers_refusal(&a.q);
         let v = match a.part {
             Part::Rrule | Part::Series | Part::Span => return Err(unknown(a.part.name(), &a.q)),
             part => store_a(cx, part, &a.q, &a.args)?,
@@ -582,7 +586,8 @@ impl ViewModel for Day {
         if !told {
             cx.changes.changed(Card::Day);
         }
-        Ok(answer(v))
+        // A write the store refused is no success (4477aeq): the form stays open, nothing goes out, a packet gets no receipt.
+        if by_itself { Ok(answer(v)) } else { cx.kept(before, answer(v)) }
     }
 }
 

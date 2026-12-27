@@ -522,9 +522,18 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             write(cx, &keys::AREGOLAND_CALENDAR_PROPOSALS_INBOX, &parse_text(&items)?);
             Value::Null
         }
-        Action::AddOutbox { proposal } => add_outbox(cx, &parse_text(&proposal)?)?,
+        // A proposal the store refused was neither made nor received (4477aeq).
+        Action::AddOutbox { proposal } => {
+            let before = cx.store.refusals();
+            let entry = add_outbox(cx, &parse_text(&proposal)?)?;
+            cx.kept(before, entry)?
+        }
         Action::SetStatus { id, status, note, at } => set_status(cx, &id, &status, note.as_deref(), &at)?,
-        Action::AddInbox { proposal, at } => add_inbox(cx, &parse_text(&proposal)?, &at)?,
+        Action::AddInbox { proposal, at } => {
+            let before = cx.store.refusals();
+            let entry = add_inbox(cx, &parse_text(&proposal)?, &at)?;
+            cx.kept(before, entry)?
+        }
         Action::RemoveInbox { id } => remove_inbox(cx, &id)?,
         Action::SaveVisibleSpaces { ids } => save_visible_spaces(cx, ids.as_deref()),
     };

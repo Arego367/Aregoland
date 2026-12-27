@@ -11905,6 +11905,13 @@
             "kept": "Als Standard Gespeichertes kommt vollständig wieder, auch eigene Dauer und eigene Wiederholung"
           }
         },
+        "storage-full": {
+          "title": "Alltag: Hinweis bei vollem Speicher",
+          "steps": {
+            "list": "Termine, Aufgaben und Zeitblöcke gehören zu dem, was der Hinweis beobachtet",
+            "state": "Ein abgelehnter Zeitblock schaltet den Hinweis ein, wieder Platz schaltet ihn aus"
+          }
+        },
         "search": {
           "title": "Alltag: Suche nach Terminen",
           "steps": {

@@ -746,6 +746,13 @@ class DayView(
         return out
     }
 
+    /**
+     * Why what Alltag keeps is not stored right now ([STORAGE_FULL] or
+     * another reason, core `frame` `storage`), null when everything goes
+     * through. A write the store refused throws at its action ([actDay]).
+     */
+    fun storageRefusal(): String? = core.askDay("frame", "storage") as? String
+
     /** Calls [onChange] whenever a card the views read or the state of a calendar sending changed; returns the unsubscribe. */
     fun subscribe(onChange: () -> Unit): () -> Unit {
         val id = core.subscribe(object : ChangeListener {
@@ -1259,6 +1266,9 @@ class DayView(
         private val CONFLICT_FIELDS = listOf("id", "withdrawal", "revoked", "organizerAttending", "priority")
 
         /** Today on this device's clock (YYYY-MM-DD), as the web's `toDateStr(new Date())`. */
+        /** [storageRefusal]: no room left on the device. */
+        const val STORAGE_FULL = "full"
+
         fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
         /** How deep an id is read (`ID_LEVELS`, calendar-room-tasks-bridge.ts). */
         private const val ID_LEVELS = 16

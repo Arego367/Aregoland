@@ -714,6 +714,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 onClose = { search = DaySearchAsk() },
             )
         },
+        notice = { StorageNotice(day, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) },
     ) {
         if (view == VIEW_DAY) {
             DayTab(
@@ -859,6 +860,8 @@ private fun AlltagScreen(
     searchOpen: Boolean,
     onSearch: () -> Unit,
     search: @Composable () -> Unit,
+    /** The card of the full storage, above the bar. */
+    notice: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -881,6 +884,7 @@ private fun AlltagScreen(
         Column(Modifier.fillMaxSize().padding(inner)) {
             if (proposals > 0) ProposalBand(proposals, onProposals)
             if (searchOpen) search()
+            notice()
             AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
             if (clashes > 0 || counters > 0) ConflictPill(clashes, counters, onConflicts)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

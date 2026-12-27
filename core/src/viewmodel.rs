@@ -145,6 +145,19 @@ pub struct Context {
     pub clock: Clock,
 }
 
+impl Context {
+    /// `v` when the store refused nothing on this thread since `before`
+    /// ([`Store::refusals`] taken before the work): an action whose write was
+    /// refused fails instead of answering as if it were done (4477aeq). On
+    /// the web a refused write waits on the shelf and counts as taken over.
+    pub fn kept<T>(&self, before: u64, v: T) -> Result<T, CoreError> {
+        if self.store.refusals() > before {
+            return Err(CoreError::Store(StoreError::Backend("refused".into())));
+        }
+        Ok(v)
+    }
+}
+
 /// Milliseconds since 1970, as `Date.now()` gives them. Modules read the time
 /// only here, so a test or a vector sets it.
 #[derive(Clone)]

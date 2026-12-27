@@ -217,6 +217,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         )
     }
     var customOpen by rememberSaveable { mutableStateOf(false) }
+    // One id for every try of a save: pauses stored with the first one belong to the appointment of the next.
+    val freshId = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    var writing by remember { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf(initial?.member("address") as? String ?: "") }
     var note by rememberSaveable { mutableStateOf(initial?.member("note") as? String ?: "") }
     var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
@@ -351,8 +354,10 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
             triedSave = true
             return
         }
+        if (writing) return
+        writing = true
         val ev = if (initial != null) JSONObject(initial.toString()) else JSONObject()
-        ev.put("id", initial?.optString("id")?.takeIf { it.isNotEmpty() } ?: java.util.UUID.randomUUID().toString())
+        ev.put("id", initial?.optString("id")?.takeIf { it.isNotEmpty() } ?: freshId)
         ev.put("title", title.trim().ifEmpty { context.getString(R.string.calendar__form__untitled) })
         ev.put("date", date)
         // An absent value is left out of the stored appointment (the web's `undefined`).
@@ -392,7 +397,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         val storedRule = (initial?.member("rrule") as? String)?.takeIf { ruleLocked }
         val repeat = rep
         scope.launch {
-            val gone = withContext(Dispatchers.Default) {
+            val done = withContext(Dispatchers.Default) {
                 runCatching {
                     // A locked rule stays as stored; else the fields build it.
                     val rule = storedRule ?: repeatRule(day, repeat)
@@ -400,9 +405,11 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                     // The marked pauses first, bound to this appointment (`writePauses`).
                     day.pauseBlocks(pauses, ev.getString("id"), date, endDate.takeIf { isDate(it) && it > date })
                     day.saveEvent(ev, if (series) chosen else null, if (series) instanceDate else null, if (series) initial?.optString("id") else null)
-                }.getOrDefault(false)
+                }
             }
-            if (gone) Toast.makeText(context, R.string.calendar__seriesGoneSavedSingle, Toast.LENGTH_LONG).show()
+            writing = false
+            if (done.isFailure) return@launch notKept(day, context, scroll)
+            if (done.getOrDefault(false)) Toast.makeText(context, R.string.calendar__seriesGoneSavedSingle, Toast.LENGTH_LONG).show()
             onDone()
         }
     }
@@ -443,6 +450,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                StorageNotice(day)
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(
                         value = title,
@@ -587,7 +595,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                 }
                 SaveDefaults {
                     val form = DayView.FormDefaults(duration, customMins, reminders.map { it.preset to it.minutes }, rep.on, rep.n, rep.unit, color, labelText)
-                    withContext(Dispatchers.Default) { runCatching { day.saveFormDefaults(form) }.getOrDefault(false) }
+                    val kept = withContext(Dispatchers.Default) { runCatching { day.saveFormDefaults(form) }.getOrDefault(false) }
+                    if (!kept) notKept(day, context, scroll)
+                    kept
                 }
                 HelpLink(label(R.string.calendar__form__helpMore)) { helping = true }
             }

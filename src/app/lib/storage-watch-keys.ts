@@ -17,8 +17,6 @@
  */
 
 import { CONTACTS_KEY, BLOCKED_KEY } from "@/app/auth/contacts";
-import { EVENT_DEFAULTS_KEY } from "@/app/lib/calendar-form-defaults";
-import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { CHILD_RESEND_PENDING_KEY } from "@/app/lib/child-settings-resend";
 import { GRANTS_KEY, PENDING_CONTACT_REVOKES_KEY } from "@/app/lib/contact-grants";
 import { DIARY_ENTRIES_KEY, DIARY_SETTINGS_KEY } from "@/app/lib/diary";
@@ -29,7 +27,6 @@ import { FSK_STORAGE_KEY } from "@/app/auth/fsk";
 import { GUARDIAN_DELIVERY_KEY } from "@/app/lib/guardian-delivery-outbox";
 import { GUARDIAN_RELAY_STORE_KEY } from "@/app/lib/guardian-relay-outbox";
 import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
-import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
 import { RECIPES_KEY } from "@/app/lib/recipes";
 import { COOKING_SETTINGS_KEY } from "@/app/lib/cooking-settings";
 import { PASSWORDS_KEY } from "@/app/lib/passwords/entries";
@@ -37,8 +34,7 @@ import { VAULT_CARDS_KEY } from "@/app/lib/passwords/cards";
 import { VAULT_FILTERS_KEY } from "@/app/lib/passwords/vault-filters";
 import { VAULT_PASSKEYS_KEY } from "@/app/lib/passwords/passkeys";
 import { MEAL_PLAN_KEY } from "@/app/lib/meal-plan";
-import { SHOPPING_ITEMS_KEY, SHOPPING_PANTRY_KEY, SHOPPING_MEMBERS_KEY } from "@/app/lib/shopping-list";
-import { WEEK_PLAN_HANDLED_KEY } from "@/app/lib/week-plan";
+import { SHOPPING_PANTRY_KEY } from "@/app/lib/shopping-list";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
 import { MOMENTS_KEY } from "@/app/lib/moments";
 import { DELIVERY_QUEUE_STORAGE_KEY } from "@/app/lib/delivery-queue";
@@ -92,28 +88,7 @@ export const FAMILY_STORAGE_KEYS = [
 /** Menschen: die Kontakt-Liste, gesperrte Kontakte, eingegangene Freigaben. */
 export const PEOPLE_STORAGE_KEYS = [CONTACTS_KEY, BLOCKED_KEY, PENDING_SHARES_KEY];
 
-/**
- * Alltag: Termine, Aufgaben, Rezepte, Essensplan und die Einkaufsliste.
- *
- * Alles, was der Alltag hält, steht in EINER Liste — der Speicher ist nicht
- * nach Ansicht getrennt, und wer ihn voll hat, verliert in jeder dasselbe.
- *
- * Dazu der Haushalt der Einkaufsliste (ein aufgenommenes Mitglied, das nicht
- * abgelegt wird, bekommt die Liste nie) und der „Woche behandelt"-Merker der
- * Wochenplan-Hilfe (nicht abgelegt → das Banner kommt nach dem Neustart zurück).
- */
-export const DAY_STORAGE_KEYS = [
-  CAL_EVENTS_KEY,
-  EVENT_DEFAULTS_KEY,
-  TASKS_KEY,
-  TASK_LISTS_KEY,
-  RECIPES_KEY,
-  MEAL_PLAN_KEY,
-  SHOPPING_ITEMS_KEY,
-  SHOPPING_PANTRY_KEY,
-  SHOPPING_MEMBERS_KEY,
-  WEEK_PLAN_HANDLED_KEY,
-];
+// Alltag: the core lists what it keeps (`day-storage-keys.ts`, 4477aeq).
 
 /** Kochen: the recipes, the person's own meals, sorts, shops and saved filters, the Wochenplan and Vorräte. */
 export const COOKING_STORAGE_KEYS = [RECIPES_KEY, COOKING_SETTINGS_KEY, MEAL_PLAN_KEY, SHOPPING_PANTRY_KEY];

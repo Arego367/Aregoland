@@ -27,6 +27,9 @@
 //!   day each hit stands (5.22).
 //! * `withdrawn` — the cancelled appointment's display entry at its day and
 //!   time (2076, 0.1.68; `calendar-withdrawn-bridge.ts`).
+//! * `storage` — why what Alltag keeps is not stored right now (4477aeq,
+//!   0.48): `full`, `other`, absent when everything goes through. Asked by the
+//!   native app; the web's door answers it itself, for the same `storageKeys`.
 //! * `shown` — the `day` probe's count lines (3634; `day-shown-diag.ts`):
 //!   counts only, no titles, no ids.
 //! * `weekdays` — the short spoken form of a weekday choice for a collapsed
@@ -34,10 +37,11 @@
 //!   word for it, three or more days in a row a range („Mo–Fr"), the rest
 //!   single names. The names come from the web (`t()`).
 
-use crate::doors::keys;
+use crate::doors::{keys, LocalKey};
 use crate::js::JsObject;
 use crate::jsv::jv::{type_error, u16s, Jv};
 use crate::jsv::text::{to_lower, trim};
+use crate::store::Refusal;
 use crate::viewmodel::{Context, CoreError};
 
 use super::events;
@@ -58,6 +62,47 @@ fn obj(members: Vec<(&str, Jv)>) -> Jv {
 fn write(cx: &Context, key: &crate::doors::LocalKey, v: Option<&Jv>) -> R<bool> {
     let text = store::stringify(v.unwrap_or(&Jv::Null)).ok_or_else(|| CoreError::Format("day: nothing to save".into()))?;
     Ok(store::write(cx, key, &text))
+}
+
+/// Everything Alltag keeps, one list for all its views: whoever's device is
+/// full loses the same in each. A new store of Alltag goes in here.
+fn stored() -> Vec<LocalKey> {
+    vec![
+        keys::AREGOLAND_CALENDAR_EVENTS.clone(),
+        keys::AREGOLAND_CALENDAR_EVENT_DEFAULTS.clone(),
+        keys::AREGOLAND_CALENDAR_LABELS.clone(),
+        keys::AREGOLAND_CALENDAR_TIME_BLOCKS.clone(),
+        keys::AREGOLAND_CALENDAR_BLOCK_TYPES.clone(),
+        keys::AREGOLAND_CALENDAR_BIRTHDAYS.clone(),
+        keys::AREGOLAND_CALENDAR_INVITATIONS.clone(),
+        keys::AREGOLAND_CALENDAR_ALT_PROPOSALS_INBOX.clone(),
+        keys::AREGOLAND_CALENDAR_PROPOSALS_INBOX.clone(),
+        keys::AREGOLAND_CALENDAR_PROPOSALS_OUTBOX.clone(),
+        keys::AREGOLAND_CALENDAR_DAYS_CONFIG.clone(),
+        keys::AREGOLAND_DAY_LAYOUT.clone(),
+        keys::AREGOLAND_TASKS.clone(),
+        keys::AREGOLAND_TASK_LISTS.clone(),
+        keys::AREGOLAND_RECIPES.clone(),
+        keys::AREGOLAND_MEAL_PLAN.clone(),
+        keys::AREGOLAND_SHOPPING_ITEMS.clone(),
+        keys::AREGOLAND_SHOPPING_PANTRY.clone(),
+        keys::AREGOLAND_SHOPPING_MEMBERS.clone(),
+        keys::AREGOLAND_WEEK_PLAN_HANDLED.clone(),
+    ]
+}
+
+/// The names of [`stored`], for the web's card (`StorageFailureNotice`).
+pub fn storage_keys() -> Vec<Jv> {
+    stored().iter().map(|k| Jv::s(k.name())).collect()
+}
+
+pub fn storage(cx: &Context) -> Option<Jv> {
+    let keys = stored();
+    let refusal = cx.store.refused(&keys.iter().collect::<Vec<_>>())?;
+    Some(Jv::s(match refusal {
+        Refusal::Full => "full",
+        Refusal::Other => "other",
+    }))
 }
 
 /// `raw ? JSON.parse(raw) : []`, kept only when it is a list.

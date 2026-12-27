@@ -40,6 +40,15 @@ impl std::fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+/// Why a store did not take a write (4477aeq); what helps depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// No room left on the device: making room helps.
+    Full,
+    /// Anything else (a file that cannot be written): it does not.
+    Other,
+}
+
 /// What a profile keeps on this device. Values are bytes; the web's string
 /// values are their UTF-8.
 pub trait Store: Send + Sync {
@@ -65,6 +74,20 @@ pub trait Store: Send + Sync {
     fn remove(&self, key: &LocalKey) -> Result<(), StoreError>;
     /// Every stored member of a family, sorted by name.
     fn members(&self, family: &KeyFamily) -> Result<Vec<LocalKey>, StoreError>;
+    /// Whether a write to one of `keys` was refused and still would be: a
+    /// state, not an event — it ends once that key goes through or there is
+    /// room again (card 0 0.48, 4477aeq). The web's door keeps this itself
+    /// (`localWriteFailure`), so its store answers `None` here.
+    fn refused(&self, _keys: &[&LocalKey]) -> Option<Refusal> {
+        None
+    }
+    /// How many writes this store refused on the calling thread so far. The
+    /// difference around a piece of work tells whether something of it was
+    /// not kept. Always 0 where the door keeps a refused write for a later
+    /// try (the web's shelf).
+    fn refusals(&self) -> u64 {
+        0
+    }
 }
 
 /// A store in memory — for tests and for a profile that must leave no trace.
@@ -109,13 +132,15 @@ impl Store for MemoryStore {
 pub mod sqlite {
     //! The native store: SQLite, every value sealed with AES-256-GCM.
 
+    use std::cell::Cell;
+    use std::collections::BTreeMap;
     use std::path::Path;
     use std::sync::Mutex;
 
-    use rusqlite::{params, Connection, OptionalExtension};
+    use rusqlite::{params, Connection, ErrorCode, OptionalExtension};
     use zeroize::Zeroizing;
 
-    use super::{Store, StoreError};
+    use super::{Refusal, Store, StoreError};
     use crate::crypto::{self, CryptoError};
     use crate::doors::{KeyFamily, LocalKey};
 
@@ -123,13 +148,37 @@ pub mod sqlite {
     /// AES-256-GCM ciphertext with the 16-byte tag; AAD = the key name.
     const SEAL_V1: u8 = 1;
 
+    /// The row [`SqliteStore::has_room`] writes and removes again. No declared
+    /// key and no family starts with this character.
+    const TRY_ROW: &str = "\u{0}room";
+
+    /// The least a try writes: one page, so an empty value proves something.
+    const TRY_LEAST: usize = 4096;
+
+    thread_local! {
+        /// [`Store::refusals`]: two threads writing at once do not take each
+        /// other's refusal for their own.
+        static REFUSED: Cell<u64> = const { Cell::new(0) };
+    }
+
     pub struct SqliteStore {
         db: Mutex<Connection>,
         seal_key: Zeroizing<[u8; 32]>,
+        /// The keys whose last write was refused: why, and how many bytes it had.
+        refused: Mutex<BTreeMap<String, (Refusal, usize)>>,
     }
 
     fn backend(e: rusqlite::Error) -> StoreError {
         StoreError::Backend(e.to_string())
+    }
+
+    /// A full device shows as an I/O failure too: the shared memory file
+    /// beside the store cannot grow either.
+    fn why(e: &rusqlite::Error) -> Refusal {
+        match e.sqlite_error_code() {
+            Some(ErrorCode::DiskFull | ErrorCode::SystemIoFailure) => Refusal::Full,
+            _ => Refusal::Other,
+        }
     }
 
     impl SqliteStore {
@@ -150,7 +199,35 @@ pub mod sqlite {
             db.pragma_update(None, "journal_mode", "WAL").map_err(backend)?;
             db.execute_batch("CREATE TABLE IF NOT EXISTS kv (name TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL) WITHOUT ROWID;")
                 .map_err(backend)?;
-            Ok(SqliteStore { db: Mutex::new(db), seal_key: Zeroizing::new(*seal_key) })
+            Ok(SqliteStore { db: Mutex::new(db), seal_key: Zeroizing::new(*seal_key), refused: Mutex::default() })
+        }
+
+        /// One write's outcome noted: a key that went through is no longer
+        /// refused, a refused one is until it goes through or there is room.
+        fn noted(&self, name: &str, size: usize, done: rusqlite::Result<usize>) -> Result<(), StoreError> {
+            let mut refused = self.refused.lock().unwrap_or_else(|p| p.into_inner());
+            match done {
+                Ok(_) => {
+                    refused.remove(name);
+                    Ok(())
+                }
+                Err(e) => {
+                    refused.insert(name.to_string(), (why(&e), size));
+                    REFUSED.with(|n| n.set(n.get() + 1));
+                    Err(backend(e))
+                }
+            }
+        }
+
+        /// Whether `size` bytes go in now. Tried, not computed: only a write
+        /// that went through proves that there is room.
+        fn has_room(&self, size: usize) -> bool {
+            let db = self.db.lock().unwrap_or_else(|p| p.into_inner());
+            let size = i64::try_from(size.max(TRY_LEAST)).unwrap_or(i64::MAX);
+            let went = db.execute("INSERT OR REPLACE INTO kv (name, value) VALUES (?1, zeroblob(?2))", params![TRY_ROW, size]).is_ok();
+            // Left over by a removal that failed, the next try replaces it.
+            let _ = db.execute("DELETE FROM kv WHERE name = ?1", params![TRY_ROW]);
+            went
         }
 
         fn seal(&self, name: &str, value: &[u8]) -> Result<Vec<u8>, StoreError> {
@@ -191,17 +268,38 @@ pub mod sqlite {
 
         fn put(&self, key: &LocalKey, value: &[u8]) -> Result<(), StoreError> {
             let sealed = self.seal(key.name(), value)?;
-            self.db
+            let done = self
+                .db
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
-                .execute("INSERT INTO kv (name, value) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET value = excluded.value", params![key.name(), sealed])
-                .map_err(backend)?;
-            Ok(())
+                .execute("INSERT INTO kv (name, value) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET value = excluded.value", params![key.name(), sealed]);
+            self.noted(key.name(), sealed.len(), done)
         }
 
         fn remove(&self, key: &LocalKey) -> Result<(), StoreError> {
-            self.db.lock().unwrap_or_else(|p| p.into_inner()).execute("DELETE FROM kv WHERE name = ?1", params![key.name()]).map_err(backend)?;
-            Ok(())
+            // On a full device a removal can be refused too: it goes to the journal first.
+            let done = self.db.lock().unwrap_or_else(|p| p.into_inner()).execute("DELETE FROM kv WHERE name = ?1", params![key.name()]);
+            self.noted(key.name(), 0, done)
+        }
+
+        fn refused(&self, keys: &[&LocalKey]) -> Option<Refusal> {
+            let ours = |all: &BTreeMap<String, (Refusal, usize)>| -> Option<(Refusal, usize)> {
+                let hits: Vec<(Refusal, usize)> = keys.iter().filter_map(|k| all.get(k.name()).copied()).collect();
+                let size = hits.iter().map(|h| h.1).max()?;
+                Some((if hits.iter().any(|h| h.0 == Refusal::Full) { Refusal::Full } else { Refusal::Other }, size))
+            };
+            let (refusal, size) = ours(&*self.refused.lock().unwrap_or_else(|p| p.into_inner()))?;
+            if !self.has_room(size) {
+                return Some(refusal);
+            }
+            // Room for the largest of them is room for every smaller one.
+            let mut all = self.refused.lock().unwrap_or_else(|p| p.into_inner());
+            all.retain(|_, kept| kept.1 > size);
+            ours(&*all).map(|(r, _)| r)
+        }
+
+        fn refusals(&self) -> u64 {
+            REFUSED.with(Cell::get)
         }
 
         fn members(&self, family: &KeyFamily) -> Result<Vec<LocalKey>, StoreError> {

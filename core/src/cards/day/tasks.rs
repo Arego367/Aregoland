@@ -330,9 +330,16 @@ impl<'a> Session<'a> {
     /// something was written. An action that found nothing to do (the settling
     /// of weeks with every read of the day) or still asks is no change — a
     /// listener that reads on every change would never stop (4477yp, as 4477vi).
+    /// Nor would it on a full device (4477aeq): the settling is tried again at
+    /// each look there, so a refused one is no change either.
     fn commit_told(&self) -> bool {
+        self.commit_as(true)
+    }
+
+    fn commit_as(&self, tells_refused: bool) -> bool {
+        let before = self.cx.store.refusals();
         let ok = self.commit();
-        if !self.writes.is_empty() {
+        if !self.writes.is_empty() && (tells_refused || self.cx.store.refusals() == before) {
             self.cx.changes.changed(crate::viewmodel::Card::Day);
         }
         ok
@@ -2152,6 +2159,15 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         s.fx.clear();
         return Ok(Some(finish(&s, ret, false)));
     }
-    s.commit_told();
+    s.commit_as(q != SETTLE_WEEKS);
     Ok(Some(finish(&s, ret, true)))
+}
+
+/// The settling of past weeks, tried with every look at „Tag".
+const SETTLE_WEEKS: &str = "rwSettleWeeks";
+
+/// Actions whose refused write is no failure of the call: the shopping list's
+/// answer it themselves (`refused`), the settling is tried again by itself.
+pub(super) fn answers_refusal(q: &str) -> bool {
+    q == SETTLE_WEEKS || q.starts_with("shop")
 }

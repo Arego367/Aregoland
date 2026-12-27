@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockType
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TypeFields
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -71,16 +72,17 @@ import eu.aregoland.app.ui.theme.Aregoland
 /** Stands for the type being made. */
 private const val NEW_TYPE = ""
 
-/** [onSave] gets the type's id (null = a new one), its fields and the app's name of a built-in one; the last argument runs once it is stored. */
+/** [onSave] gets the type's id (null = a new one), its fields and the app's name of a built-in one; then what runs when the store refused it and what once it is stored. */
 @Composable
 internal fun AlltagBlockTypesPage(
+    day: DayView,
     types: List<BlockType>,
     paint: DayPaint,
     row: List<String>,
     busy: Boolean,
     onRow: (List<String>) -> Unit,
-    onSave: (String?, TypeFields, String, () -> Unit) -> Unit,
-    onRemove: (String, () -> Unit) -> Unit,
+    onSave: (String?, TypeFields, String, suspend () -> Unit, () -> Unit) -> Unit,
+    onRemove: (String, suspend () -> Unit, () -> Unit) -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -166,7 +168,7 @@ internal fun AlltagBlockTypesPage(
                                         // An untouched colour stays as it was stored.
                                         val stored = edited?.color?.takeIf { paint.valueOf(it) == color }
                                         val said = edited?.appKey?.let { LegalPages.resId(context, it) }?.takeIf { it != 0 }?.let(context::getString).orEmpty()
-                                        onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said) { editing = null }
+                                        onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said, { notKept(day, context, formScroll) }) { editing = null }
                                     },
                                     // A built-in type left without a name takes the app's again.
                                     enabled = !busy && (name.isNotBlank() || edited?.own == false),
@@ -182,7 +184,7 @@ internal fun AlltagBlockTypesPage(
                                     question = label(R.string.cooking__deleteConfirm, words(asked)),
                                     final = label(R.string.common__confirmSureBody),
                                     onCancel = { asking = null },
-                                    onConfirm = { onRemove(asked.id) { asking = null } },
+                                    onConfirm = { onRemove(asked.id, { notKept(day, context, listScroll) }) { asking = null } },
                                     about = asked.id,
                                 )
                             }
@@ -200,6 +202,7 @@ internal fun AlltagBlockTypesPage(
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(if (at == null) listScroll else formScroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StorageNotice(day)
                 BlocksHeading(if (at == null) label(R.string.calendar__typesYours) else edited?.let(::words) ?: label(R.string.calendar__addType))
                 val card = Modifier.fillMaxWidth().background(colors.surface, CARD).border(1.dp, colors.line, CARD)
                 if (at == null) {

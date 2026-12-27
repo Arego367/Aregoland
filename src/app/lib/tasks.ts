@@ -320,7 +320,7 @@ export function taskPhotoSenders(id: string): string[] | null {
  * lies on the shelf of `local-store.ts` (kept across a restart since 1445t),
  * `loadTasks` reads it back from there, the next successful write retries it,
  * and the Day storage card shows the refusal (`TASKS_KEY` in
- * `DAY_STORAGE_KEYS`). The callers keep mirroring: what lies on the shelf is
+ * `dayStorageKeys`). The callers keep mirroring: what lies on the shelf is
  * this device's meant state, not a lost one.
  */
 export function saveTasks(tasks: Task[]): boolean {

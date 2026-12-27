@@ -377,14 +377,16 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         return
     }
 
-    /** One write, then the page closes; a second tap waits for nothing more. */
+    /** One write, then the page closes; a second tap waits for nothing more. A refused one leaves it as it is. */
     fun write(change: () -> Unit) {
         if (writing) return
         writing = true
         scope.launch {
             making?.join()
-            withContext(Dispatchers.Default) { runCatching(change) }
-            onDone()
+            val done = withContext(Dispatchers.Default) { runCatching(change) }
+            if (done.isSuccess) return@launch onDone()
+            writing = false
+            notKept(day, context, scroll)
         }
     }
 
@@ -494,6 +496,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             CompositionLocalProvider(LocalLookOnly provides locked) { Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                StorageNotice(day)
                 if (locked) LockedLine(label(if (r.of.viewOnly) R.string.day__editorViewerHint else R.string.day__editorReadOnlyHint))
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(

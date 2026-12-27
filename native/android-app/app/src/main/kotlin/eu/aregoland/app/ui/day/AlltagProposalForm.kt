@@ -110,6 +110,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
         return
     }
     BackHandler(onBack = onDone)
+    val scroll = rememberScrollState()
 
     val canSend = title.isNotBlank() && isDate(date) && TIME.matches(time) && !sending
     fun send() {
@@ -123,7 +124,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
                 true -> onDone()
                 false -> Toast.makeText(context, R.string.calendar__proposal__noGuardian, Toast.LENGTH_LONG).show()
                 // The store refused: the form stays open with what was typed.
-                null -> Unit
+                null -> notKept(day, context, scroll)
             }
         }
     }
@@ -154,8 +155,9 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                StorageNotice(day)
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
