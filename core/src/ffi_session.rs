@@ -388,13 +388,18 @@ impl ServerSession {
     }
 }
 
-/// The login's own fields: only the seal certificate, when it is a JSON
-/// object (anything else is left out — the server would refuse its shape).
+/// The login's own fields: the seal certificate, when it is a JSON object
+/// (anything else is left out — the server would refuse its shape), and
+/// `takes` (7101): the app over this session answers a contact frame that
+/// carries a `hand` with `inbox_taken` ([`ServerSession::send_frame`]) once it
+/// has dealt with it. Until then the server does not call it delivered and the
+/// sender keeps its job; an app that never answered would never be delivered to.
 fn login_fields(seal_cert: Option<&str>) -> LoginFields {
     let mut fields = LoginFields::default();
     if let Some(cert) = seal_cert.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok()).filter(|v| v.is_object()) {
         fields.tail.push(("sealCert".into(), cert));
     }
+    fields.tail.push(("takes".into(), serde_json::Value::Bool(true)));
     fields
 }
 

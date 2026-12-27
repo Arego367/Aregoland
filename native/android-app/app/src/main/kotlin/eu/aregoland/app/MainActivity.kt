@@ -282,12 +282,12 @@ class MainActivity : ComponentActivity() {
             // 6473: an incoming contact request (and a pairing without evidence the server let through) —
             // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
             val requestReceive = remember(core) {
-                RequestReceive(core, guardianRelay, pairing, { lineSelf.me() }, seal::openingKey) { name -> requestNotice(name) }
+                RequestReceive(core, guardianRelay, pairing, { lineSelf.me() }, seal::openingKey, session::taken) { name -> requestNotice(name) }
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
-                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey)
+                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey, session::taken)
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.

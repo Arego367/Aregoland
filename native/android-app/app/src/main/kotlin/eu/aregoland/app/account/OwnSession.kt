@@ -7,6 +7,7 @@ import eu.aregoland.core.RequestSigner
 import eu.aregoland.core.ServerAnswer
 import eu.aregoland.core.ServerSession
 import eu.aregoland.core.SessionState
+import org.json.JSONObject
 import java.security.SecureRandom
 
 /**
@@ -118,6 +119,20 @@ class OwnSession(
         val s = ensure() ?: return PairSend.CLOSED
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
         return s.sendFrame(frame)
+    }
+
+    /**
+     * 7101: the answer to a contact frame (`contact_request`, `sym_pairing`):
+     * `inbox_taken` with the frame's `hand`, sent once this app has dealt with
+     * it (the web's `inbox-taken.ts`). Only then the server tells the sender
+     * „delivered"; without it (a frozen app, a failure, a frame no listener
+     * reads yet) the sender's job stays and the frame comes again. The same
+     * answer whatever was done with it: shown, blocked or declined. Only on the
+     * line that stands now: on a later one the server does not take it.
+     */
+    fun taken(frame: JSONObject) {
+        val hand = frame.opt("hand") as? String ?: return
+        runCatching { current()?.sendFrame(JSONObject().put("type", "inbox_taken").put("hand", hand).toString()) }
     }
 
     /**

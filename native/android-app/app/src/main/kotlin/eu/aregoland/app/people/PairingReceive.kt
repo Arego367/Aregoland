@@ -59,6 +59,8 @@ class PairingReceive(
     private val me: () -> String?,
     /** This device's opening key (the seal key's private JWK), null when there is none. */
     private val openingKey: () -> String?,
+    /** 7101: this frame was dealt with ([eu.aregoland.app.account.OwnSession.taken]); a failed one is not named and comes again. */
+    private val taken: (JSONObject) -> Unit,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "pairing-receive").apply { isDaemon = true } }
     private val own = OwnFacts(core)
@@ -71,6 +73,7 @@ class PairingReceive(
         runner.execute {
             try {
                 take(frame)
+                taken(frame)
             } catch (e: Exception) {
                 Log.w(TAG, "pairing failed: ${e.javaClass.simpleName}")
             }

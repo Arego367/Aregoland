@@ -65,6 +65,8 @@ class RequestReceive(
     private val me: () -> String?,
     /** This device's opening key (the seal key's private JWK), null when there is none. */
     private val openingKey: () -> String?,
+    /** 7101: this frame was dealt with ([eu.aregoland.app.account.OwnSession.taken]); a failed one is not named and comes again. */
+    private val taken: (JSONObject) -> Unit,
     /** The announcement of a new request (`contactRequest.incomingToast`): the known name, null for „unknown". */
     private val notice: (name: String?) -> Unit,
 ) {
@@ -81,6 +83,7 @@ class RequestReceive(
         runner.execute {
             try {
                 take(frame)
+                taken(frame)
             } catch (e: Exception) {
                 Log.w(TAG, "request failed: ${e.javaClass.simpleName}")
             }
