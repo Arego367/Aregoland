@@ -347,6 +347,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.
     row("calls.tile-buttons", "calls", &[], &["6.25", "11.12"], &["free", "sheets", "low", "narrow", "upright", "still"], None),
+    // 7134: a call that rings over an open window of the app is answered with one tap.
+    row("calls.ring-over-dialog", "calls", &[], &["4.61", "0.1.8", "0.1.33"], &["dialog", "warning", "menu"], None),
     // 6873: the own microphone and camera button after a moderator's mute, and one tap back.
     row("calls.moderator-mute", "calls", &[], &["6.25", "11.12"], &["free", "muted", "on", "own", "camera"], None),
     // 6785: the website settings and the emergency hotlines, drawn in Greek like the call screen.

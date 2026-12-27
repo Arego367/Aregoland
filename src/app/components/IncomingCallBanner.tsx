@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "@/app/components/ui/motion";
 import { Phone, PhoneOff, Video, MessageSquare, Home } from "lucide-react";
 import Button from "@/app/components/Button";
+import AboveDialogs from "@/app/components/ui/above-dialogs";
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import i18n from "@/i18n/i18n";
@@ -155,7 +156,8 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
   }, [roomId, vibrationEnabled]);
 
   return (
-    <>
+    // 7134: above every open dialog and menu, and usable there.
+    <AboveDialogs>
     {/* Ansage-Bereich steht immer da (0.1.64): der Banner kommt samt Text herein und
         blieb mit `role="alert"` am Banner selbst stumm. Angesagt wird nur, WER und WAS
         anruft — nicht der ganze Banner mit Knöpfen und aufklappender Vorlagen-Liste. */}
@@ -177,7 +179,6 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
         // gerade nicht an" (`--banner-row-bottom`), der die Statusleiste dann
         // schon freihält — ohne Hinweis ist beides 0 wie vorher.
         <motion.div
-          data-above-call=""
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
@@ -321,6 +322,6 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
         </motion.div>
       )}
     </AnimatePresence>
-    </>
+    </AboveDialogs>
   );
 }

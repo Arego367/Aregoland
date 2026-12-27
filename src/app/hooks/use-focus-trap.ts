@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { focusableAbove } from "@/app/components/ui/overlay";
 
 /**
  * Tastatur-Fokus in einem Vollbild-Overlay festhalten (Aufgabe 574o, geteilt
@@ -23,6 +24,8 @@ import { useEffect, type RefObject } from "react";
  *    nicht in der Tab-Reihenfolge steht (Container oder angesprungene
  *    Überschrift). Gibt es nichts Fokussierbares, bleibt der Fokus auf dem
  *    Container.
+ *  • 7134: a ringing call and a toast lie above the overlay and are pressed there
+ *    with the finger; their buttons are part of the circle, after the overlay's own.
  *  • Beim Unmounten geht der Fokus dorthin zurück, wo er herkam.
  *
  * Gefangen wird in der CAPTURE-Phase: so greift der Trap auch dann, wenn ein
@@ -57,7 +60,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
       if (e.key !== "Tab") return;
       // 6766: a call window lies over this one — the keyboard belongs to the call.
       if (node.closest("[inert]")) return;
-      const focusable = focusableNow();
+      const above = focusableAbove();
+      const focusable = [...focusableNow(), ...above];
       if (focusable.length === 0) {
         e.preventDefault();
         node.focus();
@@ -67,7 +71,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
       const last = focusable[focusable.length - 1];
       // Der Fokus steht gar nicht im Overlay (z.B. per Maus dahinter geklickt)
       // → beim nächsten Tab zurückholen.
-      if (!node.contains(document.activeElement)) {
+      if (!node.contains(document.activeElement) && !above.includes(document.activeElement as HTMLElement)) {
         e.preventDefault();
         first.focus();
         return;
@@ -96,13 +100,13 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
         (next ?? (e.shiftKey ? last : first)).focus();
         return;
       }
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      const step = e.shiftKey ? -1 : 1;
+      const next = focusable[focusable.indexOf(active) + step];
+      // Within the overlay the browser walks by itself; at its edges, and from
+      // and to what stands above it, the circle is closed here.
+      if (next && node.contains(active) && node.contains(next)) return;
+      e.preventDefault();
+      (next ?? (e.shiftKey ? last : first)).focus();
     };
 
     document.addEventListener("keydown", handleKeyDown, true);

@@ -41,6 +41,9 @@ import { callCovers, coverApp, OverCallContext, subscribeCallCover } from "@/app
 /** Marke jeder Portal-Ebene — daran findet der UI-Standard-Prüfer sie (0.1.8). */
 export const OVERLAY_HOST_ATTR = "data-app-overlay";
 
+/** 7134: on the hosts of what stays usable above every open layer (`above-dialogs.tsx`). */
+export const ABOVE_DIALOGS_ATTR = "data-above-dialogs";
+
 export type Side = "top" | "right" | "bottom" | "left";
 export type Align = "start" | "center" | "end";
 
@@ -244,6 +247,7 @@ export function useAriaHideOutside(host: HTMLElement | null, active: boolean): v
       (el) =>
         el !== host &&
         !el.contains(host) &&
+        !el.hasAttribute(ABOVE_DIALOGS_ATTR) &&
         el.tagName !== "SCRIPT" &&
         el.tagName !== "STYLE" &&
         el.tagName !== "LINK",
@@ -399,6 +403,23 @@ function handleOverlayKey(event: KeyboardEvent): void {
   const node = top.container();
   if (!node) return;
   const items = focusableIn(node);
+  const current = document.activeElement as HTMLElement | null;
+  // 7134: what stands above the layer (a ringing call, a toast) belongs to the
+  // round: from the last button of the dialog to it, and from there back in.
+  const above = focusableAbove(node.ownerDocument);
+  if (above.length > 0) {
+    const inside = items.length > 0 ? items : [node];
+    const ring = [...inside, ...above];
+    const at = current ? ring.indexOf(current) : -1;
+    const step = event.shiftKey ? -1 : 1;
+    // Between two fields of the dialog the browser walks by itself.
+    if (current && node.contains(current) && inside.includes(ring[at + step])) return;
+    if (current && current !== node && node.contains(current) && at < 0) return;
+    event.preventDefault();
+    const next = at < 0 ? (event.shiftKey ? ring.length - 1 : 0) : (at + step + ring.length) % ring.length;
+    ring[next].focus({ preventScroll: true });
+    return;
+  }
   if (items.length === 0) {
     event.preventDefault();
     node.focus({ preventScroll: true });
@@ -406,7 +427,6 @@ function handleOverlayKey(event: KeyboardEvent): void {
   }
   const first = items[0];
   const last = items[items.length - 1];
-  const current = document.activeElement as HTMLElement | null;
   if (!current || !node.contains(current)) {
     event.preventDefault();
     (event.shiftKey ? last : first).focus({ preventScroll: true });
@@ -480,6 +500,11 @@ export function focusableIn(root: HTMLElement): HTMLElement[] {
       el.getAttribute("aria-hidden") !== "true" &&
       (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0),
   );
+}
+
+/** 7134: the buttons of what stands above every layer — a ringing call, a toast. */
+export function focusableAbove(doc: Document = document): HTMLElement[] {
+  return Array.from(doc.querySelectorAll<HTMLElement>(`[${ABOVE_DIALOGS_ATTR}]`)).flatMap(focusableIn);
 }
 
 /**

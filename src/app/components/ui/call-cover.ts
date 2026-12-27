@@ -7,7 +7,8 @@
  * body — wherever the window stands in the tree: the house call inside its
  * screen, the group call in the app's root, the 1:1 call at the body. Free stay
  * the call windows themselves and what is SEEN with them: the banner row above,
- * the incoming-call strip and the toasts ({@link ABOVE_CALL_ATTR}), and the
+ * the incoming-call strip and the toasts ({@link ABOVE_CALL_ATTR}, theirs is set
+ * by `above-dialogs.tsx`), and the
  * standing announcement regions. Overlay layers (dialogs, menus) are not touched
  * here: each knows by {@link OverCallContext} whether the call opened it, and
  * withdraws itself if not (`useBehindCover` in `overlay.tsx`).

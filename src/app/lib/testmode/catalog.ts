@@ -11043,6 +11043,23 @@ const tileButtons = scenarioOf({
 });
 
 /**
+ * 7134 (card 4 4.61, card 0 0.1.8, 0.1.33): a call that rings while a window of
+ * the app is open is accepted and declined with one tap, by finger, keyboard and
+ * screen reader (ring-over-dialog-check.ts): over a dialog, a warning, a menu.
+ * The caller is made up, nothing rings and nothing is sent.
+ */
+const ringOverDialog = scenarioOf({
+  id: 'calls.ring-over-dialog',
+  timeoutMs: 90_000,
+  async run(ctx) {
+    const { checkRingOver } = await import('@/app/lib/testmode/ring-over-dialog-check');
+    await ctx.step('dialog', () => checkRingOver('dialog', ctx.signal));
+    await ctx.step('warning', () => checkRingOver('warning', ctx.signal));
+    await ctx.step('menu', () => checkRingOver('menu', ctx.signal));
+  },
+});
+
+/**
  * 6873 (card 6 6.25, card 11 11.12): the own microphone and camera button of
  * the house and group call says what the track does, also after a moderator's
  * mute (moderator-mute-check.ts). `free` — no call runs here; `muted` — A
@@ -28712,6 +28729,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   storeRoomLeft,
   callWords,
   tileButtons,
+  ringOverDialog,
   moderatorMute,
   websiteWords,
   emergencyWords,

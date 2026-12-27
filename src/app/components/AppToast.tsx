@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { Ban, Check, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import AboveDialogs from "@/app/components/ui/above-dialogs";
 import LiveRegion from "./LiveRegion";
 import {
   hideAppToast,
@@ -139,7 +140,7 @@ export default function AppToastHost() {
   const [toasts, setToasts] = useState<ActiveAppToast[]>([]);
   useEffect(() => subscribeAppToast(setToasts), []);
   return (
-    <div data-app-toast="" data-above-call="" className="fixed top-[max(1rem,env(safe-area-inset-top),calc(var(--visible-top,0px)_+_0.5rem))] start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[300] flex flex-col items-center gap-2 w-max max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none">
+    <AboveDialogs><div data-app-toast="" className="fixed top-[max(1rem,env(safe-area-inset-top),calc(var(--visible-top,0px)_+_0.5rem))] start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[300] flex flex-col items-center gap-2 w-max max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none">
       {/* Die Toasts erscheinen IN zwei stehenden Ansage-Bereichen (0.1.64), einer je
           Ton: ein Toast kommt samt Text herein und wäre als eigene Live-Region
           stumm (1745m). Die Bereiche stehen mit dem Host für das ganze App-Leben da;
@@ -160,6 +161,6 @@ export default function AppToastHost() {
           ))}
         </AnimatePresence>
       </LiveRegion>
-    </div>
+    </div></AboveDialogs>
   );
 }
