@@ -303,8 +303,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off", "again"], None),
     // 6847: who has no camera sees the others in a video call, 1:1 and house; no picture stays standing after a later change.
     row("calls.cameraless-caller", "calls", &[], &["4.133", "4.135", "6.25", "11.12"], &["free", "refused", "missing", "house-start", "house-join", "released"], None),
-    // 7069: a recorded video call shows every camera the other side turned on while it ran.
-    row("calls.recording", "calls", &[], &["4.61", "4.133"], &["free", "record", "played"], None),
+    // 7069: a recorded video call shows every camera the other side turned on while it ran. 7126: who agreed sees the recording and can end it.
+    row("calls.recording", "calls", &[], &["4.61", "4.133"], &["free", "sign", "record", "played"], None),
     // 6831: a microphone the system took and a screen share that failed say so in the call window; a tap brings the microphone back.
     row("calls.own-trouble", "calls", &[], &["4.133", "4.61", "6.25", "11.12"], &["free", "one", "house"], None),
     // 6169 (card 4 4.136): a video call whose caller candidates were lost while

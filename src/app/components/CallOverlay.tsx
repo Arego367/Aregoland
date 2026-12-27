@@ -678,7 +678,6 @@ export default function CallOverlay({
                 <MediaLabel className="relative text-sm font-medium">
                   {formatTime(elapsed)}
                 </MediaLabel>
-                {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
                   <span aria-hidden="true" className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
                     <Clock size={12} className="shrink-0" aria-hidden="true" />
@@ -693,6 +692,14 @@ export default function CallOverlay({
                 )}
                 {remoteVideoBadge}
           </CallControlsLayer>
+
+          {/* 7126: the sign stays while the controls hide. After the top line, whose scrim would
+              darken it; on the right in a low window, where the notice has the left. */}
+          {recording?.isRecording && (
+            <div className="absolute top-[calc(1rem_+_env(safe-area-inset-top))] inset-x-0 z-20 px-4 flex justify-center [@media(max-height:500px)]:justify-end pointer-events-none">
+              <RecordingIndicator elapsed={recording.elapsed} />
+            </div>
+          )}
 
           {/* Lokal: PiP Video — frei verschiebbar, Startposition oben rechts */}
           <motion.div

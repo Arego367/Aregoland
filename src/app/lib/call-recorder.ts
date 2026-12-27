@@ -169,8 +169,11 @@ export interface CallRecorder {
   stop: () => Promise<Blob | null>;
 }
 
-/** Starts recording; `withPicture`: the file gets a picture, also when there is none yet. */
-export function recordCall(local: MediaStream | null, remote: MediaStream | null, withPicture: boolean): CallRecorder {
+/**
+ * Starts recording; `withPicture`: the file gets a picture, also when there is none yet.
+ * `onFail`: it could not start or ended by itself — the caller still calls `stop`.
+ */
+export function recordCall(local: MediaStream | null, remote: MediaStream | null, withPicture: boolean, onFail?: () => void): CallRecorder {
   const ctx = new AudioContext();
   const mix = ctx.createMediaStreamDestination();
   if (local?.getAudioTracks().length) ctx.createMediaStreamSource(local).connect(mix);
@@ -193,14 +196,18 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
   let recorder: MediaRecorder | null = null;
   let picture: ReturnType<typeof drawnTrack> | null = null;
   let stopped = false;
+  const failed = () => { if (!stopped) onFail?.(); };
   const started = (async () => {
     const shape = withPicture ? await shapeOf(livePicture(current)) : null;
     if (stopped) return;
     if (shape) picture = drawnTrack(shape[0], shape[1], () => livePicture(current));
     recorder = new MediaRecorder(new MediaStream([...mix.stream.getAudioTracks(), ...(picture ? [picture.track] : [])]), { mimeType: MIME_TYPE });
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    recorder.onerror = failed;
+    recorder.onstop = failed;
     recorder.start(1000);
   })();
+  started.catch(failed);
 
   return {
     follow,

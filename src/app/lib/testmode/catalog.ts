@@ -9935,6 +9935,7 @@ const camerelessCaller = scenarioOf({
 /**
  * 7069 (card 4 4.61, 4.133): the file of a recorded video call shows every
  * camera the other side turned on while it ran (call-recording-check.ts).
+ * 7126: who agreed sees the recording and can end it (recording-sign-check.ts).
  */
 const callRecording = scenarioOf({
   id: 'calls.recording',
@@ -9950,6 +9951,7 @@ const callRecording = scenarioOf({
         setOwnCall('calling', null);
         return piece;
       });
+      await ctx.step('sign', async () => (await import('@/app/lib/testmode/recording-sign-check')).checkRecordingSign(ctx.signal));
       const file = await ctx.step('record', () => check.recordChangingCall(CallManager, ctx.signal));
       // WebKitGTK stamps picture and sound with two clocks, so its recorder never puts a picture beside sound.
       if (isLinuxWebKit(navigator.userAgent)) ctx.skip('played', 'the Linux app records no picture beside sound');
