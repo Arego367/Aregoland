@@ -65,8 +65,12 @@ const NAMED_IN: &[&crate::doors::LocalKey] = &[
     &keys::AREGOLAND_GROUP_MEMBERS,
     &keys::AREGOLAND_GROUP_META,
     &keys::AREGOLAND_LINKED_CHILDREN,
+    // A child's guardians stand in its identity record, witnessed or not.
+    &keys::AREGOLAND_IDENTITY,
     &keys::AREGOLAND_GUARDIAN_ANCHORS,
     &keys::AREGOLAND_GUARDIAN_APPROVED,
+    // Whom I released to a child: often nobody I know myself (`openReleaseSealCerts`).
+    &keys::AREGOLAND_CALL_GRANTS,
     &keys::AREGOLAND_CO_GUARDIAN_CONSENTS,
     &keys::AREGOLAND_CONTACT_REQUESTS,
     &keys::AREGOLAND_CONTACT_OUTBOX,
