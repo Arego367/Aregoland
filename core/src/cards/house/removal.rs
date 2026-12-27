@@ -23,7 +23,8 @@
 //! * A re-join overrules a removal: a membership younger than it.
 //! * The proof book `aregoland_space_removal_proofs` (house → device → proof):
 //!   only checked proofs, the newest per device, at most 50 per house (newest
-//!   first); the current proof forgets itself when the member is back.
+//!   first), none of a house this device cleared (6943); the current proof
+//!   forgets itself when the member is back.
 //! * The receive path: the house id from the envelope; the sender the remover
 //!   or a device of the local roster; the right here; the check; about someone
 //!   else → into the book, `remembered`; about me (or my member) and not
@@ -260,7 +261,22 @@ fn of_space(all: &Jv, space: &str) -> JsObject<Jv> {
     }
 }
 
-/// `rememberSpaceRemoval(removal)`: the newest per device, at most 50 per house.
+/// 6943: did this device clear the house (the re-creation guard names it, the
+/// list does not)? Nobody of it can send here any more, so its proofs answer
+/// nobody.
+fn cleared(r: &Run) -> impl Fn(&str) -> bool {
+    let guard = match pjs::read(r.cx, &keys::AREGOLAND_DELETED_SPACES).as_deref().and_then(pjs::parse_stored) {
+        Some(Jv::Arr(l)) => l,
+        _ => Vec::new(),
+    };
+    let listed = super::store::load(r.cx);
+    move |id: &str| guard.iter().any(|x| x.is_str(id)) && !listed.iter().any(|h| h.get("id").is_some_and(|x| x.is_str(id)))
+}
+
+/// `rememberSpaceRemoval(removal)`: the newest per device, at most 50 per
+/// house. 6943: none of a cleared house — a leave decided while its founder
+/// closed the house signed its proof after the clearing, and that one stayed
+/// for good; what older versions left of such houses goes with the next proof.
 fn remember(r: &Run, removal: Option<&Jv>) -> S<()> {
     let (space, device) = (opt(removal, "space_id")?, opt(removal, "removed_device_id")?);
     if !truthy(space.as_ref()) || !truthy(device.as_ref()) {
@@ -269,10 +285,29 @@ fn remember(r: &Run, removal: Option<&Jv>) -> S<()> {
     let (space, device) = (pjs::key_of(space.as_ref()), pjs::key_of(device.as_ref()));
     let removal = removal.unwrap();
     let mut all = book(r);
+    let gone = cleared(r);
+    let left: Vec<String> = match &all {
+        Jv::Obj(o) => o.keys().filter(|k| gone(k)).map(str::to_string).collect(),
+        _ => Vec::new(),
+    };
+    if let Jv::Obj(o) = &mut all {
+        for k in &left {
+            o.remove(k);
+        }
+    }
+    if gone(&space) {
+        if !left.is_empty() {
+            save(r, &all);
+        }
+        return Ok(());
+    }
     let mut per = of_space(&all, &space);
     let at = |x: &Jv| pjs::number(x.get("removed_at"));
     if let Some(prev) = per.get(&device).filter(|p| p.truthy()) {
         if at(prev) >= at(removal) {
+            if !left.is_empty() {
+                save(r, &all);
+            }
             return Ok(());
         }
     }

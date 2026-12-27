@@ -7,7 +7,8 @@
 //!   `{byPublic: {public → private}}`): a half is found by its public form,
 //!   taken once (the taking removes it and the public form leaves every own
 //!   pool — a private half is spent once, whoever offered it), stored beside
-//!   the others;
+//!   the others; of the halves in no own pool only the newest [`LOOSE_CAP`]
+//!   stay (6943);
 //! * **the own pool** offered in the id handshake: the stored list's texts
 //!   (non-empty texts only), the single package of the 379e days as its
 //!   start for the page's own pool (a further identity's pool has none, 3301),
@@ -39,6 +40,13 @@ use crate::viewmodel::CoreError;
 pub const POOL_TARGET: f64 = 8.0;
 /// `LEARNED_POOL_CAP`: learned packages kept per other device.
 pub const LEARNED_CAP: usize = 32;
+/// 6943: private halves kept that stand in no own pool. Such a half waits for
+/// one answer: a package offered to a house's node (a new one every half hour
+/// and after every start while this device is outside the group), a founding or
+/// a handover under way. Nothing took back the ones nobody answered: ~2,200
+/// stored characters each, 636,000 on one test device, a quarter of an
+/// iPhone's whole key store.
+pub const LOOSE_CAP: usize = 16;
 /// `KEY_PACKAGE_BATCH_SIZE`: packages made at once when no count is asked.
 pub const BATCH_SIZE: f64 = 20.0;
 
@@ -115,8 +123,48 @@ fn take(bag_text: Option<String>, public: &str) -> Result<Value, CoreError> {
     Ok(json!({ "half": half.to_value(), "bag": bag.text() }))
 }
 
+/// 6943: the halves in no own pool beyond the newest [`LOOSE_CAP`] go; `true`
+/// when some went. `pools` are the stored texts of every own pool. A bag keeps
+/// its halves in the order they were stored, so the first ones are the oldest.
+fn trim_loose(bag: &mut Jv, pools: Option<&Jv>) -> bool {
+    let Some(Jv::Arr(pools)) = pools else { return false };
+    let mut offered = std::collections::HashSet::new();
+    for t in pools {
+        let Jv::Str(u) = t else { continue };
+        let text = lossy(u);
+        match Jv::parse(&text) {
+            Some(Jv::Arr(l)) => offered.extend(l.iter().filter_map(|p| match p {
+                Jv::Str(u) => Some(lossy(u)),
+                _ => None,
+            })),
+            // The single package of the 379e days is no JSON.
+            _ => {
+                offered.insert(text);
+            }
+        }
+    }
+    let Jv::Obj(o) = bag else { return false };
+    let Some(Jv::Obj(m)) = o.get_mut("byPublic") else { return false };
+    let loose: Vec<String> = m.keys().filter(|k| !offered.contains(*k)).map(str::to_string).collect();
+    let over = loose.len().saturating_sub(LOOSE_CAP);
+    for k in &loose[..over] {
+        m.remove(k);
+    }
+    over > 0
+}
+
+/// `sweepPrivatePackages`: the bag's new text, `null` when nothing went.
+fn sweep(bag_text: Option<String>, pools: Option<&Jv>) -> Value {
+    let mut bag = read_bag(bag_text);
+    if trim_loose(&mut bag, pools) {
+        Value::String(bag.text())
+    } else {
+        Value::Null
+    }
+}
+
 /// `storePrivatePackages`: the bag's new text.
-fn store(bag_text: Option<String>, packages: Option<&Jv>) -> Result<String, CoreError> {
+fn store(bag_text: Option<String>, packages: Option<&Jv>, pools: Option<&Jv>) -> Result<String, CoreError> {
     let mut bag = read_bag(bag_text);
     // `for (const p of packages)`: a list by its elements, a text by its characters, else not iterable.
     let list: Vec<Jv> = match packages {
@@ -159,6 +207,7 @@ fn store(bag_text: Option<String>, packages: Option<&Jv>) -> Result<String, Core
         Jv::Arr(_) => {}
         _ => return Err(type_err()),
     }
+    trim_loose(&mut bag, pools);
     Ok(bag.text())
 }
 
@@ -344,7 +393,8 @@ impl KeyPackages {
         Ok(match q.as_str() {
             "peek" => peek(&read_bag(text_arg(&a, "bag")), &public("public"))?.to_value(),
             "take" => take(text_arg(&a, "bag"), &public("public"))?,
-            "store" => Value::String(store(text_arg(&a, "bag"), a.get("packages"))?),
+            "store" => Value::String(store(text_arg(&a, "bag"), a.get("packages"), a.get("pools"))?),
+            "sweep" => sweep(text_arg(&a, "bag"), a.get("pools")),
             "offer" => {
                 let main = a.get("main").is_some_and(Jv::truthy);
                 let pool = read_pool(text_arg(&a, "raw"), text_arg(&a, "legacy"), main);
@@ -356,7 +406,7 @@ impl KeyPackages {
             "prune" => prune(&a, a.get("public").unwrap_or(&Jv::Null)),
             "learn" => self.learn(text_arg(&a, "text"), a.get("peer"), a.get("add")),
             "takeLearned" => self.take_learned(text_arg(&a, "text"), a.get("device")),
-            "caps" => json!({ "target": POOL_TARGET as u64, "cap": LEARNED_CAP, "batch": BATCH_SIZE as u64 }),
+            "caps" => json!({ "target": POOL_TARGET as u64, "cap": LEARNED_CAP, "batch": BATCH_SIZE as u64, "loose": LOOSE_CAP }),
             other => return Err(bad(format!("kp: no question `{other}`"))),
         })
     }

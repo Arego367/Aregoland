@@ -19,7 +19,6 @@ import {
   fetchKeyPackageForUser,
   learnedKeyPackageHere,
   replenishHandshakeKeyPackages,
-  keyPackageBatchSize,
   type GeneratedKeyPackage,
 } from './key-package';
 import {
@@ -146,11 +145,11 @@ export async function runMlsBootstrap(args: {
   const held = mlsSwitchGroup('bootstrap', await hasGroupForSpace(args.spaceId, args.registrationId));
   if (held) return held;
 
-  // 1) Eigene KeyPackages erzeugen (lokaler Vorrat, private Hälften lokal). Der
-  //    Switch nutzt eines lokal für die eigene Group; 379e: kein Server-Upload
-  //    mehr — das eigene öffentliche KeyPackage geht im id-Handshake direkt P2P
-  //    an die Gegenseiten (replenishHandshakeKeyPackages, Pool).
-  const ownBatch = await generateKeyPackageBatch(args.myDeviceId, keyPackageBatchSize());
+  // 1) One own KeyPackage for the own group (its private half stays here). What
+  //    the peers use comes from the handshake pool below. 6943: a batch of 20
+  //    was made here, and 19 private halves stayed behind for good — they
+  //    stand in no pool, so nobody could ever use them.
+  const ownBatch = await generateKeyPackageBatch(args.myDeviceId, 1);
   storePrivatePackages(ownBatch);
   const ownPublic = ownBatch[0]?.encodedPublic ?? '';
   const noKey = mlsBootstrapOwnKey(ownPublic);

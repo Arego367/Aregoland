@@ -75,6 +75,31 @@ export function tidyTestNotes(now: number = Date.now()): number {
   return gone;
 }
 
+/** 6943: messages a conversation keeps in the test loop, and from how many on it is cut. */
+export const TEST_HISTORY_KEEP = 200;
+const TEST_HISTORY_CUT_FROM = 250;
+
+/**
+ * 6943: the test devices write to each other all day, so every conversation
+ * between them runs to the app's cap of 500 messages: on the elternteil iPhone
+ * 15 of them held 698,000 of the store's 2,621,440 characters. In the test loop
+ * the newest {@link TEST_HISTORY_KEEP} stay. Only while the loop runs, only
+ * here (not mirrored to the own devices); a person's history is never cut.
+ * Returns how many messages went.
+ */
+export async function tidyTestHistories(): Promise<number> {
+  // Loaded late, as the queue below.
+  const { listHistoryRoomIds, loadHistory, saveHistory } = await import('@/app/lib/chats');
+  let gone = 0;
+  for (const room of listHistoryRoomIds()) {
+    const all = loadHistory(room);
+    if (all.length < TEST_HISTORY_CUT_FROM) continue;
+    saveHistory(room, all.slice(-TEST_HISTORY_KEEP), { mirror: false });
+    gone += all.length - TEST_HISTORY_KEEP;
+  }
+  return gone;
+}
+
 /** Only for checks: forget when it last ran. */
 export function resetTestNoteTidy(): void {
   lastTidyAt = 0;

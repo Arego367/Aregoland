@@ -17,7 +17,7 @@ import { capabilitiesFrom, withPartner, type Capability } from '@/app/lib/testmo
 import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe';
 import { CATEGORIES, orderRound, roundQueue, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
-import { madeUpOrdersError, sweepMadeUpOrders, tidyTestNotes } from '@/app/lib/testmode/note-tidy';
+import { madeUpOrdersError, sweepMadeUpOrders, tidyTestHistories, tidyTestNotes } from '@/app/lib/testmode/note-tidy';
 import { actPauseMs, owed, shuffledActs, STANDING_ROLES, UPKEEP, withTrail } from '@/app/lib/testmode/everyday';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
@@ -465,9 +465,21 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.
       tidyTestNotes();
+      await tidyHistoriesHourly();
       await reportResult(everyday ? withTrail(r) : r);
     },
   });
+}
+
+/** 6943: reading every history is work, so once an hour (and at the first scenario of a page). */
+const HISTORY_TIDY_EVERY_MS = 60 * 60_000;
+let historiesTidiedAt = 0;
+
+/** Cuts the test conversations; a fault here never costs the scenario its result. */
+async function tidyHistoriesHourly(): Promise<void> {
+  if (Date.now() - historiesTidiedAt < HISTORY_TIDY_EVERY_MS) return;
+  historiesTidiedAt = Date.now();
+  await tidyTestHistories().catch((err) => console.warn('[testmode] histories not cut', err));
 }
 
 /** 6092: how long a fresh start waits for the cards module before the first scenario (ms). */

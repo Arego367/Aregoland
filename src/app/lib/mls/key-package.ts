@@ -83,8 +83,35 @@ const PRIV_PACKAGES_KEY = localKey("aregoland_mls_private_packages", {
 // store refused lies on the shelf and must not be lost to the next write.
 const bagText = (): string | null => readLocal(PRIV_PACKAGES_KEY);
 
+/** 6943: every own pool's stored text — a half in none of them is loose. */
+function ownPoolTexts(): string[] {
+  return [HANDSHAKE_POOL_KEY, LEGACY_HANDSHAKE_KP_KEY, ...listLocalKeys(IDENTITY_MLS_POOL_PREFIX)]
+    .map((key) => readLocal(key))
+    .filter((text): text is string => !!text);
+}
+
+/** Stores the halves; of those in no own pool only the newest stay (6943, the core's LOOSE_CAP). */
 export function storePrivatePackages(packages: GeneratedKeyPackage[]): void {
-  writeLocal(PRIV_PACKAGES_KEY, kpAsk<string>('store', { bag: bagText(), packages }));
+  writeLocal(PRIV_PACKAGES_KEY, kpAsk<string>('store', { bag: bagText(), packages, pools: ownPoolTexts() }));
+}
+
+/** 6943: the bag without the loose halves beyond the core's LOOSE_CAP; `null` when none went. */
+export function sweptBag(bag: string | null, pools: readonly string[]): string | null {
+  return kpAsk<string | null>('sweep', { bag, pools });
+}
+
+/** 6943: how many private halves this device holds, and how many it may hold. */
+export function privatePackageCount(): { held: number; most: number } {
+  const { target, loose } = kpAsk<{ target: number; loose: number }>('caps', {});
+  const by = (JSON.parse(bagText() ?? '{}') as { byPublic?: Record<string, unknown> } | null)?.byPublic ?? {};
+  const pools = 1 + listLocalKeys(IDENTITY_MLS_POOL_PREFIX).length;
+  return { held: Object.keys(by).length, most: pools * target + loose };
+}
+
+/** 6943: what older versions left in the bag goes; at start and after every join (the replenish). */
+function sweepPrivatePackages(): void {
+  const next = sweptBag(bagText(), ownPoolTexts());
+  if (next !== null) writeLocal(PRIV_PACKAGES_KEY, next);
 }
 
 export function takePrivatePackage(encodedPublic: string): string | null {
@@ -202,6 +229,7 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
     pool = pool.concat(batch.map(b => b.encodedPublic));
   }
   writeHandshakePool(pool, identity);
+  sweepPrivatePackages();
   // Legacy-Einzel-Key aufräumen, falls noch vorhanden (einmalige Migration).
   dropLocal(LEGACY_HANDSHAKE_KP_KEY);
   return pool;
