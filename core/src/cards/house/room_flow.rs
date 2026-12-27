@@ -40,8 +40,8 @@ pub const OPS: [&str; 10] = [
 ];
 
 /// What a purge clears beside its plan, in order.
-pub const PURGE_AFTER: [&str; 11] = [
-    "customEmojis", "imageRefs", "forcedAlIdNotice", "anchorFailure", "joinWish", "founderGone", "houseOrders", "chatsUnreadable", "mlsRecords", "folderKeys", "vault",
+pub const PURGE_AFTER: [&str; 13] = [
+    "customEmojis", "imageRefs", "forcedAlIdNotice", "anchorFailure", "joinWish", "founderGone", "houseOrders", "chatsUnreadable", "mlsRecords", "epochSecrets", "folderKeys", "delegations", "vault",
 ];
 /// The largest attachment a room task takes, before encryption.
 pub const ATTACHMENT_CAP: f64 = 100.0 * 1024.0 * 1024.0;

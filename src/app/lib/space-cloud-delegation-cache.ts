@@ -120,6 +120,25 @@ export async function cacheDelegation(grant: DelegationGrant): Promise<void> {
   });
 }
 
+/** 7012: takes the founder's grants for cleared houses off this device (key `<house>::<device>`). */
+export async function forgetDelegationsForSpaces(spaceIds: readonly string[]): Promise<void> {
+  if (typeof indexedDB === 'undefined' || spaceIds.length === 0) return;
+  const gone = new Set(spaceIds);
+  await withDb((db) => new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const cursor = tx.objectStore(STORE).openCursor();
+    cursor.onsuccess = () => {
+      const at = cursor.result;
+      if (!at) return;
+      if (gone.has((at.value as CachedDelegation).spaceId)) at.delete();
+      at.continue();
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('space_cloud_delegation_cache_tx_aborted'));
+  }));
+}
+
 /** Holt den gecachten Grant des eigenen Geräts für einen Raum — `null`, wenn
  *  keiner abgelegt ist. Liefert den Grant auch dann, wenn er bereits abgelaufen
  *  ist; die Gültigkeits-Vorprüfung trifft der Aufrufer (`isGrantUsable`). */

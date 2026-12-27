@@ -37,35 +37,52 @@ use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
 
-pub const OPS: [&str; 6] = ["planSpaceFarewell", "markSpaceDeleted", "allowSpaceAgain", "purgeReads", "purgePlan", "purgeChannelPlan"];
+pub const OPS: [&str; 8] = ["planSpaceFarewell", "markSpaceDeleted", "allowSpaceAgain", "purgeReads", "purgePlan", "purgeChannelPlan", "leftoverReads", "leftoverPlan"];
 /// The ops that keep the re-creation guard: their last round is an action.
 pub const WRITERS: [&str; 2] = ["markSpaceDeleted", "allowSpaceAgain"];
 
 /// Stores holding ONE object keyed by house id.
-const MAPS_BY_SPACE_ID: [&str; 8] = [
+const MAPS_BY_SPACE_ID: [&str; 11] = [
     "aregoland_space_appearance", "aregoland_space_versions", "aregoland_space_wake_cursor", "aregoland_space_look_off",
     "aregoland_space_heartbeats", "aregoland_space_gone_action_mirror", "aregoland_space_anchor_claims", "aregoland_space_removal_proofs",
+    // 7012
+    "aregoland_space_heartbeat_listing", "aregoland_fsk_heartbeats", "aregoland_fsk_floor_seen",
 ];
 /// Stores whose key APPENDS the house id; the whole entry goes.
-const KEYS_WITH_SPACE_SUFFIX: [&str; 7] = [
+const KEYS_WITH_SPACE_SUFFIX: [&str; 12] = [
     "aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_", "aregoland_room_task_templates_",
     "aregoland_room_task_tombstones_", "aregoland_site_node_events_",
     // 5567: the house line addresses of its nodes (node-sender-keys.ts).
     "aregoland_house_lines_",
+    // 7012: the own list, time block and "waits for" per house task, the
+    // reports about the public page, the old calendar feed's marker, and a
+    // started post.
+    "aregoland_room_task_own_", "aregoland_page_reports_", "aregoland_calendar_feed_moved_",
+    "aregoland_draft:space-post-title:", "aregoland_draft:space-post-text:",
 ];
 /// Stores spread over many keys that do not name the house; entry by entry.
 const PREFIXED_RECORD_LISTS: [&str; 1] = ["aregoland_room_tasks_pending_"];
 /// Stores whose key starts with `<prefix>:<house>` and carries more after it.
 const KEY_PREFIXES_WITH_SPACE: [&str; 2] = ["aregoland_space_delegation", "aregoland_space_folder_share"];
 /// Stores holding a LIST of records with the house as a field.
-const RECORD_LISTS_WITH_SPACE_FIELD: [&str; 22] = [
+const RECORD_LISTS_WITH_SPACE_FIELD: [&str; 37] = [
     "aregoland_space_index_files", "aregoland_space_index_folders", "aregoland_space_index_versions", "aregoland_space_index_tags",
     "aregoland_space_index_settings", "aregoland_space_index_delete_requests", "aregoland_space_index_downloads", "aregoland_space_index_deletions",
     "aregoland_space_room_rights", "aregoland_space_room_rights_revoked", "aregoland_space_download_keys", "aregoland_space_download_grants",
     "aregoland_space_download_entitlements", "aregoland_space_download_account_keys", "aregoland_space_cloud_folder_secrets", "aregoland_space_storage_holders",
     "aregoland_timetable_entries", "aregoland_absence_statuses", "aregoland_booking_templates", "aregoland_pending_join_requests",
     "aregoland_held_join_responses", "aregoland_house_site",
+    // 7012: the children's care times and holidays, a continuation that waits
+    // for the founder, and the wishes with all that belongs to them.
+    "aregoland_child_schedule_configs", "aregoland_school_holidays", "aregoland_space_continue_pending",
+    "aregoland_space_wishes", "aregoland_space_wish_points", "aregoland_space_wish_comments", "aregoland_space_wish_ballots",
+    "aregoland_space_wish_verdicts", "aregoland_space_wish_hides", "aregoland_space_wish_rules", "aregoland_space_wish_reports",
+    "aregoland_space_wish_decisions", "aregoland_space_wish_locks", "aregoland_space_wish_lock_notes", "aregoland_space_wish_nodes",
 ];
+/// How many of the lists' and maps' last entries purges before 7012 did not
+/// know: the sweep at start reads only these (`leftover`).
+const LATE_LISTS: usize = 15;
+const LATE_MAPS: usize = 3;
 /// Stores holding ONE object whose entry keys start with `<house>:`.
 const MAPS_WITH_SPACE_PREFIXED_ENTRY_KEYS: [&str; 1] = ["aregoland_succession_notices"];
 /// The channel stores.
@@ -607,6 +624,71 @@ fn reads(space_id: Option<&Jv>) -> Jv {
     Jv::Obj(o)
 }
 
+// ── what older purges left ─────────────────────────────────────────────────
+
+fn late_lists() -> &'static [&'static str] {
+    &RECORD_LISTS_WITH_SPACE_FIELD[RECORD_LISTS_WITH_SPACE_FIELD.len() - LATE_LISTS..]
+}
+
+fn late_maps() -> &'static [&'static str] {
+    &MAPS_BY_SPACE_ID[MAPS_BY_SPACE_ID.len() - LATE_MAPS..]
+}
+
+/// The stores the sweep at start reads, and the prefixes whose keys it lists.
+fn leftover_reads() -> Jv {
+    let mut o = Jv::obj();
+    o.set("keys", Jv::Arr(late_maps().iter().chain(late_lists()).map(|k| js::s(k)).collect()));
+    o.set("prefixes", Jv::Arr(KEYS_WITH_SPACE_SUFFIX.iter().map(|p| js::s(p)).collect()));
+    Jv::Obj(o)
+}
+
+/// 7012: takes out what purges before 7012 left of a house. Only a house that
+/// was cleared here (`cleared`, the re-creation guard) and is not listed
+/// (`houses`) counts; one that is merely unknown keeps its records. The
+/// answer names those houses too, for the stores in IndexedDB.
+fn leftover(cleared: Option<&Jv>, houses: Option<&Jv>, raws: Option<&Jv>, listed: Option<&Jv>) -> S<Jv> {
+    let listed_houses: HashSet<String> = members::or_empty(houses)?.iter().map(text_key).collect();
+    let gone: Vec<Jv> = members::or_empty(cleared)?
+        .into_iter()
+        .filter(|id| matches!(id, Jv::Str(s) if !s.is_empty()) && !listed_houses.contains(&text_key(id)))
+        .collect();
+    let mut p = pots_of(raws);
+    if !gone.is_empty() {
+        let ids: HashSet<String> = gone.iter().map(text_key).collect();
+        for prefix in KEYS_WITH_SPACE_SUFFIX {
+            let Some(Jv::Arr(keys)) = listed.and_then(|l| l.get(prefix)) else { continue };
+            for key in keys.iter().filter_map(|k| k.as_str().map(crate::jsv::jv::lossy)) {
+                if key.strip_prefix(prefix).is_some_and(|id| ids.contains(id)) {
+                    p.drop(&key);
+                }
+            }
+        }
+        for key in late_maps() {
+            let mut map = p.read(key, Jv::Obj(Jv::obj()));
+            let hits: Vec<String> = if is_plain(&map) { keys_of(&map).into_iter().filter(|k| ids.contains(k)).collect() } else { Vec::new() };
+            if hits.is_empty() {
+                continue;
+            }
+            for k in &hits {
+                delete_key(&mut map, k);
+            }
+            p.write(key, &map);
+        }
+        let of_gone = |rec: &Jv| ["space_id", "spaceId"].iter().any(|f| js::is_object(Some(rec)) && matches!(rec.get(f), Some(v @ Jv::Str(_)) if ids.contains(&text_key(v))));
+        for key in late_lists() {
+            let Jv::Arr(list) = p.read(key, Jv::Arr(Vec::new())) else { continue };
+            let kept: Vec<Jv> = list.iter().filter(|r| !of_gone(r)).cloned().collect();
+            if kept.len() != list.len() {
+                p.write(key, &Jv::Arr(kept));
+            }
+        }
+    }
+    let mut o = Jv::obj();
+    o.set("actions", Jv::Arr(p.actions));
+    o.set("spaceIds", Jv::Arr(gone));
+    Ok(Jv::Obj(o))
+}
+
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     Ok(Some(match op {
@@ -626,6 +708,11 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "purgePlan" => {
             let (s, sp, raws, listed) = (a("spaceId")?, a("space")?, a("raws")?, a("listed")?);
             plan(s.as_ref(), sp.as_ref(), raws.as_ref(), listed.as_ref())?
+        }
+        "leftoverReads" => leftover_reads(),
+        "leftoverPlan" => {
+            let (c, h, raws, listed) = (a("cleared")?, a("houses")?, a("raws")?, a("listed")?);
+            leftover(c.as_ref(), h.as_ref(), raws.as_ref(), listed.as_ref())?
         }
         "purgeChannelPlan" => {
             let (c, raws) = (a("channelIds")?, a("raws")?);

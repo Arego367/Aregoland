@@ -104,6 +104,40 @@ export async function cacheEpochSecret(args: {
   });
 }
 
+/**
+ * 7012: takes the epoch secrets of cleared houses off this device — the keys
+ * every file of the house cloud was sealed with. Until then a house that was
+ * left, closed or taken away kept them here for good. Goes by the index, so no
+ * other house's row is read.
+ */
+export async function forgetEpochSecretsForSpaces(spaceIds: readonly string[]): Promise<void> {
+  if (typeof indexedDB === 'undefined' || spaceIds.length === 0) return;
+  const gone = new Set(spaceIds);
+  const db = await openDb();
+  try {
+    const dropped = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      let count = 0;
+      const cursor = tx.objectStore(STORE).index('spaceId').openKeyCursor();
+      cursor.onsuccess = () => {
+        const at = cursor.result;
+        if (!at) return;
+        if (gone.has(String(at.key))) {
+          tx.objectStore(STORE).delete(at.primaryKey);
+          count += 1;
+        }
+        at.continue();
+      };
+      tx.oncomplete = () => resolve(count);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('cloud_exporter_cache_tx_aborted'));
+    });
+    if (dropped > 0) notifyIdbMirror(DB_NAME);
+  } finally {
+    db.close();
+  }
+}
+
 export async function loadEpochSecret(spaceId: string, epoch: number): Promise<CachedEpochSecret | null> {
   if (typeof indexedDB === 'undefined') return null;
   const db = await openDb();

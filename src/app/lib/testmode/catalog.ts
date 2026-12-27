@@ -16704,6 +16704,32 @@ const houseStorageAccess = scenarioOf({
 });
 
 /**
+ * 7012 (card 6.98): a house cleared from this device leaves nothing behind
+ * (house-purge-check.ts, made-up houses, nothing leaves the device).
+ * `cleared`: one record in every store that keeps something per house, then
+ * the clearing — none of the house's is left, a second house and an unknown
+ * one keep all of theirs; the error names the store. `leftover`: what an older
+ * version left of a cleared house goes with the sweep at start.
+ */
+const housePurge = scenarioOf({
+  id: 'house.purge',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const check = await import('@/app/lib/testmode/house-purge-check');
+    const p = await check.purgeOpen(me.deviceId);
+    try {
+      await ctx.step('cleared', () => check.clearedWhole(p));
+      await ctx.step('leftover', () => check.leftoverGoes());
+    } finally {
+      await p.done();
+    }
+  },
+});
+
+/**
  * 5213 (card 10.10): the GDPR model of the own cloud as this device keeps it.
  * `seal`: what goes to any connected provider (WebDAV, NextCloud, own S3,
  * Google Drive — one upload door, `cloud-file-io.ts`) is the encrypted form:
@@ -28545,6 +28571,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseDeleteReaders,
   houseFolderTicks,
   houseStorageAccess,
+  housePurge,
   cloudPrivacy,
   deviceBack,
   nativeStore,

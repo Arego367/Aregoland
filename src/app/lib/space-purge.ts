@@ -42,6 +42,8 @@ import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { clearSpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
+import { forgetEpochSecretsForSpaces } from "@/app/lib/mls/cloud-exporter-cache";
+import { forgetDelegationsForSpaces } from "@/app/lib/space-cloud-delegation-cache";
 import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache";
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
@@ -51,7 +53,7 @@ import { clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { clearDraft } from "@/app/lib/drafts";
 import { dropIncoming } from "@/app/lib/file-chunk-store";
 import { fileTransferId } from "@/app/lib/space-chat-files";
-import { writeLocal, readLocal, dropLocal, listLocalKeys, localKey, movedLocalKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, readLocalList, dropLocal, listLocalKeys, localKey, movedLocalKey } from "@/app/lib/local-store";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 import { dropHouseOrdersOfSpace } from "@/app/lib/circle-pot";
 
@@ -106,7 +108,7 @@ function readPots(spaceId?: string): { raws: Record<string, string | null>; list
  * house's entries were taken goes back under its owner's key (1685): the keys
  * belong to the files that create them, and there it says whether they travel.
  */
-function applyPlan(plan: PurgePlan): void {
+function applyPlan(plan: Pick<PurgePlan, "actions">): void {
   for (const a of plan.actions) {
     if (a.drop) dropLocal(a.key);
     else writeLocal(movedLocalKey(a.key), a.text);
@@ -173,7 +175,7 @@ export async function purgeChannelData(channelId: string): Promise<void> {
   }
 }
 
-type PurgeAfterStep = "customEmojis" | "imageRefs" | "forcedAlIdNotice" | "anchorFailure" | "joinWish" | "founderGone" | "houseOrders" | "chatsUnreadable" | "mlsRecords" | "folderKeys" | "vault";
+type PurgeAfterStep = "customEmojis" | "imageRefs" | "forcedAlIdNotice" | "anchorFailure" | "joinWish" | "founderGone" | "houseOrders" | "chatsUnreadable" | "mlsRecords" | "epochSecrets" | "folderKeys" | "delegations" | "vault";
 
 
 /**
@@ -275,6 +277,10 @@ export async function purgeSpaceData(
         }
       } catch { /* kein MLS-Speicher */ }
     },
+    // 7012: the MLS epoch secrets, the keys of every file in the house cloud, and
+    // the founder's grant for this device.
+    epochSecrets: async (spaceId) => { try { await forgetEpochSecretsForSpaces([spaceId]); } catch { /* no store */ } },
+    delegations: async (spaceId) => { try { await forgetDelegationsForSpaces([spaceId]); } catch { /* no store */ } },
     // 1197t: Der Ordner-Schlüssel-Zwischenspeicher — ROHES AES-256-Material für die
     // Ordner der Haus-Wolke. Von allen Töpfen der wichtigste: bleibt er liegen, sind
     // die Dateien nicht weg, sondern nur zugedeckt.
@@ -291,6 +297,25 @@ export async function purgeSpaceData(
   // Media bytes and half-received files of the channels (started in step 2).
   await channelBytes;
   // (The re-creation guard was set in step 1b, before anything could fail.)
+}
+
+/**
+ * 7012: what purges before 7012 left of houses this device cleared (the own
+ * choices per house task, page reports, wishes, care times, epoch secrets …).
+ * Runs once at start; which stores and which houses is the core's
+ * (`leftoverPlan`): only a house on the re-creation guard that is not listed.
+ */
+export async function sweepClearedHouses(): Promise<void> {
+  const cleared = readLocalList<string>(DELETED_SPACES_KEY);
+  if (cleared.length === 0) return;
+  const reads = houseRoles<{ keys: string[]; prefixes: string[] }>("leftoverReads", {});
+  const raws = Object.fromEntries(reads.keys.map((key) => [key, readLocal(key)]));
+  const listed = Object.fromEntries(reads.prefixes.map((prefix) => [prefix, listLocalKeys(prefix)]));
+  const plan = houseRoles<Pick<PurgePlan, "actions"> & { spaceIds: string[] }>("leftoverPlan", {
+    cleared: T(cleared), houses: T(loadSpaces().map((s) => s.id)), raws: T(raws), listed: T(listed),
+  });
+  applyPlan(plan);
+  await Promise.allSettled([forgetEpochSecretsForSpaces(plan.spaceIds), forgetDelegationsForSpaces(plan.spaceIds)]);
 }
 
 /**

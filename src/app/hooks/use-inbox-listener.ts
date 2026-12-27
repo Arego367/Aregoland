@@ -122,7 +122,7 @@ import {
   isSpaceLeaveMessage, isSpaceLeaveDoneMessage, applyIncomingSpaceLeave, applyIncomingSpaceLeaveDone, endLeaveByDeath,
   startSpaceLeaveResends, stopSpaceLeaveResends,
 } from "@/app/lib/space-leave-sync";
-import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
+import { allowSpaceAgain, purgeChannelData, sweepClearedHouses } from "@/app/lib/space-purge";
 import { deletedBySender, listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
 import { dropNamedDeletions, listDeletedSet, listEntriesNewToDevice, noteListDeleted, noteListUnseen, roomsWithoutDeleted, splitSyncRemovals, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
@@ -413,6 +413,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         try { tidyLearnedKeys(); } catch { /* tidying holds nothing up */ }
         // 7102: and delete requests of a house that are not for this device.
         try { dropForeignDeleteRequests(); } catch { /* tidying holds nothing up */ }
+        // 7012: and what older purges left of houses cleared here.
+        void Promise.resolve().then(sweepClearedHouses).catch(() => { /* tidying holds nothing up */ });
       }, () => undefined);
     }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —
