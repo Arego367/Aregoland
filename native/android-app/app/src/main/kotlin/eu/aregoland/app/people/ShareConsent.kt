@@ -70,6 +70,7 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
                 .onFailure { android.util.Log.w("ShareConsent", "the joined shopping list was not sent", it) }
         }
         remove(id)
+        HeldShares.accepted(id)
         if (share.opt("kind") == ReceivedTasks.LIST) reconcile()
         return true
     }
@@ -87,8 +88,9 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
         for (i in 0 until list.length()) {
             val share = list.optJSONObject(i) ?: continue
             // One that cannot be read keeps its question and holds up no other.
-            runCatching { if (isKnown(share, locked) && take(share)) remove(share.optString("id")) }
-                .onFailure { android.util.Log.w("ShareConsent", "a waiting share could not be checked", it) }
+            runCatching {
+                if (isKnown(share, locked) && take(share)) share.optString("id").let { remove(it); HeldShares.accepted(it) }
+            }.onFailure { android.util.Log.w("ShareConsent", "a waiting share could not be checked", it) }
         }
     }
 
@@ -124,14 +126,15 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
     /**
      * „Ablehnen" (`declinePendingShare`): the invitation filed as declined —
      * the calendar hides it — and the organizer told, then the decline note,
-     * so the same share does not ask again. A task or list leaves only the note.
+     * so the same share does not ask again. A task or list leaves only the note;
+     * its photos, here before the yes, go (7128).
      */
     fun decline(id: String) {
         get(id)?.let(::inviteOf)?.let { invite ->
             core.addInvitation(invite)
             core.answerInvitation(send, invite.optString("eventId"), "declined")
         }
-        act(JSONObject().put("op", "decline").put("id", id))
+        HeldShares.ending(core, id) { act(JSONObject().put("op", "decline").put("id", id)) }
     }
 
     private fun get(id: String): JSONObject? =

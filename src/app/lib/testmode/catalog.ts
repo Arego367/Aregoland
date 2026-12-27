@@ -6188,6 +6188,34 @@ const taskShare = scenarioOf({
 });
 
 /**
+ * 7128 (card 4 4.81, card 5 5.39): what comes while a shared task still waits
+ * for „Annehmen" (held-photo-check.ts). `photo` — its photo is taken in and
+ * stands on the task right after the yes, no other photo is; `list` — the same
+ * on an entry of a waiting list; `answers` — another member's „done" counts
+ * right after the yes; `declined` — with a no the photo goes; `full` — the
+ * eleventh waiting share of one person is kept by its sender, not lost.
+ * Made-up people, nothing is sent, all of it goes again.
+ */
+const heldPhoto = scenarioOf({
+  id: 'calendar.held-photo',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const check = new (await import('@/app/lib/testmode/held-photo-check')).HeldPhotoCheck(newNonce());
+    const step = (name: string, run: () => Promise<void>) => ctx.step(name, async () => { if (!isChildLocked()) await run(); });
+    try {
+      await step('photo', () => check.photo());
+      await step('list', () => check.list());
+      await step('answers', () => check.answers());
+      await step('declined', () => check.declined());
+      await step('full', () => check.full());
+    } finally {
+      await check.clean();
+    }
+  },
+});
+
+/**
  * 4477vi (card 0 0.1.68, card 5 5.41): what the creator of a shared task or
  * list sees of it on its way, asked as the web and the native app ask — whose
  * sendings are mine to follow, the X once the trying ended, whom „Erneut
@@ -28660,6 +28688,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nativePeople,
   nativeShareConsent,
   waitingShare,
+  heldPhoto,
   withdrawnShare,
   startAfterRestart,
   diary,

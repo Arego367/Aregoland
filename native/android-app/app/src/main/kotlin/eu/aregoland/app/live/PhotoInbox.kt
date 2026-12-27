@@ -18,7 +18,8 @@ import org.json.JSONTokener
  * What a head and a piece may do is the core's (card 0 part `attachrx`), and
  * so is whose photo a task takes (card 11 `attachmentHead` `admit`, asked at
  * the head and again once the picture is whole): the line's peer, as a member
- * or the creator of a task that lies here. Native has no groups yet, so a
+ * or the creator of a task that lies here, or of one that still waits for
+ * „Annehmen" and names this very photo (7128). Native has no groups yet, so a
  * group's attachment finds no member list and gets no buffer; its sender
  * keeps it.
  *

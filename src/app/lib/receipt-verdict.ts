@@ -406,8 +406,17 @@ export const REWARD_NOT_GUARDIAN_WHY =
 export const APPROVAL_NOT_APPLIED_WHY =
   "Die Freigabe-Sendung ist hier nicht übernommen: die Aufgabe liegt nicht (mehr) da, sie ist gar keine Freigabe-Aufgabe, der Eintrag des Mitglieds ist jünger, oder der Absender ist an dieser Leitung (noch) keinem Konto zuzuordnen. Mehreres davon kann sich ohne sein Zutun ändern — die Einladung zur Aufgabe kommt noch, die Geräte-Liste des Kontakts kommt noch. Im Zweifel bleibt die Sendung beim Absender liegen (**P16**).";
 
+/** 7128: too much waits here for „Annehmen" already — no refusal, it is to come again. */
+export const SHARE_FULL_WHY =
+  "Hier wartet schon zu viel Geteiltes auf „Annehmen“ (Deckel je Absender und insgesamt, `gateIncomingShare` `full`). Das ist keine Ablehnung: sobald etwas davon beantwortet ist, passt es hinein. Darum keine Quittung: es soll wiederkommen.";
+
+/** 7128: an answer to a task that still waits for „Annehmen" here. */
+export const SHARE_WAITS_WHY =
+  "Die Aufgabe dazu wartet hier noch auf „Annehmen“. Die Antwort ist nur für diesen Lauf gemerkt und wird gleich nach dem Annehmen übernommen. Darum keine Quittung: endet die App vorher, soll sie wiederkommen.";
+
 /** 1758l: the consent gate's answer as a receipt verdict — the same mapping as the task branch. */
-export function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
+export function shareGateVerdict(gate: 'held' | 'dropped' | 'full'): ReceiptVerdict {
+  if (gate === 'full') return notYetFiled(SHARE_FULL_WHY);
   return gate === 'held'
     ? FILED
     : neverFiled('Geteiltes aus diesem Kreis ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.');

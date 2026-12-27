@@ -22,6 +22,7 @@ import { kreisBinarySource } from '@/app/lib/moment-archive';
 import { migrateInlineMomentMedia, sweepOrphanedMomentMedia, drainMomentOverflow } from '@/app/lib/moments';
 import { whenCards } from '@/app/lib/core/app-core';
 import { sweepOrphanedAttachments } from '@/app/lib/group-attachments';
+import { heldPhotos } from '@/app/lib/share-consent';
 import { loadGroupMembers, loadGroupMeta } from '@/app/lib/menschen-group-members';
 import { loadTasks } from '@/app/lib/tasks';
 import { getRoomTask, parseRoomTaskPhotoContainer } from '@/app/lib/room-tasks';
@@ -101,7 +102,8 @@ export function initCloudBackupSources(): void {
       // 4894: a house task's photos live as long as the task is here.
       const room = parseRoomTaskPhotoContainer(id);
       if (room) return !!getRoomTask(room.spaceId, room.taskId);
-      return (taskIds ??= new Set(loadTasks().map((t) => t.id))).has(id);
+      // 7128: a task that waits for „Annehmen" keeps its photos too.
+      return (taskIds ??= new Set([...loadTasks().map((t) => t.id), ...heldPhotos().map((p) => p.task)])).has(id);
     }
     return loadGroupMeta(id) !== null || loadGroupMembers(id).length > 0;
   }).catch(() => { /* nicht aufräumen ist die sichere Seite */ });

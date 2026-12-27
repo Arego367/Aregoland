@@ -8,6 +8,7 @@ import android.media.ExifInterface
 import android.net.Uri
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.live.LineMedia
+import eu.aregoland.app.people.HeldShares
 import eu.aregoland.core.AppCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,9 +77,9 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
         runCatching { core.act(CARD_CIRCLE, JSONObject().put("attachments", out).toString()) }
     }
 
-    /** No answer = nothing is loose: a picture is only deleted when the core said so. */
+    /** No answer = nothing is loose: a picture is only deleted when the core said so. One a waiting share names is not loose (7128). */
     private fun loose(ids: List<String>): List<String> =
-        if (ids.isEmpty()) emptyList() else texts(tasks.ask("loosePhotos", JSONObject().put("ids", JSONArray(ids))) as? JSONArray)
+        if (ids.isEmpty()) emptyList() else texts(tasks.ask("loosePhotos", JSONObject().put("ids", JSONArray(ids))) as? JSONArray) - HeldShares.photos(core).toSet()
 
     private fun scopeOf(id: String): String? = core.mediaMeta(id)?.let { runCatching { JSONObject(it).member("scope") as? String }.getOrNull() }
 

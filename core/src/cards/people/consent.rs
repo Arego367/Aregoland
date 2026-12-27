@@ -22,7 +22,8 @@
 //! 8. a question already parked for the same thing: only its own sender
 //!    adds to it (content merged by the feature, the first identity kept),
 //!    anyone else → `dropped`;
-//! 9. at most 10 parked per sender and 100 in all, else `dropped`;
+//! 9. at most 10 parked per sender and 100 in all, else `full` (7128): no
+//!    room yet is no refusal, so its sender keeps it and tries again;
 //! 10. parked with the sender's name (the snapshot without my nickname) and
 //!     the time → `held`; the first from a sender asks for a toast.
 //!
@@ -43,6 +44,13 @@
 //! from that person, is dropped. Being taken out (`removed`) leaves none —
 //! that person may be invited again. The held shares of one person: its own and its bound account's,
 //! oldest first.
+//!
+//! **What comes before „Annehmen" (7128).** A shared task's photo travels
+//! beside the task. While the task waits here, the photo is taken in when a
+//! waiting share names it (`held_photo_senders`, asked by card 11's sender
+//! binding); `photos` lists them, so they go with a declined or withdrawn
+//! share and the orphan run leaves them. `carrier` names the share an answer
+//! of another member waits behind.
 //!
 //! The gate asks the web for what other cards know at the moment it needs
 //! it (`{"need": …}`; the web answers and asks again), so every check runs
@@ -77,6 +85,11 @@ pub enum Query {
     Get { id: String },
     FromPerson { person: String, bound: Vec<bool> },
     MemberAnswer { kind: String, member: bool },
+    /// 7128: the photos the waiting shares name, `[{share, task, photo}]`.
+    Photos {},
+    /// 7128: the id of the waiting share that carries this task, or `null` —
+    /// the task itself, else a list that brings it or is named beside it.
+    Carrier { task: String, list: Option<String> },
     /// `isSenderMyGuardian` — `guardians` JSON text `[{id, anchored, proven}]`.
     Guardian { child: bool, guardians: String },
     /// `isMyGuardianDevice(signer)` — proofs against the signer; `signer`
@@ -112,6 +125,8 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
             bound: m.list("bound")?.into_iter().map(|b| b.as_bool().ok_or("`bound` holds a non-boolean")).collect::<Result<_, _>>()?,
         },
         "memberAnswer" => Query::MemberAnswer { kind: m.string("kind")?, member: m.bool("member")? },
+        "photos" => Query::Photos {},
+        "carrier" => Query::Carrier { task: m.string("taskId")?, list: m.opt_string("listId")? },
         "guardian" => Query::Guardian { child: m.bool("child")?, guardians: m.string("guardians")? },
         "device" => Query::Device { signer: m.string("signer")?, child: m.bool("child")?, guardians: m.string("guardians")? },
         "claimed" => Query::Claimed { id: m.string("id")?, rosters: m.string("rosters")? },
@@ -130,6 +145,76 @@ pub fn action_of(op: &str, m: &mut Members) -> Result<Action, String> {
         "save" => Action::Save { list: m.string("list")? },
         other => return Err(format!("people action: unknown variant `consent.{other}`")),
     })
+}
+
+// ── what a waiting share carries (7128) ─────────────────────────────────────
+
+/// The tasks a waiting share brings: its own, or a list's entries. A payload
+/// that does not read brings none.
+fn tasks_of(share: &Jv) -> Vec<&Jv> {
+    let Some(msg) = share.get("payload").and_then(|p| p.get("msg")) else { return Vec::new() };
+    match share.get("kind") {
+        Some(k) if k.is_str("task") => msg.get("task").into_iter().collect(),
+        Some(k) if k.is_str("task_list") => match msg.get("list").and_then(|l| l.get("items")) {
+            Some(Jv::Arr(items)) => items.iter().collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+fn list_at<'a>(o: &'a Jv, k: &str) -> &'a [Jv] {
+    match o.get(k) {
+        Some(Jv::Arr(a)) => a,
+        _ => &[],
+    }
+}
+
+fn names_photo(task: &Jv, photo: &Jv) -> bool {
+    list_at(task, "photos").iter().any(|p| p.get("attachmentId").is_some_and(|id| id.strict_eq(photo)))
+}
+
+/// 7128: whose photo `photo` a task that still waits for „Annehmen" takes in:
+/// who shared it, its creator and its members. `None` when no waiting share
+/// brings that task with exactly this photo, so nothing else gets a buffer.
+pub fn held_photo_senders(cx: &Context, task: &Jv, photo: &Jv) -> Option<Vec<Jv>> {
+    for share in &read_list(cx, &keys::AREGOLAND_PENDING_SHARES) {
+        for t in tasks_of(share) {
+            if !t.get("id").is_some_and(|id| id.strict_eq(task)) || !names_photo(t, photo) {
+                continue;
+            }
+            let members = list_at(t, "invitedMembers").iter().filter_map(|m| m.get("deviceId"));
+            return Some(share.get("fromDeviceId").into_iter().chain(t.get("invitedBy")).chain(members).filter(|d| d.truthy()).cloned().collect());
+        }
+    }
+    None
+}
+
+fn held_photos(cx: &Context) -> Vec<Jv> {
+    let mut out = Vec::new();
+    for share in &read_list(cx, &keys::AREGOLAND_PENDING_SHARES) {
+        for t in tasks_of(share) {
+            for photo in list_at(t, "photos").iter().filter_map(|p| p.get("attachmentId")).filter(|p| p.truthy()) {
+                let mut r = Jv::obj();
+                for (k, v) in [("share", share.get("id")), ("task", t.get("id")), ("photo", Some(photo))] {
+                    r.set(k, v.cloned().unwrap_or(Jv::Null));
+                }
+                out.push(Jv::Obj(r));
+            }
+        }
+    }
+    out
+}
+
+fn carrier(cx: &Context, task: &str, list: Option<&str>) -> Result<Option<String>, CoreError> {
+    let held = read_list(cx, &keys::AREGOLAND_PENDING_SHARES);
+    for id in std::iter::once(share_id("task", task)).chain(list.map(|l| share_id("task_list", l))) {
+        if find(&held, &id)?.is_some() {
+            return Ok(Some(id));
+        }
+    }
+    let brings = held.iter().find(|s| tasks_of(s).iter().any(|t| t.get("id").is_some_and(|id| id.is_str(task))));
+    Ok(brings.map(|s| kind_text(s.get("id"))))
 }
 
 // ── the stores (`readLocalList` / `writeLocalList`) ─────────────────────────
@@ -425,7 +510,8 @@ fn gate(cx: &Context, input: &Jv, ans: &Answers, now: f64) -> Result<Result<Valu
         }
     }
     if from_sender >= MAX_PENDING_PER_SENDER || list.len() >= MAX_PENDING_TOTAL {
-        return Ok(Ok(done("dropped", false, None)));
+        // 7128: no room yet is no refusal — its sender keeps it until something here is answered.
+        return Ok(Ok(done("full", false, None)));
     }
     let name = match ans.0.get("name") {
         Some(Jv::Str(n)) => Jv::Str(n.clone()),
@@ -479,6 +565,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             out.sort_by(|a, b| at(a).partial_cmp(&at(b)).unwrap_or(std::cmp::Ordering::Equal));
             json!(Jv::Arr(out).text())
         }
+        Query::Photos {} => json!(Jv::Arr(held_photos(cx)).text()),
+        Query::Carrier { task, list } => json!(carrier(cx, &task, list.as_deref())?),
         Query::MemberAnswer { kind, member } => json!(group_member_answer(&kind, member)),
         Query::Guardian { child, guardians: g } => json!(is_my_guardian(child, &guardians(&g)?)),
         Query::Device { signer, child, guardians: g } => {

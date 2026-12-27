@@ -7,6 +7,7 @@ import eu.aregoland.app.day.TaskAnswers
 import eu.aregoland.app.day.TaskSend
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.provenOn
+import eu.aregoland.app.people.HeldShares
 import eu.aregoland.app.people.ShareGate
 import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.app.people.myDeviceId
@@ -89,6 +90,12 @@ class TaskInbox(
 
     /** A state, a withdrawal, a leave, a report or a decision on something that is here. */
     private fun change(type: String, room: String, peer: String?, p: JSONObject): String {
+        // 7128: its task still waits for „Annehmen" — kept and taken right after it; before, a „done" was acknowledged and lost.
+        val task = p.member("taskId") as? String
+        if (type in ANSWERS && task != null && tasks.store.task(task) == null) {
+            val key = listOf(type, peer, task, p.member("deviceId") ?: p.member("memberDeviceId"), p.member("date"), p.member("cancel") != null).joinToString("|")
+            if (HeldShares.keep(core, task, p.member("listId") as? String, key) { tasks.take(type, p, peer) }) return notYet(room, "$type: its task waits for my yes")
+        }
         val done = tasks.take(type, p, peer)
         val ok = if (type == "task_invite_decline") tasks.leaveFiled(done) else done != false
         return if (ok) filed(room, type) else notYet(room, "$type: sender not proven or nothing here to change ($done)")
@@ -115,6 +122,7 @@ class TaskInbox(
         return when (shares.gate(share, payload, tasks.known(kind, payload), core.provenOn(peer))) {
             "apply" -> null
             "held" -> filed(room, "$kind (waits for my yes)")
+            "full" -> notYet(room, "$kind: too much waits for my yes already")
             else -> never(room, "$kind: declined before or not taken from this sender")
         }
     }
@@ -145,6 +153,8 @@ class TaskInbox(
 
     private companion object {
         const val TAG = "TaskInbox"
+        /** What a member says about a task; a withdrawal ends the waiting share itself. */
+        val ANSWERS = setOf("task_status_update", "task_list_item_status", "task_invite_decline", "task_approval_report", "task_approval_decision")
         /** The packet table's handlers (card 0 `packetrx`) and the packet each takes. */
         val TYPES = mapOf(
             "taskInviteCb" to "task_invite",

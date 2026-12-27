@@ -151,6 +151,60 @@ export interface ShareHandler {
   onDecline?: (payload: unknown) => void;
 }
 
+/** 7128: what the waiting shares brought here before their yes — each task's photo by its id. */
+export function heldPhotos(): { share: string; task: string; photo: string }[] {
+  return JSON.parse(ask<string>("photos")) as { share: string; task: string; photo: string }[];
+}
+
+let dropPhotos: ((tasks: string[]) => void) | null = null;
+
+/** 7128: how the photos of a declined or withdrawn share's tasks are deleted (the attachment store is not this file's). */
+export function onHeldPhotosGone(fn: (tasks: string[]) => void): void {
+  dropPhotos = fn;
+}
+
+/** Runs what ends a waiting share without a yes; the photos of its tasks go with it. */
+function endingShare<T>(id: string, end: () => T): T {
+  const had = heldPhotos().filter((p) => p.share === id).map((p) => p.task);
+  const r = end();
+  if (getPendingShare(id)) return r;
+  behind.delete(id);
+  if (had.length > 0) dropPhotos?.([...new Set(had)]);
+  return r;
+}
+
+// ── What comes behind a waiting share (7128) ─────────────────────────────────
+
+/** Per waiting share: the answers of others to it, by what they are about. Of this run only — no receipt goes out, so the sender still has each. */
+const behind = new Map<string, Map<string, () => void>>();
+const BEHIND_CAP = 100;
+
+/**
+ * An answer of another member (a state, a decision) for a task that still waits
+ * for „Annehmen": kept until then and taken right after it, instead of only
+ * with its sender's next try. `key` names what it is about; a newer one
+ * replaces it. True when a waiting share carries the task: no receipt then.
+ */
+export function keepBehindShare(taskId: string, listId: string | undefined, key: string, take: () => void): boolean {
+  const id = ask<string | null>("carrier", { taskId, ...(listId ? { listId } : {}) });
+  if (!id) return false;
+  const kept = behind.get(id) ?? new Map<string, () => void>();
+  kept.delete(key);
+  if (kept.size >= BEHIND_CAP) return true;
+  kept.set(key, take);
+  behind.set(id, kept);
+  return true;
+}
+
+/** The share was taken over: now what waited behind it. */
+function takeBehind(id: string): void {
+  const kept = behind.get(id);
+  behind.delete(id);
+  for (const take of kept?.values() ?? []) {
+    try { take(); } catch (err) { console.warn("[share-consent] an answer behind the share was not taken", err); }
+  }
+}
+
 const handlers = new Map<ShareKind, ShareHandler>();
 
 /** Ein Feature registriert, wie es Geteiltes übernimmt und wann es bereits bekannt ist. */
@@ -230,6 +284,10 @@ export function pendingSharesFromPerson(personDeviceId: string): PendingShare[] 
  * knows nothing under this id.
  */
 export function withdrawHeldShare(kind: ShareKind, objectId: string, transportPeerId: string | null, origin?: string): boolean {
+  return endingShare(shareIdOf(kind, objectId), () => withdrawHeld(kind, objectId, transportPeerId, origin));
+}
+
+function withdrawHeld(kind: ShareKind, objectId: string, transportPeerId: string | null, origin?: string): boolean {
   const answers: Record<string, unknown> = {};
   for (let round = 0; round < 3; round++) {
     const r = act<{ done?: boolean; saved?: boolean; need?: string; from?: string }>("withdraw", { kind, objectId, peer: transportPeerId, ...(origin ? { origin } : {}), answers: JSON.stringify(answers) });
@@ -396,7 +454,8 @@ export function childInviteGoesToGuardian(kind: ShareKind, objectId: string): bo
 
 // ── Das Gate ─────────────────────────────────────────────────────────────────
 
-export type GateResult = "apply" | "held" | "dropped";
+/** `full` (7128): too much waits here already — no refusal, the sender keeps it and tries again. */
+export type GateResult = "apply" | "held" | "dropped" | "full";
 
 /**
  * Entscheidet beim Empfang, ob das Geteilte sofort übernommen (`apply`),
@@ -404,7 +463,8 @@ export type GateResult = "apply" | "held" | "dropped";
  * steht im Kern (`consent.rs`): bekannt von einem bewiesenen Absender, eigenes
  * Konto, eigener Verwalter, Ablehn-Notiz, Kindersperre, Gruppen-Bereich eines
  * Mitglieds (3212j; ein Termin fragt, 4175), Serien-Stück, die geparkte Frage
- * (nur derselbe Absender ergänzt), die Deckel (10 je Absender, 100 insgesamt).
+ * (nur derselbe Absender ergänzt), die Deckel (10 je Absender, 100 insgesamt:
+ * `full`, der Absender behält es).
  *
  * Voraussetzung: der Aufrufer hat Absender-Bindung + Feature-Mitgliedschaft
  * bereits geprüft, damit kein gefälschtes Paket geparkt wird.
@@ -490,6 +550,7 @@ export function acceptPendingShareResult(id: string): AcceptResult {
   }
   try { handler.onAccept?.(share.payload); } catch { /* übernommen ist es; die Rückmeldung holt der Absender nach */ }
   removePendingShare(id);
+  takeBehind(id);
   return "accepted";
 }
 
@@ -510,7 +571,7 @@ export function declinePendingShare(id: string): boolean {
     if (err instanceof CoreNotReady) return false;
     throw err;
   }
-  saved(act<{ saved: boolean }>("decline", { id }));
+  endingShare(id, () => saved(act<{ saved: boolean }>("decline", { id })));
   return true;
 }
 
@@ -560,15 +621,17 @@ export function reconcilePendingShares(stands: () => boolean = cardsReady, by: R
     return;
   }
   const keep: PendingShare[] = [];
-  let changed = false;
+  const taken: string[] = [];
   const locked = isChildLocked();
   for (const s of list) {
     try {
-      if (takeKnownShare(s, locked, by)) { changed = true; continue; }
+      if (takeKnownShare(s, locked, by)) { taken.push(s.id); continue; }
     } catch (err) {
       console.warn(`[share] a waiting ${s.kind} share could not be checked`, err);
     }
     keep.push(s);
   }
-  if (changed) saved(act<{ saved: boolean }>("save", { list: JSON.stringify(keep) }));
+  if (taken.length === 0) return;
+  saved(act<{ saved: boolean }>("save", { list: JSON.stringify(keep) }));
+  taken.forEach(takeBehind);
 }

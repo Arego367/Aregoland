@@ -232,13 +232,13 @@ import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMemb
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetItemMalformed, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
-import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf } from "@/app/lib/share-consent";
+import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf, heldPhotos, keepBehindShare, onHeldPhotosGone } from "@/app/lib/share-consent";
 import { holdCalendarInviteForGuardian } from '@/app/lib/calendar-guardian-hold';
 import { decideCalendarInviteGate } from "@/app/lib/calendar-invite-gate";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
-import { fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { deleteAttachmentsForGroup, fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, flushFamilyRoundPendingQueue, removeFamilyRoundByAckIds } from "@/app/lib/family-round";
@@ -273,7 +273,7 @@ import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, knownKind, quietAfterFor, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import {
   DECLINE_NO_TASK_WHY, FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, RESYNC_PART_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
+  SHARE_FULL_WHY, SHARE_WAITS_WHY, AREA_SWITCH_NOT_ALLOWED_WHY, AREA_SWITCH_NOT_PLACED_WHY, RESTORE_ASK_NOT_NOTED_WHY, RESTORE_INCOMPLETE_WHY, RESTORE_NOT_ASKED_WHY, RESYNC_PART_WHY, CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, MEAL_SUGGESTION_NOT_PLACED_WHY, MEAL_SUGGESTION_STRANGER_WHY, circleNotPlacedWhy, MOMENT_UNBOUND_WHY, MOMENT_UNKNOWN_SENDER_WHY, MOMENT_TOMBSTONED_WHY, MOMENT_NOT_MINE_WHY, MOMENT_MALFORMED_WHY, MOMENT_NOT_STORED_WHY, CIRCLE_REFUSED_WHY, CIRCLE_STORE_FULL_WHY, CIRCLE_WAITS_FOR_CREATOR_WHY, MOMENT_REACTION_NO_MOMENT_WHY, MOMENT_REACTION_WAITS_WHY, shareGateVerdict,
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_CATCH_UP_NOT_MEMBER_WHY, TIMELINE_CATCH_UP_UNKNOWN_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
@@ -361,6 +361,18 @@ function accumulateByKey(keyOf: (x: unknown) => string) {
     for (const x of (incoming as { items: unknown[] }).items) map.set(keyOf(x), x);
     return { items: [...map.values()] };
   };
+}
+// 7128: the photos of a waiting task lie here before its yes; with a no or a
+// withdrawal they go, unless the task is here or still waits in another share.
+onHeldPhotosGone((tasks) => {
+  void whenCards().then(() => {
+    const kept = new Set([...loadTasks().map((t) => t.id), ...heldPhotos().map((p) => p.task)]);
+    for (const id of tasks) if (!kept.has(id)) void deleteAttachmentsForGroup(id).catch(() => {});
+  }).catch(() => { /* the orphan run takes them */ });
+});
+/** 7128: an answer to a task that is not here but waits for „Annehmen" — before, a „done" was acknowledged and lost. */
+function waitsForItsTask(taskId: string, listId: string | undefined, key: string, take: () => void): boolean {
+  return !loadTasks().some((t) => t.id === taskId) && keepBehindShare(taskId, listId, key, take);
 }
 registerShareHandler("shopping_list", {
   // 2944f #1: „bekannt" ist der ABSENDER, nicht ich — er steht als aktives
@@ -2872,6 +2884,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // a trace, and a parked invitation read like a lost one in the report.
       logDiag('day', 'calendar invite ←', `room=${shortId(roomId)} gate=${gate === 'apply' ? 'applied' : gate}`);
       if (gate === 'held') return FILED;
+      if (gate === 'full') return notYetFiled(SHARE_FULL_WHY);
       if (gate === 'dropped') return neverFiled(
         'Diese Einladung ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Dieselbe Einladung fiele beim zweiten Mal genauso.',
       );
@@ -3196,6 +3209,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       const gate = gateIncomingShare({ kind: 'task', objectId: msg.task.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.task.title ?? '', payload: { msg, peerId, asDeviceId: me.deviceId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+      if (gate === 'full') return notYetFiled(SHARE_FULL_WHY);
       if (gate === 'dropped') return neverFiled(
         'Diese Aufgabe ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
@@ -3841,6 +3855,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // nach Annehmen; bin ich schon Mitglied (isKnown), fließen Änderungen ohne Abfrage.
         const gate = gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } });
         if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+        if (gate === 'full') return notYetFiled(SHARE_FULL_WHY);
         if (gate !== 'apply') return neverFiled(SHOPPING_DROPPED_WHY);
         applyDirectShoppingList(payload, scope);
         return FILED;
@@ -4050,7 +4065,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      if (!handleTaskStatusUpdate(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+      const line = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (waitsForItsTask(msg.taskId, undefined, `status|${line}|${msg.deviceId}|${msg.date ?? ''}|${msg.cancel ? 'cancel' : ''}`, () => { handleTaskStatusUpdate(msg, line); })) return notYetFiled(SHARE_WAITS_WHY);
+      if (!handleTaskStatusUpdate(msg, line)) {
         // 1844: `false` heisst Absender nicht belegt ODER ein `done`, das der
         // Freigabe-Riegel nur vom Urheber-Konto annimmt (5.60). Das erste kann
         // sich ändern, das zweite ist eine Regel — im Zweifel keine Quittung
@@ -4117,7 +4134,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // jüngerer Eintrag steht, oder die Aufgabe wurde hier gelöscht. Nur ein
       // unbelegter Absender und eine Aufgabe ohne Lösch-Notiz warten; die
       // Zeile nennt, welcher der beiden Fälle galt.
-      const outcome = handleTaskInviteDecline(msg, getPeerIdFromRoomId(roomId, me.deviceId));
+      const line = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (waitsForItsTask(msg.taskId, undefined, `leave|${line}|${msg.deviceId}`, () => { handleTaskInviteDecline(msg, line); })) return notYetFiled(SHARE_WAITS_WHY);
+      const outcome = handleTaskInviteDecline(msg, line);
       if (declineFiled(outcome)) return FILED;
       return notYetFiled(outcome === "unproven" ? SENDER_UNPROVEN_WHY : DECLINE_NO_TASK_WHY);
     });
@@ -4133,7 +4152,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 1975: erst ablegen, dann melden — und quittiert wird das Ablegen. Der
       // eigene Absender-Zweig darunter unterdrückt nur den PUSH; er ist keine
       // Aussage darüber, ob die Meldung liegt.
-      if (!handleTaskApprovalReport(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+      const line = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (waitsForItsTask(msg.taskId, undefined, `report|${line}|${msg.deviceId}|${msg.date ?? ''}`, () => { handleTaskApprovalReport(msg, line); })) return notYetFiled(SHARE_WAITS_WHY);
+      if (!handleTaskApprovalReport(msg, line)) {
         return notYetFiled(APPROVAL_NOT_APPLIED_WHY);
       }
       if (me.deviceId !== msg.deviceId) {
@@ -4155,7 +4176,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+      const line = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (waitsForItsTask(msg.taskId, undefined, `decision|${line}|${msg.memberDeviceId}|${msg.date ?? ''}`, () => { handleTaskApprovalDecision(msg, line); })) return notYetFiled(SHARE_WAITS_WHY);
+      if (!handleTaskApprovalDecision(msg, line)) {
         return notYetFiled(APPROVAL_NOT_APPLIED_WHY);
       }
       // Wie oben: der Zweig darunter entscheidet nur, wer den Push bekommt.
@@ -4188,6 +4211,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
       const gate = gateIncomingShare({ kind: 'task_list', objectId: msg.listId, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title ?? '', payload: { msg, peerId, asDeviceId: me.deviceId } });
       if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
+      if (gate === 'full') return notYetFiled(SHARE_FULL_WHY);
       if (gate === 'dropped') return neverFiled(
         'Diese Liste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.',
       );
@@ -4216,7 +4240,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await whenCards();
       const me = ownIdentityForRoom(roomId);
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
-      if (!handleTaskListItemStatus(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+      const line = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (waitsForItsTask(msg.taskId, msg.listId, `item|${line}|${msg.taskId}|${msg.deviceId}|${msg.date ?? ''}`, () => { handleTaskListItemStatus(msg, line); })) return notYetFiled(SHARE_WAITS_WHY);
+      if (!handleTaskListItemStatus(msg, line)) {
         // Wie beim Aufgaben-Status: nicht belegt oder Freigabe-Riegel.
         return notYetFiled(
           `Der Eintrags-Status ist hier nicht übernommen: ${SENDER_UNPROVEN_WHY} Oder eine Erledigung auf einer Freigabe-Aufgabe kam nicht vom Urheber-Konto.`,

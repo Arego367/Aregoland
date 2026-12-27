@@ -21,13 +21,15 @@
 //!
 //! What it asks the web (`ask.rs`): whether two ids are one account (card 4)
 //! and a shared task's allowed ids (`taskAllowed`: the task store lives in
-//! the cards module; `null` when the task is not here). The line's peer is
+//! the cards module; `null` when the task is not here; then the shares that
+//! wait for „Annehmen" are read, card 4 `consent`). The line's peer is
 //! the web's (the pair room's other side).
 
 use serde_json::Value;
 
 use super::ask::{Ask, Halt, Run};
 use super::groups;
+use crate::cards::people::consent;
 use crate::cards::cooking::jsx;
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
@@ -143,7 +145,10 @@ fn admit(cx: &Context, ask: &mut Ask, info: &Jv, peer: Option<&Jv>) -> Run<bool>
     let group = info.get("groupId");
     if info.get("scope").is_some_and(|s| s.is_str("task")) {
         // The task store's answer: its invited members' ids and its author.
-        let Some(allowed) = ask.task_allowed(group)? else { return Ok(false) };
+        // 7128: a task not here yet may wait for „Annehmen" — a photo it names
+        // comes in now, or it would be missing until the sender tries again.
+        let held = || group.zip(info.get("attachmentId")).and_then(|(task, photo)| consent::held_photo_senders(cx, task, photo));
+        let Some(allowed) = ask.task_allowed(group)?.or_else(held) else { return Ok(false) };
         let mut any = false;
         for id in &allowed {
             any = any || same(id, sender) || proven(ask, Some(id), sender);

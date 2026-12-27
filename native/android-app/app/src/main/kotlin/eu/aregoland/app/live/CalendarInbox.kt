@@ -141,6 +141,7 @@ class CalendarInbox(
                 Log.i(TAG, "${room.takeLast(8)} invite filed (waits for my yes)")
                 return "yes"
             }
+            "full" -> return notYet(room, "invite: too much waits for my yes already")
             else -> return never(room, "invite: declined before or not taken from this sender")
         }
 

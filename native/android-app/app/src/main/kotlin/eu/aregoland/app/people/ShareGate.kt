@@ -35,7 +35,8 @@ class ShareGate(
     }
 
     /**
-     * `apply` (in at once), `held` (waits for „Annehmen") or `dropped`. [share]
+     * `apply` (in at once), `held` (waits for „Annehmen"), `dropped` or `full`
+     * (7128: too much waits already, its sender keeps it). [share]
      * is what it is, from whom and its title, [payload] what would be stored, [known]
      * whether it is stored already.
      */
@@ -81,7 +82,10 @@ class ShareGate(
      * away, 4477adi) is filed too, and what was deleted is dropped should it
      * still come; [origin] `removed` leaves no such note.
      */
-    fun withdraw(kind: String, objectId: String, peer: String?, origin: String?, proven: (String) -> Boolean): Boolean {
+    fun withdraw(kind: String, objectId: String, peer: String?, origin: String?, proven: (String) -> Boolean): Boolean =
+        HeldShares.ending(core, "$kind:$objectId") { takeBack(kind, objectId, peer, origin, proven) }
+
+    private fun takeBack(kind: String, objectId: String, peer: String?, origin: String?, proven: (String) -> Boolean): Boolean {
         val answers = JSONObject()
         repeat(3) {
             val r = act(JSONObject().put("op", "withdraw").put("kind", kind).put("objectId", objectId)

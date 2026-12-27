@@ -738,6 +738,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.list-chat", "calendar", &[], &["5.51"], &["empty", "shown", "older", "folded", "send", "several"], None),
     // 4477sw: a task for others as its page writes it (core `own_task.rs`), its own test records only, nothing is sent.
     row("calendar.task-share", "calendar", &[], &["5.39", "5.41", "5.45", "5.66"], &["make", "people", "alone", "list", "viewers", "turns", "visible", "photos", "refused", "private"], None),
+    // 7128: a shared task's photo and the answers of others that come while it waits for „Annehmen" are here right after it; made-up people, nothing is sent.
+    row("calendar.held-photo", "calendar", &[], &["4.81", "5.39", "5.60", "11.20"], &["photo", "list", "answers", "declined", "full"], None),
     // 4477vi: what the creator of a shared task or list sees of it on its way — the X, „Erneut senden" and the withdrawn line; made-up ids, one test snapshot, nothing is sent.
     row("calendar.task-signs", "calendar", &[], &["5.41"], &["mine", "line", "again", "withdrawn", "place"], None),
     // 4477uq: a person's own tap on a shared task — what it stores and who hears of it (core `own_answer.rs`), its own test records only, nothing is sent.

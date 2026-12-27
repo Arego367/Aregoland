@@ -57,6 +57,7 @@ class ShoppingInbox(
                 "yes" to "filed"
             }
             "held" -> "yes" to "waits for my yes"
+            "full" -> "not-yet" to "too much waits for my yes already"
             else -> "never" to "declined before or not taken from this sender"
         }
     }
