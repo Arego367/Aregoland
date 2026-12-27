@@ -12330,6 +12330,17 @@
             "old": "Alte Einträge gehen, wer später entscheiden darf, bekommt sie wieder"
           }
         },
+        "storage-access": {
+          "title": "Haus-Wolke: Speicherzugang auf jedem eigenen Gerät",
+          "steps": {
+            "holders": "Alle Geräte von Gründer und Verwaltern bekommen den Zugang, sonst keines",
+            "taken": "Ohne Recht oder ohne das Gerät im Konto wird der Zugang entzogen",
+            "founder-second": "Zweites Gerät des Gründers nimmt eine Lösch-Anfrage an, die Datei ist am Speicher weg",
+            "manager-second": "Zweites Gerät eines Verwalters nimmt eine Lösch-Anfrage an, die Datei ist am Speicher weg",
+            "withdrawn": "Nach dem Entzug hat das zweite Gerät keinen Zugang, mit neuem Recht wieder",
+            "member": "Ein einfaches Mitglied fragt nicht danach und kann keinen Zugang unterschieben"
+          }
+        },
         "settings": {
           "title": "Haus-Einstellungen lesen",
           "steps": {

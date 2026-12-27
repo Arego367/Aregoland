@@ -292,10 +292,12 @@ pub fn load_policy(cx: &Context, space: &str) -> Option<Jv> {
 }
 
 pub fn save_policy(cx: &Context, space: &str, text: &str) {
+    super::house_secrets::note_issued(cx, space);
     let _ = write_local(cx, &policy_key(space), text);
 }
 
 pub fn clear_policy(cx: &Context, space: &str) {
+    super::house_secrets::note_issued(cx, space);
     let _ = cx.store.remove(&policy_key(space));
 }
 

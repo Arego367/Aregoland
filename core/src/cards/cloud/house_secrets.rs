@@ -12,7 +12,12 @@
 //! NextCloud `password` — the user cloud's table, `secrets.rs`) travel only
 //! to the house's BRIDGES: the founder's devices and the delegates whose role
 //! the founder still names and whose grant has not run out (the founder's
-//! choice is part `houseKeys`' store). Last write wins on `updatedAt`; a
+//! choice is part `houseKeys`' store). The right belongs to the person (7107):
+//! every device the roster names for them holds the access. Only a founder
+//! device hands it out; it notes to whom (`aregoland_space_storage_holders`),
+//! and when that device or its person no longer may, it is told to drop the
+//! house's secrets — again on every start for 30 days, because nobody answers
+//! that a device that was off has heard it. Last write wins on `updatedAt`; a
 //! fresh choice of this device goes one millisecond after what lies here.
 //! A secret that arrives is taken only from a founder device or a bridge, for
 //! this device, with a readable record whose stamp is at most 5 minutes ahead
@@ -34,6 +39,10 @@ use crate::viewmodel::{Context, CoreError};
 
 pub const POT: &str = "space_folder_secret";
 pub const CHANGED: &str = "aregoland-space-cloud-folder-secrets-changed";
+/// How long a withdrawn device is told again.
+pub const WITHDRAW_REPEAT_MS: f64 = 30.0 * 24.0 * 3_600_000.0;
+/// The capability of the founder's authorisation that every member's device sees.
+const CAP_ROOM_RIGHTS: &str = "assign-room-rights";
 const MAX_TIME_SKEW_MS: f64 = 5.0 * 60.0 * 1000.0;
 /// Providers that need no secret (the desktop slot).
 const SECRETLESS: [&str; 1] = ["aregoland-desktop"];
@@ -228,6 +237,23 @@ impl<'a> Secrets<'a> {
         true
     }
 
+    /// 7107: the access to a house is withdrawn from this device (`None`: to
+    /// every house). No deletion note: the slots still exist, and a device
+    /// that may hold them again gets the same records.
+    pub fn drop_house(&mut self, space: Option<&str>) -> bool {
+        let all = self.all();
+        let kept: Vec<Jv> = all.iter().filter(|r| space.is_some_and(|s| !is(r.get("spaceId"), s))).cloned().collect();
+        if kept.len() == all.len() || !self.write(&kept) {
+            return false;
+        }
+        self.events.push(CHANGED);
+        true
+    }
+
+    fn holds(&self, space: &str) -> bool {
+        self.all().iter().any(|r| is(r.get("spaceId"), space))
+    }
+
     /// `saveLocalIntent`: this device's fresh choice lands one millisecond
     /// after what lies here, and lifts the note.
     pub fn save_intent(&mut self, record: &mut Jv) -> bool {
@@ -396,38 +422,157 @@ pub fn bridges(space: Option<&Jv>, policy: Option<&Jv>, now: f64) -> Vec<String>
     out
 }
 
-/// `isEligibleBridgeRequester`: asked of a founder device by a current delegate.
+/// Every device of the person `device` belongs to, itself first; alone when no member has it.
+fn person(space: &Jv, device: &str) -> Vec<String> {
+    let mut out = vec![device.to_string()];
+    let Some(m) = members(space).into_iter().find(|m| member_has(m, device)) else { return out };
+    let mut add = |d: Option<&Jv>| {
+        let d = d.map(|d| text(Some(d))).unwrap_or_default();
+        if !d.is_empty() && !out.contains(&d) {
+            out.push(d);
+        }
+    };
+    add(m.get("deviceId"));
+    if let Some(Jv::Arr(a)) = m.get("memberDevices").and_then(|d| d.get("devices")) {
+        a.iter().for_each(|d| add(d.get("deviceId")));
+    }
+    out
+}
+
+/// 7107: every device that may hold the storage access — all devices of the
+/// founder and of each current delegate. The others of a person come from the
+/// roster's `memberDevices`, which a device keeps only with that member's
+/// account signature; a house node has no such entry.
+pub fn holders(space: Option<&Jv>, policy: Option<&Jv>, now: f64) -> Vec<String> {
+    let Some(s) = space else { return Vec::new() };
+    let mut out: Vec<String> = Vec::new();
+    for b in bridges(space, policy, now) {
+        for d in person(s, &b) {
+            if d != "aregoland" && !out.contains(&d) {
+                out.push(d);
+            }
+        }
+    }
+    out
+}
+
+/// May this device keep what it was given: the founder's, or its member's role
+/// is still named. A grant that ran out hands on nothing new, but takes nothing.
+fn keeps(space: &Jv, policy: Option<&Jv>, device: &str) -> bool {
+    if founder_device(space, device) {
+        return true;
+    }
+    let Some(m) = members(space).into_iter().find(|m| member_has(m, device)) else { return false };
+    let roles = member_roles(&m);
+    matches!(policy.and_then(|p| p.get("roles")), Some(Jv::Arr(a)) if a.iter().any(|r| roles.contains(&text(Some(r)))))
+}
+
+/// Does this device ask the founder's devices for the storage access: a further
+/// device of the founder (or the founder's with further ones), one with a
+/// usable grant, one that holds the access (it may have been withdrawn while it
+/// was off), or a device of a person whose authorisation the house record names.
+pub fn asks(space: Option<&Jv>, me: &str, has_grant: bool, holds: bool, now: f64) -> bool {
+    let Some(s) = space.filter(|s| s.get("founderId").is_some_and(Jv::truthy)) else { return false };
+    if me.is_empty() {
+        return false;
+    }
+    let mine = person(s, me);
+    if founder_device(s, me) {
+        return mine.len() > 1 || !is(s.get("founderId"), me);
+    }
+    has_grant || holds || matches!(s.get("roleDelegations"), Some(Jv::Arr(a)) if a.iter().any(|d| {
+        mine.contains(&text(d.get("delegate_device_id")))
+            && matches!(d.get("expires_at"), Some(Jv::Num(e)) if *e > now)
+            && matches!(d.get("capabilities"), Some(Jv::Arr(c)) if c.iter().any(|c| c.is_str(CAP_ROOM_RIGHTS)))
+    }))
+}
+
+// ── whom this device gave the access (7107) ─────────────────────────────────
+
+fn given_list(cx: &Context) -> Vec<Jv> {
+    match read_local(cx, &keys::AREGOLAND_SPACE_STORAGE_HOLDERS).and_then(|t| Jv::parse(&t)) {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
+fn given_write(cx: &Context, list: Vec<Jv>) -> bool {
+    write_local(cx, &keys::AREGOLAND_SPACE_STORAGE_HOLDERS, &Jv::Arr(list).text())
+}
+
+/// Notes that these devices were given the access; one noted before stays as it is.
+pub fn note_given(cx: &Context, space: &str, devices: &[String]) -> bool {
+    let mut list = given_list(cx);
+    let before = list.len();
+    for d in devices.iter().filter(|d| !d.is_empty() && *d != "aregoland") {
+        if list.iter().any(|r| is(r.get("spaceId"), space) && is(r.get("deviceId"), d)) {
+            continue;
+        }
+        let mut o = Jv::obj();
+        o.set("spaceId", Jv::s(space));
+        o.set("deviceId", Jv::s(d));
+        list.push(Jv::Obj(o));
+    }
+    list.len() == before || given_write(cx, list)
+}
+
+/// The founder's choice is about to change: whoever it was issued to is noted first.
+pub fn note_issued(cx: &Context, space: &str) {
+    if let Some(Jv::Arr(a)) = load_policy(cx, space).as_ref().and_then(|p| p.get("issuedDeviceIds")) {
+        let ids: Vec<String> = a.iter().map(|d| text(Some(d))).collect();
+        note_given(cx, space, &ids);
+    }
+}
+
+/// On a founder device: who no longer may hold the access is marked and
+/// returned, on every call for 30 days; who may again loses the mark.
+pub fn withdraw(cx: &Context, space_id: &str, space: Option<&Jv>, me: &str, now: f64) -> Vec<String> {
+    let Some(s) = space.filter(|s| founder_device(s, me)) else { return Vec::new() };
+    note_issued(cx, space_id);
+    let policy = load_policy(cx, space_id);
+    let before = given_list(cx);
+    let (mut out, mut list) = (Vec::new(), Vec::new());
+    for r in &before {
+        let device = text(r.get("deviceId"));
+        if !is(r.get("spaceId"), space_id) {
+            list.push(r.clone());
+            continue;
+        }
+        let had = r.get("goneSince").cloned();
+        let mut o = Jv::obj();
+        o.set("spaceId", Jv::s(space_id));
+        o.set("deviceId", Jv::s(&device));
+        if device != me && !keeps(s, policy.as_ref(), &device) {
+            let since = match had {
+                Some(Jv::Num(n)) => n,
+                _ => now,
+            };
+            if now - since > WITHDRAW_REPEAT_MS {
+                continue;
+            }
+            o.set("goneSince", Jv::Num(since));
+            out.push(device);
+        }
+        list.push(Jv::Obj(o));
+    }
+    if Jv::Arr(list.clone()).text() != Jv::Arr(before).text() {
+        given_write(cx, list);
+    }
+    out
+}
+
+/// `isEligibleBridgeRequester`: asked of a founder device by a device that may hold the access.
 pub fn eligible(space: Option<&Jv>, policy: Option<&Jv>, requester: &str, me: &str, now: f64) -> bool {
     if requester.is_empty() || requester == "aregoland" || requester == me {
         return false;
     }
     let Some(s) = space.filter(|s| s.get("founderId").is_some_and(Jv::truthy)) else { return false };
-    if !founder_device(s, me) {
-        return false;
-    }
-    let Some(p) = policy else { return false };
-    policy_live(p, now) && current_delegate(s, p, requester)
+    founder_device(s, me) && holders(Some(s), policy, now).iter().any(|d| d == requester)
 }
 
-/// `maySendSecrets`: a founder device or a bridge.
+/// `maySendSecrets`: a device that may hold them.
 pub fn may_send(space: Option<&Jv>, policy: Option<&Jv>, sender: &str, now: f64) -> bool {
-    let Some(s) = space else { return false };
-    if sender.is_empty() {
-        return false;
-    }
-    founder_device(s, sender) || bridges(Some(s), policy, now).iter().any(|b| b == sender)
-}
-
-/// The stale delegates of `revokeStaleBridges` (asked on a founder device).
-pub fn stale(space: Option<&Jv>, policy: Option<&Jv>, me: &str) -> Vec<String> {
-    let (Some(s), Some(p)) = (space, policy) else { return Vec::new() };
-    if !founder_device(s, me) {
-        return Vec::new();
-    }
-    match p.get("issuedDeviceIds") {
-        Some(Jv::Arr(a)) => a.iter().map(|d| text(Some(d))).filter(|d| !d.is_empty() && !current_delegate(s, p, d)).collect(),
-        _ => Vec::new(),
-    }
+    !sender.is_empty() && holders(space, policy, now).iter().any(|b| b == sender)
 }
 
 // ── an arriving message ─────────────────────────────────────────────────────
@@ -437,11 +582,13 @@ pub enum Verdict {
     Drop,
     Request,
     Remove { id: String, at: f64 },
+    /// The access to the whole house is withdrawn from this device (7107).
+    Withdrawn,
     Upsert { id: String },
 }
 
 /// `applyIncomingSpaceFolderProviderSecret` up to the unwrap.
-pub fn verdict(message: Option<&Jv>, envelope_space: &str, sender: &str, me: &str, is_member: bool, may_send: bool, now: f64) -> Verdict {
+pub fn verdict(message: Option<&Jv>, envelope_space: &str, sender: &str, me: &str, is_member: bool, may_send: bool, space: Option<&Jv>, now: f64) -> Verdict {
     let Some(m) = message.filter(|m| m.truthy()) else { return Verdict::Drop };
     if !m.get("space_id").is_some_and(Jv::truthy) || envelope_space.is_empty() || !is(m.get("space_id"), envelope_space) {
         return Verdict::Drop;
@@ -454,6 +601,11 @@ pub fn verdict(message: Option<&Jv>, envelope_space: &str, sender: &str, me: &st
     }
     if !is(m.get("recipient_device_id"), me) {
         return Verdict::Drop;
+    }
+    // Only the founder's devices withdraw, and never from the founder's own first one.
+    if is(m.get("op"), "remove") && matches!(m.get("withdrawn"), Some(Jv::Bool(true))) {
+        let founder = space.is_some_and(|s| founder_device(s, sender) && !is(s.get("founderId"), me));
+        return if founder { Verdict::Withdrawn } else { Verdict::Drop };
     }
     let Some(folder) = m.get("folder_id").filter(|f| matches!(f, Jv::Str(s) if !s.is_empty())) else { return Verdict::Drop };
     let Some(pos @ Jv::Num(p)) = m.get("position") else { return Verdict::Drop };
@@ -599,10 +751,15 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             };
             Value::Bool(eligible(space.as_ref(), policy.as_ref(), &req, &me, at))
         }
-        "stale" => {
+        "holders" => {
             let space = house(m)?;
             let policy = load_policy(cx, &s(m, "spaceId")?);
-            json!(stale(space.as_ref(), policy.as_ref(), &s(m, "me")?))
+            json!(holders(space.as_ref(), policy.as_ref(), now))
+        }
+        "asks" => {
+            let (space, id, me) = (house(m)?, s(m, "spaceId")?, s(m, "me")?);
+            let grant = matches!(m.value("hasGrant"), Some(Jv::Bool(true)));
+            Value::Bool(asks(space.as_ref(), &me, grant, st.holds(&id), now))
         }
         "recipients" => {
             let ids = m.strings("ids").map_err(bad)?;
@@ -615,9 +772,10 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             let member = matches!(m.value("senderIsMember"), Some(Jv::Bool(true)));
             let policy = load_policy(cx, &env_space);
             let may = may_send(space.as_ref(), policy.as_ref(), &sender, now);
-            match verdict(message.as_ref(), &env_space, &sender, &me, member, may, now) {
+            match verdict(message.as_ref(), &env_space, &sender, &me, member, may, space.as_ref(), now) {
                 Verdict::Drop => json!({ "action": "drop" }),
                 Verdict::Request => json!({ "action": "request" }),
+                Verdict::Withdrawn => json!({ "action": "withdrawn" }),
                 Verdict::Remove { id, at } => json!({ "action": "remove", "id": id, "at": crate::jsv::jv::num_value(at) }),
                 Verdict::Upsert { id } => json!({ "action": "upsert", "id": id }),
             }
@@ -653,6 +811,23 @@ pub(super) fn act(cx: &Context, op: &str, m: &mut Obj) -> Result<Value, CoreErro
             let position = jv(m, "position")?.unwrap_or(Jv::Null);
             let config = jv(m, "config")?;
             st.set(&space, &folder, &position, &provider, config.as_ref()).map(|r| Value::String(r.text())).unwrap_or(Value::Null)
+        }
+        "dropHouse" => {
+            let space = s(m, "spaceId")?;
+            Value::Bool(st.drop_house(Some(&space)))
+        }
+        "dropAll" => Value::Bool(st.drop_house(None)),
+        "given" => {
+            let space = s(m, "spaceId")?;
+            Value::Bool(note_given(cx, &space, &m.strings("devices").map_err(bad)?))
+        }
+        "forget" => {
+            let space = s(m, "spaceId")?;
+            Value::Bool(given_write(cx, given_list(cx).into_iter().filter(|r| !is(r.get("spaceId"), &space)).collect()))
+        }
+        "withdraw" => {
+            let (space, id, me) = (house(m)?, s(m, "spaceId")?, s(m, "me")?);
+            json!(withdraw(cx, &id, space.as_ref(), &me, now))
         }
         "prune" => {
             let (space, folder) = (s(m, "spaceId")?, s(m, "folderId")?);

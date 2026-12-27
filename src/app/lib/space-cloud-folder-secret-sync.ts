@@ -41,10 +41,10 @@
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
-import { sendSpaceSync } from '@/app/lib/spaces-api';
+import { INBOX_LINE_OPEN_EVENT, sendSpaceSync } from '@/app/lib/spaces-api';
+import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { isSpaceMemberDevice } from '@/app/lib/space-member-gate';
-import { loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 
 import { CAP_MANAGE } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
@@ -60,6 +60,12 @@ const STORE_KEY = localKey("aregoland_space_cloud_folder_secrets", {
 // `houseSecrets`, card 10 10.55); the core names the key itself — declared
 // here for the door list.
 void STORE_KEY;
+const HOLDERS_KEY = localKey("aregoland_space_storage_holders", {
+  stays: "unserved",
+  why: "Welchen Geräten dieses Gründer-Gerät den Speicherzugang eines Hauses gegeben hat, damit es ihn dort wieder entziehen kann.",
+});
+// 7107: written by the core (`house_secrets.rs`), declared here for the door list.
+void HOLDERS_KEY;
 const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { houseSecrets: q });
 /** A question with its closed answer while the cards module loads. */
 const askOr = <T>(q: Record<string, unknown>, whileLoading: T): T => queryCardOr<T, T>(CoreCard.Cloud, { houseSecrets: q }, whileLoading);
@@ -74,6 +80,9 @@ const houseOf = (spaceId: string): string | null => J(loadSpaces().find((sp) => 
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
+
+/** The core announces every change of the store under this name (`CHANGED`). */
+export const STORAGE_ACCESS_CHANGED_EVENT = 'aregoland-space-cloud-folder-secrets-changed';
 
 /** Ein lokal gehaltenes Haus-Anbieter-Geheimnis (nur auf Brücken-Geräten). */
 export interface SpaceFolderProviderSecretRecord {
@@ -109,6 +118,9 @@ export interface SpaceFolderProviderSecretOpMessage {
   folder_id: string;
   position: number;
   recipient_device_id: string;
+  /** 7107, with `remove`: the access to the whole house is withdrawn from this
+   *  device. An older app reads the slot's removal instead. */
+  withdrawn?: true;
   /** ECIES-verpackter JSON-Record (nur bei `op:'upsert'`). */
   wrapped_blob?: string;
   set_by: string;
@@ -220,6 +232,20 @@ export function listBridgeDeviceIds(spaceId: string): string[] {
 }
 
 /**
+ * 7107: every device that may hold the storage access — all devices of the
+ * founder and of each current manager. The right belongs to the person; a
+ * second device without it could decide a delete request but not carry it out.
+ */
+export function storageHolderDeviceIds(spaceId: string): string[] {
+  return askOr<string[]>({ q: 'holders', spaceId, space: houseOf(spaceId) }, []);
+}
+
+/** Noted BEFORE the send: whoever may have the access must be findable to take it back. */
+export function noteGiven(spaceId: string, deviceId: string): void {
+  act({ op: 'given', spaceId, devices: [deviceId] });
+}
+
+/**
  * Is this device STILL a delegated bridge? `issuedDeviceIds` is only rewritten
  * when the founder saves the dialog or the renewal runs — nothing reacts to a
  * removal or a role change. So the list alone kept a kicked member, or one who
@@ -311,6 +337,25 @@ export interface DistributeSpaceSecretResult {
   skippedNoKey: string[];
 }
 
+/** Each device is addressed itself and gets only what is wrapped for it. */
+const TO_ONE = { noFanout: true } as const;
+
+/**
+ * The key a device's copy is wrapped for: the learned one, else (7107) the one
+ * the roster names for a member's further device, which its account signed.
+ */
+async function wrapKeyOf(spaceId: string, deviceId: string): Promise<JsonWebKey> {
+  try {
+    return (await lookupRecipientPublicKey(deviceId)).public_key_jwk;
+  } catch (err) {
+    for (const m of loadSpaces().find((sp) => sp.id === spaceId)?.members ?? []) {
+      const key = m.memberDevices?.devices.find((d) => d.deviceId === deviceId)?.publicKeyJwk;
+      if (key) return key;
+    }
+    throw err;
+  }
+}
+
 /**
  * Wrappt einen Geheimnis-Record per ECIES für genau einen Brücken-Empfänger und
  * pusht ihn live über die Haus-Sync. KEINE Server-Ablage (eiserne Regel).
@@ -339,7 +384,7 @@ async function pushSecretToBridge(
     set_by: setBy,
     set_at: record.updatedAt,
   };
-  const res = await sendSpaceSync(recipientDeviceId, message);
+  const res = await sendSpaceSync(recipientDeviceId, message, TO_ONE);
   if (!res.ok) throw new Error(`space_folder_secret_send_${res.reason ?? 'failed'}`);
 }
 
@@ -354,10 +399,12 @@ async function pushRemovalToBridge(
   position: number,
   recipientDeviceId: string,
   setBy: string,
+  withdrawn?: { still: boolean },
 ): Promise<void> {
   const message: SpaceFolderProviderSecretMessage = {
     kind: 'space-folder-secret',
     op: 'remove',
+    ...(withdrawn ? { withdrawn: true as const } : {}),
     space_id: spaceId,
     folder_id: folderId,
     position,
@@ -365,7 +412,7 @@ async function pushRemovalToBridge(
     set_by: setBy,
     set_at: nowIso(),
   };
-  const res = await sendSpaceSync(recipientDeviceId, message);
+  const res = await sendSpaceSync(recipientDeviceId, message, withdrawn?.still ? { ...TO_ONE, still: true } : TO_ONE);
   if (!res.ok) throw new Error(`space_folder_secret_send_${res.reason ?? 'failed'}`);
 }
 
@@ -385,8 +432,9 @@ export async function distributeSpaceFolderProviderSecret(args: {
   const skippedNoKey: string[] = [];
   for (const recipient of recipients) {
     try {
-      const info = await lookupRecipientPublicKey(recipient);
-      await pushSecretToBridge(record, recipient, info.public_key_jwk, setByDeviceId);
+      const key = await wrapKeyOf(record.spaceId, recipient);
+      noteGiven(record.spaceId, recipient);
+      await pushSecretToBridge(record, recipient, key, setByDeviceId);
       delivered.push(recipient);
     } catch {
       // P-256-Schlüssel noch nicht gelernt o. ä. — kein harter Fehler; folgt, sobald
@@ -541,11 +589,11 @@ export async function distributeSpaceProviderChainSecrets(
 ): Promise<DistributeSpaceSecretResult> {
   const result: DistributeSpaceSecretResult = { delivered: [], skippedNoKey: [] };
   if (!cardsReady()) await whenCards();
-  const bridges = ask<string[]>({ q: 'recipients', ids: listBridgeDeviceIds(spaceId), setBy: setByDeviceId });
+  const bridges = ask<string[]>({ q: 'recipients', ids: storageHolderDeviceIds(spaceId), setBy: setByDeviceId });
   for (const recipient of bridges) {
     let publicKeyJwk: JsonWebKey | null = null;
     try {
-      publicKeyJwk = (await lookupRecipientPublicKey(recipient)).public_key_jwk;
+      publicKeyJwk = await wrapKeyOf(spaceId, recipient);
     } catch {
       // P-256-Schlüssel noch nicht gelernt — diesen Empfänger überspringen; die
       // Verteilung folgt automatisch, sobald beide einmal online waren.
@@ -553,6 +601,7 @@ export async function distributeSpaceProviderChainSecrets(
       continue;
     }
     let allSent = true;
+    noteGiven(spaceId, recipient);
     for (const rec of capture.stored) {
       try { await pushSecretToBridge(rec, recipient, publicKeyJwk, setByDeviceId); } catch { allSent = false; }
     }
@@ -565,56 +614,161 @@ export async function distributeSpaceProviderChainSecrets(
   return result;
 }
 
+/** The house's slots as this device holds them. */
+const slotsOfHouse = (spaceId: string) => safeRead().filter((r) => r.spaceId === spaceId);
+
+/** Who was given the access from here and may no longer hold it (marked in the core's list; empty off a founder device). */
+export function storageAccessGone(spaceId: string, myDeviceId: string): string[] {
+  return act<string[]>({ op: 'withdraw', spaceId, space: houseOf(spaceId), me: myDeviceId });
+}
+
 /**
- * 2949r: Founder side — devices that were handed a manage grant but are no
- * longer a member holding a delegated role leave `issuedDeviceIds`, and each
- * gets a `remove` for every storage slot of the house this device holds. Before,
- * the list was never pruned and an ex-manager kept the storage secrets with
- * nothing telling his device to drop them. A device that ignores the removal
- * still holds what it had: only changing the access at the provider takes it
- * away (Card 10). Best effort; called when the founder opens the house cloud.
+ * 2949r / 7107: Founder side — every device this one gave the access that no
+ * longer may hold it (the role is gone, the member left, the device was taken
+ * off its person's account) is told to drop the house's storage secrets, all
+ * devices of the person alike. Nobody answers that a device that was off heard
+ * it, so it is told again on every start for 30 days (the core keeps the list).
+ * A device that ignores the removal still holds what it had: only changing the
+ * access at the provider takes it away (Card 10). Best effort.
  */
-export async function revokeStaleBridges(spaceId: string, myDeviceId: string): Promise<string[]> {
+export async function withdrawStorageAccess(spaceId: string, myDeviceId: string): Promise<string[]> {
   if (!cardsReady()) await whenCards();
-  // The founder's choice drops the delegates no longer current (the core
-  // says which); each is told the house's slots are gone.
-  const policy = loadDelegationPolicy(spaceId);
-  const stale = ask<string[]>({ q: 'stale', spaceId, space: houseOf(spaceId), me: myDeviceId });
-  if (!policy || stale.length === 0) return [];
-  saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: policy.issuedDeviceIds.filter((d) => !stale.includes(d)) });
-  const slots = safeRead().filter((r) => r.spaceId === spaceId);
-  // 5201f: to whom the removal goes (never this device or the server) is the core's.
-  for (const device of ask<string[]>({ q: 'staleTargets', stale, me: myDeviceId })) {
-    for (const slot of slots) {
-      try { await pushRemovalToBridge(spaceId, slot.folderId, slot.position, device, myDeviceId); } catch { /* offline — gone from the list anyway */ }
-    }
+  const gone = storageAccessGone(spaceId, myDeviceId);
+  for (const device of gone) {
+    const key = `${spaceId}|${device}`;
+    handed.delete(key);
+    // Once per opening of the line; only the first time wakes the device.
+    const before = told.get(key);
+    if (before === lineRound) continue;
+    told.set(key, lineRound);
+    await tellWithdrawn(spaceId, device, myDeviceId, before !== undefined);
   }
-  return stale;
+  return gone;
+}
+/** In which round of the line each withdrawn device was told. */
+const told = new Map<string, number>();
+let lineRound = 0;
+
+async function tellWithdrawn(spaceId: string, device: string, myDeviceId: string, still = false): Promise<void> {
+  for (const slot of slotsOfHouse(spaceId)) {
+    try { await pushRemovalToBridge(spaceId, slot.folderId, slot.position, device, myDeviceId, { still }); } catch { /* off — told again on the next start */ }
+  }
+}
+
+/** 7107: this device was taken off its account — it keeps no house's storage access. */
+export async function dropAllStorageAccess(): Promise<void> {
+  if (!cardsReady()) await whenCards();
+  act({ op: 'dropAll' });
+}
+
+/** Nothing of a house's storage access stays here: neither its secrets nor whom this device gave them. */
+export function forgetStorageAccess(spaceId: string): void {
+  act({ op: 'dropHouse', spaceId });
+  act({ op: 'forget', spaceId });
+}
+
+/** What each device got in this run of the page, so nothing is sent twice. */
+const handed = new Map<string, string>();
+
+/**
+ * 7107: the founder's device gives every device that may hold the access what
+ * it has not had from here yet: a device linked later, a manager's second one.
+ */
+async function handOutStorageAccess(spaceId: string, myDeviceId: string): Promise<void> {
+  if (!isSpaceFounderDevice(spaceId, myDeviceId)) return;
+  const slots = slotsOfHouse(spaceId);
+  if (slots.length === 0) return;
+  const stand = slots.map((r) => `${r.id}|${r.updatedAt}`).sort().join(',');
+  for (const device of ask<string[]>({ q: 'recipients', ids: storageHolderDeviceIds(spaceId), setBy: myDeviceId })) {
+    const key = `${spaceId}|${device}`;
+    if (handed.get(key) === stand) continue;
+    handed.set(key, stand); // set before the send: a second round meanwhile sends nothing twice
+    if (!(await giveAll(spaceId, device, myDeviceId, slots))) handed.delete(key);
+  }
+}
+
+/** Every slot of the house to one device; `false` = not all of it went out. */
+async function giveAll(spaceId: string, device: string, myDeviceId: string, slots: SpaceFolderProviderSecretRecord[]): Promise<boolean> {
+  try {
+    const key = await wrapKeyOf(spaceId, device);
+    noteGiven(spaceId, device);
+    for (const rec of slots) await pushSecretToBridge(rec, device, key, myDeviceId);
+    return true;
+  } catch {
+    return false; // no key or no session yet — the next occasion, or the device asks itself
+  }
+}
+
+/**
+ * 7107: one round for a house — take back, hand out, ask. Each device does
+ * what falls to it: only a founder device takes back and hands out.
+ */
+export async function settleStorageAccess(spaceId: string): Promise<void> {
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
+  if (!me) return;
+  await withdrawStorageAccess(spaceId, me);
+  await handOutStorageAccess(spaceId, me);
+}
+
+let settling: Promise<void> = Promise.resolve();
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+let askToo = false;
+
+function settleSoon(ask: boolean): void {
+  askToo = askToo || ask;
+  if (settleTimer) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    settleTimer = null;
+    const withAsk = askToo;
+    askToo = false;
+    settling = settling.then(async () => {
+      for (const { id } of loadSpaces()) {
+        await settleStorageAccess(id);
+        if (withAsk) await requestSpaceFolderProviderSecrets(id);
+      }
+    }).catch((err) => console.warn('[space-folder-secret] settle', err));
+  }, SETTLE_MS);
+}
+const SETTLE_MS = 3_000;
+
+let wired = false;
+/**
+ * 7107: not only the open house cloud settles who holds the access — also the
+ * start and every return of the line (then this device asks too), and a change
+ * of the houses: a device linked or taken off, a role given or withdrawn.
+ */
+export function initSpaceStorageAccess(): void {
+  if (wired) return;
+  wired = true;
+  window.addEventListener(INBOX_LINE_OPEN_EVENT, () => { lineRound += 1; settleSoon(true); });
+  window.addEventListener(SPACES_CHANGED_EVENT, () => settleSoon(false));
+  window.addEventListener(STORAGE_ACCESS_CHANGED_EVENT, () => settleSoon(false));
+  settleSoon(true);
 }
 
 // ── Catch-up (Offline-Brücke holt das Geheimnis nach) ────────────────────────
 
+/** Whether this device asks at all: the core's rule, with the grant this device keeps. */
+export async function asksForStorageAccess(spaceId: string, me: string): Promise<boolean> {
+  const hasGrant = !!(await loadUsableDelegation(spaceId, me, CAP_MANAGE).catch(() => null));
+  return ask<boolean>({ q: 'asks', spaceId, space: houseOf(spaceId), me, hasGrant });
+}
+
 /**
- * Requester-Seite (524bw): ein Brücken-Gerät, das beim Setzen offline war oder neu
- * installiert wurde, bittet den Gründer um die Haus-Anbieter-Geheimnisse. Beim
- * Öffnen der Haus-Wolke aufrufen (analog `requestSpaceCloudIndex`). Fire-and-forget.
- *
- * Es wird NUR angefragt, wenn dieses Gerät plausibel eine Brücke ist (es hält einen
- * noch gültigen CAP_MANAGE-Nachweis) — sonst wäre es sinnloser Verkehr, den der
- * Gründer ohnehin abweist. Die Anfrage geht direkt an den Gründer (er ist der
- * einzige Antworter). Idempotent: trifft die Antwort ein, mergt sie per LWW.
+ * Requester side (524bw, 7107): a device that may hold the storage access and
+ * was off when it was set, was linked later or was installed anew asks the
+ * founder's devices for it (`sendSpaceSync` reaches each of them). A device
+ * that holds it asks too: if it was withdrawn meanwhile, the answer says so.
+ * Whether this device asks at all is the core's; a plain member never does.
+ * Called on opening the house cloud, at the start and when the line returns.
+ * Idempotent: what comes back merges by last write.
  */
 export async function requestSpaceFolderProviderSecrets(spaceId: string): Promise<void> {
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
-  const space = loadSpaces().find((s) => s.id === spaceId);
-  const founderId = space?.founderId;
-  // Der Gründer hält das Geheimnis selbst — er fragt nicht nach (5201f: the core's).
+  const founderId = loadSpaces().find((s) => s.id === spaceId)?.founderId;
   if (!cardsReady()) await whenCards();
-  if (!founderId || !ask<boolean>({ q: 'secretRequest', founderId, me })) return;
-  // Nur eine echte Brücke fragt (gültiger CAP_MANAGE-Grant) — sonst Verkehr umsonst.
-  const grant = await loadUsableDelegation(spaceId, me, CAP_MANAGE);
-  if (!grant) return;
+  if (!founderId || !(await asksForStorageAccess(spaceId, me))) return;
   const message: SpaceFolderProviderSecretRequestMessage = {
     kind: 'space-folder-secret',
     op: 'request',
@@ -623,9 +777,9 @@ export async function requestSpaceFolderProviderSecrets(spaceId: string): Promis
     ts: nowIso(),
   };
   try {
-    await sendSpaceSync(founderId, message);
+    await sendSpaceSync(founderId, message, { still: true });
   } catch {
-    // Gründer gerade offline — der Catch-up folgt beim nächsten Öffnen.
+    // Kein Gründer-Gerät erreichbar — der Catch-up folgt bei der nächsten Gelegenheit.
   }
 }
 
@@ -641,23 +795,13 @@ async function respondToSecretRequest(
   requesterId: string,
   myDeviceId: string,
 ): Promise<void> {
-  if (!isEligibleBridgeRequester(spaceId, requesterId, myDeviceId)) return;
-  let publicKeyJwk: JsonWebKey;
-  try {
-    publicKeyJwk = (await lookupRecipientPublicKey(requesterId)).public_key_jwk;
-  } catch {
-    // P-256-Schlüssel des Anfragers noch nicht gelernt — Catch-up folgt beim nächsten
-    // Versuch, sobald beide einmal zusammen online waren.
+  if (isEligibleBridgeRequester(spaceId, requesterId, myDeviceId)) {
+    await giveAll(spaceId, requesterId, myDeviceId, slotsOfHouse(spaceId));
     return;
   }
-  const records = safeRead().filter((r) => r.spaceId === spaceId);
-  for (const rec of records) {
-    try {
-      await pushSecretToBridge(rec, requesterId, publicKeyJwk, myDeviceId);
-    } catch {
-      /* best-effort pro Record */
-    }
-  }
+  // 7107: given from here once and no longer allowed — said again to the one who asks.
+  const gone = storageAccessGone(spaceId, myDeviceId);
+  if (gone.includes(requesterId)) await tellWithdrawn(spaceId, requesterId, myDeviceId);
 }
 
 // ── Empfänger-Pfad (Live, über den Inbox-Listener) ────────────────────────────
@@ -691,13 +835,17 @@ export async function applyIncomingSpaceFolderProviderSecret(
   // or a bridge, for this device, at a whole position (the core's verdict).
   const spaceId = envelope?.spaceId ?? '';
   const sender = (envelope?.senderDeviceId ?? '').trim();
-  const verdict = ask<{ action: 'drop' } | { action: 'request' } | { action: 'remove'; id: string; at: number } | { action: 'upsert'; id: string }>({
+  const verdict = ask<{ action: 'drop' } | { action: 'request' } | { action: 'withdrawn' } | { action: 'remove'; id: string; at: number } | { action: 'upsert'; id: string }>({
     q: 'verdict', message: J(message ?? null), space: houseOf(spaceId), envelopeSpaceId: spaceId, sender, me: myDeviceId,
     senderIsMember: !!spaceId && !!sender && isSpaceMemberDevice(spaceId, sender),
   });
   if (verdict.action === 'drop') return false;
   if (verdict.action === 'request') {
     await respondToSecretRequest(spaceId, sender, myDeviceId);
+    return true;
+  }
+  if (verdict.action === 'withdrawn') {
+    act({ op: 'dropHouse', spaceId });
     return true;
   }
   if (verdict.action === 'remove') {

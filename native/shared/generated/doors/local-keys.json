@@ -4158,6 +4158,14 @@
       "declaredIn": "src/app/lib/space-room-rights-sync.ts"
     },
     {
+      "name": "aregoland_space_storage_holders",
+      "family": false,
+      "reach": {
+        "stays": "unserved"
+      },
+      "declaredIn": "src/app/lib/space-cloud-folder-secret-sync.ts"
+    },
+    {
       "name": "aregoland_space_tiles_",
       "family": true,
       "reach": {

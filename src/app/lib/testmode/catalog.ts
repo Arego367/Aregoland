@@ -16242,6 +16242,42 @@ const houseDeleteReaders = scenarioOf({
 });
 
 /**
+ * 7107 (cards 6.74, 10.7): the access to a house's storage belongs to the
+ * person, so every device of the founder and of each manager holds it
+ * (house-storage-access-check.ts, a made-up house and a made-up storage,
+ * nothing leaves the device). `holders`: who gets it and who is answered.
+ * `taken`: who is told to drop it — the device taken off its account, then
+ * all of a former manager's, said again until 30 days are over.
+ * `founder-second` / `manager-second`: this device as the second one takes the
+ * access sealed for it and accepts a delete request; the file goes at the
+ * storage. `withdrawn`: the founder's word takes it, a later one gives it
+ * again. `member`: asks for nothing, and hands nobody a storage.
+ * That two real devices hand it over stays with the tester.
+ */
+const houseStorageAccess = scenarioOf({
+  id: 'house.storage-access',
+  timeoutMs: 45_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    const openingKey = me && getOpeningKey(me);
+    if (!me?.publicKeyJwk || !openingKey) throw new Error('keine Identität auf diesem Gerät');
+    const check = await import('@/app/lib/testmode/house-storage-access-check');
+    const p = check.storageOpen({ deviceId: me.deviceId, publicKey: me.publicKeyJwk, openingKey });
+    try {
+      await ctx.step('holders', async () => check.holdersArePersons(p));
+      await ctx.step('taken', () => check.takenBack(p));
+      await ctx.step('founder-second', () => check.acceptsAsSecond(p, 'founder'));
+      await ctx.step('manager-second', () => check.acceptsAsSecond(p, 'manager'));
+      await ctx.step('withdrawn', () => check.withdrawnHere(p));
+      await ctx.step('member', () => check.memberNever(p));
+    } finally {
+      p.done();
+    }
+  },
+});
+
+/**
  * 5213 (card 10.10): the GDPR model of the own cloud as this device keeps it.
  * `seal`: what goes to any connected provider (WebDAV, NextCloud, own S3,
  * Google Drive — one upload door, `cloud-file-io.ts`) is the encrypted form:
@@ -27910,6 +27946,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   deleteAnswer,
   houseDeleteOffers,
   houseDeleteReaders,
+  houseStorageAccess,
   cloudPrivacy,
   deviceBack,
   nativeStore,

@@ -58,11 +58,11 @@ const PREFIXED_RECORD_LISTS: [&str; 1] = ["aregoland_room_tasks_pending_"];
 /// Stores whose key starts with `<prefix>:<house>` and carries more after it.
 const KEY_PREFIXES_WITH_SPACE: [&str; 2] = ["aregoland_space_delegation", "aregoland_space_folder_share"];
 /// Stores holding a LIST of records with the house as a field.
-const RECORD_LISTS_WITH_SPACE_FIELD: [&str; 21] = [
+const RECORD_LISTS_WITH_SPACE_FIELD: [&str; 22] = [
     "aregoland_space_index_files", "aregoland_space_index_folders", "aregoland_space_index_versions", "aregoland_space_index_tags",
     "aregoland_space_index_settings", "aregoland_space_index_delete_requests", "aregoland_space_index_downloads", "aregoland_space_index_deletions",
     "aregoland_space_room_rights", "aregoland_space_room_rights_revoked", "aregoland_space_download_keys", "aregoland_space_download_grants",
-    "aregoland_space_download_entitlements", "aregoland_space_download_account_keys", "aregoland_space_cloud_folder_secrets",
+    "aregoland_space_download_entitlements", "aregoland_space_download_account_keys", "aregoland_space_cloud_folder_secrets", "aregoland_space_storage_holders",
     "aregoland_timetable_entries", "aregoland_absence_statuses", "aregoland_booking_templates", "aregoland_pending_join_requests",
     "aregoland_held_join_responses", "aregoland_house_site",
 ];

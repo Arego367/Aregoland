@@ -318,6 +318,13 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
   // `lockDevice` räumt die Wecker, setzt den Riegel und lädt neu — danach steht
   // der Netz-Riegel von der ersten Zeile an. Die Ausstellungs-Zeit reist mit in
   // den Riegel: beim Aufsperren wird genau sie als erledigt gemerkt (2941e).
+  // 7107: the storage access of its houses belongs to the account, not to the
+  // device, and once locked nobody can tell this device to drop it.
+  // The lock itself waits for it 3 s at most.
+  await Promise.race([
+    import("@/app/lib/space-cloud-folder-secret-sync").then((m) => m.dropAllStorageAccess()).catch(() => {}),
+    new Promise((done) => setTimeout(done, 3_000)),
+  ]);
   await lockDevice("removed", { issuedAt });
 }
 

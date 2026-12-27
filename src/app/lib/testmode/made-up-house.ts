@@ -9,7 +9,7 @@ import { loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 
 export const NOBODY = 'testlauf-niemand';
 
-export interface MadeUpMember { deviceId: string; devices?: string[]; authorised?: boolean }
+export interface MadeUpMember { deviceId: string; devices?: string[]; authorised?: boolean; role?: string }
 
 export interface MadeUpHouse {
   id: string;
@@ -46,7 +46,7 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
     members: [
       ...(founder === mine ? [] : [member(founder, 'founder')]),
       member(mine, h.role),
-      ...others.filter((o) => o.deviceId !== founder).map((o) => member(o.deviceId, 'member')),
+      ...others.filter((o) => o.deviceId !== founder).map((o) => member(o.deviceId, o.role ?? 'member')),
     ],
     rooms: h.room ? [{ id: h.room.id, spaceId: h.id, name: 'Testlauf Raum', memberIds: [h.me], channels: [], createdAt: joinedAt, cloudFolderId: h.room.folder }] : [],
     roleDelegations: [

@@ -18,9 +18,7 @@
 //! seconds per member, the memory wiped past 500); how a recipient's outcome
 //! reads (no key before a failed send before delivered). Whom a delegation
 //! catch-up asks (the founder, never the server or a founder device itself)
-//! and when a grant's receiver is listed as issued; whether a member asks for
-//! provider secrets at all and to whom a stale bridge's removal goes; and
-//! when a signed folder policy is signed anew. The stores, the keys
+//! and when a grant's receiver is listed as issued; and when a signed folder policy is signed anew. The stores, the keys
 //! (IndexedDB, WebCrypto), the sends and the clock stay on the web.
 
 use super::house_secrets::{founder_device, member_has, member_roles};
@@ -147,18 +145,6 @@ pub fn delegation_target(space: Option<&Jv>, me: &str) -> Result<Option<String>,
     Ok(Some(founder))
 }
 
-/// Whether a member asks the founder for the provider secrets (a usable
-/// manage grant is the web's to load): not without an id or a founder, not
-/// the founder's own device.
-pub fn secret_request(founder: &str, me: &str) -> bool {
-    !me.is_empty() && !founder.is_empty() && founder != me
-}
-
-/// A stale bridge's removal goes to every stale device but this one and the server.
-pub fn stale_targets(stale: &[String], me: &str) -> Vec<String> {
-    stale.iter().filter(|d| d.as_str() != me && d.as_str() != "aregoland").cloned().collect()
-}
-
 /// A signed folder policy is signed anew when the founder changed or its key was retired.
 pub fn resign(policy_founder: &str, founder: &str, retired: bool) -> bool {
     !(policy_founder == founder && !retired)
@@ -254,14 +240,6 @@ pub(super) fn query(_cx: &Context, q: &str, m: &mut Obj) -> Result<Option<Value>
         "delegationTarget" => {
             let (space, me) = (house(m)?, s(m, "me")?);
             delegation_target(space.as_ref(), &me)?.map(Value::String).unwrap_or(Value::Null)
-        }
-        "secretRequest" => {
-            let (founder, me) = (s(m, "founderId")?, s(m, "me")?);
-            Value::Bool(secret_request(&founder, &me))
-        }
-        "staleTargets" => {
-            let (stale, me) = (m.strings("stale").map_err(bad)?, s(m, "me")?);
-            json!(stale_targets(&stale, &me))
         }
         "resignPolicy" => {
             let (pf, f, retired) = (s(m, "policyFounder")?, s(m, "founderId")?, flag(m, "retired"));

@@ -98,7 +98,7 @@ import {
 import { distributeFolderKey, requestSpaceCloudFolderKeys, chaseFolderKeys, FolderKeyMissingError, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
 import { readSpaceRecords, requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights, ROOM_RIGHTS_CHANGED_EVENT } from '@/app/lib/space-room-rights-sync';
-import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib/space-cloud-folder-secret-sync';
+import { requestSpaceFolderProviderSecrets, settleStorageAccess } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, defaultTtlDays } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
@@ -527,9 +527,9 @@ export default function SpaceCloudTab({
     // offline war/neu installiert wurde, das Haus-Anbieter-Geheimnis beim Gründer
     // nachfragen (Offline-Catch-up). Der Gründer gated die Antwort.
     void requestSpaceFolderProviderSecrets(spaceId);
-    // 2949r: on the founder's device, ex-managers leave the bridge list and get
-    // a removal for the storage secrets (no-op elsewhere).
-    if (actorDeviceId) void revokeStaleBridges(spaceId, actorDeviceId);
+    // 2949r/7107: on a founder device, whoever no longer may hold the storage
+    // access is told to drop it, and every device that may gets it (no-op elsewhere).
+    void settleStorageAccess(spaceId);
     // Ordner- + Namens-Schlüssel P2P bei den Verteilern (Gründer/Admins)
     // nachfragen — falls der Live-Push (Haus-Sync) während einer Offline-Phase
     // verpasst wurde oder nach Neuinstallation der lokale Cache leer ist. Die
@@ -623,6 +623,7 @@ export default function SpaceCloudTab({
     const stillIssued = policy.issuedDeviceIds.filter((id) => targets.includes(id));
     if (stillIssued.length !== policy.issuedDeviceIds.length) {
       saveDelegationPolicy(spaceId, { ...policy, issuedDeviceIds: stillIssued });
+      void settleStorageAccess(spaceId);
     }
     if (targets.length === 0) return;
     const RENEW_THRESHOLD_MS = 7 * 86_400_000;
@@ -643,6 +644,7 @@ export default function SpaceCloudTab({
           lastIssuedAt: new Date().toISOString(),
           expiresAt: Date.now() + defaultTtlDays() * 86_400_000,
         });
+        void settleStorageAccess(spaceId);
       } catch {
         // Erneuerung fehlgeschlagen — Merker bleibt unverändert, das nächste
         // Öffnen versucht es erneut.
@@ -1343,6 +1345,7 @@ export default function SpaceCloudTab({
         // Keine Rolle mehr berechtigt → Merker leeren, nichts mehr erneuern.
         // Bereits ausgestellte Nachweise laufen über die TTL (30 Tage) ab.
         clearDelegationPolicy(spaceId);
+        void settleStorageAccess(spaceId); // 7107: every device of the former managers gives the storage access back
         renewRef.current = spaceId;
         setDelegationNotice(t('spaceCloud.delegation.savedNone'));
         return;
@@ -1353,6 +1356,7 @@ export default function SpaceCloudTab({
         saveDelegationPolicy(spaceId, {
           roles, issuedDeviceIds: [], lastIssuedAt: new Date().toISOString(), expiresAt: 0,
         });
+        void settleStorageAccess(spaceId);
         renewRef.current = null; // Auto-Erneuerung darf greifen, sobald Mitglieder da sind
         setDelegationNotice(t('spaceCloud.delegation.saved', { count: 0 }));
         return;
@@ -1367,6 +1371,7 @@ export default function SpaceCloudTab({
         lastIssuedAt: new Date().toISOString(),
         expiresAt: Date.now() + defaultTtlDays() * 86_400_000,
       });
+      void settleStorageAccess(spaceId); // 7107: to every device of the managers, away from the former ones
       renewRef.current = spaceId; // frisch verteilt → diese Sitzung nicht erneut
       const unreachedDelegation = [...result.skippedNoKey, ...result.failed];
       if (unreachedDelegation.length > 0) {
