@@ -132,7 +132,7 @@ import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
-import { addAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { addAttachmentPending, removeAttachmentPending, withdrawTaskAttachments } from "@/app/lib/group-attachments";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
 import { claimSendRoomIssuer } from '@/app/lib/send-room';
 import { momentCommentWithOwnNameGated, momentRevokeWithOwnNameGated, momentWithOwnNameGated, ownNameTo, taskInviteWithOwnNameGated, taskListInviteWithOwnNameGated, withOwnNameField } from '@/app/lib/own-name-gate';
@@ -717,7 +717,11 @@ export function useCalendarSyncOutbox(opts: {
         // Der überholte Invite fliegt VOR dem Senden aus der Warteschlange, je
         // Ziel und unabhängig davon, ob gesendet werden kann — sonst überholte
         // er den Rückzug.
-        ensure: (t) => { removeTaskPending(t.roomId, 'task_invite', detail.msg.taskId); },
+        // 6929: the task's photos still waiting for that member go with it.
+        ensure: (t) => {
+          removeTaskPending(t.roomId, 'task_invite', detail.msg.taskId);
+          withdrawTaskAttachments(t.roomId, detail.msg.taskId);
+        },
         park: (t, ack) => {
           addTaskPending(t.roomId, { kind: 'task_invite_revoke', taskId: detail.msg.taskId, msg: paket(ack), ackId: ack ?? undefined });
         },

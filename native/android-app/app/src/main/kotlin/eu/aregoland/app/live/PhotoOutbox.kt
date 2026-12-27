@@ -58,6 +58,11 @@ internal class PhotoOutbox(
         }
     }
 
+    /** `withdrawTaskAttachments` (6929): the task was withdrawn from [room]'s member — its photos still waiting there go too. */
+    fun withdraw(room: String, taskId: String) {
+        queue(JSONObject().put("op", "withdraw").put("room", room).put("task", taskId))
+    }
+
     /** `addAttachmentPending`: once per photo and room; one already waiting keeps its marks. */
     private fun parked(room: String, id: String, taskId: String, ack: String): Boolean {
         if (core.mediaMeta(id) == null) return false

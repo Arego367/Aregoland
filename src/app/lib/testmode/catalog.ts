@@ -337,7 +337,7 @@ import {
   childRoomTaskToCalendarEvent, isRoomTaskChildEventId, isRoomTaskEventId, makeRoomTaskChildEventId, makeRoomTaskEventId,
   mapRoomGradientToCalendarColor, parseRoomTaskChildEventId, parseRoomTaskEventId, roomTaskToCalendarEvent,
 } from '@/app/lib/calendar-room-tasks-bridge';
-import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending } from '@/app/lib/group-attachments';
+import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending, withdrawTaskAttachments } from '@/app/lib/group-attachments';
 import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '@/app/lib/day-wire-guard';
 import { actDay, askDay } from '@/app/lib/day-core';
 import { TIME_BLOCKS_KEY } from '@/app/lib/calendar-keys';
@@ -1715,6 +1715,24 @@ const groupAttachment = scenarioOf({
         removeAttachmentPending(room, id);
       }
       if (listAttachmentPendingRooms().includes(room)) throw new Error('the emptied line still has a queue');
+    });
+    // 6929: a photo waiting for a member goes when its task is withdrawn from them — only that task's, only there.
+    await ctx.step('withdrawn', async () => {
+      const [room, other] = ['testlauf-a:testlauf-b', 'testlauf-a:testlauf-c'];
+      const [task, group] = [id, 'att-0000000000000000000b'];
+      try {
+        for (const r of [room, other]) {
+          if (!addAttachmentPending(r, { attachmentId: task, groupId: 'testlauf-aufgabe', scope: 'task' })) throw storeNotSaved('das Foto in der Warteschlange', `aregoland_attachment_pending_${r}`);
+        }
+        addAttachmentPending(room, { attachmentId: group, groupId: 'testlauf-aufgabe' });
+        withdrawTaskAttachments(room, 'testlauf-aufgabe');
+        await new Promise((r) => setTimeout(r, 0));
+        const left = loadAttachmentPending(room).map((x) => x.attachmentId).join();
+        if (left !== group) throw new Error(`after the withdrawal the line holds ${left || 'nothing'}`);
+        if (loadAttachmentPending(other).length !== 1) throw new Error('the withdrawal took the photo of another member');
+      } finally {
+        for (const r of [room, other]) for (const x of [task, group]) removeAttachmentPending(r, x);
+      }
     });
   },
 });

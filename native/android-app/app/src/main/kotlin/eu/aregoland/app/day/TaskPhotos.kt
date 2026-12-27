@@ -59,13 +59,21 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
 
     /** Deletes those of [ids] no task carries, then what has stood without a task for 14 days. */
     fun sweep(ids: List<String>) {
-        loose(ids).forEach { runCatching { core.mediaDrop(it) } }
+        drop(loose(ids))
         val held = core.mediaIds().filter { it.startsWith(PREFIX) && scopeOf(it) == SCOPE }
         val lost = loose(held).toSet()
         val listing = JSONArray(held.map { JSONObject().put("id", it).put("live", it !in lost) })
         val run = JSONObject().put("op", "orphans").put("listing", listing.toString()).put("now", System.currentTimeMillis())
         val due = JSONTokener(core.act(CARD_CIRCLE, JSONObject().put("attachments", run).toString())).nextValue() as? String ?: return
-        texts(JSONArray(due)).filter { it in lost }.forEach { runCatching { core.mediaDrop(it) } }
+        drop(texts(JSONArray(due)).filter { it in lost })
+    }
+
+    /** The bytes go, and with them what still waits to be sent of them (6929, the web's `dropAttachmentsFromPending`). */
+    private fun drop(ids: List<String>) {
+        if (ids.isEmpty()) return
+        ids.forEach { runCatching { core.mediaDrop(it) } }
+        val out = JSONObject().put("op", "drop").put("ids", JSONArray(ids).toString())
+        runCatching { core.act(CARD_CIRCLE, JSONObject().put("attachments", out).toString()) }
     }
 
     /** No answer = nothing is loose: a picture is only deleted when the core said so. */

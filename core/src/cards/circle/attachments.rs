@@ -9,7 +9,8 @@
 //!   an entry without marks, anything without a string id left out; added
 //!   once per id, 200 per line refusing the NEW entry (2944e #19); removed
 //!   and written whole (the receipt operations); taken out of every queue
-//!   when the bytes are gone;
+//!   when the bytes are gone, and a task's out of one line when the task is
+//!   withdrawn from that member (6929);
 //! * the orphan run's record `aregoland_attachment_orphans` (2950d): when the
 //!   run first saw a blob without a living container, so it falls only after
 //!   14 days orphaned.
@@ -59,6 +60,9 @@ pub enum AttachmentsAction {
     Write { room: String, items: Option<String> },
     /// `dropAttachmentsFromPending(ids)`.
     Drop { ids: Option<String> },
+    /// `withdrawTaskAttachments(room, task)` (6929): the task was withdrawn
+    /// from that member.
+    Withdraw { room: String, task: String },
     /// `noteOrphanedAttachments(listing, now)`.
     Orphans { listing: Option<String>, now: f64 },
 }
@@ -86,6 +90,7 @@ impl AttachmentsAction {
             "remove" => AttachmentsAction::Remove { room: m.string("room")?, id: m.opt_string("id")? },
             "write" => AttachmentsAction::Write { room: m.string("room")?, items: m.opt_string("items")? },
             "drop" => AttachmentsAction::Drop { ids: m.opt_string("ids")? },
+            "withdraw" => AttachmentsAction::Withdraw { room: m.string("room")?, task: m.string("task")? },
             "orphans" => AttachmentsAction::Orphans { listing: m.opt_string("listing")?, now: m.number("now")? },
             other => return Err(format!("attachments action: unknown variant `{other}`")),
         };
@@ -209,6 +214,19 @@ fn drop_ids(cx: &Context, ids: &[Jv]) -> usize {
     told
 }
 
+/// `withdrawTaskAttachments` (6929): what still waits of this task's photos on
+/// one line goes with the task's withdrawal — that member gets none of them
+/// any more. A group's attachment never matches; written only when one went.
+fn withdraw(cx: &Context, room: &str, task: &str) -> Value {
+    let items = load_pending(cx, room);
+    let of_task = |x: &Jv| x.get("scope").is_some_and(|s| s.is_str("task")) && x.get("groupId").is_some_and(|g| g.is_str(task));
+    let keep: Vec<Jv> = items.iter().filter(|x| !of_task(x)).cloned().collect();
+    if keep.len() == items.len() {
+        return done(true, false);
+    }
+    done(write_pending(cx, room, &keep), true)
+}
+
 // ── the orphan run's record ─────────────────────────────────────────────────
 
 /// `readLocalRecord(ORPHANS_KEY)`: an object, `{}` for anything else.
@@ -280,6 +298,7 @@ pub fn act(cx: &Context, a: AttachmentsAction) -> Result<Value, CoreError> {
             };
             json!({ "told": drop_ids(cx, &ids) })
         }
+        AttachmentsAction::Withdraw { room, task } => withdraw(cx, &room, &task),
         AttachmentsAction::Orphans { listing, now } => Value::String(Jv::Arr(orphans(cx, val(&listing)?, now)?).text()),
     })
 }

@@ -368,6 +368,17 @@ export function dropAttachmentsFromPending(ids: string[]): void {
 }
 
 /**
+ * 6929: the task `taskId` was withdrawn from the member behind `roomId` — its
+ * photos still waiting there go too. The queue is the cards module's; a flush
+ * waits for that module as well, so nothing overtakes this.
+ */
+export function withdrawTaskAttachments(roomId: string, taskId: string): void {
+  void whenCards()
+    .then(() => { told(circleAct("attachments", { op: "withdraw", room: roomId, task: taskId })); })
+    .catch((err) => { console.warn("[6929] waiting photos of a withdrawn task stay queued", err); });
+}
+
+/**
  * The sender binding of an attachment (2944e #2, 5.60), at its head and again
  * once it is whole: the claimed sender must be the line's peer by account,
  * and a member of the container — the group's member list, or for

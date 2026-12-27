@@ -544,7 +544,7 @@ pub const SCENARIOS: &[Row] = &[
     row("media.kreis-settings", "media", &[], &["11.8", "11.9"], &["keep", "receive", "sharing", "transfer", "on-this-day", "hidden", "words"], None),
     // 4006 (card 11 11.20): the group attachments' head, sender binding and
     // queue on the core, local only.
-    row("media.group-attachment", "media", &[], &["11.20"], &["head", "binding", "queue"], None),
+    row("media.group-attachment", "media", &[], &["11.20"], &["head", "binding", "queue", "withdrawn"], None),
     // 4317 (card 10 10.15a/10.15b): „An wen senden?" offers and hands over; in
     // the Android app the phone gallery and the share inbox answer — read only.
     row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),

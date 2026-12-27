@@ -131,7 +131,7 @@ class TaskOutbox(
         val id = msg.optString("taskId")
         if (id.isEmpty()) return
         val packet = msg.onWire()
-        deliver(ROW_REVOKE, "sendTaskInviteRevoke", to, JSONObject().put("kind", "task_invite_revoke").put("taskId", id), overtaken = TASK to id) { packet }
+        deliver(ROW_REVOKE, "sendTaskInviteRevoke", to, JSONObject().put("kind", "task_invite_revoke").put("taskId", id), overtaken = TASK to id, also = { pictures.withdraw(it, id) }) { packet }
     }
 
     override fun revokeList(msg: JSONObject, to: List<String>) {
@@ -151,11 +151,12 @@ class TaskOutbox(
      * One packet through the door under [row]: parked as [entry] with exactly
      * what goes, before the send; [packet] is built once per target. [hist] =
      * its key in the sending history (the rows the delta answer rebuilds),
-     * [overtaken] = the waiting entry (kind, key) it takes out of the queue.
+     * [overtaken] = the waiting entry (kind, key) it takes out of the queue,
+     * [also] = what else goes from that room before it is parked.
      */
     private fun deliver(
         row: String, way: String, to: List<String>, entry: JSONObject,
-        hist: String? = null, overtaken: Pair<String, String>? = null, packet: (peer: String) -> JSONObject,
+        hist: String? = null, overtaken: Pair<String, String>? = null, also: (room: String) -> Unit = {}, packet: (peer: String) -> JSONObject,
     ) {
         val me = self.me() ?: return
         val people = to.filter { it.isNotEmpty() && it != me }.distinct()
@@ -175,6 +176,7 @@ class TaskOutbox(
             override fun park(room: String, ack: String?): Boolean {
                 val peer = outbox.targetOfRoom(room) ?: return false
                 overtaken?.let { (kind, key) -> pot.remove(peer, pot.match(peer, kind, key)) }
+                also(room)
                 val m = message(room, ack) ?: return false
                 return pot.park(peer, JSONObject(entry.toString()).put("msg", m).put("ackId", receipts.of(room, ack)))
             }
