@@ -2,7 +2,8 @@
  *
  *   - **From houses** (`house`): off unless the person switched it on. One
  *     house can differ from it, both ways ({@link setHouseRequestPolicy}).
- *   - **By recommendation or link** (`link`): on unless switched off.
+ *   - **By recommendation or link** (`link`): on unless switched off; from 12
+ *     to 17 off unless switched on (6937).
  *
  * The server enforces them at SENDING (the receiver may be offline) and
  * refuses openly (`requests_disabled`): the sender's app says at the tap that
@@ -27,7 +28,7 @@ import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { definePot, syncUpsert } from "@/app/lib/sync-engine";
-import { isChildSelfDetermined } from "@/app/lib/child-lock";
+import { isAdultLevel, isChildSelfDetermined } from "@/app/lib/child-lock";
 
 /**
  * **Der Schalter reist zwischen den eigenen Geräten (1685).** Der Server hält ihn
@@ -128,9 +129,9 @@ export function dropMirroredRequestDefaultOnce(): void {
   peopleAct("policy", { op: "dropMirrored" });
 }
 
-/** The value in force: from houses off, by recommendation or link on, unless set. */
+/** The value in force: from houses off, by recommendation or link on (from 12 to 17 off), unless set. */
 export function loadContactRequestPolicy(which: ContactRequestSwitch = "house"): ContactRequestPolicy {
-  return peopleAsk<ContactRequestPolicy>("policy", { q: "load", which, self: isChildSelfDetermined() });
+  return peopleAsk<ContactRequestPolicy>("policy", { q: "load", which, self: isChildSelfDetermined(), adult: isAdultLevel() });
 }
 
 /** What holds for one house, and whether it is the person's own choice for it. */

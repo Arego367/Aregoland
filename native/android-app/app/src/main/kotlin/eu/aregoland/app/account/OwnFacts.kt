@@ -23,6 +23,9 @@ class OwnFacts(private val core: AppCore) {
     /** `isChildSelfDetermined`. */
     fun selfDetermined(): Boolean = fsk("selfDetermined") == true
 
+    /** `isAdultLevel` (6937): level 18. */
+    fun adultLevel(): Boolean = level() >= 18
+
     /** `isChildAccount`: the core's rule over the stored flag and the server's word. */
     fun childAccount(): Boolean {
         val server = (fsk("serverAccount") as? JSONObject)?.opt("isChild")

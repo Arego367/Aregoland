@@ -39,7 +39,7 @@ interface Answer { status: number; text: string }
 export interface RequestSwitchesRun {
   /** Below 12: out of a house refused, by recommendation or link the plain answer. */
   child(): Promise<void>;
-  /** An adult who chose nothing: the same two answers, word for word. */
+  /** Who chose nothing: at 12 both ways off (6937), as an adult the same two answers as below 12, word for word. */
   untouched(): Promise<void>;
   /** All houses off, this one on: a member's request arrives, an outsider's does not. */
   houseOn(): Promise<void>;
@@ -207,6 +207,12 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       plain(await post(stranger), 'unter 12, über Empfehlung oder Link: der Absender');
     },
     async untouched() {
+      // 6937: from 12 to 17 requests by recommendation or link start off, until switched on.
+      await ensureLevel(server, target, 12);
+      frames.length = 0;
+      sameRefusal(await post(stranger), 'mit 12 ohne Wahl, über Empfehlung oder Link');
+      await quiet();
+      if (requests(stranger.id).length) throw new Error('mit 12 ohne Wahl kam eine Anfrage über Empfehlung oder Link an');
       await ensureLevel(server, target, 18);
       await mustRefuseHouse('nichts gewählt');
       sameRefusal(await post(stranger, 'contact-request', spaceId), 'ab 12 ohne Wahl, aus einem Haus');

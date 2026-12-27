@@ -596,7 +596,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("requests", "declined") => PeopleQuery::Requests(requests::RequestsQuery::Declined { id: m.string("id")?, now: num(&mut m, "now")?, key: m.opt_string("key")? }),
         ("requests", "kin") => PeopleQuery::Requests(requests::RequestsQuery::Kin { id: m.string("id")?, identity: m.opt_string("identityId")?, kin: kin_in(&mut m)? }),
         ("policy", "setting") => PeopleQuery::Policy(policy::PolicyQuery::Setting { which: which(&mut m)? }),
-        ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { which: which(&mut m)?, self_: m.bool("self")? }),
+        ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { which: which(&mut m)?, self_: m.bool("self")?, adult: m.bool("adult")? }),
         ("policy", "default") => PeopleQuery::Policy(policy::PolicyQuery::Default { self_: m.bool("self")? }),
         ("policy", "house") => PeopleQuery::Policy(policy::PolicyQuery::House { space: m.string("space")?, self_: m.bool("self")? }),
         ("policy", "state") => PeopleQuery::Policy(policy::PolicyQuery::State { id: m.string("id")?, self_: m.bool("self")?, spaces: opt_strings(&mut m, "spaces")? }),
@@ -733,6 +733,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
                     Some(rosters) => Some(persons::FoldIn { rosters, verbund: m.string("verbund")?, pairs: m.string("pairs")?, heads: None }),
                 },
                 house: m.opt_string("house")?,
+                adult: m.value("adult").and_then(|v| v.as_bool()).unwrap_or(false),
             },
         }),
         ("list", "build") => {

@@ -5,7 +5,8 @@
 //! * **From houses** (`Which::House`, `aregoland_contact_request_policy`): off
 //!   unless the person switched it on.
 //! * **By recommendation or link** (`Which::Link`,
-//!   `aregoland_contact_link_policy`): on unless switched off.
+//!   `aregoland_contact_link_policy`): on unless switched off; from 12 to 17
+//!   off unless switched on (6937).
 //! * **One house** (`aregoland_contact_request_houses`, a list of
 //!   `{id, v, updatedAt}`): `allow`/`block` where the person chose otherwise
 //!   than for all houses; `general` = no own choice (kept, so that taking a
@@ -85,8 +86,9 @@ pub enum PolicyAction {
 pub enum PolicyQuery {
     /// `readContactRequestPolicySetting()` (`null` = never set here).
     Setting { which: Which },
-    /// `loadContactRequestPolicy()` — `self_` is card 0's `isChildSelfDetermined`.
-    Load { which: Which, self_: bool },
+    /// `loadContactRequestPolicy()` — `self_` is card 0's `isChildSelfDetermined`,
+    /// `adult` its level at 18.
+    Load { which: Which, self_: bool, adult: bool },
     /// `defaultStrangerPolicy()`.
     Default { self_: bool },
     /// What holds for one house: `{ value, own }`.
@@ -115,13 +117,20 @@ fn setting(cx: &Context, which: Which) -> Option<&'static str> {
 }
 
 /// The value in force. Below 12 the houses' switch is off and the way over the
-/// guardian is open, unless the link switch was set to off.
-fn load(cx: &Context, which: Which, self_: bool) -> &'static str {
+/// guardian is open, unless the link switch was set to off. From 12 to 17 the
+/// link switch nobody touched is off (6937); the server holds the same rule
+/// (`acceptsLinkRequests`).
+fn load(cx: &Context, which: Which, self_: bool, adult: bool) -> &'static str {
     match which {
         Which::House if !self_ => BLOCK,
         Which::House => setting(cx, which).unwrap_or(BLOCK),
-        Which::Link => setting(cx, which).unwrap_or(ALLOW),
+        Which::Link => setting(cx, which).unwrap_or(if self_ && !adult { BLOCK } else { ALLOW }),
     }
+}
+
+/// The switch for all houses: its default is the same at every age.
+fn load_house(cx: &Context, self_: bool) -> &'static str {
+    load(cx, Which::House, self_, false)
 }
 
 fn houses(cx: &Context) -> Vec<Jv> {
@@ -169,7 +178,7 @@ pub fn act(cx: &Context, a: PolicyAction) -> Result<Value, CoreError> {
             Ok(json!(true))
         }
         PolicyAction::SetHouse { space, p, self_, at } => {
-            let v = if p == load(cx, Which::House, self_) { GENERAL } else if p == ALLOW { ALLOW } else { BLOCK };
+            let v = if p == load_house(cx, self_) { GENERAL } else if p == ALLOW { ALLOW } else { BLOCK };
             let mut list = houses(cx);
             let before = list.iter().position(|o| js::is_text(o.get("id"), &space));
             let same = match before {
@@ -233,7 +242,7 @@ pub fn act(cx: &Context, a: PolicyAction) -> Result<Value, CoreError> {
             // A server from before 6660w has one switch: nothing to learn for the second.
             let link = match data.get("link") {
                 Some(Jv::Bool(_)) => fetched(cx, Which::Link, word("link")?, !matches!(data.get("link_chosen"), Some(Jv::Bool(true)))),
-                _ => Fetched { value: load(cx, Which::Link, true), push: false, changed: false },
+                _ => Fetched { value: load(cx, Which::Link, true, true), push: false, changed: false },
             };
             Ok(json!({ "value": house.value, "link": link.value, "push": house.push || link.push, "changed": house.changed || link.changed }))
         }
@@ -279,11 +288,11 @@ fn wire(cx: &Context, which: Which, self_: bool) -> &'static str {
 pub fn query(cx: &Context, q: PolicyQuery) -> Result<Value, CoreError> {
     Ok(match q {
         PolicyQuery::Setting { which } => json!(setting(cx, which)),
-        PolicyQuery::Load { which, self_ } => json!(load(cx, which, self_)),
+        PolicyQuery::Load { which, self_, adult } => json!(load(cx, which, self_, adult)),
         PolicyQuery::Default { self_ } => json!(default(self_)),
         PolicyQuery::House { space, self_ } => {
             let own = if self_ { house_own(&houses(cx), &space) } else { None };
-            json!({ "value": own.unwrap_or(load(cx, Which::House, self_)), "own": own.is_some() })
+            json!({ "value": own.unwrap_or(load_house(cx, self_)), "own": own.is_some() })
         }
         PolicyQuery::State { id, self_, spaces } => {
             let (house, link) = (wire(cx, Which::House, self_), wire(cx, Which::Link, self_));

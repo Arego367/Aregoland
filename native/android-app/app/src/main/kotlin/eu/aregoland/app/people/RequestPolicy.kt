@@ -16,7 +16,8 @@ import org.json.JSONTokener
  * The two switches for contact requests (card 4 4.30, the web's
  * `contact-request-policy.ts`; cover 6515, two since 6660w): out of a house
  * ([Which.HOUSE], off unless switched on), and by recommendation or link
- * ([Which.LINK], on unless switched off). The server enforces them at sending
+ * ([Which.LINK], on unless switched off; from 12 to 17 off unless switched on,
+ * 6937). The server enforces them at sending
  * (the receiver may be offline), so the server row of THIS device is the
  * source of truth; the device keeps the last known values for the switches.
  * Every rule is the core's (card 4 `policy`):
@@ -45,7 +46,7 @@ class RequestPolicy(
 
     /** `loadContactRequestPolicy(which)`: "allow" or "block". */
     fun load(which: Which): String =
-        core.ask(CARD_PEOPLE, "policy", JSONObject().put("q", "load").put("which", which.wire).put("self", own.selfDetermined())) as? String ?: BLOCK
+        core.ask(CARD_PEOPLE, "policy", JSONObject().put("q", "load").put("which", which.wire).put("self", own.selfDetermined()).put("adult", own.adultLevel())) as? String ?: BLOCK
 
     /** `setContactRequestPolicy(p, which)`: false when the server did not take it (the local value stands anyway). */
     fun set(which: Which, p: String): Boolean {

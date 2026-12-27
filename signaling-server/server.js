@@ -2349,7 +2349,7 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
   // 6660w (rules 277-280): two switches. `accept_unknown_*` counts for requests
   // out of a house only; `accept_link_*` for those by recommendation or link,
-  // on unless its owner switched it off. `request_houses` holds the owner's own
+  // on unless its owner switched it off (from 12 to 17 off, 6937). `request_houses` holds the owner's own
   // choices for single houses under a blinded key (`requestHouseKey`).
   let linkColumnNew = false;
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_link_requests INTEGER NOT NULL DEFAULT 1`); linkColumnNew = true; } catch {}
@@ -14232,8 +14232,9 @@ function applyOldRequestSwitch(id, accept) {
 
 /**
  * 6660w — May a request by recommendation or contact link reach this device?
- * On unless its owner switched it off. Below 12 it goes to the guardian
- * (`isContactFrameGuarded`). A pairing names no house, so it asks here too.
+ * On unless its owner switched it off; from 12 to 17 off unless switched on
+ * (6937, same rule in the core, `people/policy.rs`). Below 12 it goes to the
+ * guardian (`isContactFrameGuarded`). A pairing names no house, so it asks here too.
  */
 function acceptsLinkRequests(deviceId) {
   if (!db || !deviceId) return false;
@@ -14242,7 +14243,9 @@ function acceptsLinkRequests(deviceId) {
     [deviceId],
   );
   const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
-  return !(row && row[1] === 1 && row[0] !== 1);
+  if (row && row[1] === 1) return row[0] === 1;
+  const level = getAccountFsk(deviceId);
+  return level < SELF_DETERMINATION_FSK || level >= 18;
 }
 
 /**
@@ -18567,7 +18570,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       //    202 with it on — word for word what he would read unblocked;
       //  • the age: a house request below 12 is refused exactly like the
       //    default from 12 (`acceptsHouseRequests`); by recommendation or link
-      //    the default is „on" at every age (below 12 the guardian decides).
+      //    below 12 the guardian decides and the sender reads what an adult's
+      //    default gives. From 12 to 17 the default is „off" (6937): the refusal
+      //    is the one an adult who switched it off gives, word for word.
       // An app from before 6660w shows „sent" for this 403.
       const requestSpace = genanntesHaus(parsed.space_id);
       const banned = isContactBanned(targetId, senderId);

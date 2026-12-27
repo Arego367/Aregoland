@@ -193,7 +193,7 @@ class RequestReceive(
     /** `shouldDropContactRequestFrom`: card 4 `menschen` `gate` `dropRequest`, answering what it asks for. */
     private fun dropRequest(from: String, house: String?): Boolean {
         val q = JSONObject().put("q", "gate").put("kind", "dropRequest").put("id", from).put("me", me() ?: JSONObject.NULL)
-            .put("self", own.selfDetermined()).put("further", JSONObject.NULL)
+            .put("self", own.selfDetermined()).put("adult", own.adultLevel()).put("further", JSONObject.NULL)
         house?.let { q.put("house", it) }
         repeat(GATE_ROUNDS) {
             val r = core.ask(CARD_PEOPLE, "menschen", q)

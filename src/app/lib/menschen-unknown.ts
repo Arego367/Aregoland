@@ -22,7 +22,7 @@ import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { findIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { clockStamp } from "@/app/lib/clock-format";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
-import { canSelfUnlockReachability, isChildSelfDetermined } from "@/app/lib/child-lock";
+import { canSelfUnlockReachability, isAdultLevel, isChildSelfDetermined } from "@/app/lib/child-lock";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -203,7 +203,7 @@ export function isCallContact(peerId: string, asOwnDeviceId?: string | null): bo
 function askGate(kind: GateKind | "unknown", deviceId: string, i: GateInputs, house: string | null = null): boolean {
   const q: Record<string, unknown> = {
     q: "gate", kind, id: deviceId, me: loadIdentity()?.deviceId ?? null,
-    self: isChildSelfDetermined(), further: i.further ? i.further.known : null,
+    self: isChildSelfDetermined(), adult: isAdultLevel(), further: i.further ? i.further.known : null,
     ...(house ? { house } : {}),
   };
   for (let round = 0; round < 3; round++) {

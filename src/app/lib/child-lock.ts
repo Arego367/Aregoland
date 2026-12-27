@@ -273,6 +273,11 @@ export function isChildSelfDetermined(): boolean {
   return fskAsk<boolean>({ q: "selfDetermined" });
 }
 
+/** 6937: level 18 — below it, contact requests by recommendation or link start off (from 12). */
+export function isAdultLevel(): boolean {
+  return loadFskLevel() >= 18;
+}
+
 /**
  * True, wenn die FSK-Stufe EUDI-verbürgt ist (echte Alters-Bestätigung über die
  * EUDI-Karte), nicht nur selbst angegeben oder vom Verwalter gesetzt. Die
