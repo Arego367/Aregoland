@@ -233,6 +233,15 @@ interface DialogContextValue {
 
 const DialogContext = React.createContext<DialogContextValue | null>(null);
 
+/** 6942: true inside a window that is fading out — a window opened from it goes with it. */
+const ClosingContext = React.createContext(false);
+
+/** A window on its way out takes no more taps: its buttons still carry the old action. */
+const swallowClick = (event: React.MouseEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 interface DialogShellProps {
   open: boolean;
   onClose: () => void;
@@ -254,7 +263,9 @@ interface DialogShellProps {
 /** 6766: a window of the running call belongs to it, wherever it is rendered — with all it opens. */
 function DialogShell(props: DialogShellProps): JSX.Element {
   const ofTheCall = React.useContext(OverCallContext) || props.layer === 'call';
-  return <OverCallContext.Provider value={ofTheCall}><DialogBody {...props} /></OverCallContext.Provider>;
+  const goesWithParent = React.useContext(ClosingContext);
+  const open = props.open && !goesWithParent;
+  return <OverCallContext.Provider value={ofTheCall}><DialogBody {...props} open={open} /></OverCallContext.Provider>;
 }
 
 /**
@@ -279,6 +290,16 @@ function DialogBody(props: DialogShellProps): JSX.Element | null {
   // Beim Schließen bleibt die Fläche stehen, bis ihre Ausblendung durch ist.
   const mounted = usePresence(open, contentRef);
   const host = useOverlayHost(mounted && !asColumn);
+
+  // 6942: while it fades out the window keeps the picture it closed with. The caller
+  // has usually reset its state by then (busy off, the chosen entry gone), and the
+  // question or an empty card flashed up for the length of the fade.
+  const lastOpen = React.useRef<React.ReactNode>(children);
+  React.useLayoutEffect(() => {
+    if (open) lastOpen.current = children;
+    else if (!mounted) lastOpen.current = null;
+  }, [open, mounted, children]);
+  const shown = open ? children : lastOpen.current;
 
   // 6882: with the keyboard open a swipe in the window or beside it must not push
   // the whole page (and the window with it) off the top of the screen.
@@ -375,8 +396,9 @@ function DialogBody(props: DialogShellProps): JSX.Element | null {
         aria-labelledby={labelled ? titleId : undefined}
         aria-describedby={described ? descriptionId : undefined}
         className={contentClassName}
+        onClickCapture={open ? undefined : swallowClick}
       >
-        {children}
+        <ClosingContext.Provider value={!open}>{shown}</ClosingContext.Provider>
       </div>
     </DialogContext.Provider>,
     host,

@@ -26,7 +26,8 @@ function standIns(level: number, confirmed: boolean): { switches: SafeResetSwitc
     switches: {
       level: () => level, notif: note('notif'), notifChanged: note('notifChanged'), content: note('content'), triggers: note('triggers'),
       strangerMessages: note('messages'), strangerCalls: note('calls'),
-      requests: async (p, which) => { said.push([`requests-${which}`, p]); return confirmed; },
+      // A server takes a moment: without it the spinner is never drawn (6942).
+      requests: async (p, which) => { said.push([`requests-${which}`, p]); await new Promise((ok) => setTimeout(ok, 150)); return confirmed; },
     },
   };
 }
@@ -113,7 +114,23 @@ export function safeResetTap(signal: AbortSignal, confirmed: boolean): Promise<v
   return withGroup(signal, 12, confirmed, async (g) => {
     await g.tap('settings.childSafeResetTitle');
     await g.tap('settings.childSafeResetConfirmBtn');
-    if (!await g.until(() => g.results.length > 0 && !g.dialog())) throw new Error('nach „Ja, zurücksetzen" bleibt der Dialog stehen');
+    // 6942: from the spinner on the question must not come back, not even while the dialog fades out.
+    let ran = false;
+    let askedAgain = false;
+    const watch = new MutationObserver(() => {
+      const text = g.dialog()?.textContent ?? '';
+      if (text.includes(t('settings.childSafeResetRunning'))) ran = true;
+      else if (ran && text.includes(t('settings.childSafeResetConfirmBtn'))) askedAgain = true;
+    });
+    if (g.dialog()?.textContent?.includes(t('settings.childSafeResetRunning'))) ran = true;
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    try {
+      if (!await g.until(() => g.results.length > 0 && !g.dialog())) throw new Error('nach „Ja, zurücksetzen" bleibt der Dialog stehen');
+    } finally {
+      watch.disconnect();
+    }
+    if (!ran) throw new Error('während des Zurücksetzens dreht sich nichts');
+    if (askedAgain) throw new Error('beim Schließen steht die Frage „Ja, zurücksetzen" noch einmal da');
     mustBeSafe(g.said, true);
     const [msg, isError] = g.results[0];
     const want = t(confirmed ? 'settings.childSafeResetDone' : 'settings.childSafeResetPartial');
