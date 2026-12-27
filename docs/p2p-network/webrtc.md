@@ -35,43 +35,39 @@ Verwaltet den Lebenszyklus von WebRTC-Verbindungen zwischen Peers fuer Echtzeit-
 - TURN-Server nur als Relay-Fallback, bevorzugt direkte P2P-Verbindung
 
 ## Betrieb: TURN-Konfiguration (PFLICHT fuer Cross-NAT)
-`buildIceServers()` haengt die TURN-Relays NUR an, wenn BEIDE Build-Env-Variablen
-gesetzt sind (`src/app/lib/p2p-manager.ts`, `if (TURN_SECRET && TURN_HOST)`):
+Der einzige eigene coturn steht seit 19.11.2026 auf dem Relay `relay.aregoland.eu`
+(82.165.20.25, IONOS). Auf dem App-Server (46.225.115.51) laeuft keiner mehr: der Dienst
+ist dort maskiert (6888, Root-Baustein `coturn-aus` im KZ-Repo).
 
-- `VITE_TURN_SECRET` — coturn `static-auth-secret` (HMAC-SHA1 der zeitlich
-  begrenzten Credentials, TTL 1h).
-- `VITE_TURN_HOST` — Hostname, der auf den coturn-Host zeigt (aktuell
-  `app.aregoland.eu` → 46.225.115.51, Ports 3478 UDP/TCP + 5349 TLS/DTLS).
+Die Adressen und die kurzlebigen Zugangsdaten holt die App per `GET /turn-credentials`
+vom Signaling-Server; im Bundle steht nichts davon. Der Server liest sie aus
+`signaling-server/.env`:
 
-Beide stehen in `/root/Aregoland/.env` (gitignored, serverlokal) und werden beim
-`vite build` (`restart-frontend.sh`) ins Bundle gebacken. **Fehlt `VITE_TURN_HOST`,
-eliminiert der Build den TURN-Block per Dead-Code — das Bundle enthaelt dann nur
-STUN, und P2P scheitert sobald die Peers nicht im selben NAT-freundlichen Netz
-sind (Heim-Browser ↔ Handy im Mobilfunk).** Genau das war der Ausfall in Aufgabe
-358r. Prüfen: `grep -o "turn:" dist-dev/assets/main-*.js` muss Treffer liefern.
+- `TURN_SECRET` — coturn `static-auth-secret` (HMAC-SHA1 der zeitlich begrenzten
+  Credentials, TTL 1h). Bleibt auf dem Server.
+- `TURN_HOSTS` — Komma-Liste, Reihenfolge = Vorrang (aktuell nur `relay.aregoland.eu`).
+  Ist sie gesetzt, zaehlt das aeltere `TURN_HOST` nicht.
+- `TURN_443_HOSTS` — Hosts, die TURNS auch auf Port 443 annehmen (nur der Relay:
+  nftables leitet 443 auf 5349).
+- `STUN_HOST` — ohne Angabe der erste Host aus `TURN_HOSTS`.
 
-`turns:…:5349` (TURN-over-TLS) ist aktiv (Aufgabe 363b). coturn laedt das
-Let's-Encrypt-Zertifikat (`cert=/etc/coturn/fullchain.pem`,
-`pkey=/etc/coturn/privkey.pem` in `/etc/turnserver.conf`) und oeffnet den
-5349-Listener (TLS/TCP + DTLS/UDP). Das Zertifikat (`/etc/letsencrypt/live/aregoland.de/`,
-SAN enthaelt `app.aregoland.eu`) wird per Deploy-Hook
-`/etc/letsencrypt/renewal-hooks/deploy/coturn.sh` nach jeder Erneuerung in das
-coturn-lesbare `/etc/coturn/` kopiert und coturn neu gestartet. Damit haben
-Netze, die UDP/TCP-3478 blocken, aber TLS zulassen, einen Relay-Fallback.
+**Ohne `TURN_SECRET` oder Host liefert der Server nur STUN, und P2P scheitert, sobald die
+Peers nicht im selben NAT-freundlichen Netz sind (Heim-Browser ↔ Handy im Mobilfunk).**
 
-**Firewall (Aregoland-Host 46.225.115.51, Hetzner-Cloud-Firewall im Panel — OS-Firewall
-ist aus):** Diese Ports MUESSEN von aussen offen bleiben, sonst brechen App oder
-netzuebergreifende Anrufe: `80/tcp` (HTTP→HTTPS-Redirect), `443/tcp` (App + WSS-Signaling),
-`1612/tcp` (SSH), `3478/udp+tcp` (STUN/TURN), `5349/udp+tcp` (TURN-over-TLS),
-`49152–65535/udp` (coturn Relay-Media, `min-port`/`max-port` in `/etc/turnserver.conf`).
-Alles andere darf gesperrt bleiben. Die UDP-Relay-Spanne ist coturn-Default (~16k Ports);
-bei Bedarf via `min-port`/`max-port` auf eine kleine Spanne eingrenzen, dann nur die in der
-Firewall oeffnen. Der Forgejo-Host (204.168.253.41) braucht nur `80/443/1612` — keine TURN-Ports.
+`turns:…:5349` (TURN-over-TLS) nutzt das Let's-Encrypt-Zertifikat des Relays. Der
+Deploy-Hook `/etc/letsencrypt/renewal-hooks/deploy/coturn.sh` AUF DEM RELAY kopiert es nach
+jeder Erneuerung nach `/etc/coturn/certs/` und startet coturn neu. Damit haben Netze, die
+UDP/TCP-3478 blocken, aber TLS zulassen, einen Relay-Fallback.
 
-**Kein Protokoll mit IP-Adressen (4387):** Beide coturn (App-Server und `relay.aregoland.eu`)
-laufen mit `log-file=/dev/null`, `no-stdout-log`, `simple-log`, ohne `syslog` und ohne `verbose` —
-coturn sieht die IP jedes Anrufers, schreibt sie aber nirgends hin. Nachpruefen ohne Root:
-`kz-host action app coturn-log` bzw. `… relay coturn-log`. Wer zum Debuggen Logging einschaltet,
+**Ports:** Auf dem Relay muessen `3478/udp+tcp`, `5349/udp+tcp`, `443/tcp` und die
+UDP-Relay-Spanne (`min-port`/`max-port` in `/etc/turnserver.conf`) von aussen offen sein.
+Der App-Server braucht keine TURN-Ports, nur `80/tcp`, `443/tcp`, `1612/tcp` (SSH) und
+`8443/tcp` (Tuer der KZ-Apps). Der Forgejo-Host (204.168.253.41) braucht nur `80/443/1612`.
+
+**Kein Protokoll mit IP-Adressen (4387):** coturn laeuft mit `log-file=/dev/null`,
+`no-stdout-log`, `simple-log`, ohne `syslog` und ohne `verbose` — er sieht die IP jedes
+Anrufers, schreibt sie aber nirgends hin. Nachpruefen ohne Root:
+`kz-host action relay coturn-log`. Wer zum Debuggen Logging einschaltet,
 schaltet es in derselben Sitzung wieder ab (Karte 4, Call transport).
 
 **Wichtige Betriebs-Falle:** Der systemd-Dienst laeuft als `User=turnserver`.
@@ -80,5 +76,4 @@ schaltet es in derselben Sitzung wieder ab (Karte 4, Call transport).
 Config nicht lesen, faellt still auf Defaults zurueck (bindet alle Interfaces,
 KEIN Auth-Secret, KEIN `denied-peer-ip`, KEIN 5349) und TURN-Auth bricht beim
 naechsten Neustart. Gleiches gilt fuer die Cert-Dateien in `/etc/coturn/`
-(`root:turnserver 0640`, Dir `0750`). Echter `turns:5349` 443/TLS-Fallback waere
-ein Folge-Ausbau (kollidiert mit nginx auf 443).
+(`root:turnserver 0640`, Dir `0750`).

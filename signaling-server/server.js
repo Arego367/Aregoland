@@ -1046,9 +1046,9 @@ installOutboundGuard({ strictUrlPrefixes: [FORGEJO_BASE] });
 const TURN_SECRET = process.env.TURN_SECRET || '';
 const TURN_HOST = process.env.TURN_HOST || '';
 // 4333: more than one coturn. TURN_HOSTS (comma list, order = preference) wins
-// over TURN_HOST when set: the relay box relay.aregoland.eu first, the app
-// server's coturn second, so a throttled or failed relay falls back without an
-// app update. Unset → exactly the one TURN_HOST as before. TURN_443_HOSTS names
+// over TURN_HOST when set, so a further relay can stand in without an app
+// update; today it is only relay.aregoland.eu (no coturn on the app server any
+// more, 6888). Unset → exactly the one TURN_HOST. TURN_443_HOSTS names
 // the hosts that also answer TURNS on port 443 (the relay box: an nftables
 // redirect 443 → 5349); the app server's 443 is nginx and is never listed.
 // All hosts share TURN_SECRET (the same static-auth-secret), so one credential
