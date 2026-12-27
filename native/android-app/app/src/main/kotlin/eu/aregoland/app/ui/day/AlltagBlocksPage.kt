@@ -29,7 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -70,6 +69,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -340,53 +340,48 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            if (asked != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PageDeleteQuestion(
-                                        question = label(R.string.cooking__deleteConfirm, asked.name),
-                                        final = label(R.string.common__confirmSureBody),
-                                        refusal = refusal,
-                                        onCancel = { ask(null) },
-                                        onConfirm = {
-                                            val gone = asked.id
-                                            write({ day.blocks.remove(gone).takeIf { it } }) {
-                                                removing = null
-                                                if (openId == gone) openId = null
-                                                if (added == gone) {
-                                                    added = null
-                                                    onPicked("")
-                                                }
-                                            }
-                                        },
-                                        about = asked.id,
-                                    )
-                                }
-                            } else {
-                                Button(
-                                    onClick = {
-                                        val fields = fresh.fields()
-                                        write({ day.blocks.add(fields) }) { id ->
-                                            fresh = BlockForm()
-                                            added = id
-                                            onPicked(id)
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    if (asked != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PageDeleteQuestion(
+                                question = label(R.string.cooking__deleteConfirm, asked.name),
+                                final = label(R.string.common__confirmSureBody),
+                                refusal = refusal,
+                                onCancel = { ask(null) },
+                                onConfirm = {
+                                    val gone = asked.id
+                                    write({ day.blocks.remove(gone).takeIf { it } }) {
+                                        removing = null
+                                        if (openId == gone) openId = null
+                                        if (added == gone) {
+                                            added = null
+                                            onPicked("")
                                         }
-                                    },
-                                    enabled = !writing && fresh.stands && fresh.days.isNotEmpty(),
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                ) {
-                                    Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                                    Text(" " + label(R.string.calendar__addTimeBlock), fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                about = asked.id,
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val fields = fresh.fields()
+                                write({ day.blocks.add(fields) }) { id ->
+                                    fresh = BlockForm()
+                                    added = id
+                                    onPicked(id)
                                 }
-                            }
-                            // A refused move has no button of its own; it is said here too.
-                            if (asked == null) RefusalLine(refusal)
+                            },
+                            enabled = !writing && fresh.stands && fresh.days.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Glyph(R.drawable.ic_plus, null, size = 16.dp)
+                            Text(" " + label(R.string.calendar__addTimeBlock), fontWeight = FontWeight.Bold)
                         }
                     }
+                    // A refused move has no button of its own; it is said here too.
+                    if (asked == null) RefusalLine(refusal)
                 }
             }
         },
@@ -632,9 +627,10 @@ private fun BlockFieldsPart(
         }
     }
     val backwards = TIME.matches(v.start) && TIME.matches(v.end) && !v.timed
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TimeField(label(R.string.calendar__from), v.start, enabled = true, error = null, modifier = Modifier.weight(1f)) { onChange(v.copy(start = it)) }
-        TimeField(label(R.string.calendar__to), v.end, enabled = true, error = if (backwards) label(R.string.calendar__blockEndBeforeStart) else null, modifier = Modifier.weight(1f)) { onChange(v.copy(end = it)) }
+    FieldPair(timeRoom(), { half ->
+        TimeField(label(R.string.calendar__from), v.start, enabled = true, error = null, modifier = half) { onChange(v.copy(start = it)) }
+    }) { half ->
+        TimeField(label(R.string.calendar__to), v.end, enabled = true, error = if (backwards) label(R.string.calendar__blockEndBeforeStart) else null, modifier = half) { onChange(v.copy(end = it)) }
     }
 }
 

@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -188,7 +189,7 @@ fun ColourPage(
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            PlainPageBar {
                 Button(
                     onClick = { onTake(if (!picked.startsWith("#")) picked else (paint.normalizeHex(code) ?: picked)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

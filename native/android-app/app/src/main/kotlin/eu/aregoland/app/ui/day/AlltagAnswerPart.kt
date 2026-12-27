@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.Sending
@@ -49,16 +50,18 @@ private val ANSWERS = listOf(
 /**
  * „Vom Ersteller gelöscht" / „Du wurdest entfernt" with „Behalten" (it becomes
  * the own appointment; not at a shielded one, which holds nothing to keep) and
- * „Löschen". It stands instead of the answer row.
+ * „Löschen". It stands instead of the answer row. What the store refused is
+ * said under the two buttons.
  */
 @Composable
-internal fun WithdrawnBanner(inv: EventCard.Invitation, title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
+internal fun WithdrawnBanner(inv: EventCard.Invitation, title: String, refusal: Refusal, onKeep: () -> Unit, onDelete: () -> Unit) {
     val removed = inv.withdrawn == "removed"
     WithdrawnNotice(
         label(if (removed) R.string.calendar__eventRevokedRemovedTitle else R.string.calendar__eventRevokedDeletedTitle),
         label(if (removed) R.string.calendar__eventRevokedRemovedBody else R.string.calendar__eventRevokedDeletedBody),
         if (inv.canKeep) Choice(label(R.string.calendar__eventRevokedKeep), label(R.string.calendar__eventRevokedKeepAria, title), onKeep) else null,
         Choice(label(R.string.calendar__eventRevokedDelete), label(R.string.calendar__eventRevokedDeleteAria, title), onDelete),
+        refusal,
     )
 }
 
@@ -85,7 +88,7 @@ private class Choice(val text: String, val spoken: String, val act: () -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: Choice) {
+private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: Choice, refusal: Refusal? = null) {
     val colors = Aregoland.colors
     Row(
         Modifier
@@ -95,7 +98,7 @@ private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: 
             .padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Glyph(R.drawable.ic_info, label(R.string.common__noticeKindInfo), tint = colors.textMuted, size = 16.dp)
+        LineGlyph(R.drawable.ic_info, 16.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, label(R.string.common__noticeKindInfo))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.text)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
@@ -115,6 +118,8 @@ private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: 
                     colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
                 ) { Text(delete.text, modifier = Modifier.clearAndSetSemantics {}) }
             }
+            // In the tab itself the card above the bar says it, no line there.
+            if (refusal != null) RefusalLine(refusal)
         }
     }
 }
@@ -122,13 +127,18 @@ private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: 
 /**
  * Zusagen · Vielleicht · Absagen, the stored answer lit; the lit one tapped
  * again sends nothing. Below, one line: „Noch nicht geantwortet" before the
- * first answer, after it the state of the answer's sending — never both.
+ * first answer, after it the state of the answer's sending — never both. An
+ * answer the store refused is said directly under the row; the stored one
+ * stays lit.
  */
 @Composable
-internal fun AnswerPart(inv: EventCard.Invitation, onAnswer: (String) -> Unit, onResend: () -> Unit) {
+internal fun AnswerPart(inv: EventCard.Invitation, refusal: Refusal, onAnswer: (String) -> Unit, onResend: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val lit = ANSWERS.indexOfFirst { it.first == inv.answer }
-        EvenSegments(ANSWERS.map { it.second }, lit) { i -> if (i != lit) onAnswer(ANSWERS[i].first) }
+        Column {
+            EvenSegments(ANSWERS.map { it.second }, lit) { i -> if (i != lit) onAnswer(ANSWERS[i].first) }
+            RefusalLine(refusal)
+        }
         if (inv.answer == null) {
             Text(label(R.string.calendar__notAnsweredYet), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
         } else {

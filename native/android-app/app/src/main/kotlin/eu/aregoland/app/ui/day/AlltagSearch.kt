@@ -189,9 +189,10 @@ private fun Filters(ask: DaySearchAsk, choices: DaySearchChoices?, paint: DayPai
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column {
             FilterTitle(label(R.string.calendar__searchFilterDate))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField(label(R.string.calendar__searchFilterDateFrom), ask.from, { onAsk(ask.copy(from = it)) }, onPickFrom, null, Modifier.weight(1f))
-                DateField(label(R.string.calendar__searchFilterDateTo), ask.to, { onAsk(ask.copy(to = it)) }, onPickTo, null, Modifier.weight(1f))
+            FieldPair(dateRoom(), { half ->
+                DateField(label(R.string.calendar__searchFilterDateFrom), ask.from, { onAsk(ask.copy(from = it)) }, onPickFrom, null, half)
+            }) { half ->
+                DateField(label(R.string.calendar__searchFilterDateTo), ask.to, { onAsk(ask.copy(to = it)) }, onPickTo, null, half)
             }
         }
         if (!choices?.labels.isNullOrEmpty()) {

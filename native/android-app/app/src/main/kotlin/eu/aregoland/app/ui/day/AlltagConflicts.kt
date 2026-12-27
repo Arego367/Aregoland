@@ -350,16 +350,18 @@ private fun AlternativeForm(
 ) {
     Text(label(R.string.calendar__conflictProposeFor, target.title), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
     DateField(label(R.string.calendar__date), date, onDate, onPick, error = null, modifier = Modifier.fillMaxWidth())
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TimeField(label(R.string.calendar__time), time, enabled = true, error = null, modifier = Modifier.weight(1f), onChange = onTime)
+    val unit = label(R.string.kreis__timetableMinutesN, "").trim()
+    FieldPair(maxOf(timeRoom(), textRoom("0000 $unit")), { half ->
+        TimeField(label(R.string.calendar__time), time, enabled = true, error = null, modifier = half, onChange = onTime)
+    }) { half ->
         OutlinedTextField(
             value = minutes,
             onValueChange = { t -> onMinutes(t.filter(Char::isDigit).take(4)) },
             label = { Text(label(R.string.calendar__duration)) },
-            suffix = { Text(label(R.string.kreis__timetableMinutesN, "").trim()) },
+            suffix = { Text(unit) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
+            modifier = half,
         )
     }
     OutlinedTextField(

@@ -103,6 +103,7 @@ import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -275,7 +276,6 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             }
         }
     }
-    var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
     // 4477acm: an occurrence of a series moved in Woche, waiting for its scope.
@@ -398,20 +398,18 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     Reread(day, tick = { tick }) { wishes = withContext(Dispatchers.Default) { runCatching { day.openProposals() }.getOrDefault(emptyList()) } }
     if (wishesOpen) {
         AlltagProposalsPage(
-            wishes,
+            day, wishes,
             busy = answering,
             onAnswer = { id, approved, note ->
-                if (!answering) {
-                    answering = true
-                    cardWork.launch {
-                        // Read again before the buttons are free: a second tap must not meet the answered one.
-                        wishes = withContext(Dispatchers.Default) {
-                            runCatching { day.answerProposal(id, approved, note) }
-                            runCatching { day.openProposals() }.getOrDefault(wishes)
-                        }
-                        answering = false
-                    }
-                }
+                answering = true
+                // Ends also when the page is left meanwhile.
+                cardWork.async {
+                    val stored = withContext(Dispatchers.Default) { runCatching { day.answerProposal(id, approved, note) }.isSuccess }
+                    // Read again before the buttons are free: a second tap must not meet the answered one.
+                    wishes = withContext(Dispatchers.Default) { runCatching { day.openProposals() }.getOrDefault(wishes) }
+                    answering = false
+                    stored
+                }.await()
             },
             onBack = { wishesOpen = false },
             onMenu = onMenu,
@@ -512,8 +510,9 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         val own = opened?.source == DaySource.OWN
         // Stored: the page closes, unless another one stands there by now. What is thrown is the store's refusal.
         val entry = opened
+        suspend fun stored(change: () -> Boolean): Boolean = withContext(Dispatchers.Default) { runCatching(change).isSuccess }
         suspend fun storeAndClose(change: () -> Boolean): Boolean {
-            val stored = withContext(Dispatchers.Default) { runCatching(change).isSuccess }
+            val stored = stored(change)
             if (stored && opened === entry) opened = null
             return stored
         }
@@ -545,28 +544,20 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             },
             onRestoreDay = if (!own) null else { d ->
                 val id = shownCard.event.optString("id")
-                cardWork.launch(Dispatchers.Default) { runCatching { day.setDayExcluded(id, d, false) } }
+                stored { day.setDayExcluded(id, d, false) }
             },
-            // 4477jj: the card stays after an answer, its line shows the answer going out; one tap at a time keeps their order.
+            // 4477jj: the card stays after an answer, its line shows the answer going out.
             onAnswer = { status ->
                 val id = shownCard.invitation?.eventId
-                if (id != null && !replying) {
-                    replying = true
-                    cardWork.launch {
-                        withContext(Dispatchers.Default) { runCatching { day.answer(id, status) } }
-                        replying = false
-                    }
-                }
+                id == null || stored { day.answer(id, status) }
             },
             onKeep = {
                 val id = shownCard.invitation?.eventId
-                opened = null
-                if (id != null) cardWork.launch(Dispatchers.Default) { runCatching { day.keepWithdrawn(id) } }
+                id == null || storeAndClose { day.keepWithdrawn(id) }
             },
             onDeleteWithdrawn = {
                 val id = shownCard.invitation?.eventId
-                opened = null
-                if (id != null) cardWork.launch(Dispatchers.Default) { runCatching { day.deleteWithdrawn(id) } }
+                id == null || storeAndClose { day.deleteWithdrawn(id) }
             },
             onResend = {
                 val answered = shownCard.invitation?.eventId

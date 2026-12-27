@@ -16,10 +16,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayRewardCard
 import eu.aregoland.app.day.RewardSaid
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -37,7 +37,7 @@ internal fun RewardCard(card: DayRewardCard) {
             .padding(16.dp).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Glyph(R.drawable.ic_award, null, tint = colors.warning, size = 20.dp)
+        LineGlyph(R.drawable.ic_award, 20.sp, MaterialTheme.typography.bodyMedium, colors.warning)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 pluralStringResource(R.plurals.reward__points, card.points, card.points.toString()),

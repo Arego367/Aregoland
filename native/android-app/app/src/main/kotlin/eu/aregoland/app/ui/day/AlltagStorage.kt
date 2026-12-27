@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -141,9 +142,9 @@ private fun StorageTitle(modifier: Modifier = Modifier) {
 
 /** A sign beside a text: it grows with the font and stands level with the first line of [beside]. */
 @Composable
-private fun LineGlyph(id: Int, size: TextUnit, beside: TextStyle) {
+internal fun LineGlyph(id: Int, size: TextUnit, beside: TextStyle, tint: Color = Aregoland.colors.danger, spoken: String? = null) {
     val line = with(LocalDensity.current) { beside.lineHeight.toDp() }
-    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Glyph(id, null, tint = Aregoland.colors.danger, size = glyphSize(size)) }
+    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Glyph(id, spoken, tint = tint, size = glyphSize(size)) }
 }
 
 @Composable

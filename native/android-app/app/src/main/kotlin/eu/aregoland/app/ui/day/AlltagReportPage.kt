@@ -22,12 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +50,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TaskPhoto
 import eu.aregoland.app.day.TaskReport
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -124,22 +123,17 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Button(
-                            onClick = {
-                                if (!leaving) {
-                                    leaving = true
-                                    onSend(photos.firstOrNull())
-                                }
-                            },
-                            enabled = of != null && making == null,
-                            modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
-                        ) { Text(label(R.string.day__approvalReportSubmit)) }
-                    }
-                }
+            PageBar {
+                Button(
+                    onClick = {
+                        if (!leaving) {
+                            leaving = true
+                            onSend(photos.firstOrNull())
+                        }
+                    },
+                    enabled = of != null && making == null,
+                    modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(label(R.string.day__approvalReportSubmit)) }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,

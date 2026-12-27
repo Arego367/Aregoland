@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,13 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,6 +57,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
@@ -67,6 +65,7 @@ import eu.aregoland.app.day.TaskBlock
 import eu.aregoland.app.day.WeekPlan
 import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -96,7 +95,7 @@ internal fun WeekPlanCard(onAnswer: (Boolean) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Glyph(R.drawable.ic_calendar_range, null, tint = colors.accent, size = 20.dp)
+            LineGlyph(R.drawable.ic_calendar_range, 20.sp, MaterialTheme.typography.bodyMedium, colors.accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(label(R.string.day__weekPlanImpulseTitle), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
                 Text(label(R.string.day__weekPlanImpulseBody), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
@@ -150,17 +149,12 @@ internal fun AlltagWeekPlanPage(
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            if (step > 0) OutlinedButton(onClick = { step-- }, modifier = wide) { Text(label(R.string.common__back)) }
-                            Button(onClick = { if (step < STEPS - 1) step++ else onBack() }, modifier = wide) {
-                                Text(label(if (step < STEPS - 1) R.string.common__next else R.string.day__weekPlanDone), fontWeight = FontWeight.Bold)
-                            }
-                        }
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    if (step > 0) OutlinedButton(onClick = { step-- }, modifier = wide) { Text(label(R.string.common__back)) }
+                    Button(onClick = { if (step < STEPS - 1) step++ else onBack() }, modifier = wide) {
+                        Text(label(if (step < STEPS - 1) R.string.common__next else R.string.day__weekPlanDone), fontWeight = FontWeight.Bold)
                     }
                 }
             }

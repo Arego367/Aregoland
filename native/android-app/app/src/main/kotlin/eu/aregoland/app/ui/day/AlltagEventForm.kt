@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +32,6 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -64,6 +62,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -433,22 +432,17 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         },
         bottomBar = {
             // The main action stays in sight, outside the scrolling list (0.1.113).
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                if (editing) {
-                                    Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                    Text(" " + label(R.string.common__save))
-                                } else {
-                                    Text(label(R.string.calendar__createEvent))
-                                }
-                            }
-                            RefusalLine(refusal)
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        if (editing) {
+                            Glyph(R.drawable.ic_check, null, size = 16.dp)
+                            Text(" " + label(R.string.common__save))
+                        } else {
+                            Text(label(R.string.calendar__createEvent))
                         }
                     }
+                    RefusalLine(refusal)
                 }
             }
         },
@@ -464,21 +458,23 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FieldPair(dateRoom(), { half ->
                         DateField(
                             label(R.string.calendar__date), date, ::changeDate, { picking = "date" },
                             error = if (triedSave && dateMissing) label(R.string.calendar__form__dateMissing) else null,
-                            modifier = Modifier.weight(1f),
+                            modifier = half,
                         )
-                        DateField(label(R.string.calendar__endDate), endDate, { endDate = it }, { picking = "end" }, error = null, modifier = Modifier.weight(1f))
+                    }) { half ->
+                        DateField(label(R.string.calendar__endDate), endDate, { endDate = it }, { picking = "end" }, error = null, modifier = half)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FieldPair(timeRoom(), { half ->
                         TimeField(
                             label(R.string.calendar__time), if (allDay) "00:00" else startTime, enabled = !allDay,
                             error = if (triedSave && timeMissing) label(R.string.calendar__form__timeMissing) else null,
-                            modifier = Modifier.weight(1f),
+                            modifier = half,
                         ) { startTime = it }
-                        TimeField(label(R.string.calendar__endTime), if (allDay) day.durationClock(DAY_MIN) else endShown, enabled = !allDay, error = null, modifier = Modifier.weight(1f)) { next ->
+                    }) { half ->
+                        TimeField(label(R.string.calendar__endTime), if (allDay) day.durationClock(DAY_MIN) else endShown, enabled = !allDay, error = null, modifier = half) { next ->
                             endInput = next
                             // A Bis before the start is the window past midnight (20:00–06:00 = 10 h, 5.4.4).
                             val mins = if (TIME.matches(next) && TIME.matches(startTime)) windowMinutes(startTime, next) else 0

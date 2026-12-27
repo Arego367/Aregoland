@@ -97,7 +97,7 @@ export default function StorageFailureNotice({
   // As state, not as refs: both come and go with the failure.
   const [shown, setShown] = useState<HTMLDivElement | null>(null);
   const [whole, setWhole] = useState<HTMLDivElement | null>(null);
-  const short = useShortForm(failure === "full" ? keepRoomBelow ?? null : null, shown, whole);
+  const { short, oneLine } = useShortForm(failure === "full" ? keepRoomBelow ?? null : null, shown, whole);
 
   // `polite` (→ `role="status"`), NICHT `assertive`: Die Karte taucht mitten in
   // der Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe
@@ -127,6 +127,7 @@ export default function StorageFailureNotice({
         </Button>
       ) : undefined}
       className={`${className ?? ""}${short ? " py-2" : ""}`}
+      middle={short && oneLine}
     />
   );
   if (keepRoomBelow === undefined) return <LiveRegion tone="polite">{failure && card(false)}</LiveRegion>;
@@ -148,8 +149,9 @@ function useShortForm(
   bar: HTMLElement | null,
   shown: HTMLElement | null,
   whole: HTMLElement | null,
-): boolean {
+): { short: boolean; oneLine: boolean } {
   const [short, setShort] = useState(false);
+  const [oneLine, setOneLine] = useState(false);
   useLayoutEffect(() => {
     // The page the bar stands in: its next ancestor with a box of its own.
     let screen = bar?.parentElement;
@@ -160,11 +162,13 @@ function useShortForm(
       const left = page.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom;
       const more = whole.getBoundingClientRect().height - shown.getBoundingClientRect().height;
       setShort((left - more) * 2 < window.innerHeight);
+      const title = shown.querySelector("[data-status-title]");
+      if (title) setOneLine(title.getBoundingClientRect().height < parseFloat(getComputedStyle(title).lineHeight) * 1.5);
     };
     measure();
     const observer = new ResizeObserver(measure);
     for (const el of [page, bar, shown, whole]) observer.observe(el);
     return () => observer.disconnect();
-  }, [bar, shown, whole]);
-  return short;
+  }, [bar, shown, whole, short]);
+  return { short, oneLine };
 }

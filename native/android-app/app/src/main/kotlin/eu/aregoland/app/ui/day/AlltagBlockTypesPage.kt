@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TypeFields
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -162,49 +162,44 @@ internal fun AlltagBlockTypesPage(
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            if (at != null) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = ::back, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
-                                    Button(
-                                        onClick = {
-                                            // An untouched colour stays as it was stored.
-                                            val stored = edited?.color?.takeIf { paint.valueOf(it) == color }
-                                            val said = edited?.appKey?.let { LegalPages.resId(context, it) }?.takeIf { it != 0 }?.let(context::getString).orEmpty()
-                                            onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said, refusal) { editing = null }
-                                        },
-                                        // A built-in type left without a name takes the app's again.
-                                        enabled = !busy && (name.isNotBlank() || edited?.own == false),
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    ) {
-                                        Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                        Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            } else if (asked != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PageDeleteQuestion(
-                                        question = label(R.string.cooking__deleteConfirm, words(asked)),
-                                        final = label(R.string.common__confirmSureBody),
-                                        refusal = refusal,
-                                        onCancel = ::back,
-                                        onConfirm = { onRemove(asked.id, refusal) { asking = null } },
-                                        about = asked.id,
-                                    )
-                                }
-                            } else {
-                                Button(onClick = { open(NEW_TYPE, null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                                    Text(" " + label(R.string.calendar__addType), fontWeight = FontWeight.Bold)
-                                }
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    if (at != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = ::back, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+                            Button(
+                                onClick = {
+                                    // An untouched colour stays as it was stored.
+                                    val stored = edited?.color?.takeIf { paint.valueOf(it) == color }
+                                    val said = edited?.appKey?.let { LegalPages.resId(context, it) }?.takeIf { it != 0 }?.let(context::getString).orEmpty()
+                                    onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said, refusal) { editing = null }
+                                },
+                                // A built-in type left without a name takes the app's again.
+                                enabled = !busy && (name.isNotBlank() || edited?.own == false),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
                             }
-                            if (asked == null) RefusalLine(refusal)
+                        }
+                    } else if (asked != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PageDeleteQuestion(
+                                question = label(R.string.cooking__deleteConfirm, words(asked)),
+                                final = label(R.string.common__confirmSureBody),
+                                refusal = refusal,
+                                onCancel = ::back,
+                                onConfirm = { onRemove(asked.id, refusal) { asking = null } },
+                                about = asked.id,
+                            )
+                        }
+                    } else {
+                        Button(onClick = { open(NEW_TYPE, null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Glyph(R.drawable.ic_plus, null, size = 16.dp)
+                            Text(" " + label(R.string.calendar__addType), fontWeight = FontWeight.Bold)
                         }
                     }
+                    if (asked == null) RefusalLine(refusal)
                 }
             }
         },

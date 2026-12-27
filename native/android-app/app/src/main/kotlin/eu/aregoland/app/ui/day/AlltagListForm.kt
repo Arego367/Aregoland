@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -20,13 +19,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -52,6 +49,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.ListEditing
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.EvenSegments
@@ -202,49 +200,44 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (asking) {
-                                    PageDeleteQuestion(
-                                        question = label(R.string.day__listDeleteTitle, title.trim().ifEmpty { stored }),
-                                        final = label(R.string.day__listDeleteFinal),
-                                        refusal = refusal,
-                                        onCancel = { ask(false) },
-                                        onConfirm = ::remove,
-                                    ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
-                                } else {
-                                    if (id != null) {
-                                        OutlinedButton(
-                                            onClick = { ask(true) },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                        ) {
-                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                            Text(" " + label(R.string.day__editorDelete))
-                                        }
-                                    }
-                                    // Somebody else's list has no button that only closes (0.1.8).
-                                    if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                            Text(label(R.string.day__editorCancel))
-                                        }
-                                        Button(
-                                            onClick = { if (shop) onShopping?.invoke() else save() },
-                                            enabled = if (shop) !r.shopping else title.isNotBlank(),
-                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        ) {
-                                            Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                        }
-                                    }
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (asking) {
+                            PageDeleteQuestion(
+                                question = label(R.string.day__listDeleteTitle, title.trim().ifEmpty { stored }),
+                                final = label(R.string.day__listDeleteFinal),
+                                refusal = refusal,
+                                onCancel = { ask(false) },
+                                onConfirm = ::remove,
+                            ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
+                        } else {
+                            if (id != null) {
+                                OutlinedButton(
+                                    onClick = { ask(true) },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                ) {
+                                    Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                    Text(" " + label(R.string.day__editorDelete))
                                 }
                             }
-                            if (!asking) RefusalLine(refusal)
+                            // Somebody else's list has no button that only closes (0.1.8).
+                            if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                    Text(label(R.string.day__editorCancel))
+                                }
+                                Button(
+                                    onClick = { if (shop) onShopping?.invoke() else save() },
+                                    enabled = if (shop) !r.shopping else title.isNotBlank(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                ) {
+                                    Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                }
+                            }
                         }
                     }
+                    if (!asking) RefusalLine(refusal)
                 }
             }
         },

@@ -80,7 +80,7 @@ internal fun TaskSwitchParts(
         Part {
             SwitchLine(label(R.string.day__editorDueTimeSwitch), null, v.dueTimeOn) { onChange(v.copy(dueTimeOn = it)) }
             if (v.dueTimeOn) {
-                TimeField(label(R.string.day__editorDueTimeField), v.dueTime, enabled = true, error = null, modifier = Modifier.width(128.dp)) { t ->
+                TimeField(label(R.string.day__editorDueTimeField), v.dueTime, enabled = true, error = null, modifier = Modifier.width(maxOf(128.dp, timeRoom()))) { t ->
                     if (TIME.matches(t)) onChange(v.copy(dueTime = t))
                 }
                 Small(label(R.string.day__editorDueTimeHint))

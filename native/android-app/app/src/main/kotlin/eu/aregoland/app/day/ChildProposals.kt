@@ -19,6 +19,9 @@ import org.json.JSONObject
  */
 internal class ChildProposals(private val core: AppCore) {
 
+    /** The appointment id of a yes not through yet, by proposal. */
+    private val tried = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /** `loadOutbox`: what this child sent, the oldest first. */
     fun sent(): JSONArray = list("outbox")
 
@@ -40,22 +43,25 @@ internal class ChildProposals(private val core: AppCore) {
     /**
      * `respondToProposal`: a yes becomes my appointment with the child as
      * accepted — no invitation goes out for it, the answer names it (2944c
-     * #6) — then the answer goes to the child and the proposal leaves the
-     * list. False when it is no longer there (answered already).
+     * #6) —, the proposal leaves the list, then the answer goes to the child:
+     * what the store refuses is thrown and nothing was sent (4477agc). False
+     * when it is no longer there (answered already).
      */
     fun answer(id: String, approved: Boolean, note: String?, send: CalendarSend?): Boolean {
         val p = open().firstOrNull { it.optString("proposalId") == id } ?: return false
         val child = p.optString("childDeviceId")
         var eventId: String? = null
         if (approved) {
-            val ev = JSONObject().put("id", newId()).put("reminder", "none").put("reminders", JSONArray()).put("color", "pink")
+            // One id over the tries: a second press after half a refusal makes no second appointment.
+            val ev = JSONObject().put("id", tried.getOrPut(id, ::newId)).put("reminder", "none").put("reminders", JSONArray()).put("color", "pink")
             for (k in EVENT_FIELDS) p.member(k)?.let { ev.put(k, it) }
             ev.put("invitees", JSONArray().put(JSONObject().put("deviceId", child).put("displayName", p.member("childName") as? String ?: "").put("status", "accepted")))
             keep(ev)
             eventId = ev.getString("id")
         }
-        runCatching { send?.proposalAnswer(id, child, approved, note.takeUnless { approved }, eventId) }
         act(JSONObject().put("op", "removeInbox").put("id", id))
+        tried.remove(id)
+        runCatching { send?.proposalAnswer(id, child, approved, note.takeUnless { approved }, eventId) }
         return true
     }
 

@@ -35,6 +35,8 @@ interface StatusCardProps {
   className?: string;
   /** 6945: where the card gets less room than it needs, its text scrolls and icon and action stay. */
   textScrolls?: boolean;
+  /** 4477agc: sign, title and action on one middle line; for a card whose text is one line. */
+  middle?: boolean;
 }
 
 /**
@@ -51,13 +53,14 @@ export default function StatusCard({
   className,
   children,
   textScrolls = false,
+  middle = false,
 }: StatusCardProps) {
   const s = TONE[tone];
   return (
-    <div className={`flex items-start gap-3 rounded-2xl border p-4 ${s.box} ${className ?? ""}`}>
+    <div className={`flex ${middle ? "items-center" : "items-start"} gap-3 rounded-2xl border p-4 ${s.box} ${className ?? ""}`}>
       <span className={`shrink-0 ${s.icon}`} aria-hidden="true">{icon}</span>
       <div className={`flex-1 min-w-0 ${textScrolls ? "self-stretch overflow-y-auto hyphens-auto break-words" : ""}`}>
-        <div className="text-sm font-semibold text-fg">{title}</div>
+        <div data-status-title="" className="text-sm font-semibold text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
         {children}
       </div>

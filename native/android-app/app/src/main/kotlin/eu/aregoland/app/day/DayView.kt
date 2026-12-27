@@ -149,6 +149,9 @@ class DayView(
     private val names = NameFacts(core)
     private val proposals = ChildProposals(core)
 
+    /** The id of a „Behalten" not through yet, by invitation. */
+    private val keeping = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     /** What „Tag" shows, card by card (4477qw). */
     val cards = DayCards(core, this, names)
 
@@ -571,15 +574,19 @@ class DayView(
      * „Behalten" at a withdrawn invitation (`keepRevokedInvitation`, 817h):
      * the core makes an own, decoupled appointment of it (`invitations`
      * `keep`; none of a blocked one), then the invitation goes. False when it
-     * is not withdrawn.
+     * is not withdrawn. What the store refuses is thrown; the next try keeps
+     * the id, so half a refusal makes no second appointment (4477agc).
      */
     fun keepWithdrawn(eventId: String): Boolean {
-        val kept = core.askDay("invitations", "keep", JSONObject().put("eventId", eventId).put("id", java.util.UUID.randomUUID().toString())) as? JSONObject ?: return false
+        val kept = core.askDay("invitations", "keep", JSONObject().put("eventId", eventId).put("id", keeping.getOrPut(eventId) { java.util.UUID.randomUUID().toString() })) as? JSONObject ?: return false
         (kept.member("own") as? JSONObject)?.let { own ->
-            val events = core.askDay("events", "load") as? JSONArray ?: JSONArray()
+            val stored = core.askDay("events", "load") as? JSONArray ?: JSONArray()
+            val events = JSONArray()
+            for (i in 0 until stored.length()) stored.opt(i).let { if ((it as? JSONObject)?.optString("id") != own.optString("id")) events.put(it) }
             core.actDay("events", "save", JSONObject().put("events", events.put(own)))
         }
         core.removeInvitation(eventId)
+        keeping.remove(eventId)
         return true
     }
 

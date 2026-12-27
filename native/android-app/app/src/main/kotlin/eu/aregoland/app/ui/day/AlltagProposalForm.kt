@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -20,12 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -48,6 +45,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ProposalWish
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.EvenSegments
@@ -140,17 +138,12 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            Button(onClick = ::send, enabled = canSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                Text(label(R.string.calendar__proposal__send))
-                            }
-                            RefusalLine(refusal)
-                        }
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    Button(onClick = ::send, enabled = canSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(label(R.string.calendar__proposal__send))
                     }
+                    RefusalLine(refusal)
                 }
             }
         },
@@ -166,9 +159,10 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DateField(label(R.string.calendar__proposal__fieldDate), date, { date = it }, { picking = true }, error = null, modifier = Modifier.weight(1f))
-                    TimeField(label(R.string.calendar__proposal__fieldStartTime), time, enabled = true, error = null, modifier = Modifier.weight(1f)) { time = it }
+                FieldPair(dateRoom(), { half ->
+                    DateField(label(R.string.calendar__proposal__fieldDate), date, { date = it }, { picking = true }, error = null, modifier = half)
+                }) { half ->
+                    TimeField(label(R.string.calendar__proposal__fieldStartTime), time, enabled = true, error = null, modifier = half) { time = it }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(label(R.string.calendar__proposal__fieldDuration), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)

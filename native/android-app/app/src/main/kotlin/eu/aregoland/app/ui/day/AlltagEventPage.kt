@@ -37,7 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -68,6 +67,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -120,10 +120,14 @@ fun AlltagEventPage(
     onDuplicate: (() -> Unit)? = null,
     /** As [onDelete]. */
     onSkipDay: (suspend (date: String) -> Boolean)? = null,
-    onRestoreDay: ((date: String) -> Unit)? = null,
-    onAnswer: (status: String) -> Unit = {},
-    onKeep: () -> Unit = {},
-    onDeleteWithdrawn: () -> Unit = {},
+    /** False where the store refused; the page stays either way. */
+    onRestoreDay: (suspend (date: String) -> Boolean)? = null,
+    /** As [onRestoreDay]. */
+    onAnswer: suspend (status: String) -> Boolean = { true },
+    /** As [onDelete]. */
+    onKeep: suspend () -> Boolean = { true },
+    /** As [onDelete]. */
+    onDeleteWithdrawn: suspend () -> Boolean = { true },
     onResend: () -> Unit = {},
 ) {
     val colors = Aregoland.colors
@@ -133,17 +137,21 @@ fun AlltagEventPage(
     var asking by rememberSaveable { mutableStateOf(false) }
     // What the store refused is said at the pressed button; the page and its question stay (4477afu).
     val refusal = rememberRefusal(day)
+    val restoring = rememberRefusal(day)
+    val answering = rememberRefusal(day)
+    val withdrawing = rememberRefusal(day)
     val work = rememberCoroutineScope()
     var writing by remember { mutableStateOf(false) }
     fun ask(open: Boolean) {
         asking = open
         refusal.clear()
     }
-    fun store(change: suspend () -> Boolean) {
+    // One at a time keeps their order.
+    fun store(at: Refusal = refusal, change: suspend () -> Boolean) {
         if (writing) return
         writing = true
         work.launch {
-            if (change()) refusal.clear() else refusal.tell(day)
+            if (change()) at.clear() else at.tell(day)
             writing = false
         }
     }
@@ -164,49 +172,44 @@ fun AlltagEventPage(
             // The bottom bar (0.1.124), only at the own appointment: Löschen ·
             // Duplizieren side by side; „Bearbeiten" the main action, full width, last.
             if (onEdit != null) {
-                Surface(color = colors.surface) {
-                    Column {
-                        HorizontalDivider(color = colors.line)
-                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (asking && onDelete != null) {
-                                    DeleteQuestion(ev.optString("title"), series, refusal, onCancel = { ask(false) }, onConfirm = { scope ->
-                                        store { onDelete(if (series) scope else null) }
-                                    })
-                                } else {
-                                    // „Diesen Tag ausfallen lassen" (5.4.4) only at a span's tapped day that may go.
-                                    if (card.canSkip && onSkipDay != null) {
-                                        Column {
-                                            OutlinedButton(onClick = { store { onSkipDay(card.date) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                                                Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
-                                                Text(" " + label(R.string.calendar__skipDay))
-                                            }
-                                            RefusalLine(refusal)
-                                        }
+                PageBar {
+                    Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (asking && onDelete != null) {
+                            DeleteQuestion(ev.optString("title"), series, refusal, onCancel = { ask(false) }, onConfirm = { scope ->
+                                store { onDelete(if (series) scope else null) }
+                            })
+                        } else {
+                            // „Diesen Tag ausfallen lassen" (5.4.4) only at a span's tapped day that may go.
+                            if (card.canSkip && onSkipDay != null) {
+                                Column {
+                                    OutlinedButton(onClick = { store { onSkipDay(card.date) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                                        Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
+                                        Text(" " + label(R.string.calendar__skipDay))
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (onDelete != null) {
-                                            OutlinedButton(
-                                                onClick = { ask(true) },
-                                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                            ) {
-                                                Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                                Text(" " + label(R.string.common__delete))
-                                            }
-                                        }
-                                        if (onDuplicate != null) {
-                                            OutlinedButton(onClick = onDuplicate, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                                                Glyph(R.drawable.ic_copy, null, size = 16.dp)
-                                                Text(" " + label(R.string.calendar__duplicate))
-                                            }
-                                        }
-                                    }
-                                    Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                        Glyph(R.drawable.ic_pencil, null, size = 16.dp)
-                                        Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
+                                    RefusalLine(refusal)
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (onDelete != null) {
+                                    OutlinedButton(
+                                        onClick = { ask(true) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                    ) {
+                                        Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                        Text(" " + label(R.string.common__delete))
                                     }
                                 }
+                                if (onDuplicate != null) {
+                                    OutlinedButton(onClick = onDuplicate, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                        Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                        Text(" " + label(R.string.calendar__duplicate))
+                                    }
+                                }
+                            }
+                            Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Glyph(R.drawable.ic_pencil, null, size = 16.dp)
+                                Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -218,7 +221,9 @@ fun AlltagEventPage(
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 val invitation = card.invitation
-                if (invitation?.withdrawn != null) WithdrawnBanner(invitation, ev.optString("title"), onKeep, onDeleteWithdrawn)
+                if (invitation?.withdrawn != null) {
+                    WithdrawnBanner(invitation, ev.optString("title"), withdrawing, onKeep = { store(withdrawing, onKeep) }, onDelete = { store(withdrawing, onDeleteWithdrawn) })
+                }
                 Section(label(R.string.calendar__detailCardEvent)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ColourBar(ev.member("color"), paint)
@@ -234,7 +239,12 @@ fun AlltagEventPage(
                         (ev.member("label") as? String)?.takeIf { it.isNotEmpty() }?.let { Line(R.drawable.ic_tag, it) }
                         if (card.recur.isNotEmpty()) Line(R.drawable.ic_repeat, recurText(card.recur))
                         // The skipped days of a span (5.4.4): taking one back stands here — reachable from any other day of it.
-                        if (card.skippedDays.isNotEmpty() && onRestoreDay != null) RestoreChips(card.skippedDays, onRestoreDay)
+                        if (card.skippedDays.isNotEmpty() && onRestoreDay != null) {
+                            Column {
+                                RestoreChips(card.skippedDays) { d -> store(restoring) { onRestoreDay(d) } }
+                                RefusalLine(restoring)
+                            }
+                        }
                         if (ev.member("organizerAttending") == false) Line(R.drawable.ic_corner_down_right, label(R.string.calendar__eventAssignedByMe))
                     }
                     (ev.member("address") as? String)?.takeIf { it.isNotEmpty() }?.let { place ->
@@ -258,7 +268,7 @@ fun AlltagEventPage(
                     }
                 }
                 if (invitation?.asks == true) {
-                    Section(label(R.string.calendar__yourResponse)) { AnswerPart(invitation, onAnswer, onResend) }
+                    Section(label(R.string.calendar__yourResponse)) { AnswerPart(invitation, answering, onAnswer = { status -> store(answering) { onAnswer(status) } }, onResend) }
                 }
             }
         }

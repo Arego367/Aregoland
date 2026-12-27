@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,6 +60,7 @@ import eu.aregoland.app.day.TaskTurns
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -453,51 +452,46 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             )
         },
         bottomBar = {
-            Surface(color = colors.surface) {
-                Column {
-                    HorizontalDivider(color = colors.line)
-                    Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (asking && task != null && editing) {
-                                    val series = (task.member("recurrence") as? String).orEmpty().isNotEmpty()
-                                    PageDeleteQuestion(
-                                        question = label(R.string.day__taskDeleteTitle, title.trim().ifEmpty { task.member("title") as? String ?: "" }),
-                                        final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
-                                        refusal = refusal,
-                                        onCancel = { ask(false) },
-                                        onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
-                                    ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
-                                } else {
-                                    if (editing) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(
-                                                onClick = { ask(true) },
-                                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                            ) {
-                                                Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                                Text(" " + label(R.string.day__editorDelete))
-                                            }
-                                            if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                                                Glyph(R.drawable.ic_copy, null, size = 16.dp)
-                                                Text(" " + label(R.string.calendar__duplicate))
-                                            }
-                                        }
+            PageBar {
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (asking && task != null && editing) {
+                            val series = (task.member("recurrence") as? String).orEmpty().isNotEmpty()
+                            PageDeleteQuestion(
+                                question = label(R.string.day__taskDeleteTitle, title.trim().ifEmpty { task.member("title") as? String ?: "" }),
+                                final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
+                                refusal = refusal,
+                                onCancel = { ask(false) },
+                                onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
+                            ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
+                        } else {
+                            if (editing) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { ask(true) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                    ) {
+                                        Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                        Text(" " + label(R.string.day__editorDelete))
                                     }
-                                    if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                        if (editing) {
-                                            Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                            Text(" " + label(R.string.day__editorSave))
-                                        } else {
-                                            Text(label(R.string.day__taskCreate))
-                                        }
+                                    if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                        Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                        Text(" " + label(R.string.calendar__duplicate))
                                     }
                                 }
                             }
-                            if (!asking) RefusalLine(refusal)
+                            if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                if (editing) {
+                                    Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                    Text(" " + label(R.string.day__editorSave))
+                                } else {
+                                    Text(label(R.string.day__taskCreate))
+                                }
+                            }
                         }
                     }
+                    if (!asking) RefusalLine(refusal)
                 }
             }
         },
@@ -631,6 +625,9 @@ private fun TurnsPart(on: Boolean, onSwitch: (Boolean) -> Unit, turns: TaskTurns
     Small(label(R.string.day__turnsAfter, turns.order.drop(1).joinToString(label(R.string.day__turnsThen)) { nameOf(it) }, nameOf(turns.first)))
 }
 
+/** The width of the time beside a reminder's choice. */
+private val REMINDER_TIME = 104.dp
+
 /** The Erinnerung rows of a task (4894): what each counts from with its time; „Eigene" asks days or weeks before, „An einem bestimmten Tag" its date. */
 @Composable
 private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDate: (Int) -> Unit, onAdd: () -> Unit, onChange: (List<TaskReminderRow>) -> Unit) {
@@ -638,19 +635,25 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
     val name = label(R.string.day__taskCard__reminder)
     val customName = label(R.string.calendar__reminderCustomValue)
     val look = LocalLookOnly.current
+    // The time stands beside the choice as long as it shows whole there (4477afx).
+    val beside = timeRoom() <= REMINDER_TIME
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
         rows.forEachIndexed { i, r ->
             fun put(next: TaskReminderRow) = onChange(rows.mapIndexed { j, x -> if (j == i) next else x })
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PickSelect(CHOICES.map { it.first to label(it.second) }, r.choice, name, Modifier.weight(1f)) { put(r.copy(choice = it)) }
-                TimeField(label(R.string.day__reminderTime), clockOf(r.minutes), enabled = true, error = null, modifier = Modifier.width(104.dp)) { t ->
+            val time: @Composable (Modifier) -> Unit = { width ->
+                TimeField(label(R.string.day__reminderTime), clockOf(r.minutes), enabled = true, error = null, modifier = width) { t ->
                     if (TIME.matches(t)) put(r.copy(minutes = t.take(2).toInt() * 60 + t.takeLast(2).toInt()))
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PickSelect(CHOICES.map { it.first to label(it.second) }, r.choice, name, Modifier.weight(1f)) { put(r.copy(choice = it)) }
+                if (beside) time(Modifier.width(REMINDER_TIME))
                 if (!look) IconButton(onClick = { onChange(rows.filterIndexed { j, _ -> j != i }) }) {
                     Glyph(R.drawable.ic_x, label(R.string.day__taskPhotoRemove), size = 18.dp)
                 }
             }
+            if (!beside) time(Modifier.fillMaxWidth())
             if (r.choice == "custom") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     NumberBox(r.n, customName, Modifier.width(88.dp)) { put(r.copy(n = it)) }

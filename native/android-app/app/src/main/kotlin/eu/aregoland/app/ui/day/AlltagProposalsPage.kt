@@ -34,6 +34,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -55,6 +57,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.launch
 
 /*
  * The guardian's side of a child's proposal (card 5 5.30, 4477ny): the band
@@ -92,19 +95,38 @@ internal fun ProposalBand(count: Int, onOpen: () -> Unit) {
     }
 }
 
-/** [busy] = an answer is being stored: no second tap. */
+/**
+ * [busy] = an answer is being stored: no second tap. [onAnswer] is false where
+ * the store refused: the line then stands under the buttons of that proposal,
+ * and a note typed for the child stays in its field (4477agc).
+ */
 @Composable
 internal fun AlltagProposalsPage(
+    day: DayView,
     open: List<OpenProposal>,
     busy: Boolean,
-    onAnswer: (id: String, approved: Boolean, note: String?) -> Unit,
+    onAnswer: suspend (id: String, approved: Boolean, note: String?) -> Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
     val colors = Aregoland.colors
     var declining by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
-    BackHandler { if (declining != null) declining = null else onBack() }
+    val refusal = rememberRefusal(day)
+    var refused by rememberSaveable { mutableStateOf<String?>(null) }
+    val work = rememberCoroutineScope()
+    fun decline(id: String?) {
+        declining = id
+        note = ""
+        refusal.clear()
+    }
+    fun answer(id: String, approved: Boolean, why: String?) {
+        if (busy) return
+        refusal.clear()
+        refused = id
+        work.launch { if (onAnswer(id, approved, why)) decline(null) else refusal.tell(day) }
+    }
+    BackHandler { if (declining != null) decline(null) else onBack() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -137,16 +159,11 @@ internal fun AlltagProposalsPage(
                         declining = declining == p.id,
                         note = note,
                         onNote = { note = it },
-                        onApprove = { onAnswer(p.id, true, null) },
-                        onDecline = {
-                            note = ""
-                            declining = p.id
-                        },
-                        onSendDecline = {
-                            onAnswer(p.id, false, note)
-                            declining = null
-                        },
-                        onCancel = { declining = null },
+                        refusal = refusal.takeIf { refused == p.id },
+                        onApprove = { answer(p.id, true, null) },
+                        onDecline = { decline(p.id) },
+                        onSendDecline = { answer(p.id, false, note) },
+                        onCancel = { decline(null) },
                     )
                 }
             }
@@ -160,6 +177,7 @@ private fun ProposalCard(
     busy: Boolean,
     declining: Boolean,
     note: String,
+    refusal: Refusal?,
     onNote: (String) -> Unit,
     onApprove: () -> Unit,
     onDecline: () -> Unit,
@@ -211,5 +229,6 @@ private fun ProposalCard(
                 OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
             }
         }
+        if (refusal != null) RefusalLine(refusal)
     }
 }

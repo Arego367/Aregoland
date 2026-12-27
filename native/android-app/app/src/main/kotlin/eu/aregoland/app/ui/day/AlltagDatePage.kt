@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -102,7 +103,7 @@ fun AlltagDatePage(value: String, pickMonth: Boolean, onPick: (String) -> Unit, 
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            PlainPageBar {
                 Button(onClick = { onPick(today) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                     Text(label(R.string.common__today), fontWeight = FontWeight.Bold)
                 }
