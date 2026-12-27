@@ -333,6 +333,80 @@ function checkSentence(at: string, page: Document): void {
   }
 }
 
+/** The least height of the card „Bild und Ton sind abgebrochen“ (`min-h-21`), at the app's usual text size. */
+const CARD_LEAST = 84;
+
+/** 6945: the windows `checkNotices` draws, one of each kind: upright with one row of buttons and with two, sideways, slim. */
+const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360, 320]];
+
+/**
+ * 6945: every notice of the call can be read. Alone and in every combination
+ * they stand in one column: each whole, in the decided order, none on another,
+ * on the header's name and time or on the button bar. „Neu beitreten“ stays in
+ * sight, whatever the card has to give way to. Only where the card already
+ * stands at its smallest may the column's end cut the passing reason. Under a
+ * big shared screen they leave the line that says who shares free as well; the
+ * lowest windows have no room for that.
+ */
+async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
+  const bar = wholeBar(signal);
+  // From the head of the column to its end.
+  const NOTICES = [
+    { name: 'der Satz zum Mikrofon', find: '[data-mic-problem]', props: { micLoss: 'failed' } },
+    { name: '„Verbindung wird wiederhergestellt“', find: '[data-reconnecting]', props: { reconnecting: true } },
+    { name: 'die Karte „Bild und Ton sind abgebrochen“', find: '[data-sfu-lost]', props: { sfuStranded: true } },
+    { name: 'der Grund zur Kamera', find: '[data-camera-problem]', props: { cameraProblem: 'refused' } },
+  ] as const satisfies readonly { name: string; find: string; props: Partial<OverlayProps> }[];
+  const sharing = (count: number) => Array.from({ length: count - 1 }, (_, i) => ({
+    deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: i === 0 ? bar.props.localStream ?? null : null,
+  }));
+  try {
+    await inFrame(signal, size, 'always', async (page, draw) => {
+      const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
+      const looks = [{ count: 2, share: false }, { count: 5, share: false }, ...(isSlim(size) ? [] : [{ count: 5, share: true }])];
+      for (const { count, share } of looks) for (let mask = 1; mask < 1 << NOTICES.length; mask++) {
+        const wanted = NOTICES.filter((_, i) => mask & (1 << i));
+        const at = `${size.join('×')}, ${count} Personen${share ? ', geteilter Bildschirm' : ''}, ${wanted.map((notice) => notice.name).join(' + ')}`;
+        await breathe(signal);
+        let rejoined = 0;
+        draw(count, { ...bar.props, onRejoin: () => { rejoined++; }, ...(share ? { participants: sharing(count) } : {}), ...Object.assign({}, ...wanted.map((notice) => notice.props)) });
+        const boxes = () => wanted.map(({ name, find }) => ({ name, box: page.querySelector(find) }));
+        for (const end = Date.now() + 3_000; boxes().some(({ box }) => !box || boxOf(box).height < 16) && Date.now() < end && !signal.aborted;) await wait(20);
+        const column = page.querySelector('[data-call-notices]');
+        const buttons = [...page.querySelectorAll('[data-call-bar] button')];
+        const time = page.querySelector('[data-call-duration]')?.parentElement;
+        const title = [...page.querySelectorAll('span')].find((el) => el.textContent === 'Testlauf')?.parentElement;
+        const label = page.querySelector('[data-share-label]');
+        if (!!label !== share) throw new Error(`${at}: die Zeile, wer den Bildschirm teilt, ${share ? 'fehlt' : 'steht da'}`);
+        if (!column || !buttons.length || !time || !title) throw new Error(`${at}: Kopfzeile, Hinweise oder Knopfleiste fehlen`);
+        let above: { name: string; b: DOMRect } | null = null;
+        for (const { name, box } of boxes()) {
+          if (!box || boxOf(box).height < 16) throw new Error(`${at}: ${name} steht nicht da`);
+          let b = boxOf(box);
+          const card = page.querySelector('[data-sfu-lost]');
+          if (box.matches('[data-camera-problem]') && card && boxOf(card).height <= CARD_LEAST + SLACK) {
+            b = new DOMRect(b.left, b.top, b.width, Math.min(b.bottom, boxOf(column).bottom) - b.top);
+          }
+          if (!inside(b, wholeWindow) || (column.contains(box) && !inside(b, boxOf(column)))) throw new Error(`${at}: ${name} ist nicht ganz zu sehen`);
+          if (above && b.top < above.b.bottom - SLACK) throw new Error(`${at}: ${name} liegt auf oder über: ${above.name}`);
+          if (buttons.some((button) => over(b, boxOf(button)))) throw new Error(`${at}: ${name} liegt auf der Knopfleiste`);
+          if (label && over(b, boxOf(label))) throw new Error(`${at}: ${name} liegt auf der Zeile, wer den Bildschirm teilt`);
+          if ([time, title].some((el) => over(b, boxOf(el)))) throw new Error(`${at}: ${name} liegt auf der Kopfzeile`);
+          above = { name, b };
+        }
+        const card = page.querySelector('[data-sfu-lost]');
+        if (!card) continue;
+        const rejoin = card.querySelector('button');
+        if (!rejoin || !inside(boxOf(rejoin), boxOf(card))) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ ist nicht ganz zu sehen`);
+        rejoin.click();
+        if (rejoined !== 1) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ tut nichts`);
+      }
+    });
+  } finally {
+    bar.done();
+  }
+}
+
 /** Every count and kind of call in one window size. */
 export async function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
   const bar = isSlim(size) ? wholeBar(signal) : null;
@@ -405,6 +479,7 @@ export async function checkTileButtons(signal: AbortSignal, size: Size): Promise
       }
     }
   }).finally(() => bar?.done());
+  if (NOTICE_SIZES.some(([width, height]) => width === size[0] && height === size[1])) await checkNotices(signal, size);
 }
 
 const slides = (tile: HTMLElement) => tile.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => String(k.transform).includes('translate')));

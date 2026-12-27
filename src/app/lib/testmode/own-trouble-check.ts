@@ -112,7 +112,12 @@ async function checkWindow(side: Side, onDraw: (draw: () => void) => void, share
     throw new Error(`${side.kind}: ${what} (da steht: ${box?.textContent?.trim() || 'nichts'}; Mikrofon ${mic()?.readyState ?? 'fehlt'}${side.running() ? '' : ', der Anruf läuft nicht mehr'})`);
   };
   const mic = () => side.stream()?.getAudioTracks()[0];
-  const boxOf = () => host.querySelector<HTMLElement>('[data-mic-problem],[data-camera-problem],[data-screen-problem]');
+  // The house and group call has two boxes, what stays and what passes (6945); read as one.
+  const boxOf = () => {
+    const boxes = [...host.querySelectorAll<HTMLElement>('[data-mic-problem],[data-camera-problem],[data-screen-problem]')];
+    if (!boxes.length) return null;
+    return { textContent: boxes.map((box) => box.textContent).join(' '), dataset: Object.assign({}, ...boxes.map((box) => ({ ...box.dataset }))) as DOMStringMap };
+  };
   const button = (key: string) => [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === i18n.t(key)) ?? null;
   const circle = () => !!button('call.micOff')?.querySelector('.animate-spin');
   const says = (key: string) => {

@@ -8,6 +8,9 @@
  * leave the box but stay for the screen reader, so coming back is no new alert.
  * The refusals themselves stand from the start (0.1.64), only their sentences
  * come; without one the box is nothing, and it never takes a tap.
+ *
+ * 6945: the house and group call has two of these boxes in its column of
+ * notices: what stays at its head, the passing reasons at its end (`passing`).
  */
 import { useTranslation } from '@/i18n/react';
 import { cn } from '@/app/components/ui/utils';
@@ -28,9 +31,11 @@ interface CallProblemsProps {
   /** Where the box stands in this window (`absolute`, or with room of its own). */
   className: string;
   boxClassName: string;
+  /** The box of the passing reasons alone, and whether a sentence that stays stands over it: gone, it leaves its room to the others. */
+  passing?: 'alone' | 'beside';
 }
 
-export function CallProblems({ refusal = null, mic, camera, screen, callState, controlsShown, className, boxClassName }: CallProblemsProps) {
+export function CallProblems({ refusal = null, mic, camera, screen, callState, controlsShown, className, boxClassName, passing }: CallProblemsProps) {
   const { t } = useTranslation();
   const cameraNow = useCallProblemShown(camera, callState, controlsShown);
   const screenNow = useCallProblemShown(screen, callState, controlsShown);
@@ -41,9 +46,16 @@ export function CallProblems({ refusal = null, mic, camera, screen, callState, c
   // In a low window two would lie over the buttons on the tiles: beside one that
   // stays, the other gives its room back as soon as it has been read.
   const aside = ({ shown: on, fresh }: typeof cameraNow) =>
-    (shown && !on ? 'sr-only' : stays && !fresh ? '[@media(max-height:500px)]:sr-only' : undefined);
+    (shown && !on ? 'sr-only' : (stays || passing === 'beside') && !fresh ? '[@media(max-height:500px)]:sr-only' : undefined);
+  const allRead = passing === 'beside' && !(camera && cameraNow.fresh) && !(screen && screenNow.fresh);
   return (
-    <div className={cn('inset-x-0 flex justify-center px-4 pointer-events-none transition-opacity', className, !shown && 'opacity-0')}>
+    <div
+      className={cn(
+        'inset-x-0 flex justify-center px-4 pointer-events-none transition-opacity', className, !shown && 'opacity-0',
+        passing && 'items-start', passing && !shown && 'h-0',
+        allRead && '[@media(max-height:500px)]:h-0 [@media(max-height:500px)]:opacity-0',
+      )}
+    >
       <div
         data-mic-problem={mic ?? undefined}
         data-camera-problem={camera ?? undefined}

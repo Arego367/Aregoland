@@ -33,6 +33,8 @@ interface StatusCardProps {
   /** 5042: optional line under the description (e.g. why the action is off). */
   children?: ReactNode;
   className?: string;
+  /** 6945: where the card gets less room than it needs, its text scrolls and icon and action stay. */
+  textScrolls?: boolean;
 }
 
 /**
@@ -48,12 +50,13 @@ export default function StatusCard({
   action,
   className,
   children,
+  textScrolls = false,
 }: StatusCardProps) {
   const s = TONE[tone];
   return (
     <div className={`flex items-start gap-3 rounded-2xl border p-4 ${s.box} ${className ?? ""}`}>
       <span className={`shrink-0 ${s.icon}`} aria-hidden="true">{icon}</span>
-      <div className="flex-1 min-w-0">
+      <div className={`flex-1 min-w-0 ${textScrolls ? "self-stretch overflow-y-auto hyphens-auto break-words" : ""}`}>
         <div className="text-sm font-semibold text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
         {children}

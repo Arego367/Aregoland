@@ -566,7 +566,7 @@ function ScreenShareView({
         playsInline
         className="w-full h-full object-contain"
       />
-      <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+      <div data-share-label="" className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
         <Monitor size={14} className="text-fg" aria-hidden="true" />
         <span className="text-xs text-fg font-medium">
           {isLocal ? t('call.screenShareActive') : t('call.screenShareRemote', { name: sharerName })}
@@ -764,6 +764,17 @@ export default function SpaceCallOverlay({
     setBarSlots(Math.floor((row.clientWidth + gap + 0.5) / (button.getBoundingClientRect().width + gap)));
   });
 
+  // 6945: who shares stands at the top of the big picture, and the notices that
+  // hang start under that line. Not in the lowest windows: there the button of
+  // the lost call needs the room more.
+  const noticesRef = useRef<HTMLDivElement>(null);
+  const [noticesStart, setNoticesStart] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const area = noticesRef.current?.parentElement;
+    const label = slim || !activeScreenShare ? null : area?.querySelector('[data-share-label]');
+    setNoticesStart(area && label ? Math.round(label.getBoundingClientRect().bottom - area.getBoundingClientRect().top) + 4 : null);
+  });
+
   if (callState === 'idle') return null;
 
   // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
@@ -771,7 +782,7 @@ export default function SpaceCallOverlay({
   const ownPip = isVideoCall && callState === 'active' && !splitPlan.ownField;
   // 6831: a sentence that stays takes the room below the header, and what follows stands under it.
   const problemStays = !!callError || (!mutedHere && micGone !== null);
-  // 6864: under a slim header the notices' column holds its room, so what follows starts at 0.
+  // 6864: under a slim header the first notices' box holds its room, so what follows starts at 0.
   const belowHeader = slim ? (problemStays ? 'pt-2' : '') : problemStays ? 'pt-2 [@media(max-height:500px)]:pt-24' : 'pt-24';
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
@@ -924,70 +935,96 @@ export default function SpaceCallOverlay({
             </div>
       </CallControlsLayer>
 
-      {/* 6864: under a slim header the notices stand in one column, so none lies
-          on another. It holds the header's room, and only the sentence that stays
-          adds to that; the passing ones hang over the tiles. */}
-      <div className={slim ? `relative z-30 shrink-0 flex flex-col pointer-events-none pt-[calc(2.75rem_+_env(safe-area-inset-top))] ${problemStays ? '' : 'h-0'}` : 'contents'}>
-        {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen; mit ihr
-            (6809/6831), was am eigenen Mikrofon, an der Kamera und am Teilen nicht
-            geht. Auf dem dunklen Anruf-Bild in einer eigenen Fläche, damit die
-            Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
-            6809: beside the own small picture's start place, never over it.
-            6831: what stays (the refusal, the lost microphone) has room of its own
-            above the tiles, else it would cover the moderator's buttons for the
-            rest of the call; a low window with the usual header has none — there it
-            stands in the header, between name and time. */}
+      {/* 6945 (6864 in the lowest windows): the notices stand in one column, so
+          none lies on another and none on the button bar. At its head, with room
+          of its own above the tiles, what stays (6831: the refusal, the lost
+          microphone), else it would cover the moderator's buttons for the rest of
+          the call; a low window with the usual header has no such room — there it
+          stands in the header, between name and time. Everything else hangs over
+          the tiles, below. 6809: beside the own small picture's start place. */}
+      <CallProblems
+        refusal={callError}
+        mic={mutedHere ? null : micGone}
+        camera={null}
+        screen={null}
+        callState={callState}
+        controlsShown={controlsVisible || !isVideoCall}
+        className={cn('z-30', ownPip && 'ps-32', slim ? 'relative shrink-0 pt-[calc(2.75rem_+_env(safe-area-inset-top))]' : problemStays
+          ? 'relative shrink-0 pt-[calc(6rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
+          : 'absolute top-24')}
+        boxClassName={cn('max-w-md w-full', problemStays && !slim && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
+      />
+
+      {/* 5043: own share running — the hint above the tiles (no own big view).
+          It stays too, so the notices that hang start under it (6945). */}
+      {ownScreenShare && (
+        <div className={`${slim || problemStays ? belowHeader : 'pt-[calc(6rem_+_env(safe-area-inset-top))]'} px-2 shrink-0 flex justify-center`}>
+          <div data-own-share-hint="" className="bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+            <Monitor size={14} className="text-fg" aria-hidden="true" />
+            <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
+          </div>
+        </div>
+      )}
+
+      {/* 6945: from here to the button bar, however many rows it has. The notices
+          that hang end .5rem above its buttons (the bar's own room above them is
+          1.5rem, .5rem when slim). */}
+      <div className="relative flex-1 min-h-0 flex flex-col">
+      <div
+        ref={noticesRef}
+        data-call-notices=""
+        style={noticesStart === null ? undefined : { top: noticesStart }}
+        className={cn('absolute inset-x-0 z-30 flex flex-col gap-1 overflow-clip pointer-events-none', slim ? 'bottom-0' : '-bottom-4', slim || ownScreenShare
+          ? 'top-1'
+          : problemStays ? 'top-1 [@media(max-height:500px)]:top-24' : 'top-[calc(6rem_+_env(safe-area-inset-top))]')}
+      >
+        {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
+            Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
+            sichtbar (nicht auto-versteckt) und per aria-live angekündigt.
+            Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe der Hinweis
+            beim Erscheinen stumm. */}
+        <LiveRegion tone="polite" className="shrink-0 flex justify-center px-4">
+          {reconnecting && (
+            <div data-reconnecting="" className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
+              <WifiOff size={16} aria-hidden="true" />
+              <span>{t('spaceCall.reconnecting')}</span>
+            </div>
+          )}
+        </LiveRegion>
+
+        {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
+            loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
+            (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber.
+            6945: it gives way first; its text scrolls, its button stays in sight. */}
+        <LiveRegion tone="polite" className="[&:not(:empty)]:min-h-21 flex justify-center items-stretch px-4">
+          {sfuStranded && (
+            <div data-sfu-lost="" className="max-w-md w-full min-h-0 flex flex-col rounded-2xl bg-surface shadow-lg pointer-events-auto">
+              <StatusCard
+                className="min-h-0"
+                textScrolls
+                tone="warning"
+                icon={<WifiOff size={18} aria-hidden="true" />}
+                title={t('spaceCall.sfuLostTitle')}
+                description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
+                action={onRejoin ? (
+                  <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
+                ) : undefined}
+              />
+            </div>
+          )}
+        </LiveRegion>
+
         <CallProblems
-          refusal={callError}
-          mic={mutedHere ? null : micGone}
+          mic={null}
           camera={cameraProblem}
           screen={screenProblem}
           callState={callState}
           controlsShown={controlsVisible || !isVideoCall}
-          className={cn('z-30', ownPip && 'ps-32', slim ? `shrink-0 ${problemStays ? '' : 'order-last pt-1'}` : problemStays
-            ? 'relative shrink-0 pt-24 [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
-            : 'absolute top-36')}
-          boxClassName={cn('max-w-md w-full', problemStays && !slim && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
+          // Under the card it is past the own small picture's start place already.
+          className={cn('shrink-0', ownPip && !sfuStranded && 'ps-32')}
+          boxClassName="max-w-md w-full"
+          passing={problemStays ? 'beside' : 'alone'}
         />
-
-        <div className={slim ? `shrink-0 flex flex-col ${problemStays ? 'h-0' : ''}` : 'contents'}>
-          {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
-              Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
-              sichtbar (nicht auto-versteckt) und per aria-live angekündigt.
-              Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe der Hinweis
-              beim Erscheinen stumm. */}
-          <LiveRegion tone="polite" className={`${slim ? 'shrink-0 pt-1' : 'absolute top-24 inset-x-0 z-30'} flex justify-center px-4 pointer-events-none`}>
-            {reconnecting && (
-              <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
-                <WifiOff size={16} aria-hidden="true" />
-                <span>{t('spaceCall.reconnecting')}</span>
-              </div>
-            )}
-          </LiveRegion>
-
-          {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
-              loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
-              (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber. */}
-          <LiveRegion tone="polite" className={`${slim ? 'shrink-0 pt-1' : 'absolute top-48 inset-x-0 z-30'} flex justify-center px-4`}>
-            {sfuStranded && (
-              // 6864: in a low window it ends above the button bar and scrolls in itself; its button stays in sight.
-              <div
-                className={`max-w-md w-full rounded-2xl bg-surface shadow-lg pointer-events-auto ${slim ? 'overflow-y-auto min-h-21 max-h-(--room)' : ''}`}
-                style={slim ? { '--room': `calc(100dvh - ${7 + (problemStays ? 3.5 : cameraProblem || screenProblem ? 4.75 : 0) + (reconnecting ? 2.75 : 0)}rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))` } as React.CSSProperties : undefined}
-              >
-                <StatusCard
-                  tone="warning"
-                  icon={<WifiOff size={18} aria-hidden="true" />}
-                  title={t('spaceCall.sfuLostTitle')}
-                  description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
-                  action={onRejoin ? (
-                    <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
-                  ) : undefined}
-                />
-              </div>
-            )}
-          </LiveRegion>
-        </div>
       </div>
 
       {/* 6818: the circle on the tile, for whoever cannot see it. */}
@@ -997,7 +1034,7 @@ export default function SpaceCallOverlay({
 
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (
-        <div className={`${belowHeader} px-2 flex-1 min-h-0 ${slim ? '' : 'max-h-[60vh]'}`}>
+        <div className={`${ownScreenShare ? 'pt-2' : belowHeader} px-2 flex-1 min-h-0 ${slim ? '' : 'max-h-[60vh]'}`}>
           <ScreenShareView
             stream={activeScreenShare.stream}
             sharerName={activeScreenShare.sharerName}
@@ -1014,16 +1051,6 @@ export default function SpaceCallOverlay({
               </div>
             )}
           </ScreenShareView>
-        </div>
-      )}
-
-      {/* 5043: own share running — the hint above the tiles (no own big view). */}
-      {ownScreenShare && (
-        <div className={`${activeScreenShare ? 'pt-2' : belowHeader} px-2 shrink-0 flex justify-center`}>
-          <div className="bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
-            <Monitor size={14} className="text-fg" aria-hidden="true" />
-            <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
-          </div>
         </div>
       )}
 
@@ -1086,6 +1113,7 @@ export default function SpaceCallOverlay({
           ))}
           {!activeScreenShare && ownTileField}
         </AnimatePresence>
+      </div>
       </div>
       </div>
       </div>
