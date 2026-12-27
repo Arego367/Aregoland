@@ -454,6 +454,9 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Labels, "load") => Some(list(frame::labels_load(cx))),
         (Part::Alt, "load") => Some(list(frame::alt_load(cx))),
         (Part::Alt, "applyState") => Some(frame::alt_apply_state(g("events"), g("prop"), g("proven"))?),
+        (Part::Alt, "applied") => Some(frame::alt_applied(g("ev"), g("prop"))?),
+        (Part::Alt, "target") => Some(frame::conflict_target(g("a"), g("b"), g("kind"), g("me"))?),
+        (Part::Alt, "dismissals") => Some(list(frame::dismissals(cx))),
         (Part::Alt, "declineWay") => Some(answers::decline_way(g("ev"), g("me"))?),
         (Part::Alt, "proposalAnswer") => Some(answers::proposal_answer(cx, g("outbox"), g("res"), g("peer"), g("proven"))?),
         (Part::Layout, "load") => Some(layout::load(cx)),
@@ -522,6 +525,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
             None
         }
         (Part::Alt, "add") => Some(frame::alt_add(cx, g("entry"))?),
+        (Part::Alt, "dismiss") => Some(frame::dismiss(cx, g("key"))?),
         (Part::Alt, "resolve") => Some(Jv::Bool(frame::alt_resolve(cx, g("id"))?)),
         (Part::Layout, "save") => Some(layout::save(cx, g("value"))),
         (Part::WeekPlan, "handle") => Some(week_plan::handle(cx, g("day"), g("today"))?),

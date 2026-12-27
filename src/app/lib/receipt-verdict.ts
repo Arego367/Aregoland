@@ -251,18 +251,16 @@ export const NO_IDENTITY_WHY =
   "Ohne eigene Identität auf diesem Gerät (noch nicht geladen, gerade abgemeldet) kann dieser Zweig den Absender weder binden noch ablegen. Beim nächsten Treffen steht sie.";
 
 /**
- * Ein Rückzug, der hier nichts findet, auf das er zeigt.
+ * Ein Rückzug einer Aufgabe oder Liste, der hier nicht abgelegt ist: sie (oder
+ * ihre wartende Freigabe) liegt hier, aber der Absender ist an dieser Leitung
+ * noch nicht als ihr Eigentümer belegt — die Geräte-Liste kann noch kommen.
  *
- * ABSICHTLICH `not-yet` UND NICHT `never`, obwohl es verlockend wäre („was
- * nicht da ist, muss auch nicht zurückgezogen werden"): die Einladung kann in
- * der Zustimmungs-Warteschlange liegen (`gateIncomingShare` → `held`) und erst
- * nach dem „Annehmen" zur Aufgabe werden. Quittiert der Empfänger den Rückzug
- * jetzt, räumt der Absender ihn weg — und beim Annehmen entstünde hier eine
- * Aufgabe, die drüben längst gelöscht ist. Ohne Quittung kommt der Rückzug bis
- * zur Frist wieder und trifft sie dann.
+ * 4477adi: Liegt hier gar nichts, ist der Rückzug seither ABGELEGT
+ * (`withdrawHeldShare`): die Notiz an der Leitung hält eine verspätete
+ * Einladung ab. Vorher blieb er beim Absender liegen, bis die Frist um war.
  */
 export const REVOKE_NO_TARGET_WHY =
-  "Hier liegt nichts, worauf dieser Rückzug zeigt — die Einladung kann noch in der Zustimmungs-Warteschlange stehen und erst beim Annehmen entstehen, oder der Absender ist noch nicht als Eigentümer belegt. Ein späterer Anlauf kann also anders ausgehen.";
+  "Der Absender dieses Rückzugs ist an dieser Leitung (noch) nicht als Eigentümer der Aufgabe oder Liste belegt. Ein späterer Anlauf kann also anders ausgehen.";
 
 /**
  * 5314: a member's leave (`task_invite_decline`) for a task that is not here

@@ -49,9 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ReadPlace
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.readPart
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandColors
 
@@ -91,7 +93,7 @@ fun LegalPageScreen(which: LegalPages.Which, onBack: () -> Unit, scroll: ScrollS
                 .verticalScroll(scroll),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LegalPageContent(page, Modifier.widthIn(max = 448.dp).padding(16.dp))
+            ReadPlace(scroll, Modifier.widthIn(max = 448.dp)) { LegalPageContent(page, Modifier.padding(16.dp)) }
         }
     }
 }
@@ -109,7 +111,7 @@ fun LegalPageContent(page: LegalPages.Page, modifier: Modifier = Modifier) {
             contentColor = c.warning,
             shape = MaterialTheme.shapes.large,
             border = BorderStroke(1.dp, c.warning.copy(alpha = 0.3f)),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.readPart("notice").fillMaxWidth(),
         ) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // The tone is read in words: the bold label („Hinweis:") says it.
@@ -135,6 +137,7 @@ fun LegalPageContent(page: LegalPages.Page, modifier: Modifier = Modifier) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier
+                            .readPart(section.titleKey)
                             .padding(bottom = 4.dp)
                             .semantics(mergeDescendants = true) { heading() },
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -166,15 +169,15 @@ private fun LegalBlock(block: LegalPages.Block, t: (String) -> String, email: St
     val body = MaterialTheme.typography.bodyMedium
     val linkStyle = TextLinkStyles(SpanStyle(color = c.accent, textDecoration = TextDecoration.Underline))
     when (block) {
-        is LegalPages.Block.Paragraph -> Text(marked(t(block.key), c), style = body, color = c.textMuted)
-        is LegalPages.Block.Address -> Text(t(block.key), style = body, color = c.textMuted)
-        is LegalPages.Block.Pair -> Text("${t(block.first)} ${t(block.second)}", style = body, color = c.textMuted)
+        is LegalPages.Block.Paragraph -> Text(marked(t(block.key), c), Modifier.readPart(block.key), style = body, color = c.textMuted)
+        is LegalPages.Block.Address -> Text(t(block.key), Modifier.readPart(block.key), style = body, color = c.textMuted)
+        is LegalPages.Block.Pair -> Text("${t(block.first)} ${t(block.second)}", Modifier.readPart(block.first), style = body, color = c.textMuted)
         is LegalPages.Block.Sub -> Text(
             t(block.key),
             style = body,
             fontWeight = FontWeight.SemiBold,
             color = c.text,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.readPart(block.key).semantics { heading() },
         )
         is LegalPages.Block.Contact -> Text(
             buildAnnotatedString {
@@ -201,7 +204,7 @@ private fun LegalBlock(block: LegalPages.Block, t: (String) -> String, email: St
         )
         is LegalPages.Block.Bullets -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (key in block.keys) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.readPart(key), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("•", style = body, color = c.textMuted)
                     Text(marked(t(key), c), style = body, color = c.textMuted)
                 }

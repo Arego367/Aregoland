@@ -105,6 +105,11 @@ export const DECLINED_SHARES_KEY = localKey("aregoland_declined_shares", {
   stays: "unserved",
   why: "Das Ablehnen einer Freigabe merkt sich nur dieses Gerät; die anderen fragen erneut.",
 });
+/** 4477adi: deleted by its sender before it came (core `consent`, `{id, from}`). Exported for its scenario. */
+export const WITHDRAWN_SHARES_KEY = localKey("aregoland_withdrawn_shares", {
+  stays: "unserved",
+  why: "Der Teilende schickt seinen Rückzug jedem meiner Geräte; jedes merkt ihn sich selbst.",
+});
 // The decline notes' cap (500, FIFO) and refresh (not among the newest 50, 2950d) stand in the core.
 
 export const PENDING_SHARES_EVENT = "aregoland-pending-shares-changed";
@@ -192,11 +197,18 @@ export function pendingSharesFromPerson(personDeviceId: string): PendingShare[] 
  * Only the sharer's own account may withdraw it — the held entry's sender
  * proven by the AUTHENTICATED line peer. The entry goes (no decline note), and
  * `true` tells the caller the withdrawal is filed, so its receipt may go.
+ *
+ * 4477adi: filed as well when nothing waits here — made and deleted while this
+ * device was away, the sender's queue holds the withdrawal alone, and without a
+ * receipt it stayed there for good. The core notes a deleted one under this
+ * line, so the thing itself is dropped should it still come; `removed` leaves
+ * no note (that person may be invited again). Ask only when the feature itself
+ * knows nothing under this id.
  */
-export function withdrawHeldShare(kind: ShareKind, objectId: string, transportPeerId: string | null): boolean {
+export function withdrawHeldShare(kind: ShareKind, objectId: string, transportPeerId: string | null, origin?: string): boolean {
   const answers: Record<string, unknown> = {};
   for (let round = 0; round < 3; round++) {
-    const r = act<{ done?: boolean; saved?: boolean; need?: string; from?: string }>("withdraw", { kind, objectId, peer: transportPeerId, answers: JSON.stringify(answers) });
+    const r = act<{ done?: boolean; saved?: boolean; need?: string; from?: string }>("withdraw", { kind, objectId, peer: transportPeerId, ...(origin ? { origin } : {}), answers: JSON.stringify(answers) });
     if (!r.need) {
       if (r.saved) emitChanged();
       return !!r.done;
@@ -388,7 +400,7 @@ export function gateIncomingShare(input: {
   const answers: Record<string, unknown> = {};
   const now = Date.now();
   for (let round = 0; round < 10; round++) {
-    const r = act<{ result?: GateResult; saved?: boolean; added?: string | null; need?: string; gid?: string; prev?: string }>("gate", {
+    const r = act<{ result?: GateResult; saved?: boolean; added?: string | null; need?: string; gid?: string; prev?: string; from?: string }>("gate", {
       input: JSON.stringify(input), answers: JSON.stringify(answers), now,
     });
     if (r.result) {
@@ -404,6 +416,7 @@ export function gateIncomingShare(input: {
       case "known": answers.known = !!handler && handler.isKnown(input.payload); break;
       case "own": { const myId = loadIdentity()?.deviceId; answers.own = !!(myId && input.peerId && isSenderAccountProven(myId, input.peerId)); break; }
       case "guardian": answers.guardian = isSenderMyGuardian(input.fromDeviceId, input.peerId); break;
+      case "withdrew": answers.withdrew = { ...(answers.withdrew as object | undefined), [r.from as string]: isSenderAccountProven(r.from as string, input.peerId) }; break;
       case "locked": answers.locked = isChildLocked(); break;
       case "members": answers.members = membersAnswer(r.gid as string, input.fromDeviceId); break;
       case "merge": answers.merge = handler?.accumulate ? JSON.stringify(handler.accumulate(JSON.parse(r.prev as string), input.payload)) : null; break;

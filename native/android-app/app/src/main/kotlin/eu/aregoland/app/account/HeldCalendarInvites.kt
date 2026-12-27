@@ -32,13 +32,19 @@ class HeldCalendarInvites(private val core: AppCore, private val relay: Guardian
         return false
     }
 
+    /** Whether the invitation waits here for the guardian's yes (`heldCalendarInvite`). */
+    fun waits(eventId: String, now: Long = System.currentTimeMillis()): Boolean = one(eventId, now) != null
+
+    private fun one(eventId: String, now: Long): JSONObject? =
+        (calendar(false, JSONObject().put("q", "heldOne").put("event", eventId).put("now", now)).orNull() as? String)?.let(::JSONObject)
+
     /**
      * `withdrawHeldCalendarInvite`: the organizer took the invitation back —
      * the held one goes, and the guardians' card with it. True when there was
      * one and [proven] holds for its organizer on the line it came over.
      */
     fun withdraw(eventId: String, proven: (String) -> Boolean, now: Long = System.currentTimeMillis()): Boolean {
-        val held = (calendar(false, JSONObject().put("q", "heldOne").put("event", eventId).put("now", now)).orNull() as? String)?.let(::JSONObject) ?: return false
+        val held = one(eventId, now) ?: return false
         if (!proven(held.opt("organizerDeviceId") as? String ?: "")) return false
         calendar(true, JSONObject().put("op", "release").put("event", eventId).put("now", now))
         relay.withdrawCalendarInvite(eventId)

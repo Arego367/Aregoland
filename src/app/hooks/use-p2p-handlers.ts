@@ -3042,15 +3042,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return notYetFiled(NO_IDENTITY_WHY);
       // 4098: the invitations are the core's cards module.
       await whenCards();
-      // 1844: `false` heisst — keine hiesige Einladung zu dieser Kennung, oder
-      // der Organisator ist an dieser Leitung nicht belegt. Beides kann sich
-      // ändern (die Einladung wartet noch auf „Annehmen", die beglaubigte
-      // Geräte-Liste kommt an), darum keine Quittung.
+      // 1844: `false` heisst — die Einladung liegt hier, aber der Organisator
+      // ist an dieser Leitung (noch) nicht belegt: die beglaubigte Geräte-Liste
+      // kann noch kommen, darum keine Quittung. 4477adi: liegt hier gar keine,
+      // ist die Absage abgelegt (`withdrawHeldShare`) — sie kam vor der
+      // Einladung oder ohne sie, und ein Nachsenden änderte nichts.
       return handleCalendarInviteCancel(msg, getPeerIdFromRoomId(roomId, me.deviceId))
         ? FILED
-        : notYetFiled(
-            `Zu dieser Absage liegt hier keine Einladung, auf die sie zeigt — oder ${SENDER_UNPROVEN_WHY}`,
-          );
+        : notYetFiled(SENDER_UNPROVEN_WHY);
     });
 
     // 1740: the answer is bound to the line, not to the id it claims — and it

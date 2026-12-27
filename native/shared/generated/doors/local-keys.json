@@ -729,7 +729,7 @@
       "reach": {
         "stays": "unserved"
       },
-      "declaredIn": "src/app/components/CalendarScreen.tsx"
+      "declaredIn": "src/app/lib/calendar-conflict-actions.ts"
     },
     {
       "name": "aregoland_calendar_days_config",
@@ -4737,6 +4737,14 @@
         "stays": "transport"
       },
       "declaredIn": "src/app/lib/withdrawal-echo.ts"
+    },
+    {
+      "name": "aregoland_withdrawn_shares",
+      "family": false,
+      "reach": {
+        "stays": "unserved"
+      },
+      "declaredIn": "src/app/lib/share-consent.ts"
     },
     {
       "name": "aregoland_world_filters",

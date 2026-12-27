@@ -39,7 +39,7 @@ class TaskInbox(
 ) : PacketTaker {
     private val shares = ShareGate(core, me, notices::waiting)
     private val answers = TaskAnswers(core, send)
-    private val tasks = ReceivedTasks(core, answers::toViewers) { kind, id, line -> shares.withdraw(kind, id, line, core.provenOn(line)) }
+    private val tasks = ReceivedTasks(core, answers::toViewers) { kind, id, line, origin -> shares.withdraw(kind, id, line, origin, core.provenOn(line)) }
 
     private val points = FamilyPoints(core, tasks.store)
 

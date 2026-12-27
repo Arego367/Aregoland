@@ -11,6 +11,9 @@
 //!   is the sender's person is card 4's index: the first call names the
 //!   device ids up to the first one that is the sender's own (`{need}`, with
 //!   `broken` when an entry stopped the search), the second has `proven`.
+//!   Taken over, `applied` is the moved appointment and what it is saved for.
+//!   For a clash (5.52): `target`, which of the two an answer goes to and
+//!   which answers it has, and `dismiss`, the clash put away on this device.
 //! * `days` — the „Tage" view `aregoland_calendar_days_config` (5.2, 3300e,
 //!   2944b #24: a whole number of days 1–7 (5006), real weekdays 0–6 once each, the
 //!   hour window clamped with its end after its start) and the home screen
@@ -210,6 +213,96 @@ pub fn alt_apply_state(events: Option<&Jv>, prop: Option<&Jv>, proven: Option<&J
     let occ = occ.unwrap();
     let starts = span::instance_starts(Some(&ev), Some(&occ), Some(&occ))?;
     Ok(Jv::s(if starts.iter().any(|s| same_value_zero(s, &occ)) { "ok" } else { "gone" }))
+}
+
+/// The appointment a taken-over counter-proposal leaves (`onApplyIncomingAlt`,
+/// audit P6-3): moved to the proposed day and time, the span keeping its
+/// length, with the proposed duration when one is named. At a series only the
+/// named occurrence moves (`scope` `one`): the piece is no series any more.
+/// `null` when the entry proposes nothing.
+pub fn alt_applied(ev: Option<&Jv>, prop: Option<&Jv>) -> R<Jv> {
+    let date = get(prop, "counterDate")?.cloned();
+    let start = get(prop, "counterStartTime")?.cloned();
+    if !get(prop, "kind")?.is_some_and(|k| k.is_str("counter")) || !truthy(date.as_ref()) || !truthy(start.as_ref()) {
+        return Ok(Jv::Null);
+    }
+    let mut moved = def(ev).map(Jv::spread).unwrap_or_default();
+    let (from, end) = (get(ev, "date")?, get(ev, "endDate")?);
+    let end = if truthy(end) && to_str(end) > to_str(from) {
+        Jv::Str(span::shift_by(date.as_ref(), span::days_between(from, end)?)?)
+    } else {
+        js::undef()
+    };
+    moved.set("date", or_undef(date));
+    moved.set("endDate", end);
+    moved.set("startTime", or_undef(start));
+    let minutes = get(prop, "counterDurationMinutes")?;
+    if truthy(minutes) {
+        moved.set("duration", Jv::s("custom"));
+        moved.set("customDurationMinutes", or_undef(minutes.cloned()));
+    }
+    let occurrence = get(prop, "occurrenceDate")?;
+    if truthy(get(ev, "rrule")?) && truthy(occurrence) {
+        moved.set("rrule", js::undef());
+        moved.set("exdates", js::undef());
+        return Ok(obj(vec![
+            ("event", Jv::Obj(moved)),
+            ("scope", Jv::s("one")),
+            ("instanceDate", or_undef(occurrence.cloned())),
+            ("originalMasterId", or_undef(get(ev, "id")?.cloned())),
+        ]));
+    }
+    Ok(obj(vec![("event", Jv::Obj(moved))]))
+}
+
+/// Which of two clashing appointments „Ablehnen" and „Alternative" go to, and
+/// whether each is offered (5.52): the one an answer reaches somebody with —
+/// another person's, or my own with somebody else invited — before the one
+/// it does not; else the flexible one, else `b`. „Alternative" only on an
+/// invitation (audit P6-5): I move my own appointment myself.
+pub fn conflict_target(a: Option<&Jv>, b: Option<&Jv>, kind: Option<&Jv>, me: Option<&Jv>) -> R<Jv> {
+    let foreign = |ev: Option<&Jv>| -> R<bool> {
+        let org = get(ev, "organizerDeviceId")?;
+        Ok(truthy(org) && !same(org, me))
+    };
+    let reaches = |ev: Option<&Jv>| -> R<bool> {
+        if foreign(ev)? {
+            return Ok(true);
+        }
+        for i in array_or_empty(get(ev, "invitees")?, "invitees.some")?.iter() {
+            if !same(get(Some(i), "deviceId")?, me) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    let (ra, rb) = (reaches(a)?, reaches(b)?);
+    let first = if ra != rb {
+        ra
+    } else {
+        def(kind).is_some_and(|k| k.is_str("fixed_vs_flexible")) && !get(a, "priority")?.is_some_and(|p| p.is_str("fixed"))
+    };
+    let target = if first { a } else { b };
+    Ok(obj(vec![
+        ("target", Jv::s(if first { "a" } else { "b" })),
+        ("decline", Jv::Bool(if first { ra } else { rb })),
+        ("propose", Jv::Bool(foreign(target)?)),
+    ]))
+}
+
+/// The clashes put away on this device (their keys); an unreadable store is none.
+pub fn dismissals(cx: &Context) -> Vec<Jv> {
+    list_of(store::read(cx, &keys::AREGOLAND_CALENDAR_CONFLICT_DISMISSALS))
+}
+
+/// Puts one clash away: the keys as they stand now.
+pub fn dismiss(cx: &Context, key: Option<&Jv>) -> R<Jv> {
+    let mut all = dismissals(cx);
+    if def(key).is_some_and(|k| k.as_str().is_some()) && !all.iter().any(|k| same(Some(k), key)) {
+        all.push(or_undef(key.cloned()));
+        write(cx, &keys::AREGOLAND_CALENDAR_CONFLICT_DISMISSALS, Some(&Jv::Arr(all.clone())))?;
+    }
+    Ok(Jv::Arr(all))
 }
 
 // ── the „Tage" view and the widget filter ───────────────────────────────────

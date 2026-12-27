@@ -13,7 +13,7 @@
 
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { keepSwipesInWindow } from '@/app/lib/window-swipe';
-import { DECLINED_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf } from '@/app/lib/share-consent';
+import { DECLINED_SHARES_KEY, WITHDRAWN_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf } from '@/app/lib/share-consent';
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
 import { computeNotifTexts, mergeNotifTexts, notifTextMax } from '@/app/lib/notif-texts';
 import { decryptFromSender, decryptStringFromSender, encryptForRecipient, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
@@ -64,7 +64,7 @@ import { CONTACTS_KEY, loadContacts } from '@/app/auth/contacts';
 import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
 import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
-import { buildCalendarInviteMessage, invitationsToEvents, inviteTargets, loadCalendarPending, loadInvitations, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
+import { buildCalendarInviteMessage, handleCalendarInviteCancel, invitationsToEvents, inviteTargets, loadCalendarPending, loadInvitations, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
 import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
@@ -191,7 +191,7 @@ import { repeatFollowAnchor, repeatFromRRule, repeatToRRule, repeatUntilError } 
 import { newReminderRow, ruleToRow, rowToRule, savedTaskReminders } from '@/app/components/task-reminder-rows';
 import { expandRecurrence } from '@/app/lib/rrule';
 import { splitSeriesAt } from '@/app/lib/rrule-split';
-import { eventSegments, MAX_SPAN_DAYS, searchEvents, type EventSearch } from '@/app/lib/event-span';
+import { eventSegments, findConflicts, MAX_SPAN_DAYS, searchEvents, type EventSearch } from '@/app/lib/event-span';
 import { extractSlug } from '@/public-root';
 import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import { parseText } from '@/app/lib/text-format';
@@ -285,6 +285,9 @@ import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergen
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData, nestForPeer } from '@/app/lib/nest/nest-mail-send';
 import { getNestMailProbeLine, holdNestMailProbe, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
 import { takeNestMailOnWake } from '@/app/lib/nest/nest-sync-bridge';
+import { CONFLICT_DISMISSAL_KEY, conflictTarget, dismissConflictKey, loadConflictDismissals, takenOver } from '@/app/lib/calendar-conflict-actions';
+import type { ReceivedEventAlternativeProposal } from '@/app/lib/event-alternative-proposals';
+import type { ShareableName } from '@/app/lib/shareable-name';
 import { WEEK_PLAN_HANDLED_KEY, WEEK_PLAN_STEP_COUNT, isWeekHandled, isWeekPlanImpulseDue, markWeekHandled, previousWeekDayIsos, weekDayIsos, weekStartIso } from '@/app/lib/week-plan';
 import { dropLocal, lastLocalWriteRejection, localKey, localKeyReach, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
 import { callStart, hasRelay, loadRelayStart, setRelayStart } from '@/app/lib/call-path';
@@ -8680,6 +8683,77 @@ const doneTasks = scenarioOf({
 });
 
 /**
+ * 4477acl (card 5 5.52): two clashing appointments. Which of them „Ablehnen"
+ * and „Alternative" go to and whether each is offered; what a taken-over
+ * counter-proposal makes of the appointment; a clash put away stays away.
+ * Example appointments only; the stored list of clashes put away is swapped
+ * and put back within one synchronous turn.
+ */
+const calendarConflicts = scenarioOf({
+  id: 'calendar.conflicts',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const me = 'AC-PRUEF-ICH';
+    const ev = (id: string, more: Partial<CalendarEvent> = {}): CalendarEvent => ({
+      id, title: id, date: '2020-03-11', startTime: '10:00', duration: '1h', color: 'blue', reminder: 'none', ...more,
+    });
+    const guest = (deviceId: string) => ({ deviceId, displayName: resolvePeerName(deviceId), status: 'pending' as const });
+    const same = (what: string, got: unknown, want: unknown) => {
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)} statt ${JSON.stringify(want)}`);
+    };
+    await ctx.step('target', async () => {
+      const own = ev('eigener');
+      const fixed = ev('fester', { priority: 'fixed' });
+      const invited = ev('invite-fremd', { organizerDeviceId: 'AC-PRUEF-A', priority: 'fixed' });
+      const hosted = ev('gastgeber', { organizerDeviceId: me, invitees: [guest('AC-PRUEF-A')] });
+      const ask = (a: CalendarEvent, b: CalendarEvent, kind: string) => {
+        const r = conflictTarget({ a, b, kind }, me);
+        return [r.target.id, r.decline, r.propose];
+      };
+      same('Einladung vor eigenem Termin', ask(invited, own, 'fixed_vs_flexible'), ['invite-fremd', true, true]);
+      same('eigener mit Eingeladenen', ask(own, hosted, 'flexible_vs_flexible'), ['gastgeber', true, false]);
+      same('zwei eigene, der flexible', ask(own, fixed, 'fixed_vs_flexible'), ['eigener', false, false]);
+      same('zwei eigene, der spätere', ask(own, ev('zweiter'), 'flexible_vs_flexible'), ['zweiter', false, false]);
+    });
+    await ctx.step('take-over', async () => {
+      const prop = (more: Partial<ReceivedEventAlternativeProposal>): ReceivedEventAlternativeProposal => ({
+        proposalId: 'p', eventId: 'reise', fromDeviceId: 'AC-PRUEF-A', fromName: '' as ShareableName, kind: 'counter',
+        counterDate: '2020-03-30', counterStartTime: '08:30', receivedAt: '2020-03-01T00:00:00.000Z', ...more,
+      });
+      const span = takenOver(ev('reise', { endDate: '2020-03-13' }), prop({ counterDurationMinutes: 45 }));
+      same('die Spanne wandert mit', [span?.event.date, span?.event.endDate, span?.event.startTime, span?.event.duration, span?.event.customDurationMinutes, span?.scope ?? null],
+        ['2020-03-30', '2020-04-01', '08:30', 'custom', 45, null]);
+      const one = takenOver(ev('serie', { rrule: 'FREQ=WEEKLY', exdates: ['2020-03-18'] }), prop({ occurrenceDate: '2020-03-25' }));
+      same('nur ein Tag der Serie', [one?.event.date, one?.event.rrule ?? null, one?.event.exdates ?? null, one?.event.duration, one?.scope, one?.instanceDate, one?.originalMasterId],
+        ['2020-03-30', null, null, '1h', 'one', '2020-03-25', 'serie']);
+      same('eine Absage verschiebt nichts', takenOver(ev('reise'), prop({ kind: 'decline' })), null);
+    });
+    await ctx.step('put-away', async () => {
+      const before = readLocal(CONFLICT_DISMISSAL_KEY);
+      let found: string | null = null;
+      try {
+        writeLocal(CONFLICT_DISMISSAL_KEY, '[]');
+        const pair = [ev('a'), ev('b', { startTime: '10:30' })];
+        const open = () => findConflicts([pair], '2020-03-11', 1, loadConflictDismissals()).map((c) => c.key);
+        const first = open();
+        if (first.length !== 1) found = `${first.length} Konflikte statt 1`;
+        else {
+          dismissConflictKey(first[0]);
+          dismissConflictKey(first[0]);
+          if (open().length !== 0) found = 'der weggelegte Konflikt steht wieder da';
+          else if (loadConflictDismissals().size !== 1) found = 'zweimal weglegen steht zweimal da';
+        }
+      } finally {
+        if (before === null) dropLocal(CONFLICT_DISMISSAL_KEY);
+        else writeLocal(CONFLICT_DISMISSAL_KEY, before);
+      }
+      if (found) throw new Error(found);
+    });
+  },
+});
+
+/**
  * 4477hg (card 5 5.22): what the search of Alltag finds, over example
  * appointments only — the web and the native app ask the same rule of the
  * core. Nothing is stored.
@@ -14831,6 +14905,63 @@ const nativeShareConsent = scenarioOf({
       const kept = notes.filter((n) => n !== id);
       if (kept.length === 0) dropLocal(DECLINED_SHARES_KEY);
       else if (kept.length !== notes.length) writeLocal(DECLINED_SHARES_KEY, JSON.stringify(kept));
+    }
+  },
+});
+
+/**
+ * 4477adi (card 4 4.81): made and deleted while the other device was away — the
+ * withdrawal comes alone. `filed` — it is filed though nothing is here, for an
+ * appointment, a task and a list; `late` — the invitation itself, should it
+ * still come from that person, is dropped, the same one from somebody else
+ * asks as always; `removed` — being taken out leaves no note, so inviting again
+ * asks. Made-up people, nothing is sent, the notes are gone at the end.
+ */
+const withdrawnShare = scenarioOf({
+  id: 'connection.withdrawn-share',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const nonce = newNonce();
+    const from = `tm-withdraw-${nonce}`;
+    const other = `tm-withdraw-other-${nonce}`;
+    const gone = `tm-withdraw-ev-${nonce}`;
+    const left = `tm-withdraw-out-${nonce}`;
+    const mine = (id: unknown): boolean => typeof id === 'string' && id.includes(nonce);
+    const gate = (objectId: string, by: string) =>
+      gateIncomingShare({ kind: 'calendar', objectId, fromDeviceId: by, peerId: by, title: 'Testlauf', payload: { invite: { eventId: objectId, title: 'Testlauf' } } });
+    try {
+      await ctx.step('filed', async () => {
+        if (!handleCalendarInviteCancel({ eventId: gone, senderDeviceId: from, origin: 'deleted' }, from)) throw new Error('the cancelled appointment is not filed');
+        const at = new Date().toISOString();
+        if (!handleTaskInviteRevoke({ _t: 'task_invite_revoke', taskId: gone, senderDeviceId: from, origin: 'deleted', deletedAt: at }, from)) throw new Error('the withdrawn task is not filed');
+        if (!handleTaskListInviteRevoke({ _t: 'task_list_invite_revoke', listId: gone, senderDeviceId: from, origin: 'deleted', deletedAt: at }, from)) throw new Error('the withdrawn list is not filed');
+      });
+      await ctx.step('late', async () => {
+        if (isChildLocked()) return;
+        const strange = gate(gone, other);
+        if (strange !== 'held') throw new Error(`the same id from somebody else is „${strange}", not held`);
+        removePendingShare(shareIdOf('calendar', gone));
+        const late = gate(gone, from);
+        if (late !== 'dropped') throw new Error(`the cancelled invitation is „${late}" when it comes late`);
+      });
+      await ctx.step('removed', async () => {
+        if (!handleCalendarInviteCancel({ eventId: left, senderDeviceId: from, origin: 'removed' }, from)) throw new Error('being taken out is not filed');
+        if (isChildLocked()) return;
+        const again = gate(left, from);
+        if (again !== 'held') throw new Error(`the new invitation after it is „${again}", not held`);
+      });
+    } finally {
+      for (const id of [gone, left]) removePendingShare(shareIdOf('calendar', id));
+      const tidy = (key: typeof DECLINED_SHARES_KEY, idOf: (n: unknown) => unknown) => {
+        const notes = JSON.parse(readLocal(key) ?? '[]') as unknown[];
+        const kept = notes.filter((n) => !mine(idOf(n)));
+        if (kept.length === notes.length) return;
+        if (kept.length === 0) dropLocal(key);
+        else writeLocal(key, JSON.stringify(kept));
+      };
+      tidy(DECLINED_SHARES_KEY, (n) => n);
+      tidy(WITHDRAWN_SHARES_KEY, (n) => (n as { id?: unknown } | null)?.id);
     }
   },
 });
@@ -27693,6 +27824,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nativePeople,
   nativeShareConsent,
   waitingShare,
+  withdrawnShare,
   startAfterRestart,
   diary,
   vault,
@@ -27948,6 +28080,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   dayWidget,
   dayBirthdays,
   doneTasks,
+  calendarConflicts,
   calendarSearch,
   weekPlan,
   callScenario('accept', 'audio'),

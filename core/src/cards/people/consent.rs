@@ -8,6 +8,8 @@
 //! **The gate**, in this order:
 //! 1. a known object (an update to something accepted) from a PROVEN sender
 //!    (the claimed id proven to be the authenticated line peer) → `apply`;
+//!    1b. withdrawn by this very sender before it came (4477adi) → `dropped`,
+//!    and noted as declined, so nothing after the gate asks for it either;
 //! 2. the own account on the line (the authenticated peer, never the claimed
 //!    id) → `apply`;
 //! 3. the own guardian (anchored, proven) → `apply` — before the decline note;
@@ -33,7 +35,13 @@
 //! (`isClaimedGuardianDevice`, never a permission). A child under 12's
 //! appointment invitation goes to its guardian when one is linked and it was
 //! not declined here. A withdrawal is filed only from the sharer's proven
-//! account. The held shares of one person: its own and its bound account's,
+//! account. **A withdrawal of what never came** (4477adi: made and deleted
+//! while this device was away — the sender's queue keeps only the withdrawal)
+//! is filed too, or it stays with its sender for good. A deleted thing leaves
+//! a note bound to the line it came over (`aregoland_withdrawn_shares`, the
+//! newest 200, 20 of one sender): the thing itself, should it still arrive
+//! from that person, is dropped. Being taken out (`removed`) leaves none —
+//! that person may be invited again. The held shares of one person: its own and its bound account's,
 //! oldest first.
 //!
 //! The gate asks the web for what other cards know at the moment it needs
@@ -55,6 +63,8 @@ use crate::viewmodel::{Context, CoreError};
 
 const DECLINED_CAP: usize = 500;
 const DECLINED_REFRESH_TAIL: usize = 50;
+const WITHDRAWN_CAP: usize = 200;
+const WITHDRAWN_PER_SENDER: usize = 20;
 const MAX_PENDING_PER_SENDER: usize = 10;
 const MAX_PENDING_TOTAL: usize = 100;
 /// 3212j: the group areas — joining the group was the consent.
@@ -86,7 +96,8 @@ pub enum Action {
     /// `gateIncomingShare(input)` — `input` and `answers` JSON text, `now` the clock.
     Gate { input: String, answers: String, now: f64 },
     ToGuardian { kind: String, object: String, locked: bool, guardians: f64 },
-    Withdraw { kind: String, object: String, peer: Option<String>, answers: String },
+    /// `origin`: `removed` (taken out) or `deleted`, which is also what an unnamed one means.
+    Withdraw { kind: String, object: String, peer: Option<String>, origin: Option<String>, answers: String },
     /// The reconcile's kept list, written whole.
     Save { list: String },
 }
@@ -115,7 +126,7 @@ pub fn action_of(op: &str, m: &mut Members) -> Result<Action, String> {
         "decline" => Action::Decline { id: m.string("id")? },
         "gate" => Action::Gate { input: m.string("input")?, answers: m.string("answers")?, now: m.number("now")? },
         "toGuardian" => Action::ToGuardian { kind: m.string("kind")?, object: m.string("objectId")?, locked: m.bool("locked")?, guardians: m.number("guardians")? },
-        "withdraw" => Action::Withdraw { kind: m.string("kind")?, object: m.string("objectId")?, peer: m.opt_string("peer")?, answers: m.string("answers")? },
+        "withdraw" => Action::Withdraw { kind: m.string("kind")?, object: m.string("objectId")?, peer: m.opt_string("peer")?, origin: m.opt_string("origin")?, answers: m.string("answers")? },
         "save" => Action::Save { list: m.string("list")? },
         other => return Err(format!("people action: unknown variant `consent.{other}`")),
     })
@@ -189,6 +200,43 @@ fn has_declined(cx: &Context, id: &str) -> bool {
         add_declined(cx, id);
     }
     true
+}
+
+/// A thing its sender deleted before it came: `{id, from}`, `from` the line's device.
+fn add_withdrawn(cx: &Context, id: &str, from: &str) {
+    let (me, by) = (Jv::s(id), Jv::s(from));
+    let is = |x: &Jv, k: &str, v: &Jv| x.get(k).is_some_and(|y| y.strict_eq(v));
+    let mut list: Vec<Jv> =
+        read_list(cx, &keys::AREGOLAND_WITHDRAWN_SHARES).into_iter().filter(|x| !(is(x, "id", &me) && is(x, "from", &by))).collect();
+    let mut o = Jv::obj();
+    o.set("id", me);
+    o.set("from", by.clone());
+    list.push(Jv::Obj(o));
+    // One sender never pushes out the notes about the others.
+    let mut over = list.iter().filter(|x| is(x, "from", &by)).count().saturating_sub(WITHDRAWN_PER_SENDER);
+    list.retain(|x| {
+        let drop = over > 0 && is(x, "from", &by);
+        if drop {
+            over -= 1;
+        }
+        !drop
+    });
+    if list.len() > WITHDRAWN_CAP {
+        list.drain(..list.len() - WITHDRAWN_CAP);
+    }
+    write_list(cx, &keys::AREGOLAND_WITHDRAWN_SHARES, list);
+}
+
+/// The devices that withdrew this before it came.
+fn withdrawn_by(cx: &Context, id: &str) -> Vec<String> {
+    read_list(cx, &keys::AREGOLAND_WITHDRAWN_SHARES)
+        .iter()
+        .filter(|x| x.get("id").is_some_and(|v| v.is_str(id)))
+        .filter_map(|x| match x.get("from") {
+            Some(Jv::Str(f)) => Some(String::from_utf16_lossy(f)),
+            _ => None,
+        })
+        .collect()
 }
 
 // ── the guardian doors ─────────────────────────────────────────────────────
@@ -266,6 +314,17 @@ impl Answers {
             _ => Err(Ask::Need(json!({ "need": k }))),
         }
     }
+    /// Whether the line's person is the one of device `from`.
+    fn withdrew(&self, from: &str) -> Result<bool, Ask> {
+        let said = match self.0.get("withdrew") {
+            Some(Jv::Obj(o)) => match o.get(from) {
+                Some(Jv::Bool(b)) => Some(*b),
+                _ => None,
+            },
+            _ => None,
+        };
+        said.ok_or_else(|| Ask::Need(json!({ "need": "withdrew", "from": from })))
+    }
     /// The members of `gid` as the web listed them: `[{deviceId, proven}]`.
     fn members(&self, gid: &str, from: &Jv) -> Result<bool, Ask> {
         match self.0.get("members") {
@@ -301,6 +360,15 @@ fn gate(cx: &Context, input: &Jv, ans: &Answers, now: f64) -> Result<Result<Valu
     let proven = js::truthy(peer) && ask!(ans.flag("proven"));
     if proven && ask!(ans.flag("known")) {
         return Ok(Ok(done("apply", false, None)));
+    }
+    if js::truthy(peer) {
+        // At most a few: one note per device that ever withdrew this very id.
+        for by in withdrawn_by(cx, &id).iter().take(4) {
+            if ask!(ans.withdrew(by)) {
+                add_declined(cx, &id);
+                return Ok(Ok(done("dropped", false, None)));
+            }
+        }
     }
     if ask!(ans.flag("own")) {
         return Ok(Ok(done("apply", false, None)));
@@ -474,12 +542,17 @@ pub fn act(cx: &Context, a: Action) -> Result<Value, CoreError> {
             Err(Ask::Need(n)) => n,
         },
         Action::ToGuardian { kind, object, locked, guardians } => json!(kind == "calendar" && locked && !has_declined(cx, &share_id(&kind, &object)) && guardians > 0.0),
-        Action::Withdraw { kind, object, peer, answers } => {
+        Action::Withdraw { kind, object, peer, origin, answers } => {
             let Some(peer) = peer.filter(|p| !p.is_empty()) else { return Ok(json!({ "done": false, "saved": false })) };
-            let _ = peer;
             let id = share_id(&kind, &object);
             let list = read_list(cx, &keys::AREGOLAND_PENDING_SHARES);
-            let Some(i) = find(&list, &id)? else { return Ok(json!({ "done": false, "saved": false })) };
+            let Some(i) = find(&list, &id)? else {
+                // 4477adi: nothing of it is here — it never came, or it went by my own hand.
+                if origin.as_deref() != Some("removed") {
+                    add_withdrawn(cx, &id, &peer);
+                }
+                return Ok(json!({ "done": true, "saved": false }));
+            };
             let ans = Answers(js::parse(&answers)?);
             match ans.flag("proven") {
                 Err(_) => json!({ "need": "proven", "from": list[i].get("fromDeviceId").map_or(Value::Null, Jv::to_value) }),

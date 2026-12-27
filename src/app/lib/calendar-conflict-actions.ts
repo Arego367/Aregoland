@@ -9,7 +9,8 @@
  */
 import type { CalendarEvent } from "@/app/types";
 import { answerInvitation } from "@/app/lib/calendar-invitations";
-import { askDay } from "@/app/lib/day-core";
+import { actDay, askDay } from "@/app/lib/day-core";
+import { localKey } from "@/app/lib/local-store";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import type { ReceivedEventAlternativeProposal } from "@/app/lib/event-alternative-proposals";
 
@@ -57,4 +58,43 @@ export function altApplyState(events: CalendarEvent[], prop: ReceivedEventAltern
   if (typeof first !== "object") return first;
   const proven = first.need.map((id) => isSenderAccountProven(id as string, prop.fromDeviceId));
   return askDay<AltApplyState>("alt", "applyState", { ...args, proven });
+}
+
+/**
+ * Which of two clashing appointments „Ablehnen" and „Alternative" go to, and
+ * whether each is offered: card 5 `alt` `target` (4477acl), the same answer
+ * the native app reads.
+ */
+export function conflictTarget(
+  c: { a: CalendarEvent; b: CalendarEvent; kind: string },
+  myDeviceId: string | undefined,
+): { target: CalendarEvent; decline: boolean; propose: boolean } {
+  const side = (ev: CalendarEvent) => ({ organizerDeviceId: ev.organizerDeviceId, invitees: ev.invitees, priority: ev.priority });
+  const r = askDay<{ target: "a" | "b"; decline: boolean; propose: boolean }>(
+    "alt", "target", { a: side(c.a), b: side(c.b), kind: c.kind, me: myDeviceId });
+  return { target: c[r.target], decline: r.decline, propose: r.propose };
+}
+
+/** The appointment a taken-over counter-proposal leaves and what it is saved for (card 5 `alt` `applied`); null = it proposes nothing. */
+export function takenOver(
+  ev: CalendarEvent,
+  prop: ReceivedEventAlternativeProposal,
+): { event: CalendarEvent; scope?: "one"; instanceDate?: string; originalMasterId?: string } | null {
+  return askDay("alt", "applied", { ev, prop });
+}
+
+/** Named here for the door list (card 0.78); the core reads and writes it (card 5 `alt` `dismissals`, `dismiss`). */
+export const CONFLICT_DISMISSAL_KEY = localKey("aregoland_calendar_conflict_dismissals", {
+  stays: "unserved",
+  why: "Weggeklickte Termin-Konflikte sind eine Entscheidung des Menschen; auf seinen anderen Geräten tauchen sie wieder auf.",
+});
+
+/** The clashes put away on this device, by their keys. */
+export function loadConflictDismissals(): Set<string> {
+  return new Set(askDay<string[]>("alt", "dismissals", {}));
+}
+
+/** Puts one clash away on this device; the keys as they stand now. */
+export function dismissConflictKey(key: string): Set<string> {
+  return new Set(actDay<string[]>("alt", "dismiss", { key }));
 }

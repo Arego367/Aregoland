@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -38,9 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.Licences
+import eu.aregoland.app.ui.ReadPlace
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.readPart
 import eu.aregoland.app.ui.start.openOutside
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -203,48 +206,53 @@ private fun EntryPage(list: Licences, entry: Entry, hash: String, commit: String
     val project = third?.row?.repository?.takeIf { it.startsWith("https://") }.orEmpty()
     val source = if (third == null && commit.isNotEmpty()) Licences.SOURCE_BASE + commit else ""
 
-    HelpPageFrame(name, onBack, onMenu) {
-        MenuCard {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (third == null) {
-                    Fact(label(R.string.help__licencesLicence), expression)
-                    Fact(label(R.string.help__licencesState), hash)
-                    if (source.isNotEmpty()) Fact(label(R.string.help__licencesSourceLabel), "forgejo.aregoland.de", source)
-                } else {
-                    Fact(label(R.string.help__licencesVersion), third.row.version)
-                    Fact(label(R.string.help__licencesLicence), expression)
-                    Fact(
-                        label(R.string.help__licencesOrigin),
-                        label(if (third.core) R.string.help__licencesOriginCoreNative else R.string.help__licencesOriginAndroid),
-                    )
-                    if (project.isNotEmpty()) Fact(label(R.string.help__licencesProject), project.removePrefix("https://"), project)
+    val scroll = rememberScrollState()
+    HelpPageFrame(name, onBack, onMenu, scroll) {
+        ReadPlace(scroll) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                MenuCard {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (third == null) {
+                            Fact(label(R.string.help__licencesLicence), expression)
+                            Fact(label(R.string.help__licencesState), hash)
+                            if (source.isNotEmpty()) Fact(label(R.string.help__licencesSourceLabel), "forgejo.aregoland.de", source)
+                        } else {
+                            Fact(label(R.string.help__licencesVersion), third.row.version)
+                            Fact(label(R.string.help__licencesLicence), expression)
+                            Fact(
+                                label(R.string.help__licencesOrigin),
+                                label(if (third.core) R.string.help__licencesOriginCoreNative else R.string.help__licencesOriginAndroid),
+                            )
+                            if (project.isNotEmpty()) Fact(label(R.string.help__licencesProject), project.removePrefix("https://"), project)
+                        }
+                    }
                 }
-            }
-        }
-        for (f in files) {
-            val text = list.texts[f.text].orEmpty()
-            val others = list.othersWithText(f.text, third?.row)
-            MenuCard {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(R.drawable.ic_scale, contentDescription = null, tint = c.accent, size = 14.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            label(R.string.help__licencesTextHead, Licences.licenceOfFile(expression, f, text)),
-                            Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    for (p in Licences.paragraphs(text)) {
-                        Text(p, style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
-                    }
-                    if (others > 0) {
-                        Text(
-                            pluralStringResource(R.plurals.help__licencesSameText, others, others),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textMuted,
-                        )
+                for ((n, f) in files.withIndex()) {
+                    val text = list.texts[f.text].orEmpty()
+                    val others = list.othersWithText(f.text, third?.row)
+                    MenuCard {
+                        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Glyph(R.drawable.ic_scale, contentDescription = null, tint = c.accent, size = 14.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    label(R.string.help__licencesTextHead, Licences.licenceOfFile(expression, f, text)),
+                                    Modifier.semantics { heading() },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Licences.paragraphs(text).forEachIndexed { i, p ->
+                                Text(p, Modifier.readPart("$n/$i"), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                            }
+                            if (others > 0) {
+                                Text(
+                                    pluralStringResource(R.plurals.help__licencesSameText, others, others),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textMuted,
+                                )
+                            }
+                        }
                     }
                 }
             }

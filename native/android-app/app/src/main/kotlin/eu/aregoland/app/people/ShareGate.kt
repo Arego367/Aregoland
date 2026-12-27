@@ -57,6 +57,7 @@ class ShareGate(
                 "known" -> answers.put(need, known)
                 "own" -> answers.put(need, me()?.let(proven) ?: false)
                 "guardian" -> answers.put(need, guardians.guardianOnLine(proven))
+                "withdrew" -> r.optString("from").let { by -> answers.put(need, (answers.optJSONObject(need) ?: JSONObject()).put(by, proven(by))) }
                 "locked" -> answers.put(need, own.childLocked())
                 // Native has no groups yet, and nothing of mine adds to a waiting share.
                 "members" -> answers.put(need, JSONObject().put("gid", r.opt("gid")).put("list", JSONArray()))
@@ -76,13 +77,15 @@ class ShareGate(
     /**
      * `withdrawHeldShare`: what still waits for „Annehmen" goes when the
      * sharer's account on this line takes it back, without a decline note;
-     * true = it waited here.
+     * true = filed. Nothing waits here (made and deleted while this phone was
+     * away, 4477adi) is filed too, and what was deleted is dropped should it
+     * still come; [origin] `removed` leaves no such note.
      */
-    fun withdraw(kind: String, objectId: String, peer: String?, proven: (String) -> Boolean): Boolean {
+    fun withdraw(kind: String, objectId: String, peer: String?, origin: String?, proven: (String) -> Boolean): Boolean {
         val answers = JSONObject()
         repeat(3) {
             val r = act(JSONObject().put("op", "withdraw").put("kind", kind).put("objectId", objectId)
-                .put("peer", peer ?: JSONObject.NULL).put("answers", answers.toString())) as? JSONObject ?: return false
+                .put("peer", peer ?: JSONObject.NULL).put("answers", answers.toString()).also { a -> origin?.let { a.put("origin", it) } }) as? JSONObject ?: return false
             if (!r.has("need")) return r.optBoolean("done")
             answers.put("proven", proven(r.opt("from") as? String ?: ""))
         }

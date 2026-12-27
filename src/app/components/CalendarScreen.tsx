@@ -124,7 +124,9 @@ import {
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
 import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTask, saveTaskList } from "@/app/lib/tasks";
-import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
+import {
+  altApplyState, conflictTarget, declineConflictEvent, dismissConflictKey, loadConflictDismissals, takenOver, type AltApplyState,
+} from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
 import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
@@ -1125,23 +1127,6 @@ function buildSpaceEvents(
 
 // ── Konflikt-Management (Welle D / 1080b) ─────────────────────────────────────
 
-const CONFLICT_DISMISSAL_KEY = localKey("aregoland_calendar_conflict_dismissals", {
-  stays: "unserved",
-  why: "Weggeklickte Termin-Konflikte sind eine Entscheidung des Menschen; auf seinen anderen Geräten tauchen sie wieder auf.",
-});
-
-function loadConflictDismissals(): Set<string> {
-  try {
-    const raw = readLocal(CONFLICT_DISMISSAL_KEY);
-    const list: string[] = raw ? JSON.parse(raw) : [];
-    return new Set(list);
-  } catch { return new Set(); }
-}
-
-function saveConflictDismissals(dismissals: Set<string>) {
-  writeLocal(CONFLICT_DISMISSAL_KEY, JSON.stringify(Array.from(dismissals)));
-}
-
 type ConflictKind = 'fixed_vs_flexible' | 'fixed_vs_fixed' | 'flexible_vs_flexible';
 
 interface EventConflict {
@@ -1156,27 +1141,6 @@ interface EventConflict {
 // from the former slot requests (3300j) included, is flexible.
 function eventPriority(ev: CalendarEvent): 'fixed' | 'flexible' {
   return ev.priority === 'fixed' ? 'fixed' : 'flexible';
-}
-
-// Auf welchem Event können Ablehnen/Alternative überhaupt etwas bewirken?
-// True, wenn das Event von jemand anderem organisiert wird (eingeladen)
-// oder eigener Termin mit mindestens einem anderen Eingeladenen ist.
-function isActionableTarget(ev: CalendarEvent, myDeviceId: string | undefined): boolean {
-  if (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId) return true;
-  if (ev.invitees && ev.invitees.some((i) => i.deviceId !== myDeviceId)) return true;
-  return false;
-}
-
-// Ziel für Ablehnen/Alternative: den eingeladenen/ablehnbaren Termin bevorzugen,
-// nicht den nach Uhrzeit späteren. Sind beide oder keiner aktionierbar, gilt der
-// frühere Default (flexiblen bevorzugen, sonst b).
-function pickConflictTarget(c: EventConflict, myDeviceId: string | undefined): CalendarEvent {
-  const aActionable = isActionableTarget(c.a, myDeviceId);
-  const bActionable = isActionableTarget(c.b, myDeviceId);
-  if (aActionable && !bActionable) return c.a;
-  if (bActionable && !aActionable) return c.b;
-  if (c.kind === 'fixed_vs_flexible') return eventPriority(c.a) === 'fixed' ? c.b : c.a;
-  return c.b;
 }
 
 /** Tage ab heute, über die der Konflikt-Detektor schaut (Audit P6-4). */
@@ -1750,12 +1714,7 @@ export default function CalendarScreen({
   }, [conflicts]);
 
   const dismissConflict = useCallback((c: EventConflict) => {
-    setConflictDismissals((prev) => {
-      const next = new Set(prev);
-      next.add(c.key);
-      saveConflictDismissals(next);
-      return next;
-    });
+    setConflictDismissals(dismissConflictKey(c.key));
   }, []);
 
   // Build a map of date-string -> birthdays for the visible range
@@ -3610,34 +3569,16 @@ export default function CalendarScreen({
               // eigenen Termin verschieben. Was nicht passt, bietet das Modal
               // gar nicht an (`altApplyState`); hier dieselbe Frage am Stand.
               const prev = eventsRef.current;
-              if (prop.kind !== 'counter' || !prop.counterDate || !prop.counterStartTime
-                || altApplyState(prev, prop) !== 'ok') {
-                return;
-              }
-              const master = prev.find((e) => e.id === prop.eventId)!;
-              const moved: CalendarEvent = {
-                ...master,
-                date: prop.counterDate,
-                // Die Spanne wandert mit (Audit P6-3) — vorher blieb das
-                // Bis-Datum stehen und ein Mehrtages-Termin schrumpfte.
-                endDate: shiftEndDate(master, prop.counterDate),
-                startTime: prop.counterStartTime,
-                ...(prop.counterDurationMinutes
-                  ? { duration: 'custom' as const, customDurationMinutes: prop.counterDurationMinutes }
-                  : {}),
-              };
+              if (altApplyState(prev, prop) !== 'ok') return;
+              // 4477acl: the moved appointment is the core's (card 5 `alt` `applied`):
+              // the span moves along, a series moves ONLY the named occurrence (audit P6-3).
+              const taken = takenOver(prev.find((e) => e.id === prop.eventId)!, prop);
+              if (!taken) return;
               // Speichern, Sync, Erinnerung und die Eingeladenen laufen über
-              // den einen Speicher-Weg. Eine Serie verschiebt NUR das Vorkommen
-              // des Vorschlags (Audit P6-3: vorher rückte die ganze Serie, die
-              // früheren Vorkommen verschwanden für alle Eingeladenen).
-              if (master.rrule && prop.occurrenceDate) {
-                addOrUpdateEvent(
-                  { ...moved, rrule: undefined, exdates: undefined },
-                  { scope: 'one', instanceDate: prop.occurrenceDate, originalMasterId: master.id },
-                );
-              } else {
-                addOrUpdateEvent(moved);
-              }
+              // den einen Speicher-Weg.
+              addOrUpdateEvent(taken.event, taken.scope
+                ? { scope: taken.scope, instanceDate: taken.instanceDate, originalMasterId: taken.originalMasterId }
+                : undefined);
               resolveAlternativeProposal(prop.proposalId);
             }}
             onDismissIncomingAlt={(prop) => resolveAlternativeProposal(prop.proposalId)}
@@ -6046,14 +5987,8 @@ function ConflictModal({
             const advice = c.kind === 'fixed_vs_flexible' ? t('calendar.conflictAdviceFixedFlex')
               : c.kind === 'fixed_vs_fixed' ? t('calendar.conflictAdviceFixedFixed')
               : t('calendar.conflictAdviceFlexFlex');
-            const suggestedTarget: CalendarEvent = pickConflictTarget(c, myDeviceId);
-            // Ablehnen/Alternative nur anbieten, wenn das Ziel wirklich eine
-            // Aktion auslöst (eingeladener Termin oder eigener mit Eingeladenen).
-            // Sonst würden die Knöpfe nur still wegwischen.
-            const hasActionableTarget = isActionableTarget(suggestedTarget, myDeviceId);
-            // Audit P6-5: „Alternative" nur auf einer Einladung — beim eigenen
-            // Termin ginge sie an einen Eingeladenen, der sie nicht übernehmen kann.
-            const canPropose = !!suggestedTarget.organizerDeviceId && suggestedTarget.organizerDeviceId !== myDeviceId;
+            // 4477acl: which of the two, and what it offers, is the core's (card 5 `alt` `target`).
+            const { target: suggestedTarget, decline: hasActionableTarget, propose: canPropose } = conflictTarget(c, myDeviceId);
             const proposeOpenFor = proposeFor?.key === c.key ? proposeFor.ev : null;
 
             return (

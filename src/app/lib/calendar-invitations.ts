@@ -18,7 +18,7 @@
  * one; the background callers wait for `whenCards()`.
  */
 
-import { withdrawHeldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
+import { heldCalendarInvite, withdrawHeldCalendarInvite } from "@/app/lib/calendar-guardian-hold";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus, RevokeState, RevokeOrigin } from "@/app/types";
 import {
@@ -265,8 +265,10 @@ export function handleCalendarInviteCancel(
   // „Annehmen" — then the cancellation withdraws it there, and is filed.
   // 4175: or it waits on a child under 12 for the guardian's yes — then it
   // goes there, and the guardian's card with it.
-  if (way.do === "held") return withdrawHeldShare("calendar", msg.eventId, transportPeerId)
-    || withdrawHeldCalendarInvite(msg.eventId, transportPeerId);
+  // 4477adi: or it never came — then the cancellation is filed all the same.
+  if (way.do === "held") return heldCalendarInvite(msg.eventId)
+    ? withdrawHeldCalendarInvite(msg.eventId, transportPeerId)
+    : withdrawHeldShare("calendar", msg.eventId, transportPeerId, msg.origin);
   if (way.do === "refuse") return false;
   return applyRemoteCalendarCancel(msg.eventId, way.origin, way.at);
 }

@@ -1013,8 +1013,12 @@ fn receive(r: &mut Receive, a: &Jv) -> R<Jv> {
             vec![("taskId", or_undef(task_id.clone())), ("peer", line), ("origin", origin), ("deletedAtMs", Jv::Num(at))],
             "orHeld",
         );
-        if let (Jv::Obj(o), Jv::Obj(h)) = (&mut answer, held("task", task_id.as_ref())) {
-            o.set("held", h.get("held").cloned().unwrap_or(Jv::Null));
+        // Only where no such task is here (4477adi): one that is, from a line
+        // not proven yet, waits for the proof and is not filed.
+        if r.task(task_id.as_ref())?.is_none() {
+            if let (Jv::Obj(o), Jv::Obj(h)) = (&mut answer, held("task", task_id.as_ref())) {
+                o.set("held", h.get("held").cloned().unwrap_or(Jv::Null));
+            }
         }
         return Ok(answer);
     }

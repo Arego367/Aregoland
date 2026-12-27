@@ -18,7 +18,7 @@ internal class ReceivedTasks(
     private val core: AppCore,
     /** What a packet changed on my task, for its viewers ([TaskStore]). */
     viewers: (task: JSONObject, to: List<String>) -> Unit = { _, _ -> },
-    private val withdraw: (kind: String, id: String, line: String?) -> Boolean = { _, _, _ -> false },
+    private val withdraw: (kind: String, id: String, line: String?, origin: String?) -> Boolean = { _, _, _, _ -> false },
 ) {
     val store = TaskStore(core, viewers = viewers)
 
@@ -35,21 +35,21 @@ internal class ReceivedTasks(
                 return@repeat
             }
             if (said.has("ret")) return said.member("ret") ?: false
-            val call = said.optJSONObject("call") ?: return held(said, line)
+            val call = said.optJSONObject("call") ?: return held(said, line, msg)
             val done = write(call.optString("q"), call.optJSONObject("args") ?: JSONObject(), me, line) ?: false
             return when (said.optString("then")) {
                 "true" -> true
                 "ret" -> done
-                // 2076bf: no such task here — its invitation may still wait.
-                else -> if (done != false) done else held(said, line)
+                // 2076bf: no such task here — its invitation may still wait, or never came (4477adi).
+                else -> if (done != false) done else held(said, line, msg)
             }
         }
         throw IllegalStateException("$type: the core kept asking")
     }
 
-    private fun held(said: JSONObject, line: String?): Boolean {
+    private fun held(said: JSONObject, line: String?, msg: JSONObject): Boolean {
         val h = said.optJSONObject("held") ?: return false
-        return withdraw(h.optString("kind"), h.member("id") as? String ?: return false, line)
+        return withdraw(h.optString("kind"), h.member("id") as? String ?: return false, line, msg.member("origin") as? String)
     }
 
     /** `runTaskCall`: the named write with my own devices, my name and the deletion notes, as each of them needs. */

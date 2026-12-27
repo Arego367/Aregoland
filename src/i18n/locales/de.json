@@ -10125,6 +10125,14 @@
             "notice": "Hinweis wie im Web, stumm bleibt stumm"
           }
         },
+        "withdrawn-share": {
+          "title": "Geteiltes gelöscht, bevor es ankam",
+          "steps": {
+            "filed": "Die Absage ist erledigt, auch wenn hier nichts liegt",
+            "late": "Kommt das Gelöschte doch noch, bleibt es weg",
+            "removed": "Wer nur herausgenommen wurde, kann neu eingeladen werden"
+          }
+        },
         "waiting-share": {
           "title": "Start, während etwas Geteiltes wartet",
           "steps": {
@@ -11831,6 +11839,14 @@
             "day": "Eine erledigte Aufgabe steht am Tag, an dem sie erledigt wurde, nicht am Fälligkeitstag",
             "series": "Eine Serie steht einmal je abgehaktem Vorkommen",
             "left-out": "Unter-, Listen- und offene Aufgaben und solche ohne Zeitstempel stehen nicht im Kalender"
+          }
+        },
+        "conflicts": {
+          "title": "Alltag: Termine zur gleichen Zeit",
+          "steps": {
+            "target": "Ablehnen und Alternative gehen an den Termin, bei dem sie jemanden erreichen",
+            "take-over": "Ein übernommener Gegenvorschlag verschiebt die ganze Spanne, bei einer Serie nur den genannten Tag",
+            "put-away": "Ein weggelegter Konflikt kommt nicht wieder"
           }
         },
         "search": {

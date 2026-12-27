@@ -202,6 +202,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4477pi: what waits in „Mit dir geteilt" and its notice, asked as the native app asks (ShareGate, ShareConsent, NoticeGate).
     row("connection.native-share-consent", "connection", &[], &["4.140", "4.81", "5.6"], &["held", "person", "declined", "notice"], None),
     // 6912k: a waiting share never takes the app down at the start.
+    row("connection.withdrawn-share", "connection", &[], &["4.81", "5.6"], &["filed", "late", "removed"], None),
     row("connection.waiting-share", "connection", &[], &["4.81"], &["broken", "early"], None),
     // 4872: a restart opens the setting „Startseite", the remembered place only on a reload in the same run.
     row("connection.start-after-restart", "connection", &[], &["0.17", "2.4.35"], &["mark", "reload", "restart"], None),
@@ -735,6 +736,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4460do: done tasks in the calendar on the day they were done (5.57, the core's part `tasks` `doneEvents`), example tasks only.
     row("calendar.done-tasks", "calendar", &[], &["5.57"], &["day", "series", "left-out"], None),
     // 4477hg: what the search of Alltag finds and on which day a hit stands (5.22, the core's part `frame` `search`), example appointments only.
+    row("calendar.conflicts", "calendar", &[], &["5.52"], &["target", "take-over", "put-away"], None),
     row("calendar.search", "calendar", &[], &["5.22"], &["text", "range", "filters"], None),
     // 5808: the week-plan help (5.63): week days, the handled marker and when the impulse is due (example weeks only), the dialog's texts.
     row("calendar.week-plan", "calendar", &[], &["5.63"], &["week", "impulse", "texts"], None),

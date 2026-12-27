@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.Clash
+import eu.aregoland.app.day.CounterProposal
 import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
 import eu.aregoland.app.day.DaysConfig
@@ -410,6 +412,40 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
+    // 4477acl: what clashes from today on and the counter-proposals that came in, read again on every change.
+    var clashes by remember { mutableStateOf<List<Clash>>(emptyList()) }
+    var counters by remember { mutableStateOf<List<CounterProposal>>(emptyList()) }
+    var conflictsOpen by rememberSaveable { mutableStateOf(false) }
+    var settling by remember { mutableStateOf(false) }
+    suspend fun readConflicts() {
+        val (c, p) = withContext(Dispatchers.Default) {
+            runCatching { day.conflicts.open() }.getOrDefault(emptyList()) to runCatching { day.conflicts.inbox() }.getOrDefault(emptyList())
+        }
+        clashes = c
+        counters = p
+    }
+    Reread(day, tick = { tick }) { readConflicts() }
+    if (conflictsOpen) {
+        AlltagConflictsPage(
+            clashes,
+            counters,
+            busy = settling,
+            onAct = { act ->
+                if (!settling) {
+                    settling = true
+                    cardWork.launch {
+                        withContext(Dispatchers.Default) { runCatching { act(day.conflicts) } }
+                        // Read again before the buttons are free: a second tap must not meet the settled one.
+                        readConflicts()
+                        settling = false
+                    }
+                }
+            },
+            onBack = { conflictsOpen = false },
+            onMenu = onMenu,
+        )
+        return
+    }
     val late = puttingOff
     if (late != null) {
         AlltagPutOffPage(
@@ -625,6 +661,9 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         },
         proposals = wishes.size,
         onProposals = { wishesOpen = true },
+        clashes = clashes.size,
+        counters = counters.size,
+        onConflicts = { conflictsOpen = true },
         searchOpen = search.open,
         onSearch = {
             search = DaySearchAsk(open = !search.open)
@@ -788,6 +827,9 @@ private fun AlltagScreen(
     action: MenuAction?,
     proposals: Int,
     onProposals: () -> Unit,
+    clashes: Int,
+    counters: Int,
+    onConflicts: () -> Unit,
     searchOpen: Boolean,
     onSearch: () -> Unit,
     search: @Composable () -> Unit,
@@ -814,6 +856,7 @@ private fun AlltagScreen(
             if (proposals > 0) ProposalBand(proposals, onProposals)
             if (searchOpen) search()
             AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
+            if (clashes > 0 || counters > 0) ConflictPill(clashes, counters, onConflicts)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             // 5.68: a horizontal swipe over the content pages one step, as ‹ ›.
             Box(

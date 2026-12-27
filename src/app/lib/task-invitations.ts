@@ -1102,6 +1102,12 @@ function receive(type: string, msg: unknown, line: string | null, me?: string, m
   return receiveRaw(type, msg, line, me, myName) !== false;
 }
 
+/** Why a withdrawal came (`removed`, else it was deleted) — the sender's word, checked as text only. */
+function originOf(msg: unknown): string | undefined {
+  const o = (msg as { origin?: unknown } | null)?.origin;
+  return typeof o === "string" ? o : undefined;
+}
+
 /** {@link receive} with the store write's own answer — a leave's outcome (5314). */
 function receiveRaw(type: string, msg: unknown, line: string | null, me?: string, myName?: ShareableName): boolean | DeclineOutcome {
   const facts = {
@@ -1126,12 +1132,12 @@ function receiveRaw(type: string, msg: unknown, line: string | null, me?: string
       continue;
     }
     if ("ret" in ans) return ans.ret;
-    if (!("call" in ans)) return withdrawHeldShare(ans.held.kind, ans.held.id, line);
+    if (!("call" in ans)) return withdrawHeldShare(ans.held.kind, ans.held.id, line, originOf(msg));
     const r = runTaskCall(ans.call, line, myName);
     if (ans.then === "true") return true;
     if (ans.then === "ret" || r) return r;
     // 2076bf: no local task — the invitation may still wait in the consent queue.
-    return !!ans.held && withdrawHeldShare(ans.held.kind, ans.held.id, line);
+    return !!ans.held && withdrawHeldShare(ans.held.kind, ans.held.id, line, originOf(msg));
   }
 }
 

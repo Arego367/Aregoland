@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.readPart
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandColors
 import org.json.JSONArray
@@ -63,25 +64,25 @@ import org.json.JSONObject
 /** A heading looked for: the first one reading [text] takes [focus] and says where it stands. */
 class HeadingMark(val text: String, val focus: FocusRequester, val onAt: (LayoutCoordinates) -> Unit)
 
-/** [blocks] as the reader shows them, one under the other. */
+/** [blocks] as the reader shows them, one under the other; [part] names them inside a `ReadPlace` when several stand in one. */
 @Composable
-fun FormattedBlocks(blocks: JSONArray, modifier: Modifier = Modifier, mark: HeadingMark? = null) {
+fun FormattedBlocks(blocks: JSONArray, modifier: Modifier = Modifier, mark: HeadingMark? = null, part: String = "") {
     val c = Aregoland.colors
     val marked = if (mark == null) -1 else (0 until blocks.length()).indexOfFirst { i ->
         val b = blocks.getJSONObject(i)
         b.optString("kind") == "heading" && inline(b.getJSONArray("children"), c).text.trim().equals(mark.text.trim(), ignoreCase = true)
     }
     Column(modifier.fillMaxWidth()) {
-        for (i in 0 until blocks.length()) Block(blocks.getJSONObject(i), first = i == 0, mark = mark.takeIf { i == marked })
+        for (i in 0 until blocks.length()) Block(blocks.getJSONObject(i), "$part/$i", first = i == 0, mark = mark.takeIf { i == marked })
     }
 }
 
 @Composable
-private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
+private fun Block(b: JSONObject, part: String, first: Boolean, mark: HeadingMark? = null) {
     val c = Aregoland.colors
     val body = MaterialTheme.typography.bodyMedium.copy(color = c.text, lineHeight = 22.sp)
     when (b.optString("kind")) {
-        "paragraph" -> Text(inline(b.getJSONArray("children"), c), Modifier.padding(vertical = 6.dp), style = body)
+        "paragraph" -> Text(inline(b.getJSONArray("children"), c), Modifier.readPart(part).padding(vertical = 6.dp), style = body)
         "heading" -> {
             val level = b.optInt("level", 1)
             val style = when (level) {
@@ -92,13 +93,13 @@ private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
             val top = if (first) 0.dp else if (level == 3) 20.dp else 24.dp
             Text(
                 inline(b.getJSONArray("children"), c),
-                Modifier.padding(top = top, bottom = if (level == 1) 16.dp else 8.dp)
+                Modifier.readPart(part).padding(top = top, bottom = if (level == 1) 16.dp else 8.dp)
                     .then(if (mark == null) Modifier else Modifier.onGloballyPositioned(mark.onAt).focusRequester(mark.focus).focusable())
                     .semantics { heading() },
                 style = style.copy(color = c.text),
             )
         }
-        "list" -> ListBlock(b, body)
+        "list" -> ListBlock(b, part, body)
         "quote" -> {
             val line = c.line
             Column(
@@ -107,14 +108,14 @@ private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
                 }.padding(start = 16.dp),
             ) {
                 val inner = b.getJSONArray("blocks")
-                for (i in 0 until inner.length()) Block(inner.getJSONObject(i), first = i == 0)
+                for (i in 0 until inner.length()) Block(inner.getJSONObject(i), "$part/$i", first = i == 0)
             }
         }
         "codeBlock" -> {
             val aria = label(R.string.format__codeBlockAria)
             Text(
                 b.optString("value"),
-                Modifier.padding(vertical = 6.dp).fillMaxWidth()
+                Modifier.readPart(part).padding(vertical = 6.dp).fillMaxWidth()
                     .background(c.surface2, RoundedCornerShape(8.dp))
                     .semantics { contentDescription = aria }
                     .horizontalScroll(rememberScrollState()).padding(12.dp),
@@ -122,12 +123,12 @@ private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
                 softWrap = false,
             )
         }
-        "table" -> TableBlock(b)
+        "table" -> TableBlock(b, part)
         "rule" -> HorizontalDivider(Modifier.padding(vertical = 24.dp), color = c.line)
         "box" -> {
             val (fg, bg) = boxTone(b.optString("tone"), c)
             Column(
-                Modifier.padding(vertical = 12.dp).fillMaxWidth()
+                Modifier.readPart(part).padding(vertical = 12.dp).fillMaxWidth()
                     .background(bg, RoundedCornerShape(8.dp)).border(1.dp, fg.copy(alpha = 0.3f), RoundedCornerShape(8.dp)).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -139,7 +140,7 @@ private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
 }
 
 @Composable
-private fun ListBlock(b: JSONObject, body: TextStyle) {
+private fun ListBlock(b: JSONObject, part: String, body: TextStyle) {
     val c = Aregoland.colors
     val ordered = b.optBoolean("ordered")
     val start = b.optInt("start", 1)
@@ -150,9 +151,9 @@ private fun ListBlock(b: JSONObject, body: TextStyle) {
             Row {
                 Text(if (ordered) "${start + i}." else "•", Modifier.width(20.dp), style = body, textAlign = TextAlign.End)
                 Column(Modifier.padding(start = 6.dp).weight(1f)) {
-                    Text(inline(item.getJSONArray("children"), c), style = body)
+                    Text(inline(item.getJSONArray("children"), c), Modifier.readPart("$part/$i"), style = body)
                     val sub = item.getJSONArray("sub")
-                    for (j in 0 until sub.length()) Block(sub.getJSONObject(j), first = false)
+                    for (j in 0 until sub.length()) Block(sub.getJSONObject(j), "$part/$i/$j", first = false)
                 }
             }
         }
@@ -160,7 +161,7 @@ private fun ListBlock(b: JSONObject, body: TextStyle) {
 }
 
 @Composable
-private fun TableBlock(b: JSONObject) {
+private fun TableBlock(b: JSONObject, part: String) {
     val c = Aregoland.colors
     val aria = label(R.string.format__tableAria)
     val head = b.getJSONArray("head")
@@ -173,7 +174,7 @@ private fun TableBlock(b: JSONObject) {
         else -> TextAlign.Start
     }
     Column(
-        Modifier.padding(vertical = 6.dp).semantics { contentDescription = aria }
+        Modifier.readPart(part).padding(vertical = 6.dp).semantics { contentDescription = aria }
             .horizontalScroll(rememberScrollState())
             .border(1.dp, c.line, RoundedCornerShape(8.dp)),
     ) {

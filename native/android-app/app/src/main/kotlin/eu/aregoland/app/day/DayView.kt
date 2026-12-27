@@ -171,6 +171,9 @@ class DayView(
     /** What stays of a deleted appointment until its cancellation is over there (4477jk). */
     val echoes = DayEchoes(core, taskSend, calendar)
 
+    /** Clashing appointments and the counter-proposals that came in (4477acl). */
+    val conflicts = DayConflicts(core, this, names, unknownName, calendar)
+
     /** The search of the own appointments (4477hg). */
     val search = DaySearch(core, this)
 
@@ -394,9 +397,8 @@ class DayView(
      * audit P6-4: one fixed window from today, in every view): card 5 `frame`
      * `conflicts` over all own appointments and the invitations not declined —
      * the core fans them out, keeps what holds the person's time and names
-     * every overlapping pair not dismissed. The dismissals are the stored
-     * keys (`aregoland_calendar_conflict_dismissals`, a decision of the person
-     * on this device); an unreadable store reads as none.
+     * every overlapping pair not dismissed. The dismissals are card 5's
+     * (`alt` `dismissals`, a decision of the person on this device).
      */
     fun conflicts(from: String = today(), days: Int = CONFLICT_WINDOW_DAYS): List<Conflict> {
         val own = core.askDay("events", "load") as? JSONArray
@@ -412,7 +414,7 @@ class DayView(
             }
             sent.put(JSONObject().put("list", l))
         }
-        val dismissed = runCatching { JSONArray(core.local(DISMISSALS) ?: "[]") }.getOrNull() ?: JSONArray()
+        val dismissed = core.askDay("alt", "dismissals") as? JSONArray ?: JSONArray()
         val found = core.askDay(
             "frame", "conflicts",
             JSONObject().put("sources", sent).put("from", from).put("days", days).put("dismissed", dismissed),
@@ -1242,7 +1244,6 @@ class DayView(
         private const val MAX_ROUNDS = 10
         /** Days from today the conflict check looks over (`CONFLICT_WINDOW_DAYS`, audit P6-4). */
         const val CONFLICT_WINDOW_DAYS = 90
-        private const val DISMISSALS = "aregoland_calendar_conflict_dismissals"
         /** `SPAN_FIELDS` (day-core.ts): what the span and recurrence rules read of an appointment. */
         internal val SPAN_FIELDS = listOf("date", "startTime", "duration", "endDate", "customDurationMinutes", "spanMode", "rrule", "exdates", "skipDays")
         /** The other members `findConflicts` hands over, an absent one as the `undefined` mark. */

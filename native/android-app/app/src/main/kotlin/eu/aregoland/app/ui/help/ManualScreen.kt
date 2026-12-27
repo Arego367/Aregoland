@@ -44,6 +44,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.ReadPlace
 import eu.aregoland.app.ui.gallery.FormattedBlocks
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.HeadingMark
@@ -111,7 +112,7 @@ internal fun ManualScreen(
             }
         }
         val scroll = rememberScrollState()
-        // Once: turning the phone keeps the place read to.
+        // Once: turning the phone keeps the place read to (ReadPlace).
         var jumped by rememberSaveable { mutableStateOf(false) }
         val focus = remember { FocusRequester() }
         var top by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -132,7 +133,9 @@ internal fun ManualScreen(
         BackHandler(onBack = back)
         HelpPageFrame(active.title, back, onMenu, scroll) {
             Column(Modifier.onPlaced { top = it }) {
-                for (s in active.segments) FormattedBlocks(s.blocks, mark = mark)
+                ReadPlace(scroll) {
+                    Column { active.segments.forEachIndexed { i, s -> FormattedBlocks(s.blocks, mark = mark, part = "$i") } }
+                }
                 // The search word goes along when the chapter was opened from a search (the web's fromQuery).
                 if (tickets != null) FoundFeedback(tickets, active.file, query.trim().ifEmpty { null }, onNewRequest)
             }

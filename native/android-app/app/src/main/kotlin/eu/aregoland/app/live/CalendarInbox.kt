@@ -52,7 +52,8 @@ interface PacketTaker {
  * a blocked one (privacy shield) goes, with its deletion note against a late
  * invitation. With no invitation here it may still wait: in the consent queue
  * (card 4 `consent` `withdraw`) or on a child for the guardian's yes
- * ([HeldCalendarInvites]); neither → `not-yet`.
+ * ([HeldCalendarInvites]). Neither: it never came, and the cancellation is
+ * filed all the same (4477adi) — else it stays with its sender for good.
  *
  * An invitation (4477ow, the web's `onCalendarInvite`) is read by card 5
  * `wire` `invite` (a broken one is `never`), and its organizer — the stored
@@ -265,7 +266,11 @@ class CalendarInbox(
         (p.opt("deletedAt") as? String)?.let { args.put("deletedAt", it).put("parsed", held.dateMs(it)) }
         val to = provenAsk("cancelWay", args, proven) ?: JSONObject()
         val done = when (to.optString("do")) {
-            "held" -> if (shares.withdraw("calendar", eventId, peer, proven) || held.withdraw(eventId, proven)) "withdrawn while waiting" else null
+            "held" -> when {
+                held.waits(eventId) -> if (held.withdraw(eventId, proven)) "withdrawn while it waited for the guardian" else null
+                shares.withdraw("calendar", eventId, peer, args.optString("origin").ifEmpty { null }, proven) -> "withdrawn before I had it"
+                else -> null
+            }
             "cancel" -> {
                 val a = JSONObject().put("eventId", eventId).put("origin", to.opt("origin")).put("at", to.opt("at"))
                 when (val r = core.actDay("invitations", "cancel", a)) {
@@ -275,7 +280,7 @@ class CalendarInbox(
                 }
             }
             else -> null
-        } ?: return notYet(room, "cancel: no invitation of this sender here")
+        } ?: return notYet(room, "cancel: organizer not proven on this line")
         Log.i(TAG, "${room.takeLast(8)} cancel filed ($done)")
         return "yes"
     }
