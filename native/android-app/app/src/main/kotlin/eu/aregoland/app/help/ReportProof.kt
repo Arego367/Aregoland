@@ -54,7 +54,7 @@ class ReportProof(
         }
         if (need !is KeptReports.ProofNeed.Confirm) return
         val body = JSONArray().put(JSONArray().put("fingerprint").put(need.fingerprint))
-        val answer = session.call(ROUTE, emptyList(), "[]", body.toString(), identity.publicKeyJwk)
+        val answer = session.call(ROUTE, emptyList(), "[]", body, identity.publicKeyJwk)
         if (answer.status.toInt() !in 200..299) return
         val j = JSONObject(answer.body)
         val at = j.opt("confirmedAt") as? Number ?: return

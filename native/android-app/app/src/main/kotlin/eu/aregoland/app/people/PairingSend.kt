@@ -326,7 +326,7 @@ class PairingSend(
         val body = JSONArray()
             .put(JSONArray().put("payload").put(open))
             .put(JSONArray().put("sealed").put(sealed))
-        return post(SYM, identity, target, body.toString())
+        return post(SYM, identity, target, body)
     }
 
     /**
@@ -417,7 +417,7 @@ class PairingSend(
         val body = JSONArray()
             .put(JSONArray().put("payload").put(Base64.encodeToString(stripped.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)))
             .put(JSONArray().put("sealed").put(sealed))
-        return post(SHARE, identity, target, body.toString()).takeIf { it !== NOTHING }
+        return post(SHARE, identity, target, body).takeIf { it !== NOTHING }
     }
 
     /** `getLearnedSealCert`: the verified certificate this device keeps for [device] and exactly [key]. */
@@ -452,7 +452,7 @@ class PairingSend(
     }
 
     /** `postWithRetry`: the core says what each answer means and how long to wait. */
-    private fun post(route: String, identity: DeviceKeys.Identity, target: String, body: String): Sent {
+    private fun post(route: String, identity: DeviceKeys.Identity, target: String, body: JSONArray): Sent {
         count(route)
         var last = 0.0
         var attempt = 0
@@ -461,7 +461,7 @@ class PairingSend(
             var delivered: Any = JSONObject.NULL
             var error: Any = JSONObject.NULL
             try {
-                val answer = NetProbe.timed(route, body) { line.call(route, identity.deviceId, listOf(target), "[]", body, identity.publicKeyJwk, null, keys.signer(identity)) }
+                val answer = NetProbe.timed(route, body) { b -> line.call(route, identity.deviceId, listOf(target), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }
                 status = answer.status.toInt()
                 if (status in 200..299 || status in 400..499) {
                     (runCatching { JSONTokener(answer.body).nextValue() }.getOrNull() as? JSONObject)?.let {

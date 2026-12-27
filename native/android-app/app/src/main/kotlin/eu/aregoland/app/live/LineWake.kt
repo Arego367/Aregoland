@@ -8,7 +8,6 @@ import eu.aregoland.core.PeerCatchUp
 import eu.aregoland.core.PeerWake
 import eu.aregoland.core.ServerLine
 import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -95,10 +94,14 @@ class LineWake(
         val status: Int? = try {
             val identity = keys.current()
             if (identity == null) null else {
-                val body = JSONObject().put("target_device_id", target).put("kind", kind)
-                if (nonce != null && tags.isNotEmpty()) body.put("chat_nonce", nonce).put("chat_tags", JSONArray(tags))
-                val b = body.toString()
-                NetProbe.timed("push-wakeup", b) { line.call("push-wakeup", identity.deviceId, listOf(target), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
+                val body = JSONArray()
+                    .put(JSONArray().put("target_device_id").put(target))
+                    .put(JSONArray().put("kind").put(kind))
+                if (nonce != null && tags.isNotEmpty()) {
+                    body.put(JSONArray().put("chat_nonce").put(nonce)).put(JSONArray().put("chat_tags").put(JSONArray(tags)))
+                }
+                // The target stands in the body only: the route has no path segment (7035).
+                NetProbe.timed("push-wakeup", body) { b -> line.call("push-wakeup", identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
             }
         } catch (_: CoreFault) {
             // The key would not sign or no answer came: nothing went out.

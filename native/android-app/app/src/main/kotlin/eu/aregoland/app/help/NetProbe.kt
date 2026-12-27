@@ -4,6 +4,7 @@ import android.util.Log
 
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerAnswer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.URI
@@ -29,12 +30,18 @@ object NetProbe {
         diag = diagnostics
     }
 
-    /** Places one call of route [route] with [body] through [call] and notes it. */
-    fun timed(route: String, body: String, call: () -> ServerAnswer): ServerAnswer {
+    /**
+     * Places one call of route [route] through [call] and notes it. [body] is
+     * the core's form, an array of `[name, value]` pairs, and reaches [call]
+     * as its text: a JSON object, which the core refuses before sending, does
+     * not compile here (7035).
+     */
+    fun timed(route: String, body: JSONArray, call: (body: String) -> ServerAnswer): ServerAnswer {
+        val text = body.toString()
         val d = diag
         val begin = System.currentTimeMillis()
         val answer = try {
-            call()
+            call(text)
         } catch (fault: CoreFault.Refused) {
             throw fault
         } catch (e: Exception) {
@@ -44,7 +51,7 @@ object NetProbe {
         d?.let {
             val status = answer.status.toInt()
             val refusal = if (status in 400..499) refusal(answer.body) else null
-            runCatching { it.request(route, host, status, if (body == "[]") 0 else body.toByteArray().size, System.currentTimeMillis() - begin, refusal) }
+            runCatching { it.request(route, host, status, if (body.length() == 0) 0 else text.toByteArray().size, System.currentTimeMillis() - begin, refusal) }
         }
         return answer
     }

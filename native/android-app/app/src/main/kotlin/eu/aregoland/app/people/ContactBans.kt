@@ -88,7 +88,7 @@ class ContactBans(
         val route = if (op == "revoke") "contact-ban-revoke" else "contact-ban-set"
         val body = JSONArray().put(JSONArray().put("target_id").put(target))
         return try {
-            NetProbe.timed(route, body.toString()) { line.call(route, identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
+            NetProbe.timed(route, body) { b -> line.call(route, identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }.status.toInt()
         } catch (_: CoreFault) {
             null
         }

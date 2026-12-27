@@ -151,10 +151,10 @@ class OwnNest(private val core: AppCore) {
         return runCatching { NestKeys(anchor, secret) }.getOrNull()
     }
 
-    /** 6591c: the body of the account's device list call (`identity-list`: `{eudi_hash}`); null before the account has its anchor. */
-    fun listBody(): String? {
+    /** 6591c: the body of the account's device list call (`identity-list`: `eudi_hash`, as `[name, value]` pairs); null before the account has its anchor. */
+    fun listBody(): JSONArray? {
         val anchor = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "eudiHash")) as? String
-        return if (anchor.isNullOrEmpty()) null else JSONObject().put("eudi_hash", anchor).toString()
+        return if (anchor.isNullOrEmpty()) null else JSONArray().put(JSONArray().put("eudi_hash").put(anchor))
     }
 
     /** Is this Nest (any URL on it) in its backoff right now? */

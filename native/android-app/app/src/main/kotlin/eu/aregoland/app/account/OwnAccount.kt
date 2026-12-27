@@ -80,7 +80,7 @@ class OwnAccount(
         val pool = Executors.newSingleThreadExecutor { r -> Thread(r, "attestation-challenge").apply { isDaemon = true } }
         return try {
             val answer = pool.submit(Callable {
-                NetProbe.timed("attestation-challenge", "[]") { line.call("attestation-challenge", "", emptyList(), "[]", "[]", null, null, keys.signer(NO_KEY)) }
+                NetProbe.timed("attestation-challenge", JSONArray()) { b -> line.call("attestation-challenge", "", emptyList(), "[]", b, null, null, keys.signer(NO_KEY)) }
             }).get(challengeWaitMs, TimeUnit.MILLISECONDS)
             val nonce = if (answer.status.toInt() in 200..299) {
                 (JSONTokener(answer.body).nextValue() as? JSONObject)?.optString("challenge").orEmpty()
@@ -116,7 +116,7 @@ class OwnAccount(
         identity.hardwareSecurityLevel?.let { body.put(JSONArray().put("hardware_security_level").put(it)) }
         chain?.let { body.put(JSONArray().put("attestation_chain").put(it)) }
         return try {
-            NetProbe.timed("eudi-register", body.toString()) { line.call("eudi-register", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }
+            NetProbe.timed("eudi-register", body) { b -> line.call("eudi-register", identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }
                 .status.toInt()
         } catch (_: CoreFault) {
             null

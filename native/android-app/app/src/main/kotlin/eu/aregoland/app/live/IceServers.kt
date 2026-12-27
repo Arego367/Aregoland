@@ -37,7 +37,7 @@ class IceServers(private val session: OwnSession) {
     }
 
     private fun fetch(now: Long): List<PeerConnection.IceServer> {
-        val answer = session.call("turn-credentials", emptyList(), "[]", "[]", waitMs = TURN_WAIT_MS)
+        val answer = session.call("turn-credentials", emptyList(), "[]", JSONArray(), waitMs = TURN_WAIT_MS)
         check(answer.status.toInt() == 200) { "turn-credentials ${answer.status}" }
         val o = JSONObject(answer.body)
         val urls = o.getJSONArray("urls").strings()

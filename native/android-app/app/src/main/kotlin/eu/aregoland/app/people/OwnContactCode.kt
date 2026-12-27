@@ -49,7 +49,7 @@ class OwnContactCode(
     /** This device's seal key (6331): its certificate goes in the sealed content. */
     private val seal: DeviceSealKey,
     /** One session call: route, body as `[name, value]` pairs → the answer. */
-    private val call: (String, String) -> ServerAnswer,
+    private val call: (String, JSONArray) -> ServerAnswer,
 ) {
     private val random = SecureRandom()
 
@@ -80,7 +80,7 @@ class OwnContactCode(
                 .put(JSONArray().put("code").put(code))
                 .put(JSONArray().put("payload").put(encoded))
                 .put(JSONArray().put("sealed").put(sealed))
-            val answer = post(body.toString())
+            val answer = post(body)
             val status = answer.status.toInt()
             if (status == 0) throw RegisterError(retryLater = false)
             if (status == 409) return@repeat
@@ -98,7 +98,7 @@ class OwnContactCode(
      * pauses (`SHORT_CODE_RESEND_PAUSES_MS`, 6324): the same code, so had the
      * first one arrived after all, the 409 draws a fresh one.
      */
-    private fun post(body: String): ServerAnswer {
+    private fun post(body: JSONArray): ServerAnswer {
         for (pause in RESEND_PAUSES_MS) {
             try {
                 return call(ROUTE, body)

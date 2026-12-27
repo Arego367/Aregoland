@@ -68,8 +68,8 @@ class RequestPolicy(
     fun fetch(): Map<Which, String>? {
         val identity = keys.current() ?: return null
         val answer = try {
-            NetProbe.timed(GET, "[]") {
-                line.call(GET, identity.deviceId, listOf(identity.deviceId), "[]", "[]", identity.publicKeyJwk, null, keys.signer(identity))
+            NetProbe.timed(GET, JSONArray()) { b ->
+                line.call(GET, identity.deviceId, listOf(identity.deviceId), "[]", b, identity.publicKeyJwk, null, keys.signer(identity))
             }
         } catch (_: CoreFault) {
             return null
@@ -88,8 +88,8 @@ class RequestPolicy(
         val body = JSONArray()
         for (k in listOf("house", "link", "houses")) body.put(JSONArray().put(k).put(state.getString(k)))
         return try {
-            NetProbe.timed(POST, body.toString()) {
-                line.call(POST, identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity))
+            NetProbe.timed(POST, body) { b ->
+                line.call(POST, identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity))
             }.status.toInt() in 200..299
         } catch (_: CoreFault) {
             false

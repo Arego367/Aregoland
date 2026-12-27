@@ -40,7 +40,7 @@ class Diagnostics(
     /** The edition the report names: versionName plus the build's commit (the web's `version+git`). */
     private val version: String = "",
     /** One session call: route, body as [name, value] pairs → the answer; null where there is no session. */
-    private val send: ((String, String) -> ServerAnswer)? = null,
+    private val send: ((String, JSONArray) -> ServerAnswer)? = null,
 ) {
 
     /** Whether the probe [probe] records (off by default, on in the development phase until switched off). */
@@ -211,7 +211,6 @@ class Diagnostics(
             .put(JSONArray().put("version").put(version))
             .put(JSONArray().put("platform").put(PLATFORM))
             .put(JSONArray().put("locale").put(java.util.Locale.getDefault().toLanguageTag()))
-            .toString()
         val answer = try {
             line(if (manual) ROUTE_MANUAL else ROUTE_AUTO, body)
         } catch (f: CoreFault.Refused) {
@@ -337,7 +336,7 @@ class Diagnostics(
          */
         private val UTC: JSONArray get() = JSONArray()
 
-        fun of(context: Context, core: AppCore, send: ((String, String) -> ServerAnswer)? = null): Diagnostics {
+        fun of(context: Context, core: AppCore, send: ((String, JSONArray) -> ServerAnswer)? = null): Diagnostics {
             val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
             @Suppress("DEPRECATION")
             val code = info?.let { if (Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }

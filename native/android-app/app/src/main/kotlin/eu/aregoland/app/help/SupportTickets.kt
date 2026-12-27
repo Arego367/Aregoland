@@ -39,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 class SupportTickets(
     private val core: AppCore,
     /** One session call: route, body as [name, value] pairs, the request id or null → the answer. */
-    private val call: (String, String, String?) -> ServerAnswer,
+    private val call: (String, JSONArray, String?) -> ServerAnswer,
     private val version: String = "",
 ) {
     data class Answer(val text: String, val video: String?, val answeredAt: Long, val sectionFile: String?, val sectionHeading: String?)
@@ -127,7 +127,7 @@ class SupportTickets(
      */
     fun close(t: Ticket): Closed {
         t.issue?.let { issue ->
-            val body = JSONArray().put(JSONArray().put("ticket").put(t.id)).put(JSONArray().put("issue").put(issue)).toString()
+            val body = JSONArray().put(JSONArray().put("ticket").put(t.id)).put(JSONArray().put("issue").put(issue))
             val answer = try {
                 call(ROUTE_DONE, body, null)
             } catch (f: CoreFault.Refused) {
@@ -158,7 +158,7 @@ class SupportTickets(
     @Synchronized
     fun fetchAnswers(): List<String> {
         val answer = try {
-            call(ROUTE_ANSWERS, "[]", null)
+            call(ROUTE_ANSWERS, JSONArray(), null)
         } catch (_: Throwable) {
             return emptyList()
         }
@@ -166,7 +166,7 @@ class SupportTickets(
         val done = act(JSONObject().put("op", "answers").put("raw", answer.body)) as? JSONObject ?: return emptyList()
         val tickets = done.optJSONArray("tickets") ?: JSONArray()
         if (tickets.length() == 0) return emptyList()
-        runCatching { call(ROUTE_ACK, JSONArray().put(JSONArray().put("tickets").put(tickets)).toString(), null) }
+        runCatching { call(ROUTE_ACK, JSONArray().put(JSONArray().put("tickets").put(tickets)), null) }
         val neu = done.optJSONArray("neu") ?: JSONArray()
         return (0 until neu.length()).map { neu.getString(it) }
     }
@@ -197,7 +197,6 @@ class SupportTickets(
             .put(JSONArray().put("version").put(ed.optString("version")))
             .put(JSONArray().put("platform").put(ed.optString("platform")))
             .put(JSONArray().put("locale").put(locale))
-            .toString()
         val r = result(ROUTE_MESSAGE, body, requestId)
         if (!r.optBoolean("ok")) return Sent.Refused(r.optString("reason", "unavailable"))
         val ticket = (r.opt("ticket").orNull() as? String) ?: "local-$requestId"
@@ -223,7 +222,6 @@ class SupportTickets(
             .put(JSONArray().put("ticket").put(t.id))
             .put(JSONArray().put("issue").put(issue))
             .put(JSONArray().put("text").put(message))
-            .toString()
         val r = result(ROUTE_FOLLOWUP, body, requestId)
         if (!r.optBoolean("ok")) return Sent.Refused(r.optString("reason", "unavailable"))
         act(JSONObject().put("op", "ticketFollowup").put("ticket", t.id).put("text", JSONObject.quote(message)))
@@ -246,12 +244,11 @@ class SupportTickets(
             .put(JSONArray().put("chapter").put(chapter ?: JSONObject.NULL))
             .put(JSONArray().put("query").put(word ?: JSONObject.NULL))
             .put(JSONArray().put("found").put(found))
-            .toString()
         return runCatching { call(ROUTE_FOUND, body, null).status.toInt() in 200..299 }.getOrDefault(false)
     }
 
     /** One send over the session and how its answer reads (card 0 `sendResult`); the call's own failure as the web names it. */
-    private fun result(route: String, body: String, requestId: String): JSONObject {
+    private fun result(route: String, body: JSONArray, requestId: String): JSONObject {
         val answer = try {
             call(route, body, requestId)
         } catch (f: CoreFault.Refused) {

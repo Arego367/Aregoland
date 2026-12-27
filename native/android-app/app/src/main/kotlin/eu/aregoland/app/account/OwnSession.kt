@@ -7,6 +7,7 @@ import eu.aregoland.core.RequestSigner
 import eu.aregoland.core.ServerAnswer
 import eu.aregoland.core.ServerSession
 import eu.aregoland.core.SessionState
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 
@@ -74,11 +75,11 @@ class OwnSession(
      * request (`x-support-request`, [newRequestId]) on a route that reads one;
      * the same id on a retry gets the ticket that already stands (6095).
      */
-    fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
+    fun call(route: String, path: List<String>, query: String, body: JSONArray, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
         val s = ensure() ?: throw notSent(route, if (gone) "account gone" else "no identity")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
         return try {
-            NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
+            NetProbe.timed(route, body) { b -> s.call(route, path, query, b, publicJwk, requestId) }
         } catch (f: CoreFault.Refused) {
             NetProbe.notSent(route, "${f.rule}, session ${word(s)}")
             throw f
@@ -94,7 +95,7 @@ class OwnSession(
         val s = ensure() ?: throw notSent("code-redeem", "no identity")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
         return try {
-            NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
+            NetProbe.timed("code-redeem", JSONArray()) { s.redeemCode(code, presence) }
         } catch (f: CoreFault.Refused) {
             NetProbe.notSent("code-redeem", "${f.rule}, session ${word(s)}")
             // 4477fq: the token can go between taps (a relogin after another
@@ -103,7 +104,7 @@ class OwnSession(
             if (f.rule != "session" || waitMs <= 0) throw f
             s.waitToken(waitMs.toULong())
             if (s.token() == null) throw f
-            NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
+            NetProbe.timed("code-redeem", JSONArray()) { s.redeemCode(code, presence) }
         }
     }
 

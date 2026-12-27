@@ -9,6 +9,7 @@ import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -234,8 +235,8 @@ class AccountEnd(
     private fun ask(): Pair<Truth, String?> {
         val identity = keys.current() ?: return Truth.UNKNOWN to null
         val answer = try {
-            NetProbe.timed("whoami-proof", "[]") {
-                line.call("whoami-proof", identity.deviceId, listOf(identity.deviceId), "[]", "[]", identity.publicKeyJwk, null, keys.signer(identity))
+            NetProbe.timed("whoami-proof", JSONArray()) { b ->
+                line.call("whoami-proof", identity.deviceId, listOf(identity.deviceId), "[]", b, identity.publicKeyJwk, null, keys.signer(identity))
             }
         } catch (_: CoreFault) {
             return Truth.UNKNOWN to null

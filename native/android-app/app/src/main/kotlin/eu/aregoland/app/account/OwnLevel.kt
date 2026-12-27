@@ -58,7 +58,7 @@ class OwnLevel(private val core: AppCore, private val keys: DeviceKeys, private 
         if (plan.optBoolean("invalid")) return Result.Refused("fsk_level_invalid")
         val body = JSONArray().put(JSONArray().put("fsk_level").put(level))
         val answer = try {
-            NetProbe.timed("fsk-self-set", body.toString()) { line.call("fsk-self-set", identity.deviceId, emptyList(), "[]", body.toString(), identity.publicKeyJwk, null, keys.signer(identity)) }
+            NetProbe.timed("fsk-self-set", body) { b -> line.call("fsk-self-set", identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity)) }
         } catch (e: CoreFault.Refused) {
             return Result.Refused(if (e.rule == "sign") "sign" else "fsk_level_invalid")
         } catch (_: CoreFault) {
