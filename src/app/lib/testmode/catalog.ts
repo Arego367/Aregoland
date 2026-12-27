@@ -25009,6 +25009,29 @@ const familySecondGuardian = scenarioOf({
 });
 
 /**
+ * 7105 (cards 2.5.3a, 2.5.3b): the guardian reads who asks to become his child
+ * (child-link-name-check.ts). A made-up child asks this device, then this
+ * device asks a made-up guardian; nobody confirms, nothing is linked.
+ */
+const familyLinkName = scenarioOf({
+  id: 'family.link-name',
+  timeoutMs: 120_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity } = getTestBridge();
+    const { linkNameRun } = await import('@/app/lib/testmode/child-link-name-check');
+    const run = await linkNameRun(identity, VIRTUAL_SERVER, ctx.signal);
+    try {
+      for (const step of ['asked', 'named', 'kept'] as const) await ctx.step(step, () => run[step]());
+      const why = requiresTouchToSign(identity) ? 'the key asks for a touch: this device signs no request by itself' : null;
+      for (const step of ['told', 'second'] as const) { if (why) ctx.skip(step, why); else await ctx.step(step, () => run[step]()); }
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 6008h (card 6.137): a member continues under another of its own identities —
  * on this device's core, a made-up house kept in memory only; nothing is
  * stored or sent. `statement`: the signed statement names house, old id, new
@@ -28880,7 +28903,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseFounderSide,
   connectionShareLink,
   familyRevokeCall,
-  familySecondGuardian,
+  familySecondGuardian, familyLinkName,
   houseMemberContinue,
   chatText,
   receiptQueue,

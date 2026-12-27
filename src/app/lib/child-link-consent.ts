@@ -57,6 +57,7 @@ import {
   markChildLinkConsentDeclined,
   type ChildLinkConsent,
 } from "@/app/lib/child-link-pending";
+import { openLinkWho } from "@/app/lib/child-link-name";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { rememberCoGuardianConsent } from "@/app/lib/co-guardian-consents";
 import { localKey } from "@/app/lib/local-store";
@@ -111,6 +112,9 @@ export interface IncomingConsentRequest {
   childPublicKeyJwk: JsonWebKey;
   /** Empfangs-Zeitpunkt (Unix-ms), nur für die Anzeige. */
   receivedAt: number;
+  /** 7105: the new guardian's own word about himself, handed on sealed by the child. */
+  newParentName?: string;
+  newParentAlId?: string;
   /**
    * Schon entschieden? Dann steht die Frage nicht mehr auf dem Blatt, und eine
    * wiederholte Bitte wird aus diesem Merker beantwortet statt neu gezeigt.
@@ -165,8 +169,10 @@ export async function acceptIncomingConsentRequest(
   msg: Record<string, unknown>,
 ): Promise<boolean> {
   const childId = typeof msg.child_id === "string" ? msg.child_id : "";
+  const who = await openLinkWho(String(myDeviceId ?? ""), msg?.sealed);
   const out = consentAct<{ verdict: string; request?: string } & NonNullable<SaveAnswer>>({
     op: "accept", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false,
+    ...(who ? { name: who.displayName, alId: who.alId ?? "" } : {}),
   });
   if (out.verdict === "refused") return false;
   if (out.verdict === "relay" && out.request) {

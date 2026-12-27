@@ -24,6 +24,7 @@ use serde_json::{json, Value};
 
 use crate::doors::keys;
 use crate::formats::account::{key_self_certifies, public_from_jwk, verify_any_identity_signature};
+use crate::js::JsObject;
 use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::transport::delivery::json::parse_iso;
@@ -35,6 +36,45 @@ use crate::viewmodel::{Context, CoreError};
 /// request instead of sending it into the void. The core's since 4456as (the web
 /// handed it in before).
 pub(crate) const REQUEST_TTL_MS: f64 = 86_400_000.0;
+
+/// 7105: what a person said of itself in the sealed part of a link request or
+/// of the question to the existing guardian — its own word, shown as such. A
+/// part that was opened but names nothing (the person keeps its name back) is
+/// kept as an empty name: it was asked, and is not asked again.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Who {
+    pub name: String,
+    pub al_id: String,
+}
+
+impl Who {
+    /// `name` and `alId` of an action; neither handed in = no sealed part.
+    pub(crate) fn opt(m: &mut Members) -> Result<Option<Who>, String> {
+        let (name, al_id) = (m.opt_string("name")?, m.opt_string("alId")?);
+        Ok((name.is_some() || al_id.is_some()).then(|| Who { name: name.unwrap_or_default(), al_id: al_id.unwrap_or_default() }))
+    }
+
+    /// What a stored entry says under these two members, if it was ever said.
+    pub(crate) fn of(e: &Jv, name: &str, al_id: &str) -> Option<Who> {
+        let t = |k: &str| e.get(k).and_then(Jv::as_str).map(crate::jsv::jv::lossy);
+        t(name).map(|n| Who { name: n, al_id: t(al_id).unwrap_or_default() })
+    }
+
+    pub(crate) fn put(&self, o: &mut JsObject<Jv>, name: &str, al_id: &str) {
+        o.set(name, Jv::s(&self.name));
+        if self.al_id.is_empty() {
+            o.remove(al_id);
+        } else {
+            o.set(al_id, Jv::s(&self.al_id));
+        }
+    }
+
+    pub(crate) fn to_jv(&self, name: &str, al_id: &str) -> Jv {
+        let mut o = Jv::obj();
+        self.put(&mut o, name, al_id);
+        Jv::Obj(o)
+    }
+}
 
 /// At most this many issued tickets are kept (`MAX_TICKETS`).
 const MAX_TICKETS: usize = 64;
@@ -67,7 +107,8 @@ pub enum Action {
     Load { ttl: f64 },
     /// TS `acceptIncomingConsentRequest`, `my_child` asked by the web; `message` as JSON
     /// text, so the child's key is stored in the order it came.
-    Accept { message: String, me: String, my_child: bool, ttl: f64 },
+    /// `who`: the new guardian, from the sealed part the web opened (7105).
+    Accept { message: String, me: String, my_child: bool, who: Option<Who>, ttl: f64 },
     /// TS `decide`: the decision recorded on its request (`decision` as JSON text).
     Decide { child: String, new_parent: String, child_ts: String, decision: String },
     /// TS `issueChildLinkTicket` with the ticket the web drew.
@@ -108,7 +149,7 @@ impl Action {
         let (op, mut m) = Members::tagged(v, "op", "child consent action")?;
         let out = match op.as_str() {
             "load" => Action::Load { ttl: REQUEST_TTL_MS },
-            "accept" => Action::Accept { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: REQUEST_TTL_MS },
+            "accept" => Action::Accept { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, who: Who::opt(&mut m)?, ttl: REQUEST_TTL_MS },
             "decide" => Action::Decide { child: m.string("child")?, new_parent: m.string("newParent")?, child_ts: m.string("childTs")?, decision: m.string("decision")? },
             "issue" => Action::Issue { ticket: m.string("ticket")?, ttl: REQUEST_TTL_MS },
             "claim" => Action::Claim { ticket: m.string("ticket")?, child: m.string("child")?, valid: m.bool("valid")?, ttl: REQUEST_TTL_MS },
@@ -405,7 +446,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let open: Vec<Jv> = alive.into_iter().filter(|e| !e.get("decision").is_some_and(Jv::truthy)).collect();
             json!({ "open": Jv::Arr(open).text(), "saved": saved })
         }
-        Action::Accept { message: text_in, me, my_child, ttl } => {
+        Action::Accept { message: text_in, me, my_child, who, ttl } => {
             let refused = json!({ "verdict": "refused" });
             let message: Value = serde_json::from_str(&text_in).map_err(|_| CoreError::Format("child consent: `message` is no JSON text".into()))?;
             let ordered = Jv::parse(&text_in).unwrap_or(Jv::Null);
@@ -420,10 +461,20 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             if !certified_and_signed(&child, &jwk, &signature, &request_data(&child, &guardian, &new_parent, &child_ts)) {
                 return Ok((refused, false));
             }
-            let items = live(cx, &raw_list(cx, key), ttl)?;
-            if let Some(known) = items.iter().find(|e| same_request(e, &child, &new_parent, &child_ts)) {
+            let mut items = live(cx, &raw_list(cx, key), ttl)?;
+            if let Some(known) = items.iter_mut().find(|e| same_request(e, &child, &new_parent, &child_ts)) {
                 if known.get("decision").is_some_and(Jv::truthy) {
                     return Ok((json!({ "verdict": "relay", "request": known.text() }), false));
+                }
+                // 7105: the first copy leaves before the child knows the new
+                // guardian's name; a later one brings it.
+                if let (Some(w), Jv::Obj(o)) = (&who, &mut *known) {
+                    if Who::of(&Jv::Obj(o.clone()), "newParentName", "newParentAlId").as_ref() != Some(w) {
+                        w.put(o, "newParentName", "newParentAlId");
+                        let mut out = save(cx, key, &items);
+                        out["verdict"] = json!("stored");
+                        return Ok((out, false));
+                    }
                 }
                 return Ok((json!({ "verdict": "known" }), false));
             }
@@ -433,6 +484,9 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             e.set("childTimestamp", Jv::s(&child_ts));
             e.set("childPublicKeyJwk", ordered.get("child_public_key_jwk").cloned().unwrap_or_else(|| Jv::from_value(&jwk)));
             e.set("receivedAt", Jv::Num(cx.clock.now() as f64));
+            if let Some(w) = &who {
+                w.put(&mut e, "newParentName", "newParentAlId");
+            }
             let mut next = items;
             next.push(Jv::Obj(e));
             let mut out = save(cx, key, &next);

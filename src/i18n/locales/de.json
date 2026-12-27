@@ -12969,6 +12969,16 @@
             "forged": "Eine gefälschte Antwort ändert nichts"
           }
         },
+        "link-name": {
+          "title": "Wer als Kind verknüpft werden will, steht mit Namen da",
+          "steps": {
+            "asked": "Kommt eine Bitte ohne Namen, fragt dieses Gerät nach",
+            "named": "Danach steht der Name an der Bitte",
+            "kept": "Eine spätere Bitte ohne Namen nimmt ihn nicht weg",
+            "told": "Den eigenen Namen erfährt nur der Verwalter, dessen Code eingegeben wurde",
+            "second": "Der vorhandene Verwalter liest, wer der zweite werden soll"
+          }
+        },
         "second-guardian": {
           "title": "Zweiter Verwalter mit Zustimmung",
           "steps": {

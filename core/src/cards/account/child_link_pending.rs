@@ -29,7 +29,7 @@
 
 use serde_json::{json, Value};
 
-use super::child_consent::{certified_and_signed, claim, expired, expired_text, member, raw_list, save, text, verify_consent, REQUEST_TTL_MS};
+use super::child_consent::{certified_and_signed, claim, expired, expired_text, member, raw_list, save, text, verify_consent, Who, REQUEST_TTL_MS};
 use crate::transport::delivery::json::{iso, parse_iso};
 use super::child_link::{signed_units, ticket_shape};
 use crate::doors::keys;
@@ -104,7 +104,11 @@ pub enum Action {
     /// TS `removeIncomingChildLinkRequest`.
     RemoveRequest { child: String },
     /// TS `acceptIncomingChildLinkRequest` (`message` as JSON text; `my_child` asked by the web).
-    AcceptRequest { message: String, me: String, my_child: bool, ttl: f64 },
+    /// `who`: what the child said of itself in the sealed part, opened by the web ([`Who`]).
+    AcceptRequest { message: String, me: String, my_child: bool, who: Option<Who>, ttl: f64 },
+    /// 7105: the guardian behind the code said its name (its question who asks, `child_link_name_ask`):
+    /// kept at the request, for the question to a guardian the account already has.
+    ParentNamed { parent: String, who: Who },
     /// TS `confirmedThisSession.add`.
     Confirmed { child: String, timestamp: String },
 }
@@ -151,7 +155,8 @@ impl Action {
             "consentDeclined" => Action::ConsentDeclined { parent: m.string("parent")?, guardian: m.string("guardian")?, child_ts: m.opt_string("childTs")? },
             "loadRequests" => Action::LoadRequests { ttl: REQUEST_TTL_MS },
             "removeRequest" => Action::RemoveRequest { child: m.string("child")? },
-            "acceptRequest" => Action::AcceptRequest { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, ttl: REQUEST_TTL_MS },
+            "acceptRequest" => Action::AcceptRequest { message: m.string("message")?, me: m.string("me")?, my_child: m.bool("myChild")?, who: Who::opt(&mut m)?, ttl: REQUEST_TTL_MS },
+            "parentNamed" => Action::ParentNamed { parent: m.string("parent")?, who: Who::opt(&mut m)?.unwrap_or_default() },
             "confirmed" => Action::Confirmed { child: m.string("child")?, timestamp: m.string("timestamp")? },
             other => return Err(format!("child link pending action: unknown variant `{other}`")),
         };
@@ -208,6 +213,7 @@ fn obj(members: Vec<(&str, Option<Jv>)>) -> Jv {
 }
 
 /// TS `sendOne`: the request to its guardian, then the questions to the existing ones.
+/// 7105: `about` stands beside a message, never in it: the web seals it for the target.
 fn frames_of(e: &Jv) -> Result<Vec<Jv>, CoreError> {
     let g = |k: &str| e.get(k).cloned();
     let consent = e.get("consent").filter(|c| c.truthy()).cloned();
@@ -225,6 +231,12 @@ fn frames_of(e: &Jv) -> Result<Vec<Jv>, CoreError> {
         members.push(("existing_guardian_public_key_jwk", c.get("publicKeyJwk").cloned()));
         members.push(("existing_guardian_signature", c.get("signature").cloned()));
         members.push(("existing_guardian_timestamp", c.get("timestamp").cloned()));
+    }
+    // 7105: an existing guardian is asked and I cannot say yet who the new one
+    // is — his device then names itself although my request names me already.
+    let asks_one = matches!(e.get("consentRequests"), Some(Jv::Arr(a)) if !a.is_empty());
+    if asks_one && consent.is_none() && Who::of(e, "parentName", "parentAlId").is_none() {
+        members.push(("ask_back", Some(Jv::Bool(true))));
     }
     let mut out = vec![obj(vec![("target", g("parentId")), ("message", Some(obj(members)))])];
     if consent.is_some() || truthy(e, "consentDeclinedBy") {
@@ -246,6 +258,7 @@ fn frames_of(e: &Jv) -> Result<Vec<Jv>, CoreError> {
                 ("child_public_key_jwk", g("publicKeyJwk")),
                 ("signature", ask.get("signature").cloned()),
             ]))),
+            ("about", Who::of(e, "parentName", "parentAlId").map(|w| w.to_jv("displayName", "alId"))),
         ]));
     }
     Ok(out)
@@ -574,7 +587,7 @@ pub fn act(mem: &mut Pending, cx: &Context, a: Action) -> Result<(Value, bool), 
             }
             if after.len() != before.len() { save(cx, rk, &after) } else { Value::Null }
         }
-        Action::AcceptRequest { message: text_in, me, my_child, ttl } => {
+        Action::AcceptRequest { message: text_in, me, my_child, who, ttl } => {
             let refused = json!({ "accepted": false });
             let msg: Value = serde_json::from_str(&text_in).map_err(|_| CoreError::Format("child link pending: `message` is no JSON text".into()))?;
             let ordered = Jv::parse(&text_in).unwrap_or(Jv::Null);
@@ -611,7 +624,15 @@ pub fn act(mem: &mut Pending, cx: &Context, a: Action) -> Result<(Value, bool), 
                 }
                 _ => None,
             };
-            let entry = obj(vec![
+            // 7105: a copy without the sealed part (sent before the child knew my
+            // key) does not take the name away that another copy brought.
+            let list = raw_list(cx, rk);
+            let who = who.or_else(|| {
+                let had = list.iter().find(|e| e.get("childId").is_some_and(|c| c.is_str(&child)))?;
+                Who::of(had, "childName", "childAlId")
+            });
+            let named = who.is_some();
+            let mut entry = obj(vec![
                 ("childId", Some(Jv::s(&child))),
                 ("parentId", Some(Jv::s(&parent))),
                 ("childPublicKeyJwk", ordered.get("child_public_key_jwk").cloned()),
@@ -621,8 +642,11 @@ pub fn act(mem: &mut Pending, cx: &Context, a: Action) -> Result<(Value, bool), 
                 ("receivedAt", Some(Jv::Num(cx.clock.now() as f64))),
                 ("consent", consent),
             ]);
+            if let (Some(w), Jv::Obj(o)) = (&who, &mut entry) {
+                w.put(o, "childName", "childAlId");
+            }
             let mut next = Vec::new();
-            for e in raw_list(cx, rk) {
+            for e in list {
                 if !member(&e, "childId")?.is_some_and(|c| c.is_str(&child)) {
                     next.push(e);
                 }
@@ -630,8 +654,21 @@ pub fn act(mem: &mut Pending, cx: &Context, a: Action) -> Result<(Value, bool), 
             next.push(entry);
             let mut out = save(cx, rk, &next);
             out["accepted"] = json!(true);
+            out["named"] = json!(named);
             out["ticket"] = c;
             out
+        }
+        Action::ParentNamed { parent, who } => {
+            let mut items = raw_list(cx, pk);
+            match find_parent(&items, &parent)? {
+                Some(n) if Who::of(&items[n], "parentName", "parentAlId").as_ref() != Some(&who) => {
+                    if let Jv::Obj(o) = &mut items[n] {
+                        who.put(o, "parentName", "parentAlId");
+                    }
+                    save_pending(cx, &items)
+                }
+                _ => Value::Null,
+            }
         }
         Action::Confirmed { child, timestamp } => {
             let k = format!("{child}|{timestamp}");

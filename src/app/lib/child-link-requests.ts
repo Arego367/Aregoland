@@ -31,12 +31,15 @@
  * Fremd-Anfragen (`parent-inbox.ts`).
  */
 
-import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ChildLinkConsent } from "@/app/lib/child-link-pending";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { openLinkWho, ownLinkWho, sealLinkWho } from "@/app/lib/child-link-name";
+import { getOwnSealCert } from "@/app/lib/device-seal-key";
+import { learnSealCert } from "@/app/lib/learned-identity-keys";
 import { isMyChild } from "@/app/lib/guardian-children";
 
 export const CHILD_LINK_REQUESTS_KEY = localKey("aregoland_child_link_requests", {
@@ -64,6 +67,13 @@ export interface IncomingChildLinkRequest {
   ticket: string;
   /** Empfangs-Zeitpunkt (Unix-ms) — nur für die Anzeige. */
   receivedAt: number;
+  /**
+   * 7105: what the child said of itself in the sealed part — its own word, read
+   * through `resolveKnownContactRequestName`. Missing until its device knows my
+   * key ({@link askWhoAsks}); empty when it keeps the name back.
+   */
+  childName?: string;
+  childAlId?: string;
   /**
    * 1586: Die Zustimmung des VORHANDENEN Verwalters, falls das Kind schon einen
    * hat. Sie reist mit der Bitte und wird unverändert an `/child-link`
@@ -150,11 +160,40 @@ export async function acceptIncomingChildLinkRequest(
   msg: Record<string, unknown>,
 ): Promise<boolean> {
   const childId = typeof msg.child_id === "string" ? msg.child_id : "";
-  const out = requestsAct<{ accepted: boolean } & NonNullable<SaveAnswer>>({
+  const who = await openLinkWho(String(myDeviceId ?? ""), msg?.sealed);
+  const out = requestsAct<{ accepted: boolean; named?: boolean } & NonNullable<SaveAnswer>>({
     op: "acceptRequest", message: JSON.stringify(msg ?? {}), me: String(myDeviceId ?? ""), myChild: childId ? isMyChild(childId) : false,
+    ...(who ? { name: who.displayName, alId: who.alId ?? "" } : {}),
   });
   if (!out.accepted) return false;
+  if (!out.named || msg.ask_back === true) void askWhoAsks(msg);
   return written(out);
+}
+
+/**
+ * 7105: a request that passed the gate names nobody — the child's device does
+ * not know my key yet (the code holds my id only). Asked once per copy that
+ * arrives: the child repeats its request, so a lost question is asked again.
+ * Also when the child itself still needs MY name (`ask_back`): it has to tell
+ * the guardian it already has who the second one is.
+ */
+async function askWhoAsks(msg: Record<string, unknown>): Promise<void> {
+  const identity = loadIdentity();
+  if (!identity?.deviceId) return;
+  const childId = String(msg.child_id);
+  const childKey = msg.child_public_key_jwk as JsonWebKey;
+  if (msg.seal_cert) await learnSealCert(childId, childKey, msg.seal_cert).catch(() => false);
+  const sealed = await sealLinkWho(childId, ownLinkWho(identity), childKey);
+  const sealCert = getOwnSealCert();
+  relayToInbox(childId, {
+    type: "child_link_name_ask",
+    parent_id: identity.deviceId,
+    child_id: childId,
+    timestamp: msg.timestamp,
+    guardian_public_key_jwk: identity.publicKeyJwk,
+    ...(sealCert ? { seal_cert: sealCert } : {}),
+    ...(sealed ? { sealed } : {}),
+  }, undefined, { once: true });
 }
 
 export interface ChildLinkConfirmResult {

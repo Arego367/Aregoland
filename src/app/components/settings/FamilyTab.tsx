@@ -3692,17 +3692,22 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 />
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
-                {childLinkRequests.map((req) => (
+                {childLinkRequests.map((req) => {
+                  // 7105: who asks, by the order of a contact request (own nickname,
+                  // sent name, what is known here, AL-ID).
+                  const knownName = resolveKnownContactRequestName({ deviceId: req.childId, displayName: req.childName, alId: req.childAlId });
+                  const alId = resolveContactAlId(req.childId) ?? req.childAlId;
+                  return (
                   <div key={req.childId} className="p-4 space-y-3">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center shrink-0">
                         <Baby size={18} className="text-white" aria-hidden="true" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="font-medium text-sm text-fg">{t('settings.childLinkRequestFrom')}</div>
+                        <div className="font-medium text-sm text-fg break-words">{knownName ?? t('settings.childLinkRequestFrom')}</div>
                         {/* 1101a/0.1.60: nie die rohe Geräte-Kennung — die AL-ID, sonst
                             „AL-ID unbekannt" wie an den Verwalter-Karten darunter. */}
-                        <div className={`text-[11px] text-fg-muted break-all ${resolveContactAlId(req.childId) ? 'font-mono' : ''}`}>{resolveContactAlId(req.childId) ?? t('profile.alIdUnknown')}</div>
+                        {(!alId || alId !== knownName) && <div className={`text-[11px] text-fg-muted break-all ${alId ? 'font-mono' : ''}`}>{alId ?? t('profile.alIdUnknown')}</div>}
                         <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                       </div>
                     </div>
@@ -3736,7 +3741,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                     <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>
                   </div>
-                ))}
+                  );
+                })}
               </SettingsCard>
             </div>
           )}
@@ -3764,6 +3770,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 {consentRequests.map((req) => {
                   const name = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
                   const key = consentKey(req);
+                  const newParent = resolveKnownContactRequestName({ deviceId: req.newParentId, displayName: req.newParentName, alId: req.newParentAlId });
+                  const newParentAlId = resolveContactAlId(req.newParentId) ?? req.newParentAlId;
                   return (
                     <div key={key} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
@@ -3773,7 +3781,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm text-fg">{t('settings.childLinkConsentFrom', { name })}</div>
                           {/* 1101a/0.1.60: nie die rohe Geräte-Kennung. */}
-                          <div className={`text-[11px] text-fg-muted break-all ${resolveContactAlId(req.newParentId) ? 'font-mono' : ''}`}>{resolveContactAlId(req.newParentId) ?? t('profile.alIdUnknown')}</div>
+                          {newParent && newParent !== newParentAlId && <div className="text-sm text-fg break-words">{newParent}</div>}
+                          <div className={`text-[11px] text-fg-muted break-all ${newParentAlId ? 'font-mono' : ''}`}>{newParentAlId ?? t('profile.alIdUnknown')}</div>
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>

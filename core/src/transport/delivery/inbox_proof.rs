@@ -92,6 +92,7 @@ pub const TABLE: &[(&str, Kind)] = &[
     ("space_sender_key_share", Kind::BranchVerifies),
     ("space_sync_request", Kind::BranchVerifies),
     ("child_link_request", Kind::BranchVerifies),
+    ("child_link_name_ask", Kind::BranchVerifies),
     ("child_link_declined", Kind::BranchVerifies),
     ("child_link_consent_request", Kind::BranchVerifies),
     ("child_link_consent", Kind::BranchVerifies),

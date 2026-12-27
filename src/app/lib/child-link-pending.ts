@@ -52,8 +52,11 @@
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey } from "@/app/lib/local-store";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { getVerwalter } from "@/app/auth/identity";
+import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { ownLinkWho, openLinkWho, sealLinkWho, type LinkWho } from "@/app/lib/child-link-name";
+import { getOwnSealCert } from "@/app/lib/device-seal-key";
+import { isKeySelfCertifying, learnIdentityKeyFromPresence, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 
 // 4351c: the signed requests travel to the own devices (pot
@@ -106,6 +109,13 @@ export interface PendingChildLink {
    * anchor and a new entry.
    */
   anchorReleasedAt?: number;
+  /**
+   * 7105: what the guardian behind the code said of himself when he asked who
+   * asks ({@link answerChildLinkNameAsk}) — told, sealed, to a guardian this
+   * account already has, who decides about him.
+   */
+  parentName?: string;
+  parentAlId?: string;
 }
 
 /**
@@ -402,14 +412,53 @@ export function markPendingChildLinkDeclined(parentId: string): void {
  * versucht es erneut.
  */
 export function flushChildLinkRequests(): void {
-  sendFrames();
+  void sendFrames();
 }
 
-/** TS `sendOne` over every open entry: the frames the core names, in order. */
-function sendFrames(): number {
-  const frames = JSON.parse(pendingAsk<string>({ q: "frames" })) as { target: string; message: Record<string, unknown> }[];
-  for (const f of frames) relayToInbox(f.target, f.message);
-  return frames.length;
+/**
+ * TS `sendOne` over every open entry: the frames the core names, in order.
+ * 7105: each with its sealed part where the target's key is known — my own name
+ * for the guardian asked, his (`about`) for one the account already has.
+ * `only`: the frames of one guardian's request, sent once.
+ */
+async function sendFrames(only?: { parentId: string }): Promise<void> {
+  const frames = JSON.parse(pendingAsk<string>({ q: "frames" })) as { target: string; message: Record<string, unknown>; about?: LinkWho }[];
+  const identity = loadIdentity();
+  const sealCert = getOwnSealCert();
+  for (const f of frames) {
+    if (only && f.message.parent_id !== only.parentId) continue;
+    const request = f.message.type === "child_link_request";
+    const who = request ? identity && ownLinkWho(identity) : f.about;
+    const sealed = who ? await sealLinkWho(f.target, who) : null;
+    relayToInbox(f.target, {
+      ...f.message,
+      ...(sealed ? { sealed } : {}),
+      // The key my own seals open with, where it is not the identity key (6805).
+      ...(request && sealCert && f.message.child_id === identity?.deviceId ? { seal_cert: sealCert } : {}),
+    }, undefined, only ? { once: true } : {});
+  }
+}
+
+/**
+ * 7105: the guardian's device asks who asks (`child_link_name_ask`). Answered
+ * only for a request that waits here, and only to the key that certifies the
+ * id from the code: whoever sends the question, only that guardian can open
+ * the answer. The answer is the request itself, now with my name in it.
+ */
+export async function answerChildLinkNameAsk(msg: Record<string, unknown>): Promise<boolean> {
+  const parentId = typeof msg.parent_id === "string" ? msg.parent_id : "";
+  const open = loadPendingChildLinks().find((e) =>
+    e.parentId === parentId && e.childId === msg.child_id && e.timestamp === msg.timestamp && !e.declinedAt && !isChildLinkExpired(e));
+  const key = msg.guardian_public_key_jwk as JsonWebKey | undefined;
+  if (!open || !key || !(await isKeySelfCertifying(parentId, key))) return false;
+  await learnIdentityKeyFromPresence(parentId, key);
+  if (msg.seal_cert) await learnSealCert(parentId, key, msg.seal_cert).catch(() => false);
+  // Kept also when it does not open here (an empty name): else the request
+  // would ask back for it again and again.
+  const who = await openLinkWho(open.childId, msg.sealed);
+  written(pendingAct<SaveAnswer>({ op: "parentNamed", parent: parentId, name: who?.displayName ?? "", alId: who?.alId ?? "" }));
+  await sendFrames({ parentId });
+  return true;
 }
 
 /** The anchors due for release, each with „is a guardian of this account" (never released then). */
@@ -492,7 +541,7 @@ export function startChildLinkRequestFlusher(): void {
       return;
     }
     if (!flushTimer) flushTimer = setInterval(tick, 60_000);
-    sendFrames();
+    void sendFrames();
   };
   tick();
   window.addEventListener("online", tick);

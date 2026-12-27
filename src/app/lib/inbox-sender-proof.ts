@@ -296,6 +296,10 @@ export const INBOX_PROOF_WHY = {
     why: 'Der Anfang einer Verwalter-Bindung wird gegen Unterschrift und selbst-zertifizierenden Schluessel geprueft.',
     where: 'acceptIncomingChildLinkRequest (child-link-requests.ts)',
   },
+  child_link_name_ask: {
+    why: 'Fragt nach dem Namen zu einer Bitte, die auf diesem Geraet wartet. Geantwortet wird nur, wenn der mitgeschickte Schluessel genau die gescannte Verwalter-Kennung ergibt, und der Name ist fuer diesen Schluessel versiegelt: wer auch immer fragt, lesen kann ihn nur der Verwalter.',
+    where: 'answerChildLinkNameAsk (child-link-pending.ts)',
+  },
   child_link_declined: {
     why: 'Die Absage wird geprueft, bevor die eigene offene Bindung als abgelehnt markiert wird.',
     where: 'verifyChildLinkDecline (child-link-requests.ts)',

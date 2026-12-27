@@ -81,7 +81,7 @@ import {
   applyIncomingChildLinkConsent,
   applyIncomingChildLinkConsentDecline,
 } from "@/app/lib/child-link-consent";
-import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
+import { answerChildLinkNameAsk, markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck, handleGuardianDeliveryRefusal } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend } from "@/app/lib/child-settings-resend";
 import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
@@ -2092,6 +2092,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'child_link_request') {
           const me = identity?.deviceId;
           if (me) void acceptIncomingChildLinkRequest(me, msg as Record<string, unknown>);
+          return;
+        }
+
+        // 7105: the guardian's device asks who asks — the request goes again, with
+        // my name sealed to the key that certifies the id from his code.
+        if (msg.type === 'child_link_name_ask') {
+          void answerChildLinkNameAsk(msg as Record<string, unknown>);
           return;
         }
 

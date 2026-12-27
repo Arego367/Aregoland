@@ -525,6 +525,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.revoke-call", "family", &[], &["4.45"], &["pot", "signed", "stamp", "forged"], None),
     // 6008h: the existing guardian's consent to a second one, made-up ids — strings, a consent that holds for its request only, a foreign question refused (2.5.3b). Nothing is stored or sent.
     row("family.second-guardian", "family", &[], &["2.5.3b"], &["strings", "consent", "refuse", "foreign"], None),
+    // 7105: a link request says who asks, both sides, the other side made up over the real server — asked back, named, kept, told only to the guardian from the code, handed to the existing guardian (2.5.3a, 2.5.3b). Nobody confirms.
+    row("family.link-name", "family", &[], &["2.5.3a", "2.5.3b"], &["asked", "named", "kept", "told", "second"], Some(24.0 * HOUR)),
     // 6008h: a member continues under another own identity, made-up house in memory — statement, re-key, founder start (6.137). Nothing is stored or sent.
     row("house.member-continue", "house", &[], &["6.137"], &["statement", "rekey", "founder"], None),
     row("chat.text", "chat", &["partner"], &["4.41", "4.42"], &["partner", "send", "receipt"], None),
