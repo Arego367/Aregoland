@@ -26,7 +26,7 @@ import {
 import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
-const OWN_FOLDER = 'Testlauf Papierkorb';
+export const OWN_FOLDER = 'Testlauf Papierkorb';
 const HOUSE = 'testlauf-papierkorb-haus';
 /** A run lasts seconds; an older folder is left over from a page that ended in the middle. */
 const LEFT_OVER_MS = 10 * 60_000;
@@ -142,10 +142,10 @@ export async function houseTrashNoStorage({ deviceId, key }: TrashWho, o: HouseT
   }
 }
 
-const SCREEN = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;overflow:auto';
+export const SCREEN = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;overflow:auto';
 
 /** Looks until something is there, at most 5 s; `what` is the red. */
-const lookFor = (signal: AbortSignal) => async <T>(what: string, look: () => T | null | undefined | false): Promise<T> => {
+export const lookFor = (signal: AbortSignal) => async <T>(what: string, look: () => T | null | undefined | false): Promise<T> => {
   for (const end = Date.now() + 5_000; ;) {
     const hit = look();
     if (hit) return hit;
@@ -154,7 +154,7 @@ const lookFor = (signal: AbortSignal) => async <T>(what: string, look: () => T |
   }
 };
 
-const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
+export const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
 
 /**
  * The real „Wolke" tab of a house: „Annehmen und löschen" without the storage

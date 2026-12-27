@@ -14,6 +14,7 @@ import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import { listFolders, type CloudFolder } from '@/app/lib/cloud-api';
+import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
 import { uploadErrorText, uploadFileToCloudFolder } from '@/app/lib/cloud-file-io';
 import InlineError from "./InlineError";
@@ -49,6 +50,8 @@ export default function CloudPlaceDialog({ open, loadFiles, onDone, onClose }: C
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [open, owner, current.id]);
+  // 7093: a folder that arrives while the dialog stands open shows at once.
+  useCloudIndexLive(async () => { if (open && owner) setFolders(await listFolders(owner, current.id)); });
 
   const handlePlace = useCallback(async () => {
     const folderId = current.id;

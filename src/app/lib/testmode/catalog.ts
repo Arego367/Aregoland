@@ -16533,6 +16533,34 @@ const cloudTrash = scenarioOf({
 });
 
 /**
+ * 7093 (card 10.5): the own cloud's real screen stands open while its index
+ * changes behind it (cloud-open-list-check.ts, bookmarks in a made-up folder,
+ * gone again at the end). `folder`: an arriving file shows without leaving the
+ * folder, the marked row stays marked, a deleted file goes. `trash`: the open
+ * Papierkorb shows a file deleted behind it. A real house file from another
+ * person stays by hand.
+ */
+const cloudOpenList = scenarioOf({
+  id: 'connection.cloud-open-list',
+  timeoutMs: 40_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const { ownTrashOpen, ownTrashTidy } = await import('@/app/lib/testmode/cloud-trash-check');
+    const check = await import('@/app/lib/testmode/cloud-open-list-check');
+    const who = { deviceId: me.deviceId, key: getSigningKey(me) };
+    const own = await ownTrashOpen(who);
+    try {
+      await ctx.step('folder', () => check.openFolderFollows(ctx.signal, who, own));
+      await ctx.step('trash', () => check.openTrashFollows(ctx.signal, who, own));
+    } finally {
+      await ownTrashTidy(who, own);
+    }
+  },
+});
+
+/**
  * 7092 (card 10.7): a file of the house cloud is here, its folder's key is not
  * (folder-key-late-check.ts, a made-up house, nothing is sent). `arrives`: a
  * download waits, and the key arriving meanwhile opens the file. `refusal`:
@@ -28614,6 +28642,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cloudCore,
   cloudIndex,
   cloudTrash,
+  cloudOpenList,
   folderKeyLate,
   deleteAnswer,
   houseDeleteOffers,

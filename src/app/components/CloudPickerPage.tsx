@@ -17,6 +17,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from '@/app/components/AppHea
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import { listFiles, listFolders, type CloudFile, type CloudFolder } from '@/app/lib/cloud-api';
+import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import { loadIdentity } from '@/app/auth/identity';
 import { loadCloudFileBlob } from '@/app/lib/cloud-file-io';
 import { formatBytes } from '@/app/lib/storage-limit';
@@ -45,23 +46,35 @@ export default function CloudPickerPage({ nav, onSend, onCancel }: CloudPickerPa
   const [chosen, setChosen] = useState<Map<string, CloudFile>>(() => new Map());
   const current = crumbs[crumbs.length - 1];
 
+  const read = useCallback(async (): Promise<[CloudFolder[], CloudFile[]]> => {
+    const [fo, fi] = await Promise.all([
+      listFolders(owner, current.id),
+      current.id ? listFiles(owner, current.id) : Promise.resolve<CloudFile[]>([]),
+    ]);
+    return [fo, fi.filter((f) => !f.external_url)];
+  }, [owner, current.id]);
+
   useEffect(() => {
     if (!owner) return;
     let cancelled = false;
     setLoading(true);
-    Promise.all([
-      listFolders(owner, current.id),
-      current.id ? listFiles(owner, current.id) : Promise.resolve<CloudFile[]>([]),
-    ])
+    read()
       .then(([fo, fi]) => {
         if (cancelled) return;
         setFolders(fo);
-        setFiles(fi.filter((f) => !f.external_url));
+        setFiles(fi);
       })
       .catch(() => { if (!cancelled) { setFolders([]); setFiles([]); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [owner, current.id]);
+  }, [owner, read]);
+  // 7093: what arrives while this page stands open shows at once.
+  useCloudIndexLive(async () => {
+    if (!owner) return;
+    const [fo, fi] = await read();
+    setFolders(fo);
+    setFiles(fi);
+  });
 
   const toggle = useCallback((f: CloudFile) => {
     setChosen((prev) => {

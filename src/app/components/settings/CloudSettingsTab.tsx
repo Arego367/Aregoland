@@ -30,6 +30,7 @@ import {
   type CloudSettings, type RetentionMode, type CloudStats,
   type CloudStatsCategory, type CloudStatsBucket,
 } from "@/app/lib/cloud-api";
+import { useCloudIndexLive } from "@/app/hooks/use-cloud-index-live";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import { Group, Row } from "./SettingsGroup";
@@ -376,6 +377,13 @@ function CloudStatsSection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Both from the local index; the statistics know a folder by its id only.
+  const read = useCallback(async (id: string): Promise<CloudStats> => {
+    const [s, folders] = await Promise.all([getCloudStats(id), listFolders(id, null)]);
+    const nameById = new Map(folders.map((f) => [f.id, f.name]));
+    return { ...s, folders: s.folders.map((fs) => ({ ...fs, name: nameById.get(fs.folder_id) })) };
+  }, []);
+
   useEffect(() => {
     if (!deviceId) return;
     let cancelled = false;
@@ -383,16 +391,8 @@ function CloudStatsSection({
     setError(null);
     (async () => {
       try {
-        // Statistik (Server) + Ordner-Liste (für die entschlüsselten Namen)
-        // parallel — der Server kennt nur die Ordner-IDs (Namen sind verschlüsselt).
-        const [s, folders] = await Promise.all([
-          getCloudStats(deviceId),
-          listFolders(deviceId, null),
-        ]);
-        if (cancelled) return;
-        const nameById = new Map(folders.map((f) => [f.id, f.name]));
-        const named = s.folders.map((fs) => ({ ...fs, name: nameById.get(fs.folder_id) }));
-        setStats({ ...s, folders: named });
+        const next = await read(deviceId);
+        if (!cancelled) setStats(next);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : "load_failed");
       } finally {
@@ -402,7 +402,9 @@ function CloudStatsSection({
     return () => {
       cancelled = true;
     };
-  }, [deviceId]);
+  }, [deviceId, read]);
+  // 7093: the numbers follow what arrives while the page stands open.
+  useCloudIndexLive(async () => { if (deviceId) setStats(await read(deviceId)); });
 
   const hasFiles = !loading && !error && !!stats && stats.total.files > 0;
 

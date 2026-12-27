@@ -96,7 +96,7 @@ import {
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
 import { distributeFolderKey, requestSpaceCloudFolderKeys, chaseFolderKeys, FolderKeyMissingError, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
-import { readSpaceRecords, requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
+import { readSpaceRecords, requestSpaceCloudIndex, SPACE_INDEX_CHANGE_EVENTS, SPACE_INDEX_UNSIGNED_EVENT, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights, ROOM_RIGHTS_CHANGED_EVENT } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets, settleStorageAccess } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, defaultTtlDays } from '@/app/lib/space-cloud-delegation';
@@ -120,6 +120,7 @@ import {
 import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { useSpaceCloudLive } from '@/app/hooks/use-space-cloud-live';
+import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
@@ -1449,23 +1450,27 @@ export default function SpaceCloudTab({
   }, [signingKey, actorDeviceId, spaceId, reload, canDeleteEntry, loadManageGrant, t]);
 
   // ── 1242: Papierkorb-Aktionen ───────────────────────────────────────────
-  const reloadTrash = useCallback(async () => {
+  const reloadTrash = useCallback(async (quiet = false) => {
     if (!actorDeviceId || !signingKey) return;
-    setTrashLoading(true);
-    setTrashError(null);
+    if (!quiet) {
+      setTrashLoading(true);
+      setTrashError(null);
+    }
     try {
       const list = await listSpaceTrashFiles(signingKey, actorDeviceId, spaceId);
       setTrashFiles(list);
     } catch (err) {
-      setTrashError(err instanceof Error ? err.message : 'load_failed');
+      if (!quiet) setTrashError(err instanceof Error ? err.message : 'load_failed');
     } finally {
-      setTrashLoading(false);
+      if (!quiet) setTrashLoading(false);
     }
   }, [signingKey, actorDeviceId, spaceId]);
 
   useEffect(() => {
     if (showTrash) void reloadTrash();
   }, [showTrash, reloadTrash]);
+  // 7093: the open Papierkorb follows the house index too, not only the open folder.
+  useCloudIndexLive(() => { if (showTrash) void reloadTrash(true); }, SPACE_INDEX_CHANGE_EVENTS);
 
   const handleSpaceRestore = useCallback(async (file: SpaceCloudFile) => {
     if (!signingKey) return;
@@ -2741,6 +2746,9 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [actorDeviceId, spaceId, currentParentId, target.id]);
+  useCloudIndexLive(async () => {
+    setFolders((await listSpaceFolders(actorDeviceId, spaceId, currentParentId)).filter((f) => f.id !== target.id));
+  }, SPACE_INDEX_CHANGE_EVENTS);
 
   const handleMoveHere = useCallback(async () => {
     setBusy(true);

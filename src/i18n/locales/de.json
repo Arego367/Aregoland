@@ -10033,6 +10033,13 @@
             "dialog": "Offenes Fenster sagt, warum nichts gelöscht wurde"
           }
         },
+        "cloud-open-list": {
+          "title": "Wolke: offene Liste zeigt Neues sofort",
+          "steps": {
+            "folder": "Angekommene Datei erscheint im offenen Ordner, gelöschte verschwindet",
+            "trash": "Offener Papierkorb zeigt eine eben gelöschte Datei"
+          }
+        },
         "delete-answer": {
           "title": "Wolke: Antwort des Hauses auf eine Lösch-Anfrage",
           "steps": {

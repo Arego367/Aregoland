@@ -239,6 +239,13 @@ export const CLOUD_INDEX_KINDS = Object.keys(STORE) as CloudIndexKind[];
 /** Every pot key of the cloud index — the storage-full notice of the cloud screen watches them (2949t). */
 export const CLOUD_INDEX_STORAGE_KEYS: readonly LocalKey[] = CLOUD_INDEX_KINDS.map((k) => STORE[k].key);
 
+/** 7093: what the core fires when a folder, a file or a tag of the own cloud changed (`index.rs`) — an open list hears them (`use-cloud-index-live`). */
+export const CLOUD_INDEX_LIST_EVENTS: readonly string[] = [
+  "aregoland-cloud-index-folders-changed", "aregoland-cloud-index-files-changed", "aregoland-cloud-index-tags-changed",
+];
+/** The same for the list of provider accounts. */
+export const CLOUD_INDEX_ACCOUNT_EVENTS: readonly string[] = ["aregoland-cloud-index-providers-changed"];
+
 // ── Helfer ───────────────────────────────────────────────────────────────────
 
 /** A TypeError the index code throws stays a TypeError for the caller. */

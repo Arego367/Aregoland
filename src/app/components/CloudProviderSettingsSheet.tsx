@@ -38,6 +38,8 @@ import {
   listProviderAccounts, testProviderAccount, updateProviderQuota,
   type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
+import { CLOUD_INDEX_ACCOUNT_EVENTS } from '@/app/lib/cloud-index-sync';
+import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import {
   CredProviderFields, InstalledAppNotice, OutsideEuBadge, OutsideEuNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerIncompleteCode, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
@@ -138,6 +140,13 @@ export function CloudProviderSettingsSheet({
       setLoading(false);
     }
   }, [owner, t]);
+
+  // 7093: an account a linked device added or removed, without a loading sign.
+  useCloudIndexLive(async () => {
+    if (!open || !owner) return;
+    const data = await listProviderAccounts(owner);
+    setAccounts(data.accounts.concat(listLocalPkceAccounts()));
+  }, CLOUD_INDEX_ACCOUNT_EVENTS);
 
   useEffect(() => {
     if (open) {

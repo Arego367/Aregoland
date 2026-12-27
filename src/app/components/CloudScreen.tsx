@@ -74,7 +74,8 @@ import {
 // 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
 import { createSpaceCloudFileDeleteRequest, ownDeleteRequests, type SpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
-import { readRecord, type CloudIndexFolderRecord } from '@/app/lib/cloud-index-sync';
+import { CLOUD_INDEX_ACCOUNT_EVENTS, readRecord, type CloudIndexFolderRecord } from '@/app/lib/cloud-index-sync';
+import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import { encryptForUpload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
 import { plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
@@ -450,17 +451,19 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Eingabe wirkt als AND-Filter (alle eingegebenen Tags müssen am File hängen).
   const [tagFilter, setTagFilter] = useState<string>('');
 
-  const reloadTrash = useCallback(async () => {
+  const reloadTrash = useCallback(async (quiet = false) => {
     if (!owner) return;
-    setTrashLoading(true);
-    setTrashError(null);
+    if (!quiet) {
+      setTrashLoading(true);
+      setTrashError(null);
+    }
     try {
       const list = await listTrashFiles(owner);
       setTrashFiles(list);
     } catch (err) {
-      setTrashError(err instanceof Error ? err.message : 'load_failed');
+      if (!quiet) setTrashError(err instanceof Error ? err.message : 'load_failed');
     } finally {
-      setTrashLoading(false);
+      if (!quiet) setTrashLoading(false);
     }
   }, [owner]);
 
@@ -620,18 +623,24 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // „leer"-Hinweis-Text.
   const hasFilesInFolder = files.length > 0;
 
-  const reload = useCallback(async () => {
+  // `quiet` (7093): something changed behind the open list — no loading sign, no
+  // error taken away, and the marked row stays marked where it now stands.
+  const keepMarked = useRef<string | null>(null);
+  const reload = useCallback(async (quiet = false) => {
     if (!owner) return;
-    setLoading(true);
-    setError(null);
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [folderList, fileList] = await Promise.all([
         listFolders(owner, currentParentId),
         currentParentId ? listFiles(owner, currentParentId) : Promise.resolve<CloudFile[]>([]),
       ]);
+      keepMarked.current = quiet ? markedRef.current : null;
       setFolders(folderList);
       setFiles(fileList);
-      setFocusIndex(0);
+      if (!quiet) setFocusIndex(0);
       // Bookmark mode hangs on the top folder: always look it up in the top
       // list — folderList holds the children of the open folder, so the top
       // folder is never in it once it is open.
@@ -644,26 +653,45 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         } catch { /* ignore */ }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'load_failed');
+      if (!quiet) setError(err instanceof Error ? err.message : 'load_failed');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [owner, currentParentId, currentTopId]);
 
   useEffect(() => { void reload(); }, [reload]);
 
-  // Aufgabe 1226a: Multi-Device-Sync — wenn ein verknüpftes Gerät eine Datei
-  // hinzufügt oder löscht, refresht die Liste hier automatisch. Der Listener
-  // wird einmal pro CloudScreen-Mount registriert.
+  const marked = entries[focusIndex];
+  const markedRef = useRef<string | null>(null);
   useEffect(() => {
-    const handler = () => { void reload(); };
+    const kept = keepMarked.current;
+    keepMarked.current = null;
+    if (kept === null) return;
+    const at = entries.findIndex((e) => `${e.kind}-${e.id}` === kept);
+    setFocusIndex((i) => (at >= 0 ? at : Math.max(0, Math.min(i, entries.length - 1))));
+  }, [entries]);
+  useEffect(() => { markedRef.current = marked ? `${marked.kind}-${marked.id}` : null; }, [marked]);
+
+  // 7093: every change of the own cloud's index re-reads what stands open, the
+  // list or the Papierkorb — a file that arrives from a house, from the photo
+  // backup or from a linked device shows without leaving the folder.
+  const rereadOpen = useCallback(async () => {
+    await reload(true);
+    if (showTrash) await reloadTrash(true);
+  }, [reload, reloadTrash, showTrash]);
+  useCloudIndexLive(rereadOpen);
+
+  // Aufgabe 1226a: a linked device's „file added/removed" — a new version's
+  // caches are dropped by then (cloud-file-sync), so the list reads again.
+  useEffect(() => {
+    const handler = () => { void rereadOpen(); };
     window.addEventListener(CLOUD_FILE_ADDED_EVENT, handler);
     window.addEventListener(CLOUD_FILE_REMOVED_EVENT, handler);
     return () => {
       window.removeEventListener(CLOUD_FILE_ADDED_EVENT, handler);
       window.removeEventListener(CLOUD_FILE_REMOVED_EVENT, handler);
     };
-  }, [reload]);
+  }, [rereadOpen]);
 
   // 603a: Kein Auto-Aufploppen des Speicher-Wahl-Dialogs mehr beim ersten
   // Öffnen der Wolke (Aras' Wunsch — kein erzwungenes Onboarding-Popup). Die
@@ -684,6 +712,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   }, [owner]);
   useEffect(() => { void reloadWalletAccounts(); }, [reloadWalletAccounts]);
+  useCloudIndexLive(reloadWalletAccounts, CLOUD_INDEX_ACCOUNT_EVENTS);
 
   const openFolder = useCallback((folder: CloudFolder) => {
     setCrumbs((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -2492,6 +2521,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [owner, currentParentId, target.id]);
+  useCloudIndexLive(async () => { setFolders((await listFolders(owner, currentParentId)).filter((f) => f.id !== target.id)); });
 
   const handleMoveHere = useCallback(async () => {
     setBusy(true);
