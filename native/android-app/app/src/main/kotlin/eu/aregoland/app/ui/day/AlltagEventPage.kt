@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
@@ -63,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
@@ -77,6 +79,7 @@ import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /*
  * The appointment card (card 5 5.25, `EventDetailModal`; a page of its own
@@ -106,14 +109,17 @@ import java.util.Locale
  */
 @Composable
 fun AlltagEventPage(
+    day: DayView,
     card: EventCard,
     paint: DayPaint,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onEdit: (() -> Unit)? = null,
-    onDelete: ((scope: String?) -> Unit)? = null,
+    /** Closes the page itself once it is stored; false where the store refused. */
+    onDelete: (suspend (scope: String?) -> Boolean)? = null,
     onDuplicate: (() -> Unit)? = null,
-    onSkipDay: ((date: String) -> Unit)? = null,
+    /** As [onDelete]. */
+    onSkipDay: (suspend (date: String) -> Boolean)? = null,
     onRestoreDay: ((date: String) -> Unit)? = null,
     onAnswer: (status: String) -> Unit = {},
     onKeep: () -> Unit = {},
@@ -125,7 +131,23 @@ fun AlltagEventPage(
     // A series asks for the scope (also at its first occurrence, 2944b #4); „one" preselected (3276).
     val series = (ev.member("rrule") as? String).orEmpty().isNotEmpty()
     var asking by rememberSaveable { mutableStateOf(false) }
-    if (asking) BackHandler { asking = false }
+    // What the store refused is said at the pressed button; the page and its question stay (4477afu).
+    val refusal = rememberRefusal(day)
+    val work = rememberCoroutineScope()
+    var writing by remember { mutableStateOf(false) }
+    fun ask(open: Boolean) {
+        asking = open
+        refusal.clear()
+    }
+    fun store(change: suspend () -> Boolean) {
+        if (writing) return
+        writing = true
+        work.launch {
+            if (change()) refusal.clear() else refusal.tell(day)
+            writing = false
+        }
+    }
+    if (asking) BackHandler { ask(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -148,22 +170,24 @@ fun AlltagEventPage(
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (asking && onDelete != null) {
-                                    DeleteQuestion(ev.optString("title"), series, onCancel = { asking = false }, onConfirm = { scope ->
-                                        asking = false
-                                        onDelete(if (series) scope else null)
+                                    DeleteQuestion(ev.optString("title"), series, refusal, onCancel = { ask(false) }, onConfirm = { scope ->
+                                        store { onDelete(if (series) scope else null) }
                                     })
                                 } else {
                                     // „Diesen Tag ausfallen lassen" (5.4.4) only at a span's tapped day that may go.
                                     if (card.canSkip && onSkipDay != null) {
-                                        OutlinedButton(onClick = { onSkipDay(card.date) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                                            Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
-                                            Text(" " + label(R.string.calendar__skipDay))
+                                        Column {
+                                            OutlinedButton(onClick = { store { onSkipDay(card.date) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                                                Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
+                                                Text(" " + label(R.string.calendar__skipDay))
+                                            }
+                                            RefusalLine(refusal)
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (onDelete != null) {
                                             OutlinedButton(
-                                                onClick = { asking = true },
+                                                onClick = { ask(true) },
                                                 modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                                             ) {
@@ -243,7 +267,7 @@ fun AlltagEventPage(
 
 /** The delete of an appointment ([PageDeleteQuestion]): at a series the scope (smallest preselected), and what is gone after it. */
 @Composable
-private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit, onConfirm: (String) -> Unit) {
+private fun DeleteQuestion(title: String, series: Boolean, refusal: Refusal, onCancel: () -> Unit, onConfirm: (String) -> Unit) {
     val colors = Aregoland.colors
     var scope by rememberSaveable { mutableStateOf("one") }
     PageDeleteQuestion(
@@ -256,6 +280,7 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
                 else -> R.string.calendar__deleteFinalOne
             },
         ),
+        refusal = refusal,
         onCancel = onCancel,
         onConfirm = { onConfirm(scope) },
     ) {
@@ -284,11 +309,12 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
  * bar. Stage 1 the line [question], a [choice] to make first, „Abbrechen" and
  * the red „Löschen"; stage 2 „Bist du sicher?", what is gone after ([final]),
  * the red „Ja, löschen" and the safe „Abbrechen", which takes the focus.
- * Stage 2 is read out. On a page with several bins [about] names the one asked
+ * Stage 2 is read out. What the store refused ([refusal]) stands directly under
+ * „Ja, löschen", the question stays. On a page with several bins [about] names the one asked
  * for: another one starts at stage 1.
  */
 @Composable
-internal fun PageDeleteQuestion(question: String, final: String, onCancel: () -> Unit, onConfirm: () -> Unit, about: String = "", choice: @Composable () -> Unit = {}) {
+internal fun PageDeleteQuestion(question: String, final: String, refusal: Refusal, onCancel: () -> Unit, onConfirm: () -> Unit, about: String = "", choice: @Composable () -> Unit = {}) {
     val colors = Aregoland.colors
     var stage by rememberSaveable(about) { mutableStateOf(1) }
     val safeFocus = remember { FocusRequester() }
@@ -310,9 +336,12 @@ internal fun PageDeleteQuestion(question: String, final: String, onCancel: () ->
             Text(sure, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
             Text(final, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
         }
-        Button(onClick = onConfirm, modifier = full, colors = danger) {
-            Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
-            Text(" " + label(R.string.common__confirmYesDelete))
+        Column {
+            Button(onClick = onConfirm, modifier = full, colors = danger) {
+                Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
+                Text(" " + label(R.string.common__confirmYesDelete))
+            }
+            RefusalLine(refusal)
         }
         Button(
             onClick = onCancel,

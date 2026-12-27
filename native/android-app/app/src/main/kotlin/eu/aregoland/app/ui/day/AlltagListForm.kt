@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -126,7 +125,6 @@ fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, on
 private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, onShopping: (() -> Unit)?) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
     val stored = r.of?.title.orEmpty()
     val locked = r.of?.locked == true
     var title by rememberSaveable { mutableStateOf(stored) }
@@ -141,6 +139,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     // „Mehr zu Listen": the manual stands in front.
     var helping by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
+    val refusal = rememberRefusal(day)
     var writing by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var focused by rememberSaveable { mutableStateOf(false) }
@@ -149,7 +148,11 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         if (id == null && !focused) runCatching { focus.requestFocus() }
         focused = true
     }
-    BackHandler(enabled = asking) { asking = false }
+    fun ask(open: Boolean) {
+        asking = open
+        refusal.clear()
+    }
+    BackHandler(enabled = asking) { ask(false) }
 
     fun save() {
         val said = title.trim()
@@ -163,7 +166,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
             val done = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names, seen) } }
             if (done.isFailure) {
                 writing = false
-                return@launch notKept(day, context, scroll)
+                return@launch refusal.tell(day)
             }
             val saved = done.getOrNull()
             if (saved != null) onSaved(saved) else onDone()
@@ -177,7 +180,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
             val done = withContext(Dispatchers.Default) { runCatching { day.lists.remove(id) } }
             if (done.isSuccess) return@launch onDone()
             writing = false
-            notKept(day, context, scroll)
+            refusal.tell(day)
         }
     }
 
@@ -203,39 +206,43 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (asking) {
-                                PageDeleteQuestion(
-                                    question = label(R.string.day__listDeleteTitle, title.trim().ifEmpty { stored }),
-                                    final = label(R.string.day__listDeleteFinal),
-                                    onCancel = { asking = false },
-                                    onConfirm = ::remove,
-                                ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
-                            } else {
-                                if (id != null) {
-                                    OutlinedButton(
-                                        onClick = { asking = true },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                    ) {
-                                        Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                        Text(" " + label(R.string.day__editorDelete))
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (asking) {
+                                    PageDeleteQuestion(
+                                        question = label(R.string.day__listDeleteTitle, title.trim().ifEmpty { stored }),
+                                        final = label(R.string.day__listDeleteFinal),
+                                        refusal = refusal,
+                                        onCancel = { ask(false) },
+                                        onConfirm = ::remove,
+                                    ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
+                                } else {
+                                    if (id != null) {
+                                        OutlinedButton(
+                                            onClick = { ask(true) },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                        ) {
+                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                            Text(" " + label(R.string.day__editorDelete))
+                                        }
                                     }
-                                }
-                                // Somebody else's list has no button that only closes (0.1.8).
-                                if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                        Text(label(R.string.day__editorCancel))
-                                    }
-                                    Button(
-                                        onClick = { if (shop) onShopping?.invoke() else save() },
-                                        enabled = if (shop) !r.shopping else title.isNotBlank(),
-                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                    ) {
-                                        Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                    // Somebody else's list has no button that only closes (0.1.8).
+                                    if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                                            Text(label(R.string.day__editorCancel))
+                                        }
+                                        Button(
+                                            onClick = { if (shop) onShopping?.invoke() else save() },
+                                            enabled = if (shop) !r.shopping else title.isNotBlank(),
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        ) {
+                                            Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                        }
                                     }
                                 }
                             }
+                            if (!asking) RefusalLine(refusal)
                         }
                     }
                 }
@@ -245,7 +252,6 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StorageNotice(day)
                 if (locked) LockedLine(label(if (r.of?.viewOnly == true) R.string.day__editorListViewerHint else R.string.day__editorListReadOnlyHint))
                 if (onShopping != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

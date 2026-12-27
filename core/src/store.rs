@@ -152,8 +152,11 @@ pub mod sqlite {
     /// key and no family starts with this character.
     const TRY_ROW: &str = "\u{0}room";
 
-    /// The least a try writes: one page, so an empty value proves something.
-    const TRY_LEAST: usize = 4096;
+    /// What a try writes beyond the refused value. The refused size alone can
+    /// fit into what the store's own files have left over, or into what a full
+    /// device frees for a moment: the refusal was then over for a minute while
+    /// the next save failed again (4477afs).
+    const ROOM_TO_SPARE: usize = 1024 * 1024;
 
     thread_local! {
         /// [`Store::refusals`]: two threads writing at once do not take each
@@ -219,11 +222,11 @@ pub mod sqlite {
             }
         }
 
-        /// Whether `size` bytes go in now. Tried, not computed: only a write
-        /// that went through proves that there is room.
+        /// Whether `size` bytes go in now with [`ROOM_TO_SPARE`]. Tried, not
+        /// computed: only a write that went through proves that there is room.
         fn has_room(&self, size: usize) -> bool {
             let db = self.db.lock().unwrap_or_else(|p| p.into_inner());
-            let size = i64::try_from(size.max(TRY_LEAST)).unwrap_or(i64::MAX);
+            let size = i64::try_from(size.saturating_add(ROOM_TO_SPARE)).unwrap_or(i64::MAX);
             let went = db.execute("INSERT OR REPLACE INTO kv (name, value) VALUES (?1, zeroblob(?2))", params![TRY_ROW, size]).is_ok();
             // Left over by a removal that failed, the next try replaces it.
             let _ = db.execute("DELETE FROM kv WHERE name = ?1", params![TRY_ROW]);

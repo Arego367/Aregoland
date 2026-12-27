@@ -2,7 +2,6 @@
 
 package eu.aregoland.app.ui.day
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -41,7 +40,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +81,6 @@ internal val ProposalStartSaver = listSaver<ProposalStart?, String?>(
 @Composable
 fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var title by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf(start.date) }
@@ -92,6 +89,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
     var note by rememberSaveable { mutableStateOf("") }
     var picking by rememberSaveable { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
+    val refusal = rememberRefusal(day)
     var last by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     LaunchedEffect(day, tick) { last = withContext(Dispatchers.Default) { runCatching { day.lastProposals(SHOWN_LAST) }.getOrDefault(emptyList()) } }
 
@@ -122,9 +120,9 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
             sending = false
             when (sent.getOrNull()) {
                 true -> onDone()
-                false -> Toast.makeText(context, R.string.calendar__proposal__noGuardian, Toast.LENGTH_LONG).show()
+                false -> refusal.noGuardian()
                 // The store refused: the form stays open with what was typed.
-                null -> notKept(day, context, scroll)
+                null -> refusal.tell(day)
             }
         }
     }
@@ -146,8 +144,11 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Button(onClick = ::send, enabled = canSend, modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                            Text(label(R.string.calendar__proposal__send))
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            Button(onClick = ::send, enabled = canSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                Text(label(R.string.calendar__proposal__send))
+                            }
+                            RefusalLine(refusal)
                         }
                     }
                 }
@@ -157,7 +158,6 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                StorageNotice(day)
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },

@@ -8828,7 +8828,8 @@ const calendarConflicts = scenarioOf({
  * 4477aeq (card 5, card 0 0.48): the card of the full storage over Alltag.
  * `list` — the core names what Alltag keeps, appointments, tasks and time
  * blocks among it; `state` — a time block the store refuses turns the card on,
- * the next write that goes through turns it off. The stored blocks are written
+ * the next write that goes through turns it off; `short` — with little room
+ * below the bar the card is only its title and the button (4477afu). The stored blocks are written
  * as they are, nothing changes; refused in one synchronous moment.
  */
 const calendarStorageFull = scenarioOf({
@@ -8853,6 +8854,17 @@ const calendarStorageFull = scenarioOf({
         const after = localWriteFailure(...keys);
         if (after !== null) throw new Error(`wieder Platz, die Karte hört noch: ${after}`);
       } finally {
+        if (before === null) dropLocal(TIME_BLOCKS_KEY);
+      }
+    });
+    await ctx.step('short', async () => {
+      const { storageCardForms } = await import('@/app/lib/testmode/storage-card-check');
+      const before = readLocal(TIME_BLOCKS_KEY);
+      try {
+        whileStoreRefuses(() => { writeLocal(TIME_BLOCKS_KEY, before ?? '[]'); });
+        storageCardForms(ctx.signal, keys);
+      } finally {
+        roomIsBack();
         if (before === null) dropLocal(TIME_BLOCKS_KEY);
       }
     });

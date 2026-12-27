@@ -241,6 +241,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     var helping by rememberSaveable { mutableStateOf(false) }
     // Kept while a page stands in front.
     val scroll = rememberScrollState()
+    // What „Termin erstellen" and „Als Standard speichern" were refused.
+    val refusal = rememberRefusal(day)
+    val defaultsRefusal = rememberRefusal(day)
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     // „Für wen" (4477nu): the invited device ids, and whether I am there myself
@@ -408,7 +411,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                 }
             }
             writing = false
-            if (done.isFailure) return@launch notKept(day, context, scroll)
+            if (done.isFailure) return@launch refusal.tell(day)
             if (done.getOrDefault(false)) Toast.makeText(context, R.string.calendar__seriesGoneSavedSingle, Toast.LENGTH_LONG).show()
             onDone()
         }
@@ -434,13 +437,16 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Button(onClick = ::save, modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                            if (editing) {
-                                Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                Text(" " + label(R.string.common__save))
-                            } else {
-                                Text(label(R.string.calendar__createEvent))
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                if (editing) {
+                                    Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                    Text(" " + label(R.string.common__save))
+                                } else {
+                                    Text(label(R.string.calendar__createEvent))
+                                }
                             }
+                            RefusalLine(refusal)
                         }
                     }
                 }
@@ -450,7 +456,6 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                StorageNotice(day)
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(
                         value = title,
@@ -593,10 +598,10 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         priorityTouched = true
                     }
                 }
-                SaveDefaults {
+                SaveDefaults(defaultsRefusal) {
                     val form = DayView.FormDefaults(duration, customMins, reminders.map { it.preset to it.minutes }, rep.on, rep.n, rep.unit, color, labelText)
                     val kept = withContext(Dispatchers.Default) { runCatching { day.saveFormDefaults(form) }.getOrDefault(false) }
-                    if (!kept) notKept(day, context, scroll)
+                    if (kept) defaultsRefusal.clear() else defaultsRefusal.tell(day)
                     kept
                 }
                 HelpLink(label(R.string.calendar__form__helpMore)) { helping = true }
@@ -612,10 +617,11 @@ private fun DayView.FormDefaults.customMins(initial: JSONObject?): Int =
 /**
  * „Als Standard speichern" (5.4.3), a side action at the end of the list
  * (0.1.113). [save] says whether the store took it; then the button reads
- * „Standardwerte gespeichert" for two seconds, spoken too.
+ * „Standardwerte gespeichert" for two seconds, spoken too; else [refusal]
+ * stands under it.
  */
 @Composable
-private fun SaveDefaults(save: suspend () -> Boolean) {
+private fun SaveDefaults(refusal: Refusal, save: suspend () -> Boolean) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
     var savedRound by remember { mutableStateOf(0) }
@@ -626,12 +632,15 @@ private fun SaveDefaults(save: suspend () -> Boolean) {
         }
     }
     val saved = savedRound > 0
-    OutlinedButton(
-        onClick = { scope.launch { if (save()) savedRound++ } },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Glyph(if (saved) R.drawable.ic_check else R.drawable.ic_save, null, size = 16.dp)
-        Text(" " + label(if (saved) R.string.calendar__defaultsSaved else R.string.calendar__saveAsDefault), color = if (saved) colors.accent else colors.textMuted)
+    Column {
+        OutlinedButton(
+            onClick = { scope.launch { if (save()) savedRound++ } },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Glyph(if (saved) R.drawable.ic_check else R.drawable.ic_save, null, size = 16.dp)
+            Text(" " + label(if (saved) R.string.calendar__defaultsSaved else R.string.calendar__saveAsDefault), color = if (saved) colors.accent else colors.textMuted)
+        }
+        RefusalLine(refusal)
     }
 }
 

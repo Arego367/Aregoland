@@ -234,6 +234,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var writing by remember { mutableStateOf(false) }
     // Kept while a page of a choice stands in front.
     val scroll = rememberScrollState()
+    val refusal = rememberRefusal(day)
 
     // The last whole date: while one is typed the field holds none.
     var anchor by rememberSaveable { mutableStateOf(due) }
@@ -278,7 +279,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     }
 
     BackHandler { leave(onDone) }
-    BackHandler(enabled = asking) { asking = false }
+    fun ask(open: Boolean) {
+        asking = open
+        refusal.clear()
+    }
+    BackHandler(enabled = asking) { ask(false) }
     val hasDue = isDate(due)
     val ruleLocked = r.lockedRule != null
     val untilError = if (ruleLocked || !hasDue) null else repeatUntilError(rep, due, R.string.day__recurEndUntilBeforeDue)
@@ -386,7 +391,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             val done = withContext(Dispatchers.Default) { runCatching(change) }
             if (done.isSuccess) return@launch onDone()
             writing = false
-            notKept(day, context, scroll)
+            refusal.tell(day)
         }
     }
 
@@ -452,41 +457,45 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (asking && task != null && editing) {
-                                val series = (task.member("recurrence") as? String).orEmpty().isNotEmpty()
-                                PageDeleteQuestion(
-                                    question = label(R.string.day__taskDeleteTitle, title.trim().ifEmpty { task.member("title") as? String ?: "" }),
-                                    final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
-                                    onCancel = { asking = false },
-                                    onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
-                                ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
-                            } else {
-                                if (editing) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = { asking = true },
-                                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                        ) {
-                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                            Text(" " + label(R.string.day__editorDelete))
-                                        }
-                                        if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
-                                            Glyph(R.drawable.ic_copy, null, size = 16.dp)
-                                            Text(" " + label(R.string.calendar__duplicate))
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (asking && task != null && editing) {
+                                    val series = (task.member("recurrence") as? String).orEmpty().isNotEmpty()
+                                    PageDeleteQuestion(
+                                        question = label(R.string.day__taskDeleteTitle, title.trim().ifEmpty { task.member("title") as? String ?: "" }),
+                                        final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
+                                        refusal = refusal,
+                                        onCancel = { ask(false) },
+                                        onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
+                                    ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
+                                } else {
+                                    if (editing) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = { ask(true) },
+                                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                            ) {
+                                                Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                                Text(" " + label(R.string.day__editorDelete))
+                                            }
+                                            if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                                Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                                Text(" " + label(R.string.calendar__duplicate))
+                                            }
                                         }
                                     }
-                                }
-                                if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    if (editing) {
-                                        Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                        Text(" " + label(R.string.day__editorSave))
-                                    } else {
-                                        Text(label(R.string.day__taskCreate))
+                                    if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        if (editing) {
+                                            Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                            Text(" " + label(R.string.day__editorSave))
+                                        } else {
+                                            Text(label(R.string.day__taskCreate))
+                                        }
                                     }
                                 }
                             }
+                            if (!asking) RefusalLine(refusal)
                         }
                     }
                 }
@@ -496,7 +505,6 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             CompositionLocalProvider(LocalLookOnly provides locked) { Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                StorageNotice(day)
                 if (locked) LockedLine(label(if (r.of.viewOnly) R.string.day__editorViewerHint else R.string.day__editorReadOnlyHint))
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(

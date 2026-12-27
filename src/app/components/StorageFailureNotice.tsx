@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { HardDrive } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import StatusCard from "@/app/components/StatusCard";
@@ -47,6 +47,7 @@ export default function StorageFailureNotice({
   fullBody,
   hideAction,
   className,
+  keepRoomBelow,
 }: {
   /**
    * Schlüssel oder Schlüssel-Anfänge, die diese Stelle angehen. Ein Anfang
@@ -67,6 +68,12 @@ export default function StorageFailureNotice({
    */
   hideAction?: boolean;
   className?: string;
+  /**
+   * 4477afu: the bar the card pushes down. Where the whole card would leave
+   * less than half of the window below it, only the title and the way out
+   * stand here and the sentence falls away. `null` until it is laid out; without it the card is always whole.
+   */
+  keepRoomBelow?: HTMLElement | null;
 }) {
   const { t } = useTranslation();
   const [failure, setFailure] = useState<LocalWriteFailure | null>(() => localWriteFailure(...keys));
@@ -87,6 +94,11 @@ export default function StorageFailureNotice({
     return subscribeLocalWrite(read);
   }, [watched]);
 
+  // As state, not as refs: both come and go with the failure.
+  const [shown, setShown] = useState<HTMLDivElement | null>(null);
+  const [whole, setWhole] = useState<HTMLDivElement | null>(null);
+  const short = useShortForm(failure === "full" ? keepRoomBelow ?? null : null, shown, whole);
+
   // `polite` (→ `role="status"`), NICHT `assertive`: Die Karte taucht mitten in
   // der Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe
   // soll das erfahren, aber nicht mitten im Wort unterbrochen werden (**R5** und
@@ -99,26 +111,60 @@ export default function StorageFailureNotice({
   // nichts — an allen zwölf Aufrufstellen auf einmal (gemessen, 1745f). Darum
   // entscheidet der Baustein INNEN, und die Aufrufstellen hängen ihn unbedingt
   // ein. Wer hier wieder `return null` schreibt, macht alle zwölf stumm.
-  return (
-    <LiveRegion tone="polite">
-      {failure && (
-        <StatusCard
-          tone="danger"
-          icon={<HardDrive size={18} aria-hidden="true" />}
-          title={title}
-          description={failure === "blocked" ? t("storage.writeBlockedBody") : fullBody}
-          action={failure === "full" && !hideAction ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
-            >
-              {t("storage.writeFullAction")}
-            </Button>
-          ) : undefined}
-          className={className}
-        />
-      )}
-    </LiveRegion>
+  const card = (short: boolean) => (
+    <StatusCard
+      tone="danger"
+      icon={<HardDrive size={18} aria-hidden="true" />}
+      title={title}
+      description={short ? undefined : failure === "blocked" ? t("storage.writeBlockedBody") : fullBody}
+      action={failure === "full" && !hideAction ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
+        >
+          {t("storage.writeFullAction")}
+        </Button>
+      ) : undefined}
+      className={`${className ?? ""}${short ? " py-2" : ""}`}
+    />
   );
+  if (keepRoomBelow === undefined) return <LiveRegion tone="polite">{failure && card(false)}</LiveRegion>;
+  return (
+    <div className="relative shrink-0">
+      <LiveRegion tone="polite">{failure && <div ref={setShown} className="flow-root">{card(short)}</div>}</LiveRegion>
+      {/* The print of the whole card, only to measure: its form must not depend on the form shown. */}
+      {failure === "full" && (
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-0 overflow-hidden invisible pointer-events-none">
+          <div ref={setWhole} className="flow-root">{card(false)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Whether the whole card would leave less than half of the window below `bar`; asked with the whole card's height, so it never swings. */
+function useShortForm(
+  bar: HTMLElement | null,
+  shown: HTMLElement | null,
+  whole: HTMLElement | null,
+): boolean {
+  const [short, setShort] = useState(false);
+  useLayoutEffect(() => {
+    // The page the bar stands in: its next ancestor with a box of its own.
+    let screen = bar?.parentElement;
+    while (screen && getComputedStyle(screen).display === "contents") screen = screen.parentElement;
+    if (!bar || !screen || !shown || !whole) return;
+    const page = screen;
+    const measure = () => {
+      const left = page.getBoundingClientRect().bottom - bar.getBoundingClientRect().bottom;
+      const more = whole.getBoundingClientRect().height - shown.getBoundingClientRect().height;
+      setShort((left - more) * 2 < window.innerHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const el of [page, bar, shown, whole]) observer.observe(el);
+    return () => observer.disconnect();
+  }, [bar, shown, whole]);
+  return short;
 }

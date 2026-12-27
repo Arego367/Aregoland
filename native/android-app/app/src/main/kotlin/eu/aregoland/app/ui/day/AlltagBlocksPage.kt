@@ -227,6 +227,9 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
     var typing by rememberSaveable { mutableStateOf(false) }
     // Kept while „Farbe wählen", „Tag wählen" or „Typen verwalten" stands in front.
     val scroll = rememberScrollState()
+    // The bar's button and the one inside the open block, each says its own.
+    val refusal = rememberRefusal(day)
+    val openRefusal = rememberRefusal(day)
     var seen by remember { mutableStateOf<Rect?>(null) }
 
     val choosing = colouring
@@ -273,8 +276,8 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         return
     }
 
-    /** One change at a time; the list is read again before the next. [then] runs once it is stored, [failed] when the store refused it. */
-    fun <T : Any> write(change: () -> T?, failed: suspend () -> Unit = { notKept(day, context, scroll) }, then: (T) -> Unit) {
+    /** One change at a time; the list is read again before the next. [then] runs once it is stored; what the store refused stands at [at]. */
+    fun <T : Any> write(change: () -> T?, at: Refusal = refusal, then: (T) -> Unit) {
         if (writing) return
         writing = true
         scope.launch {
@@ -283,10 +286,11 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                 page = stand
                 onStand(stand.blocks)
             }
+            if (tried.isSuccess) at.clear()
             tried.getOrNull()?.let(then)
             writing = false
-            // Refused: what was typed stays, the card at the top says why.
-            if (tried.isFailure) failed()
+            // Refused: what was typed stays, the line at the button says why.
+            if (tried.isFailure) at.tell(day)
         }
     }
 
@@ -302,8 +306,8 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                 row = next
                 scope.launch { withContext(Dispatchers.Default) { paint.saveRow(next) } }
             },
-            onSave = { id, f, said, failed, done -> write({ day.blocks.putType(id, f, said).takeIf { it } }, failed) { done() } },
-            onRemove = { id, failed, done -> write({ day.blocks.removeType(id).takeIf { it } }, failed) { done() } },
+            onSave = { id, f, said, at, done -> write({ day.blocks.putType(id, f, said).takeIf { it } }, at) { done() } },
+            onRemove = { id, at, done -> write({ day.blocks.removeType(id).takeIf { it } }, at) { done() } },
             onBack = { typing = false },
             onMenu = onMenu,
         )
@@ -317,7 +321,11 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
 
     // The block the bin was tapped on; none any more when another device removed it.
     val asked = page?.blocks?.firstOrNull { it.id == removing }
-    BackHandler { if (asked != null) removing = null else leave() }
+    fun ask(id: String?) {
+        removing = id
+        refusal.clear()
+    }
+    BackHandler { if (asked != null) ask(null) else leave() }
 
     Scaffold(
         topBar = {
@@ -336,42 +344,47 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        if (asked != null) {
-                            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PageDeleteQuestion(
-                                    question = label(R.string.cooking__deleteConfirm, asked.name),
-                                    final = label(R.string.common__confirmSureBody),
-                                    onCancel = { removing = null },
-                                    onConfirm = {
-                                        val gone = asked.id
-                                        write({ day.blocks.remove(gone).takeIf { it } }) {
-                                            removing = null
-                                            if (openId == gone) openId = null
-                                            if (added == gone) {
-                                                added = null
-                                                onPicked("")
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            if (asked != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PageDeleteQuestion(
+                                        question = label(R.string.cooking__deleteConfirm, asked.name),
+                                        final = label(R.string.common__confirmSureBody),
+                                        refusal = refusal,
+                                        onCancel = { ask(null) },
+                                        onConfirm = {
+                                            val gone = asked.id
+                                            write({ day.blocks.remove(gone).takeIf { it } }) {
+                                                removing = null
+                                                if (openId == gone) openId = null
+                                                if (added == gone) {
+                                                    added = null
+                                                    onPicked("")
+                                                }
                                             }
+                                        },
+                                        about = asked.id,
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        val fields = fresh.fields()
+                                        write({ day.blocks.add(fields) }) { id ->
+                                            fresh = BlockForm()
+                                            added = id
+                                            onPicked(id)
                                         }
                                     },
-                                    about = asked.id,
-                                )
+                                    enabled = !writing && fresh.stands && fresh.days.isNotEmpty(),
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                ) {
+                                    Glyph(R.drawable.ic_plus, null, size = 16.dp)
+                                    Text(" " + label(R.string.calendar__addTimeBlock), fontWeight = FontWeight.Bold)
+                                }
                             }
-                        } else {
-                            Button(
-                                onClick = {
-                                    val fields = fresh.fields()
-                                    write({ day.blocks.add(fields) }) { id ->
-                                        fresh = BlockForm()
-                                        added = id
-                                        onPicked(id)
-                                    }
-                                },
-                                enabled = !writing && fresh.stands && fresh.days.isNotEmpty(),
-                                modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                                Text(" " + label(R.string.calendar__addTimeBlock), fontWeight = FontWeight.Bold)
-                            }
+                            // A refused move has no button of its own; it is said here too.
+                            if (asked == null) RefusalLine(refusal)
                         }
                     }
                 }
@@ -382,7 +395,6 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         val p = page ?: return@Scaffold
         Box(Modifier.fillMaxSize().padding(inner).onGloballyPositioned { seen = it.boundsInWindow() }.verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                StorageNotice(day)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlocksHeading(label(R.string.calendar__timeBlocksYours))
                     if (p.blocks.isEmpty()) {
@@ -402,7 +414,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                         onMove = { id, to, refused ->
                             if (writing) refused() else write({ runCatching { day.blocks.move(id, to) } }) { moved ->
                                 if (!moved.getOrDefault(false)) refused()
-                                if (moved.isFailure) scope.launch { notKept(day, context, scroll) }
+                                if (moved.isFailure) scope.launch { refusal.tell(day) }
                             }
                         },
                     ) { id, i, grip ->
@@ -410,6 +422,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                         BlockCard(
                             b, i, paint, grip, open = openId == b.id,
                             onToggle = {
+                                openRefusal.clear()
                                 if (openId == b.id) {
                                     openId = null
                                 } else {
@@ -418,7 +431,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                                     openId = b.id
                                 }
                             },
-                            onRemove = { removing = b.id },
+                            onRemove = { ask(b.id) },
                         ) {
                             BlockFieldsPart(opened, p.types, b.type, p.neutral, paint, row, onTypes = { typing = true }, onMore = { colouring = FOR_OPEN }) { opened = it }
                             BlockExtras(day, opened, p.reach, pauses = {
@@ -431,7 +444,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                                 onClick = {
                                     // An untouched colour stays as it was stored.
                                     val v = opened.let { if (b.color != null && it.color == paint.valueOf(b.color)) it.copy(color = b.color) else it }.fields()
-                                    write({ day.blocks.change(b.id, v).takeIf { it } }) { openId = null }
+                                    write({ day.blocks.change(b.id, v).takeIf { it } }, openRefusal) { openId = null }
                                 },
                                 enabled = !writing && opened.stands,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -439,6 +452,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                                 Glyph(R.drawable.ic_check, null, size = 16.dp)
                                 Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
                             }
+                            RefusalLine(openRefusal)
                         }
                     }
                     if (p.blocks.isNotEmpty()) {

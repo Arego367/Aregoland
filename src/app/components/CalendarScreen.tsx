@@ -606,7 +606,7 @@ const BAR_ARROWS_W = 2 * 44 + 2 * 2;
  * resize and once the fonts are ready. A callback ref, because the bar is gone
  * while the settings are open and is measured anew on return.
  */
-function useBarStep(steps: readonly BarStep[]): [(el: HTMLDivElement | null) => void, number] {
+function useBarStep(steps: readonly BarStep[]): [(el: HTMLDivElement | null) => void, number, HTMLDivElement | null] {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [step, setStep] = useState(0);
   const key = steps.map((s) => `${s.arrows ? "<>" : ""}${s.label}`).join("\u0000");
@@ -636,7 +636,7 @@ function useBarStep(steps: readonly BarStep[]): [(el: HTMLDivElement | null) => 
     void document.fonts?.ready.then(measure);
     return () => { live = false; ro.disconnect(); };
   }, [bar, key]);
-  return [setBar, Math.min(step, Math.max(0, steps.length - 1))];
+  return [setBar, Math.min(step, Math.max(0, steps.length - 1)), bar];
 }
 
 interface DayTimeColumnProps {
@@ -2376,7 +2376,7 @@ export default function CalendarScreen({
   const ladder = barLadder(i18n.language, view, {
     day: parseDate(dayViewDate), shown: weekShown, month: selectedDate,
   });
-  const [barRef, barStep] = useBarStep(ladder);
+  const [barRef, barStep, bar] = useBarStep(ladder);
   const dateLabel = ladder[barStep]?.label ?? "";
   const barArrows = ladder[barStep]?.arrows ?? false;
 
@@ -2735,6 +2735,7 @@ export default function CalendarScreen({
         keys={storageKeys}
         title={t('calendar.storageFullTitle')}
         fullBody={t('calendar.storageFullBody')}
+        keepRoomBelow={bar}
         className="mx-4 mt-3"
       />
 

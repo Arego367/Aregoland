@@ -72,7 +72,7 @@ import eu.aregoland.app.ui.theme.Aregoland
 /** Stands for the type being made. */
 private const val NEW_TYPE = ""
 
-/** [onSave] gets the type's id (null = a new one), its fields and the app's name of a built-in one; then what runs when the store refused it and what once it is stored. */
+/** [onSave] gets the type's id (null = a new one), its fields and the app's name of a built-in one; then where a refusal stands and what runs once it is stored. */
 @Composable
 internal fun AlltagBlockTypesPage(
     day: DayView,
@@ -81,8 +81,8 @@ internal fun AlltagBlockTypesPage(
     row: List<String>,
     busy: Boolean,
     onRow: (List<String>) -> Unit,
-    onSave: (String?, TypeFields, String, suspend () -> Unit, () -> Unit) -> Unit,
-    onRemove: (String, suspend () -> Unit, () -> Unit) -> Unit,
+    onSave: (String?, TypeFields, String, Refusal, () -> Unit) -> Unit,
+    onRemove: (String, Refusal, () -> Unit) -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -95,6 +95,8 @@ internal fun AlltagBlockTypesPage(
     var locks by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     var colouring by rememberSaveable { mutableStateOf(false) }
+    // One bar, one line: it goes with what the bar asks.
+    val refusal = rememberRefusal(day)
     val listScroll = rememberScrollState()
     // Each form opens at its top; the colour page over it leaves it where it was.
     val formScroll = rememberSaveable(editing, saver = ScrollState.Saver) { ScrollState(0) }
@@ -108,6 +110,7 @@ internal fun AlltagBlockTypesPage(
         color = paint.valueOf(type?.color ?: FIRST_COLOR)
         locks = type?.locks == true
         asking = null
+        refusal.clear()
     }
 
     if (colouring) {
@@ -134,6 +137,7 @@ internal fun AlltagBlockTypesPage(
     // None any more when another own device removed it.
     val asked = types.firstOrNull { it.id == asking && it.own }
     fun back() {
+        refusal.clear()
         when {
             at != null -> editing = null
             asked != null -> asking = null
@@ -147,7 +151,10 @@ internal fun AlltagBlockTypesPage(
             TopAppBar(
                 title = { BarTitle(label(R.string.calendar__manageTypes)) },
                 navigationIcon = {
-                    IconButton(onClick = { if (at != null) editing = null else onBack() }) {
+                    IconButton(onClick = {
+                        refusal.clear()
+                        if (at != null) editing = null else onBack()
+                    }) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
@@ -159,40 +166,43 @@ internal fun AlltagBlockTypesPage(
                 Column {
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        val whole = Modifier.widthIn(max = 512.dp).fillMaxWidth()
-                        if (at != null) {
-                            Row(whole, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { editing = null }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
-                                Button(
-                                    onClick = {
-                                        // An untouched colour stays as it was stored.
-                                        val stored = edited?.color?.takeIf { paint.valueOf(it) == color }
-                                        val said = edited?.appKey?.let { LegalPages.resId(context, it) }?.takeIf { it != 0 }?.let(context::getString).orEmpty()
-                                        onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said, { notKept(day, context, formScroll) }) { editing = null }
-                                    },
-                                    // A built-in type left without a name takes the app's again.
-                                    enabled = !busy && (name.isNotBlank() || edited?.own == false),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                ) {
-                                    Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                    Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
+                        Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                            if (at != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = ::back, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+                                    Button(
+                                        onClick = {
+                                            // An untouched colour stays as it was stored.
+                                            val stored = edited?.color?.takeIf { paint.valueOf(it) == color }
+                                            val said = edited?.appKey?.let { LegalPages.resId(context, it) }?.takeIf { it != 0 }?.let(context::getString).orEmpty()
+                                            onSave(at.ifEmpty { null }, TypeFields(name.trim(), icon, stored ?: color, locks), said, refusal) { editing = null }
+                                        },
+                                        // A built-in type left without a name takes the app's again.
+                                        enabled = !busy && (name.isNotBlank() || edited?.own == false),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    ) {
+                                        Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                        Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else if (asked != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    PageDeleteQuestion(
+                                        question = label(R.string.cooking__deleteConfirm, words(asked)),
+                                        final = label(R.string.common__confirmSureBody),
+                                        refusal = refusal,
+                                        onCancel = ::back,
+                                        onConfirm = { onRemove(asked.id, refusal) { asking = null } },
+                                        about = asked.id,
+                                    )
+                                }
+                            } else {
+                                Button(onClick = { open(NEW_TYPE, null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Glyph(R.drawable.ic_plus, null, size = 16.dp)
+                                    Text(" " + label(R.string.calendar__addType), fontWeight = FontWeight.Bold)
                                 }
                             }
-                        } else if (asked != null) {
-                            Column(whole, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PageDeleteQuestion(
-                                    question = label(R.string.cooking__deleteConfirm, words(asked)),
-                                    final = label(R.string.common__confirmSureBody),
-                                    onCancel = { asking = null },
-                                    onConfirm = { onRemove(asked.id, { notKept(day, context, listScroll) }) { asking = null } },
-                                    about = asked.id,
-                                )
-                            }
-                        } else {
-                            Button(onClick = { open(NEW_TYPE, null) }, modifier = whole.heightIn(min = 48.dp)) {
-                                Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                                Text(" " + label(R.string.calendar__addType), fontWeight = FontWeight.Bold)
-                            }
+                            if (asked == null) RefusalLine(refusal)
                         }
                     }
                 }
@@ -202,14 +212,16 @@ internal fun AlltagBlockTypesPage(
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(if (at == null) listScroll else formScroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                StorageNotice(day)
                 BlocksHeading(if (at == null) label(R.string.calendar__typesYours) else edited?.let(::words) ?: label(R.string.calendar__addType))
                 val card = Modifier.fillMaxWidth().background(colors.surface, CARD).border(1.dp, colors.line, CARD)
                 if (at == null) {
                     Column(card) {
                         types.forEachIndexed { i, type ->
                             if (i > 0) HorizontalDivider(color = colors.line)
-                            TypeRow(type, words(type), onEdit = { open(type.id, type) }, onRemove = { asking = type.id })
+                            TypeRow(type, words(type), onEdit = { open(type.id, type) }, onRemove = {
+                                asking = type.id
+                                refusal.clear()
+                            })
                         }
                     }
                 } else {

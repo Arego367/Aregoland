@@ -809,6 +809,9 @@ class DayView(
         return true
     }
 
+    /** Whether a guardian is linked who can get a wish ([propose]). */
+    fun hasGuardian(): Boolean = GuardianFacts(core).guardians().isNotEmpty()
+
     /** The child's last [count] proposals, the newest first (card 2 `childCalendar` `outbox`), with their `status`. */
     fun lastProposals(count: Int): List<JSONObject> {
         val all = proposals.sent()

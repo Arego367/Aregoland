@@ -64,6 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
@@ -507,8 +510,15 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     if (opened != null && shownCard != null) {
         BackHandler { opened = null }
         val own = opened?.source == DaySource.OWN
+        // Stored: the page closes, unless another one stands there by now. What is thrown is the store's refusal.
+        val entry = opened
+        suspend fun storeAndClose(change: () -> Boolean): Boolean {
+            val stored = withContext(Dispatchers.Default) { runCatching(change).isSuccess }
+            if (stored && opened === entry) opened = null
+            return stored
+        }
         AlltagEventPage(
-            shownCard, paint, onBack = { opened = null }, onMenu = onMenu,
+            day, shownCard, paint, onBack = { opened = null }, onMenu = onMenu,
             onEdit = if (!own) null else {
                 {
                     val ev = shownCard.event
@@ -522,18 +532,16 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     form = FormStart(ev.optString("id"), ev.optString("date"), instanceDate = inst)
                 }
             },
-            // 4477mk: delete from the card; the page closes, the day map follows the store's change.
+            // 4477mk: delete from the card; the day map follows the store's change.
             onDelete = if (!own) null else { scope ->
                 val id = shownCard.event.optString("id")
                 val at = shownCard.date
-                opened = null
-                cardWork.launch(Dispatchers.Default) { runCatching { day.deleteEvent(id, scope, at) } }
+                storeAndClose { day.deleteEvent(id, scope, at) }
             },
             // 4477mm: skip the tapped span day (the card closes) or take a skipped one back (the card stays, re-read).
             onSkipDay = if (!own) null else { d ->
                 val id = shownCard.event.optString("id")
-                opened = null
-                cardWork.launch(Dispatchers.Default) { runCatching { day.setDayExcluded(id, d, true) } }
+                storeAndClose { day.setDayExcluded(id, d, true) }
             },
             onRestoreDay = if (!own) null else { d ->
                 val id = shownCard.event.optString("id")
@@ -714,7 +722,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 onClose = { search = DaySearchAsk() },
             )
         },
-        notice = { StorageNotice(day, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) },
+        notice = { room -> StorageNotice(day, room, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) },
     ) {
         if (view == VIEW_DAY) {
             DayTab(
@@ -860,8 +868,8 @@ private fun AlltagScreen(
     searchOpen: Boolean,
     onSearch: () -> Unit,
     search: @Composable () -> Unit,
-    /** The card of the full storage, above the bar. */
-    notice: @Composable () -> Unit,
+    /** The card of the full storage, above the bar, told what room it has. */
+    notice: @Composable (NoticeRoom) -> Unit,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -881,10 +889,13 @@ private fun AlltagScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
+        var noticeHeight by remember { mutableIntStateOf(0) }
+        var contentHeight by remember { mutableIntStateOf(0) }
+        var windowHeight by remember { mutableIntStateOf(0) }
         Column(Modifier.fillMaxSize().padding(inner)) {
             if (proposals > 0) ProposalBand(proposals, onProposals)
             if (searchOpen) search()
-            notice()
+            Box(Modifier.onSizeChanged { noticeHeight = it.height }) { notice(NoticeRoom(contentHeight + noticeHeight, windowHeight)) }
             AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
             if (clashes > 0 || counters > 0) ConflictPill(clashes, counters, onConflicts)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -893,6 +904,10 @@ private fun AlltagScreen(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .onGloballyPositioned {
+                        contentHeight = it.size.height
+                        windowHeight = it.findRootCoordinates().size.height
+                    }
                     .padding(horizontal = 8.dp)
                     .padding(bottom = 8.dp)
                     .pointerInput(ladderKey, view, rtl) {
