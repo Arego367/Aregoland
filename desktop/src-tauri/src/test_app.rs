@@ -139,6 +139,12 @@ pub fn log_once_asked() {
 /// off dev's page for good — on the embedded bundle, whose own storage and
 /// account talk to live — and showed „Dein Konto gibt es nicht mehr" while the
 /// kind account on dev was untouched (dev had no tombstone for it).
+///
+/// 6891: and only corrections that did not hold count. Every new WebView starts
+/// on the embedded bundle, so a few activity rebuilds or renewals within ten
+/// minutes used up the six although each one had reached dev; the next page
+/// stayed on the bundle and showed the language choice of its own empty store.
+/// [`dev_page_loaded`] starts the count anew.
 pub const CORRECTIONS_PER_WINDOW: u32 = 6;
 pub const CORRECTION_WINDOW_MS: u64 = 10 * 60 * 1000;
 static CORRECTIONS: std::sync::Mutex<(u64, u32)> = std::sync::Mutex::new((0, 0));
@@ -160,6 +166,12 @@ pub fn take_correction_at(now: u64) -> bool {
     }
     w.1 += 1;
     true
+}
+
+/// 6891: dev's page has loaded, so the corrections before it held.
+pub fn dev_page_loaded() {
+    let mut w = match CORRECTIONS.lock() { Ok(w) => w, Err(p) => p.into_inner() };
+    *w = (0, 0);
 }
 
 fn now_ms() -> u64 {

@@ -1153,6 +1153,9 @@ pub fn run() {
         let url = payload.url();
         let is_test = test_app::is_test_url(url.scheme(), url.host_str(), url.port());
         test_app::log(&format!("page {:?} {} (dev: {is_test})", payload.event(), test_app::loggable(url.as_str())));
+        if is_test && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+            test_app::dev_page_loaded();
+        }
         if let Some(target) = test_app::page_target(is_test) {
             if test_app::take_correction() {
                 if let Ok(target) = target.parse::<tauri::Url>() {
