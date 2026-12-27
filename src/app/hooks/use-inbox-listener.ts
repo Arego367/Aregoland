@@ -93,7 +93,7 @@ import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
-import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
+import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, dropForeignDeleteRequests, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
@@ -409,6 +409,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         } catch { /* das Aufräumen darf nichts aufhalten */ }
         // 6897: and the keys of calls long over.
         try { sweepCallSenderKeys(loadSpaces().map((s) => s.id), readLocalList<string>(DELETED_KEY)); } catch { /* tidying holds nothing up */ }
+        // 7102: and delete requests of a house that are not for this device.
+        try { dropForeignDeleteRequests(); } catch { /* tidying holds nothing up */ }
       }, () => undefined);
     }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —

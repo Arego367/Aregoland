@@ -12321,6 +12321,15 @@
             "trash": "Im Papierkorb gilt dasselbe"
           }
         },
+        "delete-readers": {
+          "title": "Haus-Wolke: Lösch-Anfragen nur an Beteiligte",
+          "steps": {
+            "sent": "Anfrage und Antwort gehen nur an Entscheider und die Person, die gefragt hat",
+            "snapshot": "Auch ein Nachholen bringt sie keinem Unbeteiligten",
+            "kept": "Ein unbeteiligtes Gerät behält nichts davon, auch von einer älteren App",
+            "old": "Alte Einträge gehen, wer später entscheiden darf, bekommt sie wieder"
+          }
+        },
         "settings": {
           "title": "Haus-Einstellungen lesen",
           "steps": {

@@ -83,7 +83,11 @@ export async function offersOpen(signal: AbortSignal, who: OffersWho): Promise<O
     })));
     return {
       free, room, request, host, signal, who, house,
-      as: (how) => layMadeUpHouse({ ...house, ...how }),
+      // A device that may not decide drops the request when the view asks (7102b): it comes anew with each house.
+      as: (how) => {
+        layMadeUpHouse({ ...house, ...how });
+        if (!readSpaceRecord('fileDeleteRequest', request.id)) internalSaveSpaceRecord('fileDeleteRequest', request);
+      },
       done: () => { done(); tidy(); },
     };
   } catch (e) { tidy(); throw e; }
@@ -113,10 +117,11 @@ async function menuOf(p: OffersProbe, name: string): Promise<string[]> {
 
 const marker = (p: OffersProbe) => button(p.host, t('spaceCloud.deleteRequestMarker'));
 
-/** An admin without the founder's authorisation: no decision, neither at the file nor in its menu; a delete outside rooms counts, so it stays. */
+/** An admin without the founder's authorisation: the request is gone from the device, no decision, neither at the file nor in its menu; a delete outside rooms counts, so it stays. */
 export async function adminMayNotDecide(p: OffersProbe): Promise<void> {
   await into(p, FREE);
   await wait(400);
+  if (readSpaceRecord('fileDeleteRequest', p.request.id)) throw new Error('nach dem Öffnen liegt die Lösch-Anfrage noch auf einem Gerät, das nicht entscheiden darf');
   if (marker(p)) throw new Error('ein Admin ohne Vollmacht bekommt die Lösch-Anfrage zum Entscheiden');
   const menu = await menuOf(p, fileIn(FREE));
   if (menu.includes(t('spaceCloud.deleteRequestDecideTitle'))) throw new Error('im Menü steht „Lösch-Anfrage entscheiden" für einen Admin ohne Vollmacht');

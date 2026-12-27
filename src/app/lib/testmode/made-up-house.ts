@@ -9,6 +9,8 @@ import { loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 
 export const NOBODY = 'testlauf-niemand';
 
+export interface MadeUpMember { deviceId: string; devices?: string[]; authorised?: boolean }
+
 export interface MadeUpHouse {
   id: string;
   me: string;
@@ -19,7 +21,7 @@ export interface MadeUpHouse {
   founder?: string;
   /** This device is a further device of this member, not the one that joined (7102e). */
   owner?: string;
-  others?: string[];
+  others?: (string | MadeUpMember)[];
   /** One room and the folder it owns. */
   room?: { id: string; folder: string };
 }
@@ -29,22 +31,28 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
   const joinedAt = new Date(at).toISOString();
   const founder = h.founder ?? NOBODY;
   const mine = h.owner ?? h.me;
+  const others = (h.others ?? []).map((o): MadeUpMember => (typeof o === 'string' ? { deviceId: o } : o));
+  const further = (deviceId: string) => (deviceId === h.owner ? [h.me] : others.find((o) => o.deviceId === deviceId)?.devices ?? []);
   const member = (deviceId: string, role: string) => ({
     deviceId, displayName: 'Testlauf', role, joinedAt,
-    ...(deviceId === h.owner ? { memberDevices: { devices: [{ deviceId: h.me }], issuedAt: joinedAt } } : {}),
+    ...(further(deviceId).length > 0 ? { memberDevices: { devices: further(deviceId).map((d) => ({ deviceId: d })), issuedAt: joinedAt } } : {}),
+  });
+  const delegation = (deviceId: string, ended: boolean) => ({
+    v: 1, space_id: h.id, founder_id: founder, delegate_device_id: deviceId, capabilities: ['assign-room-rights'],
+    issued_at: at - 120_000, expires_at: ended ? at - 60_000 : at + 3_600_000,
   });
   const house = {
     id: h.id, name: 'Testlauf Haus', founderId: founder, createdAt: joinedAt,
     members: [
       ...(founder === mine ? [] : [member(founder, 'founder')]),
       member(mine, h.role),
-      ...(h.others ?? []).map((d) => member(d, 'member')),
+      ...others.filter((o) => o.deviceId !== founder).map((o) => member(o.deviceId, 'member')),
     ],
     rooms: h.room ? [{ id: h.room.id, spaceId: h.id, name: 'Testlauf Raum', memberIds: [h.me], channels: [], createdAt: joinedAt, cloudFolderId: h.room.folder }] : [],
-    roleDelegations: h.authorised ? [{
-      v: 1, space_id: h.id, founder_id: founder, delegate_device_id: mine, capabilities: ['assign-room-rights'],
-      issued_at: at - 120_000, expires_at: h.authorised === 'ended' ? at - 60_000 : at + 3_600_000,
-    }] : [],
+    roleDelegations: [
+      ...(h.authorised ? [delegation(mine, h.authorised === 'ended')] : []),
+      ...others.filter((o) => o.authorised).map((o) => delegation(o.deviceId, false)),
+    ],
   } as unknown as Space;
   if (!saveSpaces([...loadSpaces().filter((s) => s.id !== h.id), house])) throw new Error('das Prüf-Haus ließ sich nicht ablegen');
 }

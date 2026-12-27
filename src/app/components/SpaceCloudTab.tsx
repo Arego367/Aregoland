@@ -555,6 +555,15 @@ export default function SpaceCloudTab({
     return chaseFolderKeys(spaceId, keyFoldersOf(spaceId, currentParentId), () => uploadersOfMissingKeys(spaceId, filesRef.current));
   }, [spaceId, currentParentId, keysNeeded]);
 
+  // 7102: whoever gains the right to decide while the view is open gets the open
+  // requests now — they were not sent to this device before; losing it drops them.
+  const couldDecide = useRef(mayDecide);
+  useEffect(() => {
+    if (couldDecide.current === mayDecide) return;
+    couldDecide.current = mayDecide;
+    requestSpaceCloudIndex(spaceId);
+  }, [spaceId, mayDecide]);
+
   // A change this device could not sign stays local (the members drop it) —
   // say so instead of looking shared.
   useEffect(() => {

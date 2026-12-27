@@ -80,6 +80,7 @@ import {
 } from "@/app/lib/space-cloud-index-write-signature";
 import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
 import { type LocalKey, localKey } from "@/app/lib/local-store";
+import { houseRoles, houseText } from '@/app/lib/core/house-core';
 import { actCard, cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
@@ -571,9 +572,64 @@ export function answersOwnRequest(before: SpaceIndexFileDeleteRequestRecord, aft
   return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseApi: { q: 'answersMine', before: text(before), after: text(after), mine: text(ownHouseDevices(after.spaceId)) } }, false);
 }
 
-/** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */
+// ── 7102b: who a delete request is for ───────────────────────────────────────
+//
+// The request, its reason and the answer with its reason go to the devices of
+// those whose decision counts and of the person who asked, and to nobody else:
+// when sent, when a held send goes again, in a snapshot, on receive (an older
+// app still sends them to everyone) and in what already lies here. Who that is
+// is card 6's (`deleteRequestReaders`, `core/src/cards/house/room_cloud.rs`),
+// from the same rule that offers and takes the decision.
+
+type DeleteRequest = SpaceIndexFileDeleteRequestRecord;
+
+function deleteRequestReaders(spaceId: string, request: DeleteRequest): string[] {
+  return houseRoles<string[]>('deleteRequestReaders', { spaceId: houseText(spaceId), requestedByDeviceId: houseText(request.requestedByDeviceId) }) ?? [];
+}
+
+/** The delete request a write carries, else `null`; a removal names only an id. */
+function requestIn(message: SpaceCloudIndexMessage): DeleteRequest | null {
+  return (message.op === 'add' || message.op === 'update') && message.record_kind === 'fileDeleteRequest' ? message.record as DeleteRequest : null;
+}
+
+/** Is this request for this device? The own ones always, also under the page's id (3835ed). */
+function readsHere(spaceId: string, request: DeleteRequest): boolean {
+  const asker = request.requestedByDeviceId;
+  if (asker && (ownHouseDevices(spaceId).includes(asker) || asker === hausIdentity(null)?.deviceId)) return true;
+  return deleteRequestReaders(spaceId, request).includes(hausIdentity(spaceId)?.deviceId ?? '');
+}
+
+/**
+ * Drops the delete requests lying here that are not for this device — at
+ * start and when a house is opened. Without a deletion note: who may decide
+ * later gets the open ones again with the next ask. A house this device does
+ * not know is left alone.
+ */
+export function dropForeignDeleteRequests(only?: string): void {
+  if (!cardsReady()) { void whenCards().then(() => dropForeignDeleteRequests(only)).catch(() => {}); return; }
+  for (const { id: spaceId } of loadSpaces()) {
+    if (only !== undefined && spaceId !== only) continue;
+    const ids = readSpaceRecords<DeleteRequest>('fileDeleteRequest', spaceId).filter((r) => !readsHere(spaceId, r)).map((r) => r.id);
+    if (ids.length > 0) act({ op: 'forgetRequests', spaceId, ids });
+  }
+}
+
+/** Whom an index message of this device goes to: the members, a delete request only to its readers' devices (7102b). */
+export function indexRecipients(spaceId: string, message: SpaceCloudIndexMessage): string[] {
+  const request = requestIn(message);
+  if (!request) return spaceRecipients(spaceId);
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
+  return deleteRequestReaders(spaceId, request).filter((d) => d !== me);
+}
+
+/** Eine Index-Nachricht an ihre Empfänger im Haus pushen (fire-and-forget). */
 function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage): void {
-  for (const recipient of spaceRecipients(spaceId)) sendOrHold(recipient, message);
+  for (const recipient of indexRecipients(spaceId, message)) sendOrHold(recipient, message);
+}
+
+/** One index message to one member; a delete request is addressed device by device (7102b). */
+function sendIndex(recipient: string, message: SpaceCloudIndexMessage): ReturnType<typeof sendSpaceSync> {
+  return sendSpaceSync(recipient, message, requestIn(message) ? { noFanout: true } : undefined);
 }
 
 // ── 3764v: a change made offline goes out once the line is back ──────────────
@@ -608,7 +664,7 @@ function lineFailed(result: { ok: boolean; reason?: string; status?: number } | 
 
 function sendOrHold(recipient: string, message: SpaceCloudIndexMessage): void {
   const key = heldKey(recipient, message);
-  void sendSpaceSync(recipient, message).then(
+  void sendIndex(recipient, message).then(
     (r) => { if (key && lineFailed(r)) holdSend(key, recipient, message); },
     () => { if (key) holdSend(key, recipient, message); },
   );
@@ -648,9 +704,11 @@ export async function flushHeldSends(): Promise<void> {
       heldSends.delete(key);
       // Past its lifetime, or the recipient left the house meanwhile — nothing more for them (the core's).
       const space = held.message.space_id;
+      const request = requestIn(held.message);
+      if (request && !deleteRequestReaders(space, request).includes(held.recipient)) continue;
       if (!ask<boolean>({ q: 'heldGoes', since: held.since, now, recipient: held.recipient, space: houseRecord(space), me: hausIdentity(space)?.deviceId ?? '' })) continue;
       let failed: boolean;
-      try { failed = lineFailed(await sendSpaceSync(held.recipient, held.message)); } catch { failed = true; }
+      try { failed = lineFailed(await sendIndex(held.recipient, held.message)); } catch { failed = true; }
       if (failed && !heldSends.has(key)) heldSends.set(key, held);
     }
   } finally {
@@ -970,8 +1028,11 @@ export async function removeAndBroadcastSpaceRecord(
  * mergebar. Die unsignierten Lösch-Notizen dieses Hauses (Bestands-Form, nur
  * für Geräte vor 944b) hängen an der ERSTEN Nachricht.
  */
-function buildSpaceSnapshots(spaceId: string): SpaceCloudIndexSnapshotMessage[] {
-  return JSON.parse(ask<string>({ q: 'snapshots', spaceId }));
+export function buildSpaceSnapshots(spaceId: string, to: string): SpaceCloudIndexSnapshotMessage[] {
+  // 7102b: of the delete requests only those meant for the receiver.
+  const requests = readSpaceRecords<DeleteRequest>('fileDeleteRequest', spaceId)
+    .filter((r) => deleteRequestReaders(spaceId, r).includes(to)).map((r) => r.id);
+  return JSON.parse(ask<string>({ q: 'snapshots', spaceId, requests }));
 }
 
 /** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
@@ -989,6 +1050,7 @@ export function requestSpaceCloudIndex(spaceId: string): void {
   if (!me) return;
   // 5201c: who gets it is the core's — an opening at start waits for the cards module.
   if (!cardsReady()) { void whenCards().then(() => requestSpaceCloudIndex(spaceId)).catch(() => {}); return; }
+  dropForeignDeleteRequests(spaceId);
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
     op: 'request',
@@ -1076,7 +1138,7 @@ async function keepFolderHoldingFiles(target: DeletionTarget, spaceId: string, n
       const deleter = kept.snapshotTo;
       if (deleter) {
         // After the renewed record is signed and sent (proveAndBroadcast runs async).
-        setTimeout(() => { for (const snap of buildSpaceSnapshots(spaceId)) void sendSpaceSync(deleter, snap).catch(() => {}); }, 2_000);
+        setTimeout(() => { for (const snap of buildSpaceSnapshots(spaceId, deleter)) void sendSpaceSync(deleter, snap).catch(() => {}); }, 2_000);
       }
     }
   }
@@ -1228,8 +1290,10 @@ async function incomingWrite(
  * Stores a record from another device that passed the gate. 6878: when it
  * brings the answer to an open delete request of this person, they are told —
  * the core decides that from the copy held BEFORE, so once per answer.
+ * 7102b: a delete request that is not for this device is not kept.
  */
 export function storeAllowedRecord(kind: SpaceIndexKind, record: SpaceIndexRecord): boolean {
+  if (kind === 'fileDeleteRequest' && !readsHere(record.spaceId, record as DeleteRequest)) return false;
   const before = kind === 'fileDeleteRequest' ? readSpaceRecord<SpaceIndexFileDeleteRequestRecord>(kind, record.id) : undefined;
   if (!internalSaveSpaceRecord(kind, record)) return false;
   if (before) {
@@ -1353,7 +1417,7 @@ export async function applyIncomingSpaceCloudIndex(
       // sonst ließe ein Mitglied den ganzen Haus-Index an ein beliebiges,
       // haus-fremdes Gerät schicken.
       if (sender !== (hausIdentity(spaceId)?.deviceId ?? '')) {
-        for (const snap of buildSpaceSnapshots(spaceId)) {
+        for (const snap of buildSpaceSnapshots(spaceId, sender)) {
           await sendSpaceSync(sender, snap).catch(() => {});
         }
       }

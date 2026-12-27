@@ -195,9 +195,10 @@ pub fn hold_place(held: &[Jv], key: &str, ts_in: Option<&Jv>) -> Place {
 }
 
 /// `flushHeldSends`: a held send goes again only within its lifetime and
-/// while its recipient still belongs to the house.
+/// while its recipient — a member's device — still belongs to the house.
 pub fn held_goes(since: f64, now: f64, recipient: &str, space: Option<&Jv>, me: &str) -> bool {
-    !(now - since > HELD_SEND_TTL_MS) && recipients(space, me).iter().any(|r| r == recipient)
+    let there = space.is_some_and(|s| is_member(Some(s), "held", recipient));
+    !(now - since > HELD_SEND_TTL_MS) && there && recipient != me && recipient != "aregoland"
 }
 
 /// `deferWrite`: the put-back writes as `[kind, spaceId, id, at]` in arrival

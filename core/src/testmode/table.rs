@@ -494,6 +494,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6825: a house count of one reads in the singular („1 Raum", „1 Kanal") — the real rooms tab with a made-up house off-screen, nothing stored or sent.
     // 7102: a decision and a delete are offered only where the others' devices take them.
     row("house.delete-offers", "house", &[], &["6.74", "10.7"], &["admin", "authorised", "founder", "founder-second", "second", "room", "trash"], None),
+    row("house.delete-readers", "house", &[], &["6.74", "10.7"], &["sent", "snapshot", "kept", "old"], None),
     row("house.counts", "house", &[], &["6.9", "0.26"], &["rooms", "words"], None),
     row("house.delete-stages", "house", &[], &["0.1.8", "6.2", "4.23", "6.50"], &["emoji", "template", "house", "contact", "chat"], None),
     // 6008f: the founder side on the core, made-up houses — age-level sets (6.49), a failed anchor kept and cleared (6.112), a hand-over without our approval refused and ordered (6.117). Nothing leaves the device.

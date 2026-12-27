@@ -363,7 +363,9 @@ impl<'a> HouseIndex<'a> {
 
     /// `buildSpaceSnapshots`: first the signed deletions, then the records
     /// kind by kind, each cut to the budget; the old-form notes on the first.
-    pub fn snapshots(&self, space: &str) -> Result<Vec<Jv>, CoreError> {
+    /// Of the delete requests only `requests`, the ids the receiver may read
+    /// (7102b): the house card says which.
+    pub fn snapshots(&self, space: &str, requests: &[String]) -> Result<Vec<Jv>, CoreError> {
         let ts_now = Jv::s(&iso(self.cx.clock.now()));
         let head = |records: Jv, deletions: Vec<Jv>| {
             let mut o = Jv::obj();
@@ -381,7 +383,10 @@ impl<'a> HouseIndex<'a> {
             out.push(head(Jv::Obj(Jv::obj()), chunk));
         }
         for kind in KINDS {
-            let items = self.read(kind, space)?;
+            let mut items = self.read(kind, space)?;
+            if kind == "fileDeleteRequest" {
+                items.retain(|x| requests.contains(&js_string(x.get("id"))));
+            }
             if items.is_empty() {
                 continue;
             }
@@ -397,6 +402,25 @@ impl<'a> HouseIndex<'a> {
         let notes = Jv::parse(&bundle_json(&self.legacy_notes(space))).unwrap_or(Jv::Obj(Jv::obj()));
         out[0].set("tombstones", notes);
         Ok(out.into_iter().map(Jv::Obj).collect())
+    }
+
+    /// Delete requests this device is no reader of go (7102b), WITHOUT a
+    /// deletion note: a device that may decide later gets them again.
+    pub fn forget_requests(&mut self, space: &str, ids: &[String]) -> Result<bool, CoreError> {
+        let meta = known("fileDeleteRequest")?;
+        let all = self.list(&meta.key);
+        let mut keep = Vec::new();
+        for r in &all {
+            if !(str_is(r.prop("spaceId")?, space) && ids.contains(&js_string(r.prop("id")?))) {
+                keep.push(r.clone());
+            }
+        }
+        if keep.len() == all.len() {
+            return Ok(false);
+        }
+        self.write(&meta.key, &keep);
+        self.events.push(meta.notify);
+        Ok(true)
     }
 
     /// `pruneTombstoned`: records a note covers go (no broadcast).
@@ -655,7 +679,7 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             list_text(ix.backfill_todo(&kind, &space, &me)?)
         }
         "deletions" => list_text(ix.deletions(&text(m, "spaceId")?)?),
-        "snapshots" => list_text(ix.snapshots(&text(m, "spaceId")?)?),
+        "snapshots" => list_text(ix.snapshots(&text(m, "spaceId")?, &m.strings("requests").map_err(bad)?)?),
         "incoming" => {
             let kind = text(m, "kind")?;
             let record = exact(m, "record")?;
@@ -711,6 +735,10 @@ pub(super) fn act(cx: &Context, op: &str, m: &mut Obj) -> Result<Value, CoreErro
         "storeDeletion" => {
             ix.store_deletion(&jv(m, "proof")?.unwrap_or(Jv::Null))?;
             Value::Null
+        }
+        "forgetRequests" => {
+            let (space, ids) = (text(m, "spaceId")?, m.strings("ids").map_err(bad)?);
+            Value::Bool(ix.forget_requests(&space, &ids)?)
         }
         "prune" => {
             ix.prune()?;

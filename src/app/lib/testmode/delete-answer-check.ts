@@ -245,7 +245,7 @@ export async function declinedBare(signal: AbortSignal, o: DeleteAnswer, p: Clou
   await toldTimes(signal, o, before + (mayTell() ? 1 : 0), 'nach der Ablehnung ohne Begründung');
 }
 
-/** Another member's request for the same file, answered: nothing of it is shown or told here. */
+/** Another member's request for the same file lies here from before 7102, and its answer comes: not taken, nothing of it shown or told. */
 export async function othersStaySilent(signal: AbortSignal, o: DeleteAnswer, p: CloudProbe): Promise<void> {
   const before = o.toasts.length;
   const at = new Date(Date.now() + 1_000).toISOString();
@@ -254,10 +254,11 @@ export async function othersStaySilent(signal: AbortSignal, o: DeleteAnswer, p: 
     reason: '', status: 'pending', decidedByDeviceId: '', decidedAt: '', decidedReason: '', createdAt: at,
   };
   const later = new Date(Date.now() + 2_000).toISOString();
-  if (!storeAllowedRecord('fileDeleteRequest', rec)
-    || !storeAllowedRecord('fileDeleteRequest', { ...rec, updatedAt: later, status: 'accepted', decidedByDeviceId: ADMIN, decidedAt: later, decidedReason: 'fremd' })) throw new Error('die fremde Anfrage wurde nicht abgelegt');
+  if (!internalSaveSpaceRecord('fileDeleteRequest', rec)) throw new Error('die fremde Anfrage wurde nicht abgelegt');
+  if (storeAllowedRecord('fileDeleteRequest', { ...rec, updatedAt: later, status: 'accepted', decidedByDeviceId: ADMIN, decidedAt: later, decidedReason: 'fremd' })) throw new Error('die Antwort an ein anderes Mitglied wurde hier abgelegt');
   await toldTimes(signal, o, before, 'nach der Antwort an ein anderes Mitglied');
   await mustSay(signal, p, 'zwei', 'rejected', 'nach der Antwort an ein anderes Mitglied');
+  internalRemoveSpaceRecord('fileDeleteRequest', HOUSE, rec.id);
 }
 
 export async function housesOff(signal: AbortSignal, o: DeleteAnswer, p: CloudProbe): Promise<void> {

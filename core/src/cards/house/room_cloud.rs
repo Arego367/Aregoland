@@ -55,10 +55,10 @@ use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use serde_json::Value;
 
-pub const OPS: [&str; 10] = [
+pub const OPS: [&str; 11] = [
     "resolveRoomForFolderStrict", "resolveRoomForFolder", "evaluateRoomCloudAccess", "evaluateRoomAccess", "resolveRoomForIndexRecord",
     "mayDeviceDeleteIndexRecord", "mayDeviceWriteIndexRecord", "houseCloudRights", "roomCloudFolderPlan",
-    "mayDecideDeleteRequests",
+    "mayDecideDeleteRequests", "deleteRequestReaders",
 ];
 
 /// The kinds of the cloud index (card 10.7).
@@ -576,6 +576,33 @@ fn may_decide(r: &Run, space_id: Option<&Jv>, device: Option<&Jv>) -> S<bool> {
     accepted_by_all(&space, &who, Some(&Jv::Num(r.at)), r.at)
 }
 
+/// `deleteRequestReaders(spaceId, requestedByDeviceId)` (7102b): every device
+/// a delete request, its reason and its answer are meant for — those of each
+/// person whose decision counts now, and those of the person who asked. In
+/// roster order, each once; no house: none.
+fn request_readers(r: &Run, space_id: Option<&Jv>, asked_by: Option<&Jv>) -> S<Vec<Jv>> {
+    let asked_by = trimmed(asked_by)?;
+    let Some(space) = house(r, space_id) else { return Ok(Vec::new()) };
+    let mut heads = Vec::new();
+    for m in members(&space)? {
+        heads.extend(dot(Some(&m), "deviceId")?.filter(Jv::truthy));
+    }
+    heads.extend(dot(Some(&space), "founderId")?.filter(Jv::truthy));
+    let mut out: Vec<Jv> = Vec::new();
+    for head in &heads {
+        let devices = person(&space, head)?;
+        let reads = (asked_by.truthy() && devices.contains(&asked_by)) || accepted_by_all(&space, head, Some(&Jv::Num(r.at)), r.at)?;
+        if reads {
+            for d in devices {
+                if !out.contains(&d) {
+                    out.push(d);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// `mayDeviceDeleteIndexRecord(args)`.
 fn may_delete(r: &mut Run, args: Option<&Jv>) -> S<bool> {
     let signer = trimmed(dot(args, "signerDeviceId")?.as_ref())?;
@@ -908,6 +935,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "mayDecideDeleteRequests" => {
             let (sp, who) = (a("spaceId")?, a("deviceId")?);
             Some(Jv::Bool(may_decide(r, sp.as_ref(), who.as_ref())?))
+        }
+        "deleteRequestReaders" => {
+            let (sp, by) = (a("spaceId")?, a("requestedByDeviceId")?);
+            Some(Jv::Arr(request_readers(r, sp.as_ref(), by.as_ref())?))
         }
         "houseCloudRights" => Some(cloud_rights(a("role")?.as_ref())),
         "roomCloudFolderPlan" => {
