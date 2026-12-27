@@ -11,7 +11,9 @@
  * (daemon/public-page.js) takes it only from the founder, newest first.
  *
  * WHEN: after every change the founder publishes (a block, the events, the
- * files) and when a node asks for it (it was offline or new) — the node then
+ * files), when the house gets its AL-H-ID (`house-keep.ts`), when a node takes
+ * the house state for the first time ({@link giveSiteToNewNodes}, 7027), and
+ * when a node that had a page asks for it (it was offline) — the node then
  * sends `{ kind: 'public-site', op: 'request' }` in the same sealed way as a
  * page report (page-reports.ts).
  *
@@ -131,6 +133,30 @@ export async function publishSiteToNodes(spaceId: string): Promise<number> {
   if (!packet) return 0;
   let n = 0;
   for (const node of await houseWideNodes(spaceId)) if (await postToNode(spaceId, node, packet, "site")) n += 1;
+  return n;
+}
+
+/** 7027: nodes this app start gave the page to when they took the house state (`<house>|<node>`). */
+const siteGiven = new Set<string>();
+
+/**
+ * 7027: the page for nodes that just took the house state — so they are online.
+ * A node asks for the page only once it had one (it knows the founder's devices
+ * from the page itself), so a newly connected one waited for the founder's next
+ * change. Once per node and app start; without a page to give nothing counts as
+ * given, the next house state tries again.
+ */
+export async function giveSiteToNewNodes(spaceId: string, nodeIds: ReadonlyArray<string>): Promise<number> {
+  const fresh = nodeIds.filter((id) => !siteGiven.has(`${spaceId}|${id}`));
+  if (!fresh.length) return 0;
+  const packet = await buildSitePacket(spaceId).catch(() => null);
+  if (!packet) return 0;
+  let n = 0;
+  for (const node of await houseWideNodes(spaceId)) {
+    if (!fresh.includes(node.nodeId) || !(await postToNode(spaceId, node, packet, "site"))) continue;
+    siteGiven.add(`${spaceId}|${node.nodeId}`);
+    n += 1;
+  }
   return n;
 }
 

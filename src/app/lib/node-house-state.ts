@@ -110,6 +110,8 @@ async function sendHouseState(spaceId: string): Promise<{ took: string[]; missed
   // 3510de: with it the house cloud's folder keys the node does not have yet.
   if (took.length) {
     void import("@/app/lib/node-folder-keys").then((m) => m.shareFolderKeysToNodes(spaceId, me.deviceId)).catch(() => {});
+    // 7027: and the public page, once per node — a new node knows nobody to ask for it.
+    void import("@/app/lib/space-site-node").then((m) => m.giveSiteToNewNodes(spaceId, took)).catch(() => {});
   }
   return { took, missed: nodes.length - took.length };
 }

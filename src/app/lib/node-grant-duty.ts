@@ -94,6 +94,12 @@ export async function maintainNodeGrants(
     for (const g of nodeGrantsToPost(grants, nodes!)) {
       if (await postNodeGrant(g, identity.deviceId, signingKey)) posted++;
     }
+    // 7027: a node granted now reads the house from here on — it gets the house
+    // state (and with it the public page) even when the house has no other
+    // member whose sync would have sent it along.
+    if (signed.some((g) => g.active)) {
+      void import("@/app/lib/node-house-state").then((m) => m.scheduleHouseStateToNodes(spaceId)).catch(() => {});
+    }
     return { signed: signed.length, posted };
   } finally {
     inFlight.delete(spaceId);

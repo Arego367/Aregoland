@@ -115,6 +115,7 @@ import { founderAclsOf, nodeKeepsHouseLists } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
+import { keepAnchorAnswer, keepOnHouse } from "@/app/lib/house-keep";
 import { publishSiteEvents, siteEventsOf } from "@/app/lib/space-site-node";
 import { SeenSet, SpaceVersionStore, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, followUpMay, gossipLimits, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { LaterAnswer } from "@/app/lib/sync-answer-later";
@@ -1006,16 +1007,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     void purgeSpacesAboveOwnFsk(pageIdentity?.deviceId).catch(() => {});
   }, [pageIdentity?.deviceId, userFsk?.level]);
-  // Functional `setSpaces` updaters stay pure: they only mark what has to be
-  // written, and the write (with its synchronous "spaces changed" event, which
-  // sets state again) happens after the commit, on the committed list.
-  const pendingSpacesWrite = useRef<{ spaces: boolean; order: boolean }>({ spaces: false, order: false });
+  // The functional `setSpaces` updater of a new order stays pure: it only marks
+  // that the order has to be written, and the write happens after the commit.
+  // The houses themselves are never stored from this state (7027, `house-keep.ts`).
+  const pendingOrderWrite = useRef(false);
   useEffect(() => {
-    const pending = pendingSpacesWrite.current;
-    if (!pending.spaces && !pending.order) return;
-    pendingSpacesWrite.current = { spaces: false, order: false };
-    if (pending.order) saveOrder(spaces);
-    if (pending.spaces) saveSpaces(spaces);
+    if (!pendingOrderWrite.current) return;
+    pendingOrderWrite.current = false;
+    saveOrder(spaces);
   }, [spaces]);
   // 2096 (card 0.1.90): the spaces this founder closed whose close is not over
   // there yet. They keep a row until every member acknowledged and the server
@@ -2584,29 +2583,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (serverLevels && fskLevelsFloor(serverLevels) < 18 && state.fsk_approved !== false) {
       maybeFskHeartbeat(spaceId, identity.deviceId, anchorOwnerAuth);
     }
-    setSpaces(prev => {
-      const next = prev.map(s => s.id === spaceId ? {
-        ...s,
-        paidUntil: state.paid_until,
-        autoRenew: state.auto_renew,
-        payStatus: state.pay_status as SpacePayStatus,
-        // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
-        // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
-        ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
-        // Fehlt sie (Alt-Server), bleibt ein schon bekannter Stand stehen —
-        // das Antrags-Formular fällt sonst auf „nur was das Haus hat" zurück.
-        ...(serverRequestable ? { fskRequestable: serverRequestable } : {}),
-        // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
-        // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
-        // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
-        // `?? s.alId` statt hartem Überschreiben: bleibt die Antwort das Feld
-        // schuldig (Alt-Server), soll eine schon bekannte Kennung stehen
-        // bleiben — sie ist unveränderlich, ein Verlust wäre nie richtig.
-        ...(state.al_id ? { alId: state.al_id } : {}),
-      } : s);
-      pendingSpacesWrite.current.spaces = true;
-      return next;
-    });
+    // 7027: onto the stored house, never into the list state — a store write in
+    // the same moment (the node's grant) took the answer away again.
+    keepAnchorAnswer(spaceId, {
+      paidUntil: state.paid_until,
+      autoRenew: state.auto_renew,
+      payStatus: state.pay_status as SpacePayStatus,
+      // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
+      // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
+      ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
+      // Fehlt sie (Alt-Server), bleibt ein schon bekannter Stand stehen —
+      // das Antrags-Formular fällt sonst auf „nur was das Haus hat" zurück.
+      ...(serverRequestable ? { fskRequestable: serverRequestable } : {}),
+      // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie im
+      // Verzeichnis stand — dieser Aufruf läuft für JEDES eigene Haus.
+    }, state.al_id);
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meIn]);
@@ -2758,22 +2749,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } else {
         clearFounderGone(selectedSpace.id);
       }
-      setSpaces(prev => {
-        const next = prev.map(s => s.id === selectedSpace.id ? {
-          ...s,
-          paidUntil: state.paid_until,
-          autoRenew: state.auto_renew,
-          payStatus: state.pay_status as SpacePayStatus,
-        } : s);
-        pendingSpacesWrite.current.spaces = true;
-        return next;
-      });
-      setSelectedSpace(s => s && s.id === selectedSpace.id ? {
-        ...s,
+      // 7027: onto the stored house (see `keepOnHouse`); list and open house follow its event.
+      keepOnHouse(selectedSpace.id, {
         paidUntil: state.paid_until,
         autoRenew: state.auto_renew,
         payStatus: state.pay_status as SpacePayStatus,
-      } : s);
+      });
     }).catch(() => {});
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -7470,17 +7451,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       mlsBootstrapInFlightRef.current.add(space.id);
       runMlsBootstrapForSpace({ space, identity }).then(result => {
         if (!result.triggered) return;
-        // 381e: enc-Flip IM funktionalen Updater persistieren (Muster wie bei
-        // den Pay-Sync-Effekten oben). Vorher las `saveSpaces(spaces.map(...))`
-        // den `spaces`-Wert aus der Effekt-Closure — ein parallel laufender
-        // spaces-Write (frischer Stand) überschrieb das mls-Flag wieder, enc
-        // wurde nie 'mls', und der 3-Min-reconcile-Tick (verlangt enc==='mls')
-        // lief nie an, sodass das Mitglied auch später nicht nachgezogen wurde.
-        setSpaces(prev => {
-          const next = prev.map(s => s.id === space.id ? { ...s, encryptionProtocol: 'mls' as const } : s);
-          pendingSpacesWrite.current.spaces = true;
-          return next;
-        });
+        // 381e / 7027: the flag goes onto the stored house — written from the
+        // list state, a store write in the same moment took it away again, the
+        // house never read 'mls' and its reconcile tick never ran.
+        keepOnHouse(space.id, { encryptionProtocol: 'mls' });
       }).catch(err => {
         console.warn('[mls/1216] runMlsBootstrapForSpace fehlgeschlagen', err);
       }).finally(() => {
@@ -9256,7 +9230,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const visibleIds = new Set(newOrder.map(s => s.id));
       const hidden = prev.filter(s => !visibleIds.has(s.id));
       const merged = [...newOrder, ...hidden];
-      pendingSpacesWrite.current.order = true;
+      pendingOrderWrite.current = true;
       return merged;
     });
     setTimeout(() => { isDragging.current = false; }, 200);
