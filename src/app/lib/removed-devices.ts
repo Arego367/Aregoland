@@ -23,6 +23,9 @@
 import { registerJsonArrayPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, CoreCard } from "@/app/lib/core/app-core";
+import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
+import { getDeviceTrust } from "@/app/auth/device-trust";
+import { reportDeviceRevoked } from "@/app/auth/device-revocation";
 
 const STORAGE_KEY = localKey("aregoland_removed_devices", { travels: "pot", pot: "removed_device" });
 const POT_REMOVED_DEVICE = definePot<RemovedDeviceNote>("removed_device");
@@ -41,8 +44,9 @@ export interface RemovedDeviceNote {
    * Kam das Sperr-Signal beim Server an? `false` heißt: entfernt ist es, aber
    * die Sperre auf dem Gerät steht noch aus. Das gehört sichtbar dahin, statt
    * einen Zustand zu behaupten, den es nicht gibt (S6/S7).
+   * 6931: fehlt das Feld, kennt das Gerät keine Sperre (ein Nest).
    */
-  lockSignalSent: boolean;
+  lockSignalSent?: boolean;
   /**
    * 1843r: Lief beim Entfernen auch der Wechsel des Konto-Schlüssels? Nur dann
    * sagt die Notiz, dass sich das Gerät nicht mehr als das Konto ausweisen kann
@@ -81,7 +85,7 @@ export function getRemovedDeviceNotes(): RemovedDeviceNote[] {
 }
 
 /** Notiz anlegen und an die eigenen weiteren Geräte verteilen. */
-export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent: boolean, keyRotated = false): void {
+export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent: boolean | undefined, keyRotated = false): void {
   if (!deviceId) return;
   // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f): nicht abgelegt
   // ⇒ nichts hinaus. Das Ereignis feuert trotzdem — seine Hoerer lesen nach.
@@ -89,6 +93,59 @@ export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent
   emitChanged();
   if (!out.stored || out.note === null) return;
   syncUpsert(POT_REMOVED_DEVICE, JSON.parse(out.note) as RemovedDeviceNote);
+}
+
+/**
+ * 6931: the sentence of a note about the lock. `selfStoring`: this device files
+ * a missing lock by itself (`storeOpenLocks`) — only then the note says so.
+ */
+export function removedNoteLockKey(note: Pick<RemovedDeviceNote, "lockSignalSent">, selfStoring: boolean): string {
+  if (note.lockSignalSent === undefined) return "settings.deviceRemovedNoteNoLock";
+  if (note.lockSignalSent) return "settings.deviceRemovedNoteDesc";
+  return selfStoring ? "settings.deviceRemovedNoteLockPending" : "settings.deviceRemovedNoteLockMissing";
+}
+
+/** Does this device file missing locks by itself — confirmed, and signing without a fingerprint? */
+function storesOpenLocks(): boolean {
+  const me = loadIdentity();
+  return getDeviceTrust() && !!me?.publicKeyJwk && !requiresTouchToSign(me);
+}
+
+const OPEN_LOCK_GAP_MS = 60_000;
+let openLocksAt = 0;
+/** Refused for good in this run of the app — asking again changes nothing. */
+const refusedLocks = new Set<string>();
+
+/** Is the lock of this note missing and will this device still file it? */
+export function lockStillComes(note: Pick<RemovedDeviceNote, "id" | "lockSignalSent">): boolean {
+  return note.lockSignalSent === false && storesOpenLocks() && !refusedLocks.has(note.id);
+}
+
+/**
+ * 6931: files the locks still missing. The removal could not hand the lock to
+ * the server; the device has left the list by then, so nobody can remove it
+ * again. The server takes the lock up to 14 days after the unlink, as long as
+ * the note stands. Runs at the contact moments of `use-device-revocation-watch`,
+ * on every own device that signs without a touch. A note the server knows no
+ * removed device for is about a Nest (before 6931 noted as „lock missing").
+ */
+export async function storeOpenLocks(opts: { force?: boolean } = {}): Promise<void> {
+  if ((!opts.force && Date.now() - openLocksAt < OPEN_LOCK_GAP_MS) || !storesOpenLocks()) return;
+  const open = getRemovedDeviceNotes().filter(lockStillComes);
+  if (!open.length) return;
+  openLocksAt = Date.now();
+  for (const n of open) {
+    const filed = await reportDeviceRevoked(n.id);
+    if (filed === "offline") return;
+    if (filed === "stored" || filed === "foreign") {
+      // Dismissed or already settled by another device meanwhile: leave it so.
+      if (!getRemovedDeviceNotes().some((x) => x.id === n.id && x.lockSignalSent === false)) continue;
+      noteDeviceRemoved(n.id, n.name, filed === "stored" ? true : undefined, n.keyRotated);
+    } else {
+      refusedLocks.add(n.id);
+      emitChanged(); // the note no longer says that the lock still comes
+    }
+  }
 }
 
 /**

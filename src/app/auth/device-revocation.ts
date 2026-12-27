@@ -89,10 +89,29 @@ function revocationData(targetDeviceId: string, issuerDeviceId: string, issuedAt
 }
 
 /**
+ * 6931: what became of a lock (removal or shutdown) handed to the server. The
+ * two doors used to answer only yes or no, and every no was shown as a lost
+ * connection.
+ *  - `stored`: the server holds it;
+ *  - `offline`: the server was not reached or could not answer now — trying
+ *    again later helps;
+ *  - `unsigned`: this device did not sign it (a cancelled fingerprint);
+ *  - `foreign`: the server knows no such device of this account;
+ *  - `refused`: any other no — trying again changes nothing.
+ */
+export type LockFiling = "stored" | "offline" | "unsigned" | "foreign" | "refused";
+
+export async function lockFilingOf(resp: Response): Promise<LockFiling> {
+  if (resp.ok) return "stored";
+  if (resp.status >= 500 || resp.status === 429 || resp.status === 408) return "offline";
+  const body = await resp.json().catch(() => null) as { error?: unknown } | null;
+  return body?.error === "not_same_account" ? "foreign" : "refused";
+}
+
+/**
  * AUSSTELLER-Seite: meldet ein anderes Konto-Gerät als entkoppelt/verloren.
  * Signiert das Widerruf-Token mit dem eigenen Geräte-Schlüssel und hinterlegt es
- * im Server-Briefkasten. Gibt `true` zurück, wenn der Server das Flag angenommen
- * hat. Der Server stößt das online-Ziel nach Annahme zusätzlich live an
+ * im Server-Briefkasten und sagt, was daraus wurde (`LockFiling`). Der Server stößt das online-Ziel nach Annahme zusätzlich live an
  * (`device_revoked`-Push, reiner Weckruf).
  *
  * 1029: Das Hinterlegen ist BEMÜHEN, keine Bedingung mehr. Bis hierher brach die
@@ -114,11 +133,11 @@ function revocationData(targetDeviceId: string, issuerDeviceId: string, issuedAt
  * `signData` einen bewussten Biometrie-Touch — passt, „als verloren melden" ist
  * eine bewusste, sicherheitskritische Aktion.
  */
-export async function reportDeviceRevoked(targetDeviceId: string): Promise<boolean> {
+export async function reportDeviceRevoked(targetDeviceId: string): Promise<LockFiling> {
   const identity = loadIdentity();
-  if (!identity || !identity.publicKeyJwk || !targetDeviceId) return false;
+  if (!identity || !identity.publicKeyJwk || !targetDeviceId) return "refused";
   // Ein Gerät widerruft nie sich selbst über diesen Pfad.
-  if (targetDeviceId === identity.deviceId) return false;
+  if (targetDeviceId === identity.deviceId) return "refused";
 
   const issuedAt = new Date().toISOString();
   let signature: string;
@@ -128,7 +147,7 @@ export async function reportDeviceRevoked(targetDeviceId: string): Promise<boole
       revocationData(targetDeviceId, identity.deviceId, issuedAt),
     );
   } catch {
-    return false;
+    return "unsigned";
   }
 
   try {
@@ -144,9 +163,9 @@ export async function reportDeviceRevoked(targetDeviceId: string): Promise<boole
         public_key_jwk: identity.publicKeyJwk,
       }),
     });
-    return resp.ok;
+    return await lockFilingOf(resp);
   } catch {
-    return false;
+    return "offline";
   }
 }
 

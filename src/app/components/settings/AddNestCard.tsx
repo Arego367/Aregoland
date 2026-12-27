@@ -206,7 +206,7 @@ export default function AddNestCard({ t, onLinked, initialCode }: { t: TFn; onLi
       setBusy(true);
       try {
         const out = await removeOtherDevices(
-          chosen.map((d) => ({ deviceId: d.deviceId, label: d.label || t('settings.deviceFallbackUnknown') })),
+          chosen.map((d) => ({ deviceId: d.deviceId, label: d.label || t('settings.deviceFallbackUnknown'), storage: false })),
           { removeAnyway: true },
         );
         if (out.kind === 'retry') {

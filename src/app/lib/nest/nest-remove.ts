@@ -1,7 +1,7 @@
 /**
  * 6280d (Aras Q1666/Q1667): „Gerät entfernen" on the own Nest's page — the
  * Nest leaves the account the same way any other device does (card 10.27):
- * the ONE removal way (`device-removal.ts`: unlink, revocation flag, shared
+ * the ONE removal way (`device-removal.ts`: unlink, no lock flag (6931), shared
  * device list, its addresses out of the Nest list, which travels to the own
  * devices, so its row goes on all of them (6632), account-secret rotation for
  * the devices that stay). Then the new secret goes to the account's other
@@ -21,8 +21,6 @@ export type NestRemoval =
   | { kind: "houses"; houses: string[] }
   | {
       kind: "done";
-      /** Every revocation flag got through. */
-      flagsOk: boolean;
       /** The rotation reached a key change (the cert prompt follows on touch devices). */
       keyRotated: boolean;
       /** Other own Nests that did not take the new secret. */
@@ -32,7 +30,7 @@ export type NestRemoval =
 export async function removeOwnNest(nestId: string, label: string): Promise<NestRemoval> {
   let out;
   try {
-    out = await removeOtherDevices([{ deviceId: nestId, label }]);
+    out = await removeOtherDevices([{ deviceId: nestId, label, storage: true }]);
   } catch {
     logDiag("sync", "nest removal failed", `peer=${diagShortId(nestId)}`);
     return { kind: "failed" };
@@ -44,5 +42,5 @@ export async function removeOwnNest(nestId: string, label: string): Promise<Nest
   const results = urls.length ? await handOverSecretToNests(urls) : [];
   const nestsOpen = results.filter((r) => r !== "handed" && r !== "current" && r !== "nothing").length;
   logDiag("sync", "nest removed", `peer=${diagShortId(nestId)} rotated=${out.keyRotated} open=${nestsOpen}`);
-  return { kind: "done", flagsOk: out.flagsOk, keyRotated: out.keyRotated, nestsOpen };
+  return { kind: "done", keyRotated: out.keyRotated, nestsOpen };
 }

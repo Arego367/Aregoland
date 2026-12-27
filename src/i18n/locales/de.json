@@ -3444,6 +3444,7 @@
     "deviceRemove": "Entfernen",
     "deviceRemoveConfirmTitle": "Gerät entfernen?",
     "deviceRemoveConfirmOwn": "Dieses Gerät wird von deinem Konto getrennt, und alles, was hier liegt, wird gelöscht — Profil, Chats, Kontakte, Bilder und dein Schlüssel. Vorher fragen wir noch einmal nach: Gelöscht wird erst, wenn du es im nächsten Schritt bestätigt hast. Was auf deinen anderen Geräten liegt, bleibt dort — hast du kein anderes, ist es weg.",
+    "deviceRemoveConfirmNest": "„{{device}}“ wird von deinem Konto getrennt und bekommt den neuen Abgleich-Schlüssel nicht. Dieses Gerät hier wechselt sofort darauf. Deine übrigen Geräte wechseln, sobald sie dieses hier das nächste Mal treffen — bei welchen das noch aussteht, steht danach in der Geräte-Liste. Ein Nest sperrt sich nicht: Was darauf liegt, bleibt dort, bis du es am Nest selbst löschst. Das lässt sich nicht rückgängig machen.",
     "deviceRemoveConfirmOther": "„{{device}}“ wird von deinem Konto getrennt. Dieses Gerät hier wechselt sofort auf einen frischen Abgleich-Schlüssel. Deine übrigen Geräte wechseln, sobald sie dieses hier das nächste Mal treffen — bei welchen das noch aussteht, steht danach in dieser Liste. Sobald das entfernte Gerät sich das nächste Mal meldet, sperrt es sich; ist es aus oder offline, passiert das beim nächsten Einschalten. Gelöscht wird darauf nichts: Das kann nur jemand, der das Gerät in der Hand hat. Das lässt sich nicht rückgängig machen.",
     "deviceKeyRotationPendingTitle": "Schlüssel-Wechsel steht noch aus",
     "deviceKeyRotationPendingDesc": "Diese Geräte haben den frischen Abgleich-Schlüssel noch nicht. Sie bekommen ihn, sobald sie dieses Gerät hier das nächste Mal treffen. Bis dahin ist dort der alte Schlüssel in Gebrauch — und den kennt auch das entfernte Gerät.",
@@ -3460,7 +3461,9 @@
     "deviceRemovedNoteKeyRotated": "Dieses Gerät kann sich nicht mehr als dein Konto ausweisen.",
     "deviceRemoveCertLine": "Bestätige dieses Gerät noch einmal, damit deine Geräte bei Kontakten und in Häusern weiter als deine zählen.",
     "deviceRemovedNoteDesc": "Es sperrt sich, sobald es sich das nächste Mal meldet.",
-    "deviceRemovedNoteDescNoSignal": "Die Sperre für das Gerät selbst konnte gerade nicht hinterlegt werden — entferne es noch einmal, wenn du wieder Verbindung hast.",
+    "deviceRemovedNoteLockPending": "Seine Sperre fehlt noch. Dieses Gerät hier holt sie von selbst nach, sobald es den Server erreicht.",
+    "deviceRemovedNoteLockMissing": "Seine Sperre fehlt, es sperrt sich also nicht.",
+    "deviceRemovedNoteNoLock": "Es sperrt sich nicht. Was darauf liegt, bleibt dort, bis du es am Gerät selbst löschst.",
     "deviceRemovedNoteDismiss": "Verstanden",
     "deviceRemovedNoteDismissAria": "Hinweis zu „{{device}}“ ausblenden",
     "deviceRemovedLockedTitle": "Dieses Gerät wurde entfernt",
@@ -3741,7 +3744,8 @@
     "deviceRemoveOwnSubtitle": "Verlässt dein Konto, alles hier wird gelöscht",
     "deviceRenameAria": "Gerät „{{device}}“ umbenennen",
     "deviceRemoveAria": "Gerät „{{device}}“ entfernen",
-    "deviceRemoveSignalFailed": "Das Gerät ist entfernt. Nur die Sperre für das Gerät selbst konnte gerade nicht hinterlegt werden — prüfe deine Verbindung und entferne es noch einmal.",
+    "deviceRemoveLockOffline": "Das Gerät ist entfernt. Nur seine Sperre fehlt noch, weil der Server nicht erreichbar war.",
+    "deviceRemoveLockMissing": "Das Gerät ist entfernt. Nur seine Sperre fehlt, es sperrt sich also nicht.",
     "deviceRemovedResetToast": "Dieses Gerät wurde aus dem Konto entfernt und darum zurückgesetzt.",
     "cloudScopeTileAccount": "Mein Konto",
     "cloudScopeTileAccountDesc": "Dein Profil und deine Einstellungen — Name, Bild, Mitteilungen, Privatsphäre.",
@@ -4068,6 +4072,7 @@
     "deviceSuspendConfirmBody": "„{{device}}“ macht dann zu: keine Verbindung, keine Erinnerungen, keine Funktion. Es bleibt in deinem Konto und behält alles, was darauf liegt — gelöscht wird nichts. Ist es aus oder offline, passiert das beim nächsten Einschalten.",
     "deviceSuspendKeyHint": "Aufmachen geht nur am Gerät selbst und nur mit deinem Wiederherstellungs-Schlüssel, dem QR-Code oder den 7 Wörtern. Aus der Ferne kann das niemand, wir auch nicht. Verglichen wird er auf dem Gerät: Er hält jeden auf, der die App nur bedient — niemanden, der den Gerätespeicher direkt ausliest.",
     "deviceSuspendConfirmBtn": "Stilllegen",
+    "deviceSuspendRefused": "Das Gerät wurde nicht stillgelegt — es läuft unverändert weiter.",
     "deviceSuspendFailed": "Das Gerät konnte gerade nicht stillgelegt werden — es läuft unverändert weiter. Prüfe deine Verbindung und versuch es noch einmal.",
     "deviceSuspendedNoteTitle": "„{{device}}“ wurde stillgelegt",
     "deviceSuspendedNoteKeyDesc": "Es ist weiter in deinem Konto, tut aber nichts, bis jemand es vor Ort mit deinem Wiederherstellungs-Schlüssel wieder aufmacht. Ob das schon passiert ist, erfährt dieses Gerät hier nicht.",
@@ -10498,6 +10503,16 @@
             "no-line": "Ohne Leitung bleibt der Server-Weg",
             "stamp": "Rahmen tragen den Knoten der Leitung",
             "once": "Jeder Rahmen wird nur einmal geöffnet"
+          }
+        },
+        "nest-removal": {
+          "title": "Nest entfernen",
+          "steps": {
+            "reasons": "Nur eine fehlende Verbindung gilt als fehlende Verbindung",
+            "link": "Probe-Nest steht in der Geräte-Liste",
+            "remove": "Es ist entfernt, ohne dass eine Sperre verlangt wird",
+            "refused": "Der Server nimmt für ein entferntes Nest keine Sperre an",
+            "note": "Der Hinweis vermisst keine Sperre"
           }
         },
         "nest-takeover": {

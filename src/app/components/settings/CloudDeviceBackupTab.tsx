@@ -79,6 +79,8 @@ import {
   getRemovedDeviceNotes,
   dismissRemovedDeviceNote,
   REMOVED_DEVICES_CHANGED_EVENT,
+  lockStillComes,
+  removedNoteLockKey,
 } from "@/app/lib/removed-devices";
 import {
   getSuspendedDeviceNotes,
@@ -462,7 +464,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       // 3510bh/3510bz/2943/1531/685: seat moves, unlink, flag, shared list and
       // the rotation — the one way, shared with the Nest take-over (5357).
       const out = await removeOtherDevices(
-        [{ deviceId: device.deviceId, label: deviceLabel(device.deviceId) }],
+        [{ deviceId: device.deviceId, label: deviceLabel(device.deviceId), storage: device.isStorageDevice === true }],
         { removeAnyway: opts.removeAnyway },
       );
       if (out.kind === 'retry') {
@@ -474,7 +476,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         return;
       }
       secretRotated = true;
-      if (!out.flagsOk) setError(t('settings.deviceRemoveSignalFailed'));
+      if (out.lockOpen) setError(t(out.lockOpen === 'offline' ? 'settings.deviceRemoveLockOffline' : 'settings.deviceRemoveLockMissing'));
       await refresh();
       rotated = out.keyRotated;
     } catch {
@@ -634,9 +636,10 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     setBusyId(device.deviceId);
     setError(null);
     try {
-      const ok = await reportDeviceSuspended(device.deviceId);
-      if (!ok) {
-        setError(t('settings.deviceSuspendFailed'));
+      const filed = await reportDeviceSuspended(device.deviceId);
+      if (filed !== 'stored') {
+        // 6931: the connection is blamed only when it was the connection.
+        setError(t(filed === 'offline' ? 'settings.deviceSuspendFailed' : 'settings.deviceSuspendRefused'));
         return;
       }
       noteDeviceSuspended(device.deviceId, deviceLabel(device.deviceId));
@@ -965,7 +968,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           Nur für ANDERE Geräte: das eigene legt man vor Ort mit
                           dem Notknopf still (2.7.6) — der braucht kein Netz und
                           keinen Server. */}
-                      {!isOwn && (
+                      {/* 6931: not on a Nest — it never asks for the flag, so the
+                          button would promise a shutdown that does not happen. */}
+                      {!isOwn && !device.isStorageDevice && (
                         <SettingsCard padding="none" className="mb-2">
                           <ActionRow
                             icon={<PowerOff size={16} aria-hidden="true" />}
@@ -1199,11 +1204,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   description={[
                     // 1843r: nur, wo der Schlüssel-Wechsel wirklich lief.
                     ...(note.keyRotated ? [t('settings.deviceRemovedNoteKeyRotated')] : []),
-                    note.lockSignalSent
-                      ? t('settings.deviceRemovedNoteDesc')
-                      : t('settings.deviceRemovedNoteDescNoSignal'),
+                    t(removedNoteLockKey(note, lockStillComes(note))),
                   ].join(' ')}
-                  action={
+                  // 6931: not to be dismissed while the lock still comes — the
+                  // note is what the lock is filed from.
+                  action={lockStillComes(note) ? undefined : (
                     <Button
                       size="sm"
                       variant="secondary"
@@ -1212,7 +1217,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                     >
                       {t('settings.deviceRemovedNoteDismiss')}
                     </Button>
-                  }
+                  )}
                 />
               </div>
             ))}
@@ -1478,7 +1483,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             // dazu, was dagegen hilft.
             description={isOwn
               ? t('settings.deviceRemoveConfirmOwn')
-              : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })
+              : t(td?.isStorageDevice ? 'settings.deviceRemoveConfirmNest' : 'settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })
                 + (removeTarget !== null && hasProviderAccounts() ? ` ${t('settings.deviceRemoveProviderNote')}` : '')}
             // 1029: Beim eigenen Gerät öffnet dieser Knopf nur die
             // Entsperr-Bestätigung — geleert wird hier noch nichts, und das

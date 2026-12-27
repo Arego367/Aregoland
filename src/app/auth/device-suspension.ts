@@ -90,7 +90,7 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
-import { postFlagCheck } from "@/app/auth/device-revocation";
+import { lockFilingOf, postFlagCheck, type LockFiling } from "@/app/auth/device-revocation";
 import { getAccountProofRecord, suspensionFingerprintVerdict } from "@/app/auth/account-proof-fp";
 
 /** Merker: bis zu welchem Stand eine Stilllegung hier schon aufgesperrt wurde. */
@@ -126,9 +126,9 @@ function suspensionData(
  * 5356cr: only with the account's recovery key (record v:2). The flag carries
  * the key's fingerprint, which every device holds in its record; the target
  * opens with that key, typed or scanned. Nothing to show or write down here.
- * An account without a key gets `false` — the caller does not offer the row.
+ * An account without a key gets `refused` — the caller does not offer the row.
  *
- * Gibt `true` zurück, wenn der Server das Flag angenommen hat. Anders als beim
+ * Sagt, was aus dem Flag wurde (`LockFiling`, 6931). Anders als beim
  * Widerruf ist das hier KEIN „Bemühen": die Stilllegung besteht ausschließlich
  * aus diesem Flag (es rotiert kein Geheimnis, es wird nichts abgelöst). Kommt es
  * nicht durch, ist nichts passiert — und der Aufrufer muss das sagen, statt eine
@@ -137,14 +137,14 @@ function suspensionData(
  * Hinweis: bei Hardware-Schlüssel-Konten verlangt `signData` einen bewussten
  * Biometrie-Touch — passt, „mein Gerät stilllegen" ist eine bewusste Aktion.
  */
-export async function reportDeviceSuspended(targetDeviceId: string): Promise<boolean> {
+export async function reportDeviceSuspended(targetDeviceId: string): Promise<LockFiling> {
   const identity = loadIdentity();
-  if (!identity || !identity.publicKeyJwk || !targetDeviceId) return false;
+  if (!identity || !identity.publicKeyJwk || !targetDeviceId) return "refused";
   // Ein Gerät legt sich nie über diesen Pfad selbst still — dafür gibt es den
   // Notknopf vor Ort (2.7.6), der ohne Netz und ohne Server auskommt.
-  if (targetDeviceId === identity.deviceId) return false;
+  if (targetDeviceId === identity.deviceId) return "refused";
   const rec = getAccountProofRecord();
-  if (!rec || rec.v !== 2) return false;
+  if (!rec || rec.v !== 2) return "refused";
 
   const issuedAt = new Date().toISOString();
   const fingerprint = rec.fp;
@@ -156,7 +156,7 @@ export async function reportDeviceSuspended(targetDeviceId: string): Promise<boo
       suspensionData(targetDeviceId, identity.deviceId, issuedAt, fingerprint, proofV),
     );
   } catch {
-    return false;
+    return "unsigned";
   }
 
   try {
@@ -174,9 +174,9 @@ export async function reportDeviceSuspended(targetDeviceId: string): Promise<boo
         public_key_jwk: identity.publicKeyJwk,
       }),
     });
-    return resp.ok;
+    return await lockFilingOf(resp);
   } catch {
-    return false;
+    return "offline";
   }
 }
 

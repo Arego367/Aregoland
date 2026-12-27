@@ -145,6 +145,10 @@ import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature, verifyData } from '@/app/auth/crypto';
 import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-device-api';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
+import { getDeviceTrust } from '@/app/auth/device-trust';
+import { lockFilingOf, reportDeviceRevoked } from '@/app/auth/device-revocation';
+import { lockForNote, signOffDevice } from '@/app/lib/device-removal';
+import { dismissRemovedDeviceNote, getRemovedDeviceNotes, noteDeviceRemoved, removedNoteLockKey, storeOpenLocks } from '@/app/lib/removed-devices';
 import { generateCodeA, nestKeyHalf, nestTakeoverFor, openPairAddr, readNestHomeAddr, takeoverDeviceIds } from '@/app/lib/nest-pairing';
 import { cleanEndpoints } from '@/app/lib/nest/nest-endpoints-sync';
 import { nodeReachWarns, redeemNodePairCode, sendNodePairAnchor, waitForPairedNode } from '@/app/lib/node-pairing';
@@ -14042,6 +14046,100 @@ const nodePairingCode = scenarioOf({
       const r = await redeemNodePairCode(code2 + await nestKeyHalf(key.jwk, code2));
       if (r.kind !== 'mismatch') throw new Error(`a code under another key answered ${r.kind}, not mismatch`);
     });
+  },
+});
+
+/**
+ * 6931 (cards 10.66, 2.7.11): a Nest leaves the account without a lock, and no
+ * notice claims a missing one. A throwaway Nest made in memory is linked under
+ * this account and taken out again by the removal's own step (`signOffDevice`)
+ * — the account's secret is not rotated, the rig's devices stay as they are.
+ *  - `link`: the server lists it as a storage device of the account;
+ *  - `remove`: it is out of the list, and no lock was asked for;
+ *  - `refused`: the server takes no lock for a removed Nest (`foreign`) — the
+ *    answer every Nest removal got before and showed as a lost connection;
+ *  - `note`: a note of before 6931 („lock missing") is put right by the filing
+ *    of the open locks and carries the sentence for a device without a lock;
+ *  - `reasons`: only an answer that says „not now" counts as `offline`.
+ */
+const nestRemoval = scenarioOf({
+  id: 'connection.nest-removal',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await ctx.step('reasons', async () => {
+      const cases: [number, string | null, string][] = [
+        [200, null, 'stored'], [503, null, 'offline'], [429, null, 'offline'],
+        [403, 'not_same_account', 'foreign'], [403, 'device_not_verified', 'refused'], [400, 'timestamp_expired', 'refused'],
+      ];
+      for (const [status, error, want] of cases) {
+        const got = await lockFilingOf(new Response(JSON.stringify(error ? { error } : {}), { status }));
+        if (got !== want) throw new Error(`Antwort ${status} ${error ?? ''} gilt als ${got} statt ${want}`);
+      }
+    });
+    const me = loadIdentity();
+    const eudiHash = getEudiHash();
+    const rest = ['link', 'remove', 'refused', 'note'];
+    const cannot = !me || !eudiHash ? 'no account anchor on this device'
+      : requiresTouchToSign(me) ? 'this device signs only with a touch'
+        : !getDeviceTrust() ? 'this device is not confirmed' : null;
+    if (cannot || !me || !eudiHash) { for (const name of rest) ctx.skip(name, cannot ?? ''); return; }
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+    const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    const nestId = await deriveDeviceIdFromJwk(publicKeyJwk);
+    const post = (path: string, body: unknown, signal?: AbortSignal) => fetch(apiUrl(path), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+    });
+    const listed = async () => {
+      const snap = await readOwnClusterDevices();
+      if (snap.self !== 'listed') throw new Error(`Geräte-Liste nicht lesbar (${snap.self})`);
+      return snap.devices.find((d) => sameDeviceId(d.deviceId, nestId));
+    };
+    let linked = false;
+    try {
+      await ctx.step('link', async () => {
+        const timestamp = new Date().toISOString();
+        const signature = await signData({ keyType: 'jwk', privateKeyJwk }, nestId + 'identity_link' + eudiHash + timestamp);
+        const storage_proof = await signStorageVoucher(me, nestId, eudiHash);
+        linked = true;
+        const res = await post('/identity/link', {
+          eudi_hash: eudiHash, device_id: nestId, key_material: 'software', public_key_jwk: publicKeyJwk,
+          signature, timestamp, role: 'storage', storage_proof,
+        }, ctx.signal);
+        if (!res.ok) throw new Error(`das Probe-Nest ließ sich nicht verbinden (${res.status} ${(await res.text()).slice(0, 80)})`);
+        if (!(await listed())?.isStorageDevice) throw new Error('das Probe-Nest steht nicht als Nest in der Geräte-Liste');
+      });
+      await ctx.step('remove', async () => {
+        const { lock, remaining } = await signOffDevice({ deviceId: nestId, storage: true });
+        linked = false;
+        if (lock !== 'none') throw new Error(`für das Nest wurde eine Sperre verlangt (${lock})`);
+        if (remaining.some((d) => sameDeviceId(d.deviceId, nestId)) || await listed()) throw new Error('das Nest steht nach dem Entfernen noch in der Geräte-Liste');
+        if (removedNoteLockKey({ lockSignalSent: lockForNote(lock) }, true) !== 'settings.deviceRemovedNoteNoLock') throw new Error('der Hinweis verspricht oder vermisst eine Sperre');
+      });
+      await ctx.step('refused', async () => {
+        const filed = await reportDeviceRevoked(nestId);
+        if (filed !== 'foreign') throw new Error(`der Server antwortet auf die Sperre eines entfernten Nests mit ${filed} statt foreign`);
+      });
+      await ctx.step('note', async () => {
+        try {
+          noteDeviceRemoved(nestId, '[Testlauf] Nest', false);
+          await storeOpenLocks({ force: true });
+          const note = getRemovedDeviceNotes().find((n) => n.id === nestId);
+          if (!note) throw new Error('der Hinweis zum entfernten Nest fehlt');
+          if (note.lockSignalSent !== undefined) throw new Error('der Hinweis meldet weiter eine fehlende Sperre');
+        } finally {
+          dismissRemovedDeviceNote(nestId);
+        }
+      });
+    } finally {
+      if (linked) {
+        // The removal did not get there: the probe leaves by itself.
+        const timestamp = new Date().toISOString();
+        const signature = await signData({ keyType: 'jwk', privateKeyJwk }, nestId + 'identity_unlink' + eudiHash + nestId + timestamp);
+        await post('/identity/unlink', { eudi_hash: eudiHash, device_id: nestId, target_device_id: nestId, signature, timestamp, public_key_jwk: publicKeyJwk }).catch(() => null);
+      }
+      getNestByteTransport().forgetStandIn(nestId);
+    }
   },
 });
 
@@ -28187,6 +28285,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   rootNodeCalendar,
   nodePairingCode,
   nestTakeover,
+  nestRemoval,
   nestRefused,
   houseLineCheck,
   nodeFounding,

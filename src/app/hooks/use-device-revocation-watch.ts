@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
+import { storeOpenLocks } from "@/app/lib/removed-devices";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
 /**
@@ -28,6 +29,8 @@ export function useDeviceRevocationWatch(): void {
     const run = () => {
       void maybeCheckRevocation()
         .then(() => maybeCheckSuspension())
+        // 6931: and the locks this account still owes a removed device.
+        .then(() => storeOpenLocks())
         .catch(() => {});
     };
     run();

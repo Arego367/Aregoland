@@ -792,7 +792,6 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     if (out.kind === "failed") { setRemoveError(t("settings.deviceRemoveFailed")); return; }
     if (out.kind === "houses") { setRemoveError(t("settings.deviceRemoveHouseMoveFailed", { houses: out.houses.join(", ") })); return; }
     setRemoveOpen(false);
-    if (!out.flagsOk) showAppToast({ text: t("settings.deviceRemoveSignalFailed"), type: "warning" });
     if (out.nestsOpen > 0) showAppToast({ text: t("settings.deviceRemoveNestPendingTitle"), type: "danger" });
     onRemoved();
     // 1843r: a touch account confirms the new account key in the flow it began;
@@ -1184,7 +1183,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
               open={removeOpen}
               onOpenChange={(next) => { if (!next && !removing) setRemoveOpen(false); }}
               title={t("settings.deviceRemoveConfirmTitle")}
-              description={t("settings.deviceRemoveConfirmOther", { device: name })}
+              description={t("settings.deviceRemoveConfirmNest", { device: name })}
               confirmLabel={t("settings.deviceRemove")}
               cancelLabel={t("common.cancel")}
               variant="delete"
