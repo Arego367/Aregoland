@@ -16271,6 +16271,7 @@ const houseStorageAccess = scenarioOf({
       await ctx.step('manager-second', () => check.acceptsAsSecond(p, 'manager'));
       await ctx.step('withdrawn', () => check.withdrawnHere(p));
       await ctx.step('member', () => check.memberNever(p));
+      await ctx.step('claimed', () => check.claimedDevices(p));
     } finally {
       p.done();
     }

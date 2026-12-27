@@ -12338,7 +12338,8 @@
             "founder-second": "Zweites Gerät des Gründers nimmt eine Lösch-Anfrage an, die Datei ist am Speicher weg",
             "manager-second": "Zweites Gerät eines Verwalters nimmt eine Lösch-Anfrage an, die Datei ist am Speicher weg",
             "withdrawn": "Nach dem Entzug hat das zweite Gerät keinen Zugang, mit neuem Recht wieder",
-            "member": "Ein einfaches Mitglied fragt nicht danach und kann keinen Zugang unterschieben"
+            "member": "Ein einfaches Mitglied fragt nicht danach und kann keinen Zugang unterschieben",
+            "claimed": "Ein Mitglied, das fremde Geräte als eigene ausgibt, bekommt keinen Zugang"
           }
         },
         "settings": {

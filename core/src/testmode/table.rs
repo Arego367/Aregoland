@@ -496,7 +496,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.delete-offers", "house", &[], &["6.74", "10.7"], &["admin", "authorised", "founder", "founder-second", "second", "room", "trash"], None),
     row("house.delete-readers", "house", &[], &["6.74", "10.7"], &["sent", "snapshot", "kept", "old"], None),
     // 7107: the access to a house's storage lies on every device of the founder and the managers, goes when the right or the device goes, and accepting a delete request works on a second device.
-    row("house.storage-access", "house", &[], &["6.74", "10.7"], &["holders", "taken", "founder-second", "manager-second", "withdrawn", "member"], None),
+    row("house.storage-access", "house", &[], &["6.74", "10.7"], &["holders", "taken", "founder-second", "manager-second", "withdrawn", "member", "claimed"], None),
     row("house.counts", "house", &[], &["6.9", "0.26"], &["rooms", "words"], None),
     row("house.delete-stages", "house", &[], &["0.1.8", "6.2", "4.23", "6.50"], &["emoji", "template", "house", "contact", "chat"], None),
     // 6008f: the founder side on the core, made-up houses — age-level sets (6.49), a failed anchor kept and cleared (6.112), a hand-over without our approval refused and ordered (6.117). Nothing leaves the device.

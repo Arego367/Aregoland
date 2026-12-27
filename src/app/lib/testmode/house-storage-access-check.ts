@@ -5,17 +5,24 @@
  * A made-up house (made-up-house.ts) with a founder, a manager and a plain
  * member, each with a second device, and a made-up S3 storage. No key of the
  * others is known, so nothing is sent. What a founder's device would send here
- * is sealed for this device and goes through the real way in.
+ * is sealed for this device and goes through the real way in. Only `claimedDevices`
+ * has people with real keys: it is about what their signatures are worth.
  */
 import {
   applyIncomingSpaceFolderProviderSecret, asksForStorageAccess, forgetStorageAccess, getSpaceFolderProviderFullConfig, isEligibleBridgeRequester,
   noteGiven, storageAccessGone, storageHolderDeviceIds, type SpaceFolderProviderSecretMessage,
 } from '@/app/lib/space-cloud-folder-secret-sync';
+import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
+import { accountKeyCertPayload, getAccountKeyCertSig } from '@/app/lib/account-key-cert';
+import { houseRolesAsync, houseText as T } from '@/app/lib/core/house-core';
 import { encryptForRecipient } from '@/app/lib/cross-owner-crypto';
 import { isNativeHttpAvailable } from '@/app/lib/native/http';
 import { buildSpaceDirectAdapterByProvider, decideSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
 import { clearDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, type SpaceIndexFileDeleteRequestRecord } from '@/app/lib/space-cloud-index-sync';
+import { applyMemberDevices, computeBestMemberDevices, memberDevicesRules, type OwnMemberDevicesResult } from '@/app/lib/space-member-devices';
+import { applyRosterRoles } from '@/app/lib/space-role-signature';
+import { loadSpaces, mergeSpaceRoster, saveSpaces, type SpaceMember, type SpaceMemberDevices } from '@/app/lib/spaces-domain';
 import { dropMadeUpHouse, layMadeUpHouse, type MadeUpHouse } from '@/app/lib/testmode/made-up-house';
 
 const HOUSE = 'testlauf-speicherzugang-haus';
@@ -43,8 +50,8 @@ export function storageOpen(who: StorageWho): StorageProbe {
 
 const same = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
 const must = (ok: unknown, what: string) => { if (!ok) throw new Error(what); };
-const allow = (roles: string[], expiresAt = Date.now() + 3_600_000) =>
-  saveDelegationPolicy(HOUSE, { roles, issuedDeviceIds: [MANAGER], lastIssuedAt: new Date().toISOString(), expiresAt });
+const allow = (roles: string[], expiresAt = Date.now() + 3_600_000, manager = MANAGER) =>
+  saveDelegationPolicy(HOUSE, { roles, issuedDeviceIds: [manager], lastIssuedAt: new Date().toISOString(), expiresAt });
 
 /** This device founded the house; the manager's role is the only one with the right. */
 function asFounder(p: StorageProbe, how: { managerDevices?: string[]; managerRole?: string } = {}): void {
@@ -183,4 +190,114 @@ export async function memberNever(p: StorageProbe): Promise<void> {
   must(!(await asksForStorageAccess(HOUSE, p.who.deviceId)), 'ein einfaches Mitglied fragt nach dem Speicherzugang');
   asSecond(p, 'founder');
   must(!(await give(p, MEMBER)) && !config(p), 'ein einfaches Mitglied konnte einen Speicher unterschieben');
+}
+
+// ── a member that names other people's devices as its own ───────────────────
+
+interface Listed { deviceId: string; publicKeyJwk: JsonWebKey; accountKeyCert: string }
+interface Keys { publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey }
+/** A person with a real device key and a real account key. */
+interface Person extends Listed { device: Keys; account: Keys }
+
+const newKeys = async (): Promise<Keys> => exportKeyPairAsJWK(await generateIdentityKeyPair());
+const signedBy = (k: Keys, text: string) => signData({ keyType: 'jwk', privateKeyJwk: k.privateKeyJwk }, text);
+
+/** A new device; `of` = a further device of that person's account. */
+async function person(of?: Person): Promise<Person> {
+  const device = await newKeys();
+  const account = of?.account ?? await newKeys();
+  return {
+    device, account, deviceId: await deriveDeviceIdFromJwk(device.publicKeyJwk), publicKeyJwk: device.publicKeyJwk,
+    accountKeyCert: await signedBy(device, accountKeyCertPayload(account.publicKeyJwk)),
+  };
+}
+
+/** The device list `who` signs for this house, built by the app's own code; `lying` skips the look at the certificates a changed app would skip. */
+async function deviceList(who: Person, devices: Listed[], lying = false): Promise<SpaceMemberDevices> {
+  const made = await houseRolesAsync<OwnMemberDevicesResult>('ownMemberDevices', {
+    spaceId: T(HOUSE), memberId: T(who.deviceId), identityPublicKeyJwk: T(who.publicKeyJwk), accountKeyJwk: T(who.account.publicKeyJwk),
+    accountKeyCert: T(who.accountKeyCert), clusterIds: T(devices.map((d) => d.deviceId)), entries: T(devices.map((d) => [d.deviceId, d])),
+  }, {
+    ...memberDevicesRules,
+    sign: (canonical: string) => signedBy(who.account, canonical),
+    ...(lying ? { deviceCert: () => true } : {}),
+  });
+  if (made.status !== 'proof' || made.proof.devices.length !== devices.length) throw new Error('die Geräte-Liste für die Prüfung kam nicht zustande');
+  return made.proof;
+}
+
+/** What `from` sends as the house's members, taken in the way the inbox does (use-inbox-listener.ts); `known` = the members this device has already. */
+async function merged(p: StorageProbe, from: string, founder: string, known: SpaceMember[] | undefined, sent: SpaceMember[]): Promise<SpaceMember[]> {
+  const best = await computeBestMemberDevices(HOUSE, known, sent, Date.now(), from);
+  const roster = mergeSpaceRoster({ members: known, removedMembers: [] }, { members: sent, removedMembers: [] }, founder, p.who.deviceId, {
+    wakeSenderDeviceId: from, removalSenderDeviceId: from, removalSenderMay: false, addSenderDeviceId: from, addSenderMay: false, grantedAt: {},
+  });
+  const roles = applyRosterRoles(roster.members, { founderId: founder, bestGrants: new Map(), localById: new Map((known ?? []).map((m) => [m.deviceId, m])) });
+  return applyMemberDevices(roles, best, new Set(roster.removedMembers.map((t) => t.deviceId)));
+}
+
+/** The made-up house with `first` in front of everybody, after `first` sent its members with these lists. */
+async function afterSync(p: StorageProbe, house: MadeUpHouse, first: string, lists: Record<string, SpaceMemberDevices>): Promise<string[]> {
+  layMadeUpHouse(house);
+  const laid = loadSpaces().find((s) => s.id === HOUSE)?.members ?? [];
+  const known = [...laid.filter((m) => m.deviceId === first), ...laid.filter((m) => m.deviceId !== first)];
+  const sent = known.map((m) => (lists[m.deviceId] ? { ...m, memberDevices: lists[m.deviceId] } : m));
+  const members = await merged(p, first, house.founder ?? '', known, sent);
+  must(members.length === known.length && members[0]?.deviceId === first, 'nach dem Abgleich steht das Mitglied nicht mehr vorn');
+  must(saveSpaces(loadSpaces().map((s) => (s.id === HOUSE ? { ...s, members } : s))), 'das Prüf-Haus ließ sich nicht ablegen');
+  const firstTime = await merged(p, first, house.founder ?? '', undefined, sent);
+  const named = (list: SpaceMember[]) => (list.find((m) => m.deviceId === first)?.memberDevices?.devices ?? []).map((d) => d.deviceId);
+  must(same(named(members), named(firstTime)), 'beim ersten Abgleich eines Hauses gilt eine andere Geräte-Liste als später');
+  return named(members);
+}
+
+/**
+ * A plain member names the founder's and the manager's devices as its own, in
+ * a list it really signed. A device counts only with a certificate its own key
+ * made for that account, so the list is dropped whole: the member holds
+ * nothing, hands on nothing and withdraws nothing. An honest list of the same
+ * member, and the manager's, come through the same way in.
+ */
+export async function claimedDevices(p: StorageProbe): Promise<void> {
+  const me: Listed = { deviceId: p.who.deviceId, publicKeyJwk: p.who.publicKey, accountKeyCert: '' };
+  const [liar, manager, founder] = await Promise.all([person(), person(), person()]);
+  const [liarTwo, managerTwo] = await Promise.all([person(liar), person(manager)]);
+  const managers = await deviceList(manager, [managerTwo]);
+  const mine: MadeUpHouse = {
+    id: HOUSE, me: me.deviceId, role: 'founder', founder: me.deviceId,
+    others: [{ deviceId: manager.deviceId, role: 'admin' }, { deviceId: liar.deviceId }],
+  };
+  const theirs: MadeUpHouse = { id: HOUSE, me: me.deviceId, role: 'admin', authorised: true, founder: founder.deviceId, others: [{ deviceId: liar.deviceId }] };
+
+  const honest = await afterSync(p, mine, liar.deviceId, { [liar.deviceId]: await deviceList(liar, [liarTwo]) });
+  must(same(honest, [liarTwo.deviceId]), 'die ehrliche Geräte-Liste eines Mitglieds kommt nicht an');
+
+  /** The certificates a member can come by: made with its own key, with its own key under the other's name, copied from the other. */
+  const ways: Record<string, (d: Listed) => Listed> = {
+    'selbst unterschrieben': (d) => ({ ...d, accountKeyCert: liar.accountKeyCert }),
+    'mit eigenem Schlüssel': (d) => ({ deviceId: d.deviceId, publicKeyJwk: liar.publicKeyJwk, accountKeyCert: liar.accountKeyCert }),
+    'abgeschrieben': (d) => ({ ...d, accountKeyCert: d.accountKeyCert || getAccountKeyCertSig() || liar.accountKeyCert }),
+  };
+  for (const [how, claim] of Object.entries(ways)) {
+    const claims = (devices: Listed[]) => deviceList(liar, devices.map(claim), true);
+    // Here this device is the founder's: whom would it hand the access to?
+    let named = await afterSync(p, mine, liar.deviceId, { [liar.deviceId]: await claims([me, manager]), [manager.deviceId]: managers });
+    must(named.length === 0, `${how}: das Mitglied führt fremde Geräte als eigene`);
+    allow(['admin'], undefined, manager.deviceId);
+    const now = storageHolderDeviceIds(HOUSE);
+    must(same(now, [me.deviceId, manager.deviceId, managerTwo.deviceId]), `${how}: den Zugang bekämen ${now.length} Geräte, nicht die drei von Gründer und Verwalter`);
+    must(!isEligibleBridgeRequester(HOUSE, liar.deviceId, me.deviceId), `${how}: das Mitglied bekäme den Zugang auf Anfrage`);
+    clearDelegationPolicy(HOUSE);
+    // Here it is a manager's: whose word on the access does it take?
+    forgetStorageAccess(HOUSE);
+    named = await afterSync(p, theirs, liar.deviceId, { [liar.deviceId]: await claims([founder, me]) });
+    must(named.length === 0, `${how}: das Mitglied führt das Gerät des Gründers als eigenes`);
+    must(!(await give(p, liar.deviceId)) && !config(p), `${how}: das Mitglied konnte einen Speicher unterschieben`);
+    must(await give(p, founder.deviceId) && config(p), 'der Speicherzugang vom Gründer kam nicht an');
+    const withdrawn = { ...route(p), op: 'remove' as const, withdrawn: true as const };
+    await arrives(p, withdrawn, liar.deviceId);
+    must(config(p), `${how}: das Mitglied konnte den Zugang entziehen`);
+    await arrives(p, withdrawn, founder.deviceId);
+    must(!config(p), 'der Gründer konnte den Zugang nicht entziehen');
+  }
 }
