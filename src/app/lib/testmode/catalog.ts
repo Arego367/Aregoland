@@ -16894,6 +16894,12 @@ const dialogCentre = scenarioOf({
           if (window.innerHeight - pushed >= 110 && r.top < pushed - 1) {
             throw new Error(`das Blatt beginnt bei ${Math.round(r.top)}, zu sehen ist erst ab ${pushed}`);
           }
+          // 6911: the app itself follows too; its header used to stay above the screen.
+          const shell = document.body.getBoundingClientRect();
+          const end = window.innerHeight - px('--kb-inset');
+          if (Math.abs(shell.top - pushed) > 2 || Math.abs(shell.bottom - end) > 2) {
+            throw new Error(`die App steht bei ${Math.round(shell.top)}–${Math.round(shell.bottom)}, zu sehen ist ${pushed}–${Math.round(end)}`);
+          }
         } finally {
           if (before) html.style.setProperty('--vv-top', before);
           else html.style.removeProperty('--vv-top');

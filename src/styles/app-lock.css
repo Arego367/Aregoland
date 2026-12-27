@@ -31,8 +31,9 @@ html {
 
   /* 6882k: The upper edge of the visible area, for everything fixed to the window:
      below the banner row, and never above where a swipe with the keyboard open has
-     pushed the visible area to (`--vv-top`, also `keyboard-inset.ts`). */
-  --visible-top: max(var(--banner-row-bottom, 0px), var(--vv-top, 0px));
+     pushed the visible area to (`--vv-top`, also `keyboard-inset.ts`). The row moves
+     along with the shell (6911, `body` below), so the two add up. */
+  --visible-top: calc(var(--banner-row-bottom, 0px) + var(--vv-top, 0px));
 }
 
 body {
@@ -55,8 +56,14 @@ body {
      top+bottom+height wird `bottom` verworfen), darum genügt die eine Zeile.
      Blätter und Dialoge hängen NICHT mit drin: sie sind `position: fixed` und
      beziehen sich damit auf die Layout-Fläche, nicht auf den Body — die rechnen
-     `--kb-inset` selbst ein (`ui/AppDialog.tsx`). */
-  height: calc(100% - var(--kb-inset, 0px));
+     `--kb-inset` selbst ein (`ui/AppDialog.tsx`).
+     6911: and the shell STARTS where the visible area starts. With the keyboard open
+     the phone can push that area down the page (a swipe past the end of a list, the
+     field brought into view); the shell then ended at the keyboard but still began at
+     the top of the page, and its header lay above the screen, under the status bar.
+     `top` stands after `inset` and wins. */
+  top: var(--vv-top, 0px);
+  height: calc(100% - var(--kb-inset, 0px) - var(--vv-top, 0px));
   overflow: hidden;
   /* 1966af: dieselbe Überlegung wie bei `#root` unten — abschneiden, nie rollen. */
   overflow: clip;

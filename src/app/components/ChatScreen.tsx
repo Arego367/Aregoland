@@ -544,6 +544,17 @@ const isPairRoom = (roomId: string) => roomId.includes(':');
 const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), signs: new Map(), bytesGone: new Set(), nextChangeAt: null };
 
 
+/**
+ * 6911: the input never grows past the room the page has. At the largest text with the
+ * keyboard and a banner open, five lines were taller than that: the input ran below the
+ * keyboard, the phone pushed the page up to show the caret, and the header went under the
+ * status bar. Taken off the window: keyboard, banner row (or status bar), system bar,
+ * header (4rem), the input's own frame and a strip of the conversation (4.5rem) — and the
+ * reply or edit bar (4.5rem). Never below one line; the field scrolls inside.
+ */
+const COMPOSER_CAP = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inset,0px)_-_var(--vv-top,0px)_-_max(var(--banner-row-bottom,0px),env(safe-area-inset-top,0px))_-_env(safe-area-inset-bottom,0px)_-_8.5rem))]';
+const COMPOSER_CAP_WITH_BAR = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inset,0px)_-_var(--vv-top,0px)_-_max(var(--banner-row-bottom,0px),env(safe-area-inset-top,0px))_-_env(safe-area-inset-bottom,0px)_-_13rem))]';
+
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
@@ -3696,7 +3707,7 @@ export default function ChatScreen({
                   pressed: showEmojiPicker,
                   side: 'start',
                 }]}
-                className="flex-1"
+                className={`flex-1 ${replyTo || editingMessageId ? COMPOSER_CAP_WITH_BAR : COMPOSER_CAP}`}
               />
 
               {inputText.trim() ? (

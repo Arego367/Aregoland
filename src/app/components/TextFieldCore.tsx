@@ -477,7 +477,10 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     const border =
       (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
     const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
-    const max = lineHeightOf(style) * maxRows + padding + border;
+    // 6911: a page may cap the field in px too (`max-h-*`): with the keyboard open and
+    // the largest text, `maxRows` lines alone can be taller than the room left.
+    const cap = parseFloat(style.maxHeight);
+    const max = Math.min(lineHeightOf(style) * maxRows + padding + border, cap > 0 ? cap : Infinity);
     area.style.height = "auto";
     const needed = area.scrollHeight + border;
     area.style.height = `${Math.min(needed, max)}px`;
@@ -490,7 +493,20 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
   useEffect(() => {
     if (form !== "multiline") return;
     window.addEventListener("resize", grow);
-    return () => window.removeEventListener("resize", grow);
+    // 6911: the keyboard changes a cap built on `--kb-inset`, which is written one
+    // frame after this event (`keyboard-inset.ts`) — so measure in the frame after that.
+    const vv = window.visualViewport;
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(grow); });
+    };
+    vv?.addEventListener("resize", later);
+    return () => {
+      window.removeEventListener("resize", grow);
+      vv?.removeEventListener("resize", later);
+      cancelAnimationFrame(frame);
+    };
   }, [form, grow]);
 
   // Der Fehler ersetzt die Hilfszeile (zwei Zeilen übereinander wären doppelt

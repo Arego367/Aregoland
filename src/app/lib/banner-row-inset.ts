@@ -30,7 +30,7 @@
 /** Name of the CSS variable. Whoever reads it finds it here — not by guessing. */
 export const BANNER_ROW_BOTTOM_VAR = "--banner-row-bottom";
 
-/** Written by `BannerRow` — the row's lower edge in window px, 0 while it is empty. */
+/** Written by `BannerRow` — the row's lower edge in px from the shell's top edge, 0 while it is empty. */
 export function writeBannerRowBottom(px: number): void {
   if (typeof document === "undefined") return;
   const value = Math.max(0, Math.ceil(px));
@@ -38,7 +38,7 @@ export function writeBannerRowBottom(px: number): void {
   else document.documentElement.style.setProperty(BANNER_ROW_BOTTOM_VAR, `${value}px`);
 }
 
-/** The row's lower edge in window px — 0 while no banner stands. */
+/** The row's lower edge in px from the shell's top edge — 0 while no banner stands. */
 export function bannerRowBottom(): number {
   if (typeof document === "undefined") return 0;
   const n = Number.parseFloat(document.documentElement.style.getPropertyValue(BANNER_ROW_BOTTOM_VAR));

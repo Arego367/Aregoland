@@ -255,7 +255,9 @@ export default function BannerRow({ children }: { children: ReactNode }) {
     if (!row) return;
     const write = () => {
       const r = row.getBoundingClientRect();
-      writeBannerRowBottom(r.height > 0 ? r.bottom : 0);
+      // 6911: from the shell's own top edge — the shell follows the visible area
+      // while the keyboard is open (`--vv-top`), and `--visible-top` adds that.
+      writeBannerRowBottom(r.height > 0 ? r.bottom - document.body.getBoundingClientRect().top : 0);
     };
     write();
     const observer = new ResizeObserver(write);
