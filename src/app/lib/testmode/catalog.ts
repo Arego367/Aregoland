@@ -146,6 +146,7 @@ import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature, verifyData
 import { linkVaultDevice, unlinkVaultDevice } from '@/app/lib/passwords/vault-device-api';
 import { encryptStringWithCode } from '@/app/lib/short-code-crypto';
 import { getDeviceTrust } from '@/app/auth/device-trust';
+import { checkLockButton } from '@/app/lib/testmode/lock-button-check';
 import { lockFilingOf, reportDeviceRevoked } from '@/app/auth/device-revocation';
 import { lockForNote, signOffDevice } from '@/app/lib/device-removal';
 import { dismissRemovedDeviceNote, getRemovedDeviceNotes, noteDeviceRemoved, removedNoteLockKey, storeOpenLocks } from '@/app/lib/removed-devices';
@@ -14148,7 +14149,9 @@ const nodePairingCode = scenarioOf({
  *    answer every Nest removal got before and showed as a lost connection;
  *  - `note`: a note of before 6931 („lock missing") is put right by the filing
  *    of the open locks and carries the sentence for a device without a lock;
- *  - `reasons`: only an answer that says „not now" counts as `offline`.
+ *  - `reasons`: only an answer that says „not now" counts as `offline`;
+ *  - `button` (6931e): „Sperre nachholen" on a made-up fingerprint device, with
+ *    each of the five answers (`lock-button-check.ts`).
  */
 const nestRemoval = scenarioOf({
   id: 'connection.nest-removal',
@@ -14166,6 +14169,7 @@ const nestRemoval = scenarioOf({
     });
     const me = loadIdentity();
     const eudiHash = getEudiHash();
+    await ctx.step('button', () => checkLockButton(ctx.signal));
     const rest = ['link', 'remove', 'refused', 'note'];
     const cannot = !me || !eudiHash ? 'no account anchor on this device'
       : requiresTouchToSign(me) ? 'this device signs only with a touch'
@@ -14202,7 +14206,7 @@ const nestRemoval = scenarioOf({
         linked = false;
         if (lock !== 'none') throw new Error(`für das Nest wurde eine Sperre verlangt (${lock})`);
         if (remaining.some((d) => sameDeviceId(d.deviceId, nestId)) || await listed()) throw new Error('das Nest steht nach dem Entfernen noch in der Geräte-Liste');
-        if (removedNoteLockKey({ lockSignalSent: lockForNote(lock) }, true) !== 'settings.deviceRemovedNoteNoLock') throw new Error('der Hinweis verspricht oder vermisst eine Sperre');
+        if (removedNoteLockKey({ lockSignalSent: lockForNote(lock) }, null) !== 'settings.deviceRemovedNoteNoLock') throw new Error('der Hinweis verspricht oder vermisst eine Sperre');
       });
       await ctx.step('refused', async () => {
         const filed = await reportDeviceRevoked(nestId);

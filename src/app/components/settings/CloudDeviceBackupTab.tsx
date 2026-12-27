@@ -24,7 +24,7 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, ShieldOff, AlertTriangle, UserX, PowerOff, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
+import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, AlertTriangle, UserX, PowerOff, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
@@ -75,13 +75,7 @@ import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT, loadOwnLinkedDeviceId
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { isDeviceUnlisted, DEVICE_UNLISTED_EVENT } from "@/app/lib/device-unlisted";
-import {
-  getRemovedDeviceNotes,
-  dismissRemovedDeviceNote,
-  REMOVED_DEVICES_CHANGED_EVENT,
-  lockStillComes,
-  removedNoteLockKey,
-} from "@/app/lib/removed-devices";
+import { getRemovedDeviceNotes } from "@/app/lib/removed-devices";
 import {
   getSuspendedDeviceNotes,
   noteDeviceSuspended,
@@ -115,6 +109,7 @@ import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import StatusCard from "../StatusCard";
+import RemovedDeviceNotes from "./RemovedDeviceNotes";
 import KeyRotationPendingCard from "./KeyRotationPendingCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
@@ -286,14 +281,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     const handler = () => setUnlisted(isDeviceUnlisted());
     window.addEventListener(DEVICE_UNLISTED_EVENT, handler);
     return () => window.removeEventListener(DEVICE_UNLISTED_EVENT, handler);
-  }, []);
-  // 1029 (S6): Notizen über entfernte Geräte. Sie reisen P2P mit — deshalb auch
-  // auf das Änderungs-Ereignis hören und nicht nur einmal beim Öffnen lesen.
-  const [removedNotes, setRemovedNotes] = useState(() => getRemovedDeviceNotes());
-  useEffect(() => {
-    const handler = () => setRemovedNotes(getRemovedDeviceNotes());
-    window.addEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
-    return () => window.removeEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
   }, []);
   // 1531 (S6): Geräte, bei denen der frische Abgleich-Schlüssel nach einem
   // Entfernen noch aussteht. Der Wechsel geschieht NICHT überall sofort — er
@@ -476,7 +463,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         return;
       }
       secretRotated = true;
-      if (out.lockOpen) setError(t(out.lockOpen === 'offline' ? 'settings.deviceRemoveLockOffline' : 'settings.deviceRemoveLockMissing'));
+      // 6931e: the note under it says the same and changes with the lock — the
+      // red line only where the note could not be saved.
+      if (out.lockOpen && !getRemovedDeviceNotes().some((n) => sameDeviceId(n.id, device.deviceId))) setError(t(out.lockOpen === 'offline' ? 'settings.deviceRemoveLockOffline' : 'settings.deviceRemoveLockMissing'));
       await refresh();
       rotated = out.keyRotated;
     } catch {
@@ -1193,35 +1182,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               nicht nur auf dem, an dem jemand es ausgelöst hat — sonst wäre das
               Verschwinden aus der Liste ein stiller Zustandswechsel. Bleibt
               stehen, bis der Nutzer sie wegklickt, längstens zwei Wochen. */}
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-          <LiveRegion tone="polite" className="space-y-6">
-            {removedNotes.map((note) => (
-              <div key={note.id}>
-                <StatusCard
-                  tone="warning"
-                  icon={<ShieldOff size={20} aria-hidden="true" />}
-                  title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  description={[
-                    // 1843r: nur, wo der Schlüssel-Wechsel wirklich lief.
-                    ...(note.keyRotated ? [t('settings.deviceRemovedNoteKeyRotated')] : []),
-                    t(removedNoteLockKey(note, lockStillComes(note))),
-                  ].join(' ')}
-                  // 6931: not to be dismissed while the lock still comes — the
-                  // note is what the lock is filed from.
-                  action={lockStillComes(note) ? undefined : (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => dismissRemovedDeviceNote(note.id)}
-                      aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                    >
-                      {t('settings.deviceRemovedNoteDismiss')}
-                    </Button>
-                  )}
-                />
-              </div>
-            ))}
-          </LiveRegion>
+          <RemovedDeviceNotes />
 
           {/* 1531 (S6): „Der Schlüssel-Wechsel steht noch aus." Steht NUR auf dem
               Gerät, an dem entfernt wurde — nur dort liegt die Pendenz, und nur

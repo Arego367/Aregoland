@@ -83,7 +83,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5357: the Nest take-over by code — reads only, nothing signed off.
     row("connection.nest-takeover", "connection", &[], &["10.87"], &["rule", "foreign", "own"], None),
     // 6931: a throwaway Nest leaves the account without a lock; no secret rotated.
-    row("connection.nest-removal", "connection", &[], &["10.66", "2.7.11"], &["reasons", "link", "remove", "refused", "note"], None),
+    row("connection.nest-removal", "connection", &[], &["10.66", "2.7.11"], &["reasons", "button", "link", "remove", "refused", "note"], None),
     // 6606: a thrown Nest call — answers below CORS → refused, nothing answers → unreachable (10.25); stand-in addresses, no token.
     row("connection.nest-refused", "connection", &[], &["10.25"], &["rule", "refused", "unreachable", "texts"], None),
     // 5582: a node's house line address counts only as its granted key signed it.

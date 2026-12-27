@@ -25,7 +25,7 @@ import { localKey } from "@/app/lib/local-store";
 import { actCard, CoreCard } from "@/app/lib/core/app-core";
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { getDeviceTrust } from "@/app/auth/device-trust";
-import { reportDeviceRevoked } from "@/app/auth/device-revocation";
+import { reportDeviceRevoked, type LockFiling } from "@/app/auth/device-revocation";
 
 const STORAGE_KEY = localKey("aregoland_removed_devices", { travels: "pot", pot: "removed_device" });
 const POT_REMOVED_DEVICE = definePot<RemovedDeviceNote>("removed_device");
@@ -95,20 +95,32 @@ export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent
   syncUpsert(POT_REMOVED_DEVICE, JSON.parse(out.note) as RemovedDeviceNote);
 }
 
-/**
- * 6931: the sentence of a note about the lock. `selfStoring`: this device files
- * a missing lock by itself (`storeOpenLocks`) — only then the note says so.
- */
-export function removedNoteLockKey(note: Pick<RemovedDeviceNote, "lockSignalSent">, selfStoring: boolean): string {
-  if (note.lockSignalSent === undefined) return "settings.deviceRemovedNoteNoLock";
-  if (note.lockSignalSent) return "settings.deviceRemovedNoteDesc";
-  return selfStoring ? "settings.deviceRemovedNoteLockPending" : "settings.deviceRemovedNoteLockMissing";
+/** How this device signs — confirmed at all, and with a fingerprint each time? */
+export interface LockSigner { trusted: boolean; touch: boolean }
+
+function ownSigner(): LockSigner {
+  const me = loadIdentity();
+  return { trusted: getDeviceTrust() && !!me?.publicKeyJwk, touch: requiresTouchToSign(me) };
 }
 
-/** Does this device file missing locks by itself — confirmed, and signing without a fingerprint? */
-function storesOpenLocks(): boolean {
-  const me = loadIdentity();
-  return getDeviceTrust() && !!me?.publicKeyJwk && !requiresTouchToSign(me);
+/**
+ * How a missing lock still gets to the server from this device: `self` — filed
+ * without asking (`storeOpenLocks`); `touch` — by the button, with one
+ * fingerprint (6931e); `null` — not from here, or none is missing.
+ */
+export type LockWay = "self" | "touch" | null;
+export function lockWayOf(note: Pick<RemovedDeviceNote, "id" | "lockSignalSent">, signer: LockSigner = ownSigner()): LockWay {
+  if (note.lockSignalSent !== false || !signer.trusted || refusedLocks.has(note.id)) return null;
+  return signer.touch ? "touch" : "self";
+}
+
+/** 6931: the sentence of a note about the lock. */
+export function removedNoteLockKey(note: Pick<RemovedDeviceNote, "lockSignalSent">, way: LockWay): string {
+  if (note.lockSignalSent === undefined) return "settings.deviceRemovedNoteNoLock";
+  if (note.lockSignalSent) return "settings.deviceRemovedNoteDesc";
+  return way === "self" ? "settings.deviceRemovedNoteLockPending"
+    : way === "touch" ? "settings.deviceRemovedNoteLockTouch"
+      : "settings.deviceRemovedNoteLockMissing";
 }
 
 const OPEN_LOCK_GAP_MS = 60_000;
@@ -116,9 +128,20 @@ let openLocksAt = 0;
 /** Refused for good in this run of the app — asking again changes nothing. */
 const refusedLocks = new Set<string>();
 
-/** Is the lock of this note missing and will this device still file it? */
-export function lockStillComes(note: Pick<RemovedDeviceNote, "id" | "lockSignalSent">): boolean {
-  return note.lockSignalSent === false && storesOpenLocks() && !refusedLocks.has(note.id);
+/**
+ * Files the missing lock of one note and puts the note right by the answer. A
+ * note dismissed or settled by another own device meanwhile is left as it is.
+ */
+export async function fileOpenLock(deviceId: string, file: (id: string) => Promise<LockFiling> = reportDeviceRevoked): Promise<LockFiling> {
+  const filed = await file(deviceId);
+  if (filed === "stored" || filed === "foreign") {
+    const open = getRemovedDeviceNotes().find((x) => x.id === deviceId && x.lockSignalSent === false);
+    if (open) noteDeviceRemoved(open.id, open.name, filed === "stored" ? true : undefined, open.keyRotated);
+  } else if (filed === "refused") {
+    refusedLocks.add(deviceId);
+    emitChanged(); // the note no longer says that the lock still comes
+  }
+  return filed;
 }
 
 /**
@@ -130,21 +153,15 @@ export function lockStillComes(note: Pick<RemovedDeviceNote, "id" | "lockSignalS
  * removed device for is about a Nest (before 6931 noted as „lock missing").
  */
 export async function storeOpenLocks(opts: { force?: boolean } = {}): Promise<void> {
-  if ((!opts.force && Date.now() - openLocksAt < OPEN_LOCK_GAP_MS) || !storesOpenLocks()) return;
-  const open = getRemovedDeviceNotes().filter(lockStillComes);
+  if (!opts.force && Date.now() - openLocksAt < OPEN_LOCK_GAP_MS) return;
+  const signer = ownSigner();
+  if (!signer.trusted || signer.touch) return;
+  const open = getRemovedDeviceNotes().filter((n) => lockWayOf(n, signer) === "self");
   if (!open.length) return;
   openLocksAt = Date.now();
   for (const n of open) {
-    const filed = await reportDeviceRevoked(n.id);
-    if (filed === "offline") return;
-    if (filed === "stored" || filed === "foreign") {
-      // Dismissed or already settled by another device meanwhile: leave it so.
-      if (!getRemovedDeviceNotes().some((x) => x.id === n.id && x.lockSignalSent === false)) continue;
-      noteDeviceRemoved(n.id, n.name, filed === "stored" ? true : undefined, n.keyRotated);
-    } else {
-      refusedLocks.add(n.id);
-      emitChanged(); // the note no longer says that the lock still comes
-    }
+    const filed = await fileOpenLock(n.id);
+    if (filed === "offline" || filed === "unsigned") return;
   }
 }
 
