@@ -756,8 +756,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.drag", "calendar", &[], &["5.35"], &["target", "series"], None),
     // 4477acn: what a new appointment starts with (5.4.3, the core's part `events` `formDefaults`), the stored defaults put back.
     row("calendar.form-defaults", "calendar", &[], &["5.4"], &["built-in", "kept"], None),
-    // 4477aeq: what the card of the full storage over Alltag listens to, one refused time block (0.48).
-    row("calendar.storage-full", "calendar", &[], &["0.48", "5.4"], &["list", "state"], None),
+    // 4477aeq: what the card of the full storage over Alltag listens to, one refused time block, and its short form (0.48).
+    row("calendar.storage-full", "calendar", &[], &["0.48", "5.4"], &["list", "state", "short"], None),
     // 4477hg: what the search of Alltag finds and on which day a hit stands (5.22, the core's part `frame` `search`), example appointments only.
     row("calendar.search", "calendar", &[], &["5.22"], &["text", "range", "filters"], None),
     // 5808: the week-plan help (5.63): week days, the handled marker and when the impulse is due (example weeks only), the dialog's texts.
