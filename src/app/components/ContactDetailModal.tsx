@@ -931,12 +931,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                     disabled={!!insertingChildId || !trusted}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
                     aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
+                    aria-describedby={already ? `insert-at-child-already-${child.childId}` : undefined}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
                       <span className="font-medium truncate">{childLabel(child)}</span>
                       {already && (
-                        <Badge className="shrink-0">{t('contactDetail.insertAtChildAlready')}</Badge>
+                        <span id={`insert-at-child-already-${child.childId}`} className="shrink-0 inline-flex"><Badge>{t('contactDetail.insertAtChildAlready')}</Badge></span>
                       )}
                     </span>
                     {busy
