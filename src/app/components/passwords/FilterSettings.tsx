@@ -181,7 +181,6 @@ export function FilterSection({
   const labels = useBuiltinLabels();
   const [editing, setEditing] = useState<{ filter: VaultFilter | null } | null>(null);
   const existing = useMemo(() => new Set([...entries.map((e) => e.id), ...cards.map((c) => c.id)]), [entries, cards]);
-  const shownBuiltin = BUILTIN_FILTERS.filter((f) => f === "all" || !menu.hidden.includes(f)).length;
   const own = [...filters].sort((a, b) => a.name.localeCompare(b.name, i18n.language));
 
   return (
@@ -189,7 +188,6 @@ export function FilterSection({
       <CollapsibleSection
         variant="card"
         title={t("passwords.filterSectionTitle")}
-        subtitle={t("passwords.filterSectionSummary", { builtin: shownBuiltin, own: filters.length })}
         leading={<SectionTile icon={ListFilter} tone="blue" />}
         isOpen={isOpen}
         onToggle={onToggle}

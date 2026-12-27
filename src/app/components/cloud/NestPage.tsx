@@ -1015,7 +1015,6 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           <CollapsibleSection
             variant="card"
             title={t("cloud.nestPage.settings")}
-            subtitle={t("cloud.nestPage.settingsSubtitle")}
             leading={<SectionTile icon={SlidersHorizontal} tone="amber" />}
             isOpen={settingsOpen}
             onToggle={() => setSettingsOpen((o) => !o)}
@@ -1202,12 +1201,12 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             <CollapsibleSection
               variant="card"
               title={t("cloud.nestPage.relayTitle")}
-              subtitle={relay.state === "pending" ? t("cloud.nestPage.relayPending") : relay.state === "yes" ? t("cloud.nestPage.relayYes") : t("cloud.nestPage.relayNo")}
               leading={<SectionTile icon={PhoneCall} tone="green" />}
               isOpen={relayOpen}
               onToggle={() => setRelayOpen((o) => !o)}
             >
               <div className="p-3 space-y-3" data-nest-relay={relay.state}>
+                <p className="text-sm font-medium text-fg px-1">{relay.state === "pending" ? t("cloud.nestPage.relayPending") : relay.state === "yes" ? t("cloud.nestPage.relayYes") : t("cloud.nestPage.relayNo")}</p>
                 <LiveRegion tone="polite">
                   {relay.error && (
                     <NoticeBox tone="warning">
@@ -1294,13 +1293,13 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
             <CollapsibleSection
               variant="card"
               title={t("cloud.nestPage.contentTitle")}
-              subtitle={t("cloud.nestPage.contentSubtitle", { size: formatStorage(nestFileBytes(settings)) })}
               leading={<SectionTile icon={FolderOpen} tone="violet" />}
               isOpen={contentOpen}
               onToggle={() => setContentOpen((o) => !o)}
             >
               <div className="p-3 space-y-2">
                 <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.contentIntro")}</p>
+                <p className="text-xs text-fg-muted px-1">{t("cloud.nestPage.contentSubtitle", { size: formatStorage(nestFileBytes(settings)) })}</p>
                 <ul className="divide-y divide-line">
                   <ContentRow icon={User} tone="violet" title={t("cloud.nestPage.rowProfile")} line={t("cloud.nestPage.rowProfileLine")} />
                   <ContentRow icon={Users} tone="teal" title={t("cloud.nestPage.rowPeople")} line={t("cloud.nestPage.rowPeopleLine")} />
@@ -1426,7 +1425,6 @@ function NestFolderCard({ nestUrl }: { nestUrl: string }) {
     <CollapsibleSection
       variant="card"
       title={t("cloud.nestPage.foldersTitle")}
-      subtitle={t("cloud.nestPage.foldersSubtitle", { count: on.length, size: formatStorage(here) })}
       leading={<SectionTile icon={Monitor} tone="cyan" />}
       isOpen={open}
       onToggle={() => setOpen((o) => !o)}

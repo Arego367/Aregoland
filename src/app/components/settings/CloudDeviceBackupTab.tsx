@@ -1313,7 +1313,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           <CollapsibleSection
             variant="card"
             title={t('settings.transferCardTitle')}
-            subtitle={t('settings.transferCardSubtitle')}
             leading={<SectionTile icon={Gauge} tone="cyan" />}
             isOpen={openSection === 'transfer'}
             onToggle={() => toggleSection('transfer')}

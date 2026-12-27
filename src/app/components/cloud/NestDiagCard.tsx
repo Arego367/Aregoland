@@ -32,7 +32,7 @@ import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import InlineError from "../InlineError";
 import SectionTile from "../SectionTile";
-import { diagGroups, diagSubtitle, nestDiagText, type NestDiagRow } from "./nest-state";
+import { diagGroups, nestDiagText, type NestDiagRow } from "./nest-state";
 
 const ROW_ICONS: Record<string, LucideIcon> = {
   up: Clock, restart: Power, server: ShieldCheck, aregoland: Link2, address: Server, reported: MapPin,
@@ -88,7 +88,6 @@ export default function NestDiagCard({ nestUrl, route, formatStorage }: {
     <CollapsibleSection
       variant="card"
       title={t("cloud.nestPage.diagTitle")}
-      subtitle={diagSubtitle(diag, t)}
       leading={<SectionTile icon={Stethoscope} tone="cyan" />}
       isOpen={open}
       onToggle={() => setOpen((o) => !o)}

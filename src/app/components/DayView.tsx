@@ -1573,7 +1573,6 @@ function EventsSection({
     <CollapsibleSection
       variant="card"
       title={t("day.eventsTitle")}
-      subtitle={t("day.eventsCount", { count })}
       leading={<CalendarDays size={18} className="text-icon-violet" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={handleAccordionToggle}
@@ -1746,7 +1745,6 @@ function MealsSection({
     <CollapsibleSection
       variant="card"
       title={t("day.mealsTitle")}
-      subtitle={cooking.use ? t("day.mealsCountFromWeek", { count }) : t("day.mealsCount", { count })}
       leading={<Utensils size={18} className="text-icon-amber" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={handleAccordionToggle}
@@ -1922,7 +1920,6 @@ export function ListsSection({
     <CollapsibleSection
       variant="card"
       title={t("day.listsTitle")}
-      subtitle={t("day.listsCount", { count })}
       leading={<ListChecks size={18} className="text-warning" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={handleAccordionToggle}
@@ -2131,7 +2128,6 @@ function FromSpacesSection({
     <CollapsibleSection
       variant="card"
       title={t("day.fromSpacesTitle")}
-      subtitle={t("day.bubbleCount", { open: openCount, total: items.length })}
       leading={<Building2 size={18} className="text-icon-teal" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={toggleExpanded}
@@ -2169,7 +2165,6 @@ export function ChildFromSpacesSection({
     <CollapsibleSection
       variant="card"
       title={t("day.fromSpacesChildTitle", { name: bundle.child.displayName })}
-      subtitle={t("day.fromSpacesChildCount", { count: bundle.items.length })}
       leading={<Building2 size={18} className="text-icon-violet" aria-hidden="true" />}
       isOpen={expanded}
       onToggle={toggleExpanded}
@@ -2412,7 +2407,6 @@ function ContainerBubble({
   onDeleteRevokedTask,
   onCreateEntry,
   createEntryLabel,
-  subtitleOverride,
   emptyLabel,
   maxOpenItems,
   revealItemId,
@@ -2472,9 +2466,6 @@ function ContainerBubble({
   title: string;
   icon: React.ReactNode;
   items: Task[];
-  /** Ersetzt den „X offen · Y insgesamt"-Untertitel (z.B. „0 Listen" für die
-   *  leere Listen-Karte, 477). */
-  subtitleOverride?: string;
   /** Ersetzt den Standard-Leertext `day.bubbleEmpty` (z.B. Listen-Hinweis, 477). */
   emptyLabel?: string;
   /** Anzeige-Deckel für OFFENE Items (803): es werden höchstens so viele offene
@@ -2961,8 +2952,7 @@ function ContainerBubble({
             <span className="flex-1 min-w-0">
               <span className="block text-sm font-semibold text-fg truncate">{title}</span>
               <span className="block text-xs text-fg-muted">
-                {subtitleOverride ??
-                  t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
+                {t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
               </span>
             </span>
           </div>
@@ -3048,10 +3038,6 @@ function ContainerBubble({
       variant="card"
       leading={icon}
       title={title}
-      subtitle={
-        subtitleOverride ??
-        t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })
-      }
       isOpen={expanded}
       onToggle={handleAccordionToggle}
       headerEnd={
@@ -3068,6 +3054,10 @@ function ContainerBubble({
         ) : undefined
       }
     >
+      {/* 6972: the list caps and scrolls, so the count is said here. */}
+      <p className="px-4 pt-3 text-xs text-fg-muted">
+        {t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
+      </p>
       {bodyContent}
     </CollapsibleSection>
   );

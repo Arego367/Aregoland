@@ -617,14 +617,18 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
           const names = c.haeuser.map((h) => h.name);
           // 3301 (U5): a profile that left its Haus says so until it is used again.
           const left = !inHaus && !!c.leftAt;
-          const subtitle = inHaus
+          // 3301 (U1b): a swap of this profile that waits for its Haus, or
+          // that the Haus refused — it is what the card says first.
+          const swapOf = view.pending.find((p) => (p.toIdentityId === c.id) || (p.toIdentityId === null && c.haeuser.some((h) => h.id === p.spaceId)));
+          // Where the profile stands — said by the status below, except where a
+          // swap, „hidden" or the date of leaving is what the status says (6972).
+          const place = !swapOf && !c.hidden && !(left && c.leftPlace)
+            ? null
+            : inHaus
             ? t("ownProfiles.subHaus", { haus: names.join(", ") })
             : left
             ? (c.leftPlace ? t("ownProfiles.subLeftPlace", { haus: c.leftPlace }) : t("ownProfiles.subLeft"))
             : t("ownProfiles.subReady");
-          // 3301 (U1b): a swap of this profile that waits for its Haus, or
-          // that the Haus refused — it is what the card says first.
-          const swapOf = view.pending.find((p) => (p.toIdentityId === c.id) || (p.toIdentityId === null && c.haeuser.some((h) => h.id === p.spaceId)));
           const swapHaus = swapOf ? nameOfSpace(swapOf.spaceId) : "";
           const status = swapOf?.refused
             ? {
@@ -661,13 +665,13 @@ export default function OwnProfilesSection({ onOpenHelp }: { onOpenHelp?: () => 
               key={c.id}
               variant="card"
               title={c.nickname}
-              subtitle={subtitle}
               leading={<SectionTile icon={c.hidden ? EyeOff : inHaus ? Home : User} tone={c.hidden ? "violet" : inHaus ? "amber" : "blue"} />}
               isOpen={openId === c.id}
               onToggle={() => setOpenId(openId === c.id ? null : c.id)}
             >
               <div className="p-3 space-y-3">
                 <p className="text-xs text-fg-muted font-mono break-all">{c.alId ?? t("profile.idPending")}</p>
+                {place && <p className="text-xs text-fg-muted">{place}</p>}
                 <StatusCard tone={status.tone} icon={status.icon} title={status.title} description={status.description} />
                 {swapOf?.refused && (
                   <Button variant="secondary" size="sm" onClick={() => dismissContinuation(swapOf.spaceId)}>

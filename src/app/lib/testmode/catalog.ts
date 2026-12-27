@@ -26925,7 +26925,7 @@ const nestView = scenarioOf({
       for (const key of [
         'cloud.add.title', 'cloud.add.groupStorage', 'cloud.add.groupContent', 'cloud.add.ownCloud', 'cloud.add.nestPutLine',
         'cloud.root.inNest', 'cloud.nestPage.stateTitle', 'cloud.nestPage.attentionTitle', 'cloud.nestPage.attentionHide',
-        'cloud.nestPage.connectionHome', 'cloud.nestPage.connectionInternet', 'cloud.nestPage.settingsSubtitle',
+        'cloud.nestPage.connectionHome', 'cloud.nestPage.connectionInternet',
         'cloud.nestPage.systemRow', 'cloud.nestPage.securityRow', 'cloud.nestPage.rebootRow', 'cloud.nestPage.rebootReason',
         'cloud.nestPage.hostUpdates', 'cloud.nestPage.hostUpdatesOnHint', 'cloud.nestPage.hostUpdatesOffHint',
       ]) {
@@ -26953,7 +26953,7 @@ const nestDiag = scenarioOf({
   timeoutMs: 10_000,
   async run(ctx) {
     await whenCards();
-    const { diagGroups, diagSubtitle, nestDiagText } = await import('@/app/components/cloud/nest-state');
+    const { diagGroups, nestDiagText } = await import('@/app/components/cloud/nest-state');
     const { readNestDiag } = await import('@/app/lib/nest/nest-byte-transport');
     const now = Date.UTC(2026, 11, 4, 12, 0);
     const H = 3600_000;
@@ -26990,7 +26990,6 @@ const nestDiag = scenarioOf({
       if (de && vals(g.line).join('|') !== 'verbunden|erreichbar|AGO') throw new Error(`Verbindung reads ${vals(g.line).join('|')}`);
       if (de && vals(g.mail).join('|') !== '12 Nachrichten|keine|3 · Nest voll') throw new Error(`Post reads ${vals(g.mail).join('|')}`);
       if (g.found.length !== 2 || g.errors.length !== 2 || !g.errors.every((r) => r.warn)) throw new Error('Fundsachen / Fehler rows wrong');
-      if (de && diagSubtitle(d, i18n.t.bind(i18n) as never) !== 'Läuft · 2 Fundsachen') throw new Error(`the card's line reads ${diagSubtitle(d, i18n.t.bind(i18n) as never)}`);
       const u = diagGroups(readNestDiag(unassigned)!, i18n.t.bind(i18n) as never, fmt, 'address', now);
       if (u.found.length !== 3) throw new Error('an unassigned found item is not read');
       if (de && vals(u.found).join('|') !== 'DAY · nicht lesbar|nicht lesbar|DAY · Absender unbekannt') throw new Error(`Fundsachen read ${vals(u.found).join('|')}`);
@@ -28282,6 +28281,25 @@ const headerTitle = scenarioOf({
 });
 
 /**
+ * 6972 (cards 0.1.5, 0.1.36): a fold-out card shows its icon, its title and the
+ * arrow, nothing under the title (card-title-check.ts), drawn at 360 px.
+ * `long`: „Kalender aus gemeinsamen Häusern" is whole on two lines, the card no
+ * higher. `cut`: a very long title ends after two lines. `row`: the same in a
+ * row that does not fold. `qr`: the QR page's card says only its title.
+ * Drawn off-screen, nothing stored or sent.
+ */
+const cardTitle = scenarioOf({
+  id: 'connection.card-title',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkCardTitle } = await import('@/app/lib/testmode/card-title-check');
+    for (const step of ['long', 'cut', 'row', 'qr'] as const) {
+      await ctx.step(step, () => checkCardTitle(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 6939 (card 3.3): with the text 1.7 times as large at 339 px a start tile's
  * name gets smaller until it is whole (start-tile-name-check.ts). `two` and
  * `three` columns: no word split, off the tile's edges. `own`: a 24-letter own
@@ -28766,7 +28784,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   linkSafety,
   identityStart,
   columnFrameScenario,
-  headerTitle, startTileName, mediaCaption,
+  headerTitle, startTileName, cardTitle, mediaCaption,
   unlockWait,
   moduleGear,
 ];

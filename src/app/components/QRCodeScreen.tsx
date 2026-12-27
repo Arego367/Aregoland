@@ -512,7 +512,6 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
             <CollapsibleSection
               variant="card"
               title={t('qrScreen.shortCodeBoxTitle')}
-              subtitle={t('qrScreen.shortCodeBoxDesc')}
               leading={<SectionTile icon={Hash} tone="cyan" />}
               isOpen={openBox === "shortcode"}
               onToggle={() => setOpenBox(b => (b === "shortcode" ? null : "shortcode"))}

@@ -761,20 +761,6 @@ export default function TaskEditorModal({
           ? t("day.editorPriorityHighest", { value: p })
           : `${p}`;
 
-  /**
-   * 5267: the closed line of „Weitere Angaben" — the names of the switches
-   * that are on, nothing when none.
-   */
-  const moreSummary = [
-    ...(isRecurring ? [t("day.editorSumRepeat")] : []),
-    ...(dueTimeOn && dueDate && !house ? [t("day.editorSumDueTime", { time: dueTime })] : []),
-    ...(priorityOn ? [t("day.taskCard.priority")] : []),
-    ...(allowMultiTap && !house ? [t("day.editorSumTimesPerDay", { n: Math.max(2, Math.round(timesPerDay)) })] : []),
-    ...(dependsOnAny ? [t("day.editorSumDepends")] : []),
-    ...(listOn ? [t("day.taskCard.list")] : []),
-  ].join(" · ");
-
-
   const formBody = (
     <>
         {readOnly && (
@@ -983,7 +969,6 @@ export default function TaskEditorModal({
         {<CollapsibleSection
           variant="card"
           title={t("calendar.form.more")}
-          subtitle={moreSummary}
           leading={<SectionTile icon={SlidersHorizontal} tone="indigo" />}
           isOpen={moreOpen}
           onToggle={() => setMoreOpen((v) => !v)}

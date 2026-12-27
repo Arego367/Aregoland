@@ -434,13 +434,6 @@ export function diagGroups(
   return { run, line, mail, found, errors };
 }
 
-/** The card's line under its title: „Läuft · 2 Fundsachen". */
-export function diagSubtitle(d: NestDiag, t: TFn): string {
-  const parts = [t("cloud.nestPage.diagRuns")];
-  if (d.found.length > 0) parts.push(t("cloud.nestPage.diagFoundCount", { count: d.found.length }));
-  return parts.join(" · ");
-}
-
 /**
  * 5355: what „Diagnose jetzt senden" sends — English lines for the developers,
  * the same labels, counts and times the card shows, never a name, an id or an

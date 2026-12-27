@@ -160,7 +160,6 @@ export default function NestGuestsCard({ nestUrl, formatStorage }: { nestUrl: st
     <CollapsibleSection
       variant="card"
       title={t("cloud.nestPage.guestsTitle")}
-      subtitle={t("cloud.nestPage.guestsSubtitle", { n: seats, max: view.guestsMax })}
       leading={<SectionTile icon={Users} tone="teal" />}
       isOpen={open}
       onToggle={() => setOpen((o) => !o)}

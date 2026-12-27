@@ -95,7 +95,6 @@ export default function AutofillSettingsSheet({
 
   const android = !!status?.enabled;
   const noLock = status ? !status.screenLock || stored?.error === "autofill_no_screen_lock" : false;
-  const summary = android && chrome ? t("passwords.autofillDone") : android ? t("passwords.autofillAndroidOnly") : t("passwords.autofillNotSet");
   const sample = entries.find((e) => e.url && (e.username || e.password)) ?? null;
 
   // Coming back from the screen-lock setting: hand the copy over again.
@@ -107,7 +106,6 @@ export default function AutofillSettingsSheet({
   const providerOn = !!passkeyStatus?.enabled;
   const providerTooOld = !!passkeyStatus && !passkeyStatus.supported;
   const providerNoLock = passkeyStatus ? !passkeyStatus.screenLock || passkeyStored?.error === "autofill_no_screen_lock" : false;
-  const providerSummary = providerTooOld ? t("passwords.passkeyProviderTooOld") : providerOn ? t("passwords.passkeyProviderOn") : t("passwords.passkeyProviderOff");
   useEffect(() => {
     if (passkeyStatus?.screenLock && passkeyStored?.error === "autofill_no_screen_lock") void syncPasskeyCopy();
   }, [passkeyStatus?.screenLock, passkeyStored?.error]);
@@ -119,7 +117,6 @@ export default function AutofillSettingsSheet({
         <CollapsibleSection
           variant="card"
           title={t("passwords.autofillTitle")}
-          subtitle={summary}
           leading={<SectionTile icon={Smartphone} tone="blue" />}
           isOpen={open}
           onToggle={() => setOpen((v) => !v)}
@@ -179,7 +176,6 @@ export default function AutofillSettingsSheet({
           <CollapsibleSection
             variant="card"
             title={t("passwords.passkeyProviderTitle")}
-            subtitle={providerSummary}
             leading={<SectionTile icon={Fingerprint} tone="violet" />}
             isOpen={openSection === "passkeys"}
             onToggle={() => setOpenSection((s) => (s === "passkeys" ? null : "passkeys"))}

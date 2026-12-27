@@ -804,6 +804,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.header-title", "connection", &[], &["0.1.1", "5.5.1"], &["short", "long", "cut", "word", "series", "largest"], None),
     // 6582: the lock screen's brake line counts down and stands again when opened anew; drawn off-screen, no lock switched on.
     row("connection.unlock-wait", "connection", &[], &["2.8.2", "2.8.3"], &["count", "reopen", "gone"], None),
+    // 6972: a fold-out card shows only its title, on up to two lines; drawn off-screen.
+    row("connection.card-title", "connection", &[], &["0.1.5", "0.1.36"], &["long", "cut", "row", "qr"], None),
     // 6939: a start tile's name is whole at the largest text; drawn off-screen.
     row("connection.start-tile-name", "connection", &[], &["3.3", "0.1.22"], &["two", "three", "own"], None),
     // 6748: white text on a picture is readable over a white one; drawn off-screen with made-up data.

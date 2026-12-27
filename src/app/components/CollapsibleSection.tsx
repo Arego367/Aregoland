@@ -13,8 +13,6 @@ export type SectionVariant = "slim" | "card" | "inline";
 
 interface CollapsibleSectionBaseProps {
   variant?: SectionVariant;
-  /** Optionaler Untertitel (nur sinnvoll in `variant="card"`). */
-  subtitle?: string;
   /**
    * Kurzer Stand rechts neben dem Titel (z.B. „3 von 7 Tagen", „08:00–20:00").
    * Sagt zugeklappt, was drin steht — sonst muss man erst aufklappen, um zu
@@ -131,6 +129,15 @@ function cardRowState(isOpen: boolean): string {
   return `transition-colors ${isOpen ? "bg-surface-2" : "has-[>button:hover]:bg-surface-2"}`;
 }
 
+const TITLE: Record<SectionVariant, string> = {
+  slim: "text-sm font-semibold text-fg",
+  card: "font-medium text-fg",
+  inline: "text-sm font-semibold text-fg",
+};
+
+/** 6972: a long title runs onto a second line, then three dots — in every variant, own style or not. */
+const TITLE_WRAP = "line-clamp-2 leading-tight wrap-anywhere";
+
 /**
  * Das geteilte Zeilen-Stueck von `CollapsibleSection` UND `SectionRow` (0.1.36).
  * Es gibt die Kopfzeile damit nur EINMAL: derselbe Container je Variante,
@@ -176,22 +183,24 @@ function SectionRowShell({
 }
 
 /**
- * Der Innenaufbau der Zeilen-Mitte — ebenfalls geteilt, damit Symbol, Titel und
- * Zweitzeile in beiden Bauarten gleich sitzen und gleich aussehen.
+ * Der Innenaufbau der Zeilen-Mitte — ebenfalls geteilt, damit Symbol und Titel
+ * in beiden Bauarten gleich sitzen und gleich aussehen.
+ *
+ * 6972 (Aras): a fold-out card shows its title and nothing under it — there is
+ * no prop for a second line. What the opened card does not say anyway stands at
+ * the top of its content.
  */
 function SectionRowContent({
   variant,
   leading,
   title,
   titleClass,
-  subtitle,
   summaryBeside = false,
 }: {
   variant: SectionVariant;
   leading?: ReactNode;
   title: ReactNode;
   titleClass: string;
-  subtitle?: string;
   /** `inline` mit `summary`: der Titel nimmt nur seine eigene Breite, den Rest bekommt der Stand. */
   summaryBeside?: boolean;
 }) {
@@ -210,9 +219,6 @@ function SectionRowContent({
         {/* Reiner Text bekommt den Titel-Stil; fertig gebauter Inhalt bringt
             sein Aussehen selbst mit (dann ist `ariaLabel` Pflicht). */}
         {typeof title === "string" ? <div className={titleClass}>{title}</div> : title}
-        {subtitle && variant === "card" && (
-          <div className="text-xs text-fg-muted truncate">{subtitle}</div>
-        )}
       </div>
     </>
   );
@@ -239,7 +245,6 @@ export default function CollapsibleSection({
   variant = "slim",
   title,
   ariaLabel,
-  subtitle,
   summary,
   leading,
   isOpen,
@@ -263,11 +268,7 @@ export default function CollapsibleSection({
 
   const showInnerBorder = variant === "card";
 
-  const titleClass =
-    titleClassName ??
-    (variant === "card"
-      ? "font-medium text-fg truncate"
-      : "text-sm font-semibold text-fg truncate");
+  const titleClass = `${titleClassName ?? TITLE[variant]} ${TITLE_WRAP}`;
 
   return (
     <SectionRowShell
@@ -290,7 +291,6 @@ export default function CollapsibleSection({
             leading={leading}
             title={title}
             titleClass={titleClass}
-            subtitle={subtitle}
             summaryBeside={!!summary && variant === "inline"}
           />
           {/* Stand als TEXT, nicht nur farbig (0.3) — zugeklappt sichtbar, was
@@ -348,7 +348,6 @@ export default function CollapsibleSection({
 export function SectionRow({
   variant = "slim",
   title,
-  subtitle,
   leading,
   visible = true,
   className,
@@ -358,11 +357,7 @@ export function SectionRow({
 }: SectionRowProps) {
   if (!visible) return null;
 
-  const titleClass =
-    titleClassName ??
-    (variant === "card"
-      ? "font-medium text-fg truncate"
-      : "text-sm font-semibold text-fg truncate");
+  const titleClass = `${titleClassName ?? TITLE[variant]} ${TITLE_WRAP}`;
 
   return (
     <SectionRowShell
@@ -380,7 +375,6 @@ export function SectionRow({
             leading={leading}
             title={title}
             titleClass={titleClass}
-            subtitle={subtitle}
           />
         </div>
       }

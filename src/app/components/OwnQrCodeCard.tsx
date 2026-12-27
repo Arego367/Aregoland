@@ -256,7 +256,6 @@ export default function OwnQrCodeCard({ code, isOpen, onToggle, onOpenProfile }:
     <CollapsibleSection
       variant="card"
       title={t('qrScreen.qrBoxTitle')}
-      subtitle={t('qrScreen.qrBoxDesc')}
       leading={<SectionTile icon={QrCode} tone="blue" />}
       isOpen={isOpen}
       onToggle={onToggle}

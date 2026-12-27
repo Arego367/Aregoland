@@ -1315,10 +1315,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           <div className="max-w-lg mx-auto">
             <NestRecoveryCard
               t={t}
-              isOpen
-              onToggle={() => {}}
               endpointKey={nestEndpoints.map((e) => e.url).join('|')}
-              asPage
             />
           </div>
         </div>

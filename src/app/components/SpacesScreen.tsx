@@ -10380,7 +10380,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
               // „Leeres Haus" klappt nicht auf, es führt direkt weiter — darum
               // dort eine schlichte Zeile, sonst der Aufklapp-Bereich (0.1.36
-              // Variante card: Icon-Kachel im leading-Slot, Titel + Unterzeile).
+              // Variante card: Icon-Kachel im leading-Slot, nur der Titel, 6972).
               if (isCustom) {
                 return (
                   <div key={tmpl.id} className="bg-surface border border-line rounded-2xl overflow-hidden">
@@ -10403,11 +10403,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   key={tmpl.id}
                   variant="card"
                   title={t(`spaces.tmpl_${tmpl.id}`)}
-                  subtitle={t(`spaces.tmplDesc_${tmpl.id}`)}
                   leading={tile}
                   isOpen={isExpanded}
                   onToggle={() => handleSelectTemplate(tmpl.id)}
                 >
+                  <p className="px-3 pt-3 text-xs text-fg-muted">{t(`spaces.tmplDesc_${tmpl.id}`)}</p>
                   <div className="p-3 grid grid-cols-2 gap-2">
                     <Button
                       size="sm"
@@ -13750,7 +13750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         variant="inline"
                         title={`${t('spaces.pendingMembersSection')} (${pendingMembers.length})`}
                         leading={<UserPlus size={12} className="text-warning" aria-hidden="true" />}
-                        titleClassName="text-xs font-bold text-warning uppercase tracking-wider truncate"
+                        titleClassName="text-xs font-bold text-warning uppercase tracking-wider"
                         isOpen={pendingMembersOpen}
                         onToggle={() => setPendingMembersOpen(o => !o)}
                       >

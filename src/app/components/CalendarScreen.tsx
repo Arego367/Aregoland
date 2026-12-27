@@ -6,7 +6,7 @@ import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import EventColorField from "./EventColorField";
-import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface, eventColorTint } from "@/app/lib/event-colors";
+import { eventColorPaint, eventColorSurface, eventColorTint } from "@/app/lib/event-colors";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useToday } from "@/app/hooks/use-today";
 import { useTranslation } from "@/i18n/react";
@@ -4179,21 +4179,6 @@ function multiReminderSummary(
 }
 
 
-// ── Color/label summary helper ──────────────────────────────────────────────
-
-function colorLabelSummary(
-  color: string,
-  label: string | undefined,
-  t: (key: string, opts?: Record<string, unknown>) => string,
-): string {
-  if (label) return label;
-  // Derselbe Name, den die Farb-Zeile unter dem Fleck zeigt (0.1.42); eine
-  // freie Farbe, die keiner fertigen gleicht, heißt hier „Eigene Farbe“ (4115).
-  const value = toEventColor(color);
-  const ready = readyColorOf(value);
-  return ready ? readyName(ready, t) : t('common.colors.own');
-}
-
 // ── Pill Section Component ──────────────────────────────────────────────────
 
 
@@ -4868,13 +4853,6 @@ export function EventFormModal({
     ? t('day.peopleFromGroup', { name: placeName ?? t('kreis.areaGroupEvents') })
     : t('day.peopleFromContacts');
   const editing = !!initial && !isDuplicate;
-  const moreSummary = [
-    multiReminderSummary(eventReminders, t),
-    colorLabelSummary(color, labelText.trim() || undefined, t),
-    autoFixed
-      ? t('calendar.form.priorityAuto')
-      : effectivePriority === 'fixed' ? t('calendar.priorityFixed') : t('calendar.priorityFlexible'),
-  ].join(" · ");
   const formBody = (
     <>
         {/* ── Wann: title, the span, the day window and the repetition (4115) ── */}
@@ -5084,7 +5062,6 @@ export function EventFormModal({
         <CollapsibleSection
           variant="card"
           title={t('calendar.form.more')}
-          subtitle={moreSummary}
           leading={<SectionTile icon={SlidersHorizontal} tone="indigo" />}
           isOpen={moreOpen}
           onToggle={() => setMoreOpen((v) => !v)}

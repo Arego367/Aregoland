@@ -256,7 +256,7 @@ export default function RoomTaskTemplatesSection({
         variant="inline"
         title={headerLabel}
         leading={<ListPlus size={14} aria-hidden="true" />}
-        titleClassName="text-xs font-semibold uppercase tracking-wider text-fg-muted truncate"
+        titleClassName="text-xs font-semibold uppercase tracking-wider text-fg-muted"
         isOpen={expanded}
         onToggle={() => setExpanded((v) => !v)}
       >

@@ -22,8 +22,6 @@ import { depositRecoveryCopyIfStale, dropRecoveryCopy, type DepositOutcome } fro
 import { newRecoveryKey, recoveryWordsShown, type NewRecoveryKey } from "@/app/lib/crypto/recovery-key";
 import { downloadQrTilePng, printQrTile } from "@/app/lib/qr-image";
 import QrCodeTile from "../QrCodeTile";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
@@ -55,14 +53,11 @@ type TFn = (key: string, opts?: Record<string, unknown>) => string;
  * it, it waits 7 days on every device (5356x). While it waits, the state card
  * says „Neuer Schlüssel gilt ab …" and the device that made it may take it
  * back; after an own device's „Nein" it says „Neuer Schlüssel gestoppt".
- * Struktur A: `CollapsibleSection variant="card"` +
- * `SectionTile`, innen `StatusCard`/`NoticeBox`/`QrCodeTile`/`ReadoutField`/
+ * It is the content of its own page (4225y), nothing to fold: `StatusCard`/`NoticeBox`/`QrCodeTile`/`ReadoutField`/
  * `Button`/`ActionRow`.
  */
-export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = false }: {
-  t: TFn; isOpen: boolean; onToggle: () => void;
-  /** 4225y (designer 4225ae): its own page — the content open, nothing to fold. */
-  asPage?: boolean;
+export function NestRecoveryCard({ t, endpointKey }: {
+  t: TFn;
   /** All entered Nest addresses as one string — the copy carries them, so a change asks again. */
   endpointKey: string;
 }) {
@@ -88,13 +83,6 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
   }, []);
 
   useEffect(() => {
-    if (!isOpen) {
-      // Closing forgets the key for good and drops old messages.
-      setShown(null);
-      setAsWords(false);
-      setError(null);
-      return;
-    }
     let alive = true;
     void (async () => {
       await whenCards();
@@ -103,12 +91,11 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
     })();
     return () => { alive = false; };
     // `endpointKey`: other Nest addresses → the copy is sealed again.
-  }, [isOpen, endpointKey, ask]);
+  }, [endpointKey, ask]);
 
   // A pending key stopped, withdrawn or in force on another device, or the
   // record replaced: the state card follows while the page stands.
   useEffect(() => {
-    if (!isOpen) return;
     const again = () => { void pendingState().then(setPending, () => {}); setHasKey(getAccountProofRecord()?.v === 2); };
     window.addEventListener(ACCOUNT_PROOF_PENDING_EVENT, again);
     window.addEventListener(ACCOUNT_PROOF_FP_EVENT, again);
@@ -116,7 +103,7 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
       window.removeEventListener(ACCOUNT_PROOF_PENDING_EVENT, again);
       window.removeEventListener(ACCOUNT_PROOF_FP_EVENT, again);
     };
-  }, [isOpen]);
+  }, []);
 
   /** The new key from „Neu vergeben": shown once, like after „Rettung hinterlegen". */
   const renewed = async (key: NewRecoveryKey, waiting: boolean) => {
@@ -216,10 +203,6 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
     ok:       { tone: "accent",  ok: true,  title: "nestRecoveryStateOk", hint: "nestRecoveryCopyOkHint" },
   };
   const view = STATUS_TEXT[status];
-  const SUBTITLE: Record<CopyStatus, string> = {
-    checking: "nestRecoverySubtitleChecking", none: "nestRecoverySubtitleNone", failed: "nestRecoveryStateUnknown", ok: "nestRecoverySubtitleOk",
-  };
-  const subtitle = t(`settings.${SUBTITLE[status]}`);
   const words = shown ? recoveryWordsShown(shown.words) : "";
 
   const body = (
@@ -350,19 +333,7 @@ export function NestRecoveryCard({ t, isOpen, onToggle, endpointKey, asPage = fa
         <RecoveryRenewDialog open={renewOpen} pending={pending} onClose={() => setRenewOpen(false)} onRenewed={(key, waiting) => void renewed(key, waiting)} />
       </div>
   );
-  if (asPage) return <div className="bg-surface rounded-2xl border border-line">{body}</div>;
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.nestRecoveryTitle")}
-      subtitle={subtitle}
-      leading={<SectionTile icon={LifeBuoy} tone="amber" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      {body}
-    </CollapsibleSection>
-  );
+  return <div className="bg-surface rounded-2xl border border-line">{body}</div>;
 }
 
 type CopyStatus = "checking" | "none" | "failed" | "ok";

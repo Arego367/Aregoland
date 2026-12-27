@@ -190,10 +190,10 @@ const TaskListEditorModal: FC<Props> = ({
   const pickerValue = availableContacts
     .filter((c) => memberIds.some((id) => samePerson(id, c.deviceId)))
     .map((c) => c.deviceId);
+  const unrepresented = memberIds.filter(
+    (id) => !availableContacts.some((c) => samePerson(c.deviceId, id)),
+  );
   const setFromPicker = (next: string[]) => {
-    const unrepresented = memberIds.filter(
-      (id) => !availableContacts.some((c) => samePerson(c.deviceId, id)),
-    );
     setMemberIds([...unrepresented, ...next]);
   };
 
@@ -313,18 +313,21 @@ const TaskListEditorModal: FC<Props> = ({
           )}
 
           {/* Einladen (1108d) — eine Karte wie auf der Aufgaben-Seite: zugeklappt
-              stehen die Gewählten darunter, aufgeklappt die Mehrfachauswahl
+              steht nur der Titel (6972), aufgeklappt die Mehrfachauswahl
               (0.1.38), eine Zeile je MENSCH (1967b). */}
           {availableContacts.length > 0 && !shop && (
             <CollapsibleSection
               variant="card"
               title={inviteName}
-              subtitle={onePerPerson(memberIds, samePerson).map(memberName).join(", ")}
               leading={<SectionTile icon={UserPlus} tone="blue" />}
               isOpen={inviteOpen}
               onToggle={() => setInviteOpen((v) => !v)}
             >
               <div className="p-3 space-y-3">
+                {/* 6972: members the picker has no row for — named here, or nobody sees them. */}
+                {unrepresented.length > 0 && (
+                  <p className="text-xs text-fg-muted">{onePerPerson(unrepresented, samePerson).map(memberName).join(", ")}</p>
+                )}
                 {/* 2755 (0.1.68): the line above the picker, as at the task —
                     every Sendung of this list folded, only for the owner. */}
                 {initial && myDeviceId && !readOnly && (

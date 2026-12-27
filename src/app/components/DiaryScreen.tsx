@@ -955,7 +955,6 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           <CollapsibleSection
             variant="card"
             title={t("diary.dailyTitle")}
-            subtitle={t("diary.dailySubtitle", { count: settings.questions.length })}
             leading={<SectionTile icon={HelpCircle} tone="indigo" />}
             isOpen={questionsOpen}
             onToggle={() => setQuestionsOpen((v) => !v)}
@@ -1026,7 +1025,6 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <CollapsibleSection
               variant="card"
               title={t("diary.memoryTitle")}
-              subtitle={t("diary.memorySubtitle", { count: memories.length })}
               leading={<SectionTile icon={History} tone="violet" />}
               isOpen={memoryOpen}
               onToggle={() => setMemoryOpen((v) => !v)}
@@ -1050,7 +1048,6 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <CollapsibleSection
               variant="card"
               title={t("diary.moodHistoryTitle")}
-              subtitle={t("diary.moodHistorySubtitle")}
               leading={<SectionTile icon={Smile} tone="teal" />}
               isOpen={moodOpen}
               onToggle={() => setMoodOpen((v) => !v)}
@@ -1066,12 +1063,12 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <CollapsibleSection
               variant="card"
               title={t("diary.entriesTitle")}
-              subtitle={t("diary.entriesSummary", { count: entries.length })}
               leading={<SectionTile icon={BookOpen} tone="pink" />}
               isOpen={entriesOpen}
               onToggle={() => setEntriesOpen((v) => !v)}
             >
               <div className="px-2 py-2 space-y-1">
+                <p className="text-xs text-fg-muted px-2">{t("diary.entriesSummary", { count: entries.length })}</p>
                 {entries.map((entry) => (
                   <EntryRow
                     key={entry.id}

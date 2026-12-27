@@ -15,7 +15,7 @@ import {
  * („Was im Nest liegt" → „Konto-Rettung", CloudScreen), for every account —
  * with or without a Nest. „Zurück" leads back to Einstellungen.
  *
- * The page itself is `NestRecoveryCard asPage` (5356); this only gives it the
+ * The page itself is `NestRecoveryCard` (5356); this only gives it the
  * header and the Nest addresses the sealed copy carries (none without a Nest).
  */
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
@@ -59,7 +59,7 @@ export default function AccountRescueTab({ t, onBack, onOpenProfile, onOpenQRCod
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto">
-          <NestRecoveryCard t={t} isOpen onToggle={() => {}} endpointKey={endpointKey} asPage />
+          <NestRecoveryCard t={t} endpointKey={endpointKey} />
         </div>
       </div>
     </div>

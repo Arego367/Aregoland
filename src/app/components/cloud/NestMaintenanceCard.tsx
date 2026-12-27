@@ -81,7 +81,6 @@ export default function NestMaintenanceCard({ nestUrl, onPower }: {
     <CollapsibleSection
       variant="card"
       title={t("cloud.nestPage.maintTitle")}
-      subtitle={t("cloud.nestPage.maintSubtitle")}
       leading={<SectionTile icon={Wrench} tone="blue" />}
       isOpen={open}
       onToggle={() => setOpen((o) => !o)}

@@ -928,7 +928,6 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                   <CollapsibleSection
                     variant="card"
                     title={t("kreis.timetableWholeWeek")}
-                    subtitle={plan.alternating ? t("kreis.timetableWeekLabel", { week: woche }) : undefined}
                     leading={<SectionTile icon={CalendarDays} tone="blue" />}
                     isOpen={karteOffen === "week"}
                     onToggle={() => setKarteOffen((k) => (k === "week" ? null : "week"))}
@@ -936,6 +935,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
                     {/* Bei Haus-Quelle ist das Raster reine ANZEIGE: der Plan gehört
                         den Lehrkräften, hier wird er gelesen, nicht geändert. 4316:
                         dasselbe Farbraster wie die Ansicht „Woche". */}
+                    {plan.alternating && <p className="text-xs text-fg-muted px-3 pt-2">{t("kreis.timetableWeekLabel", { week: woche })}</p>}
                     <WochenFarben plan={plan} woche={woche} heute={wochenende ? -1 : heuteIdx} />
                   </CollapsibleSection>
                 )}
