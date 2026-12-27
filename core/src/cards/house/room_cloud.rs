@@ -50,9 +50,10 @@ use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use serde_json::Value;
 
-pub const OPS: [&str; 9] = [
+pub const OPS: [&str; 10] = [
     "resolveRoomForFolderStrict", "resolveRoomForFolder", "evaluateRoomCloudAccess", "evaluateRoomAccess", "resolveRoomForIndexRecord",
     "mayDeviceDeleteIndexRecord", "mayDeviceWriteIndexRecord", "houseCloudRights", "roomCloudFolderPlan",
+    "mayDecideDeleteRequests",
 ];
 
 /// The kinds of the cloud index (card 10.7).
@@ -495,16 +496,30 @@ fn now_of(r: &Run, args: Option<&Jv>) -> S<f64> {
     })
 }
 
-/// The founder, a carrying delegation, a bridge: they pass any record.
-fn manager(r: &mut Run, space_id: Option<&Jv>, space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
+/// The founder or a carrying delegation: EVERY member's device accepts their
+/// record, because the house record names both (7102).
+fn accepted_by_all(space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
     let founder = dot(Some(space), "founderId")?;
     if truthy(founder.as_ref()) && signer.strict_eq(founder.as_ref().unwrap()) {
         return Ok(true);
     }
-    if delegation_carries(space, signer, at, now)? {
-        return Ok(true);
-    }
-    Ok(is_bridge(r, space_id, signer))
+    delegation_carries(space, signer, at, now)
+}
+
+/// Those, and a bridge: they pass any record. Who is a bridge stands in the
+/// founder's own note, so only the founder's device lets a mere bridge pass.
+fn manager(r: &mut Run, space_id: Option<&Jv>, space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
+    Ok(accepted_by_all(space, signer, at, now)? || is_bridge(r, space_id, signer))
+}
+
+/// `mayDecideDeleteRequests(spaceId, deviceId)` (7102): is this device's
+/// decision on a delete request accepted on every device of the house? Asked
+/// before the decision is offered: any other admin's answer stayed on the own
+/// device, and the member kept waiting for it.
+fn may_decide(r: &Run, space_id: Option<&Jv>, device: Option<&Jv>) -> S<bool> {
+    let who = trimmed(device)?;
+    let Some(space) = house(r, space_id).filter(|_| who.truthy()) else { return Ok(false) };
+    accepted_by_all(&space, &who, Some(&Jv::Num(r.at)), r.at)
 }
 
 /// `mayDeviceDeleteIndexRecord(args)`.
@@ -839,6 +854,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         }
         "mayDeviceDeleteIndexRecord" => Some(Jv::Bool(may_delete(r, a("args")?.as_ref())?)),
         "mayDeviceWriteIndexRecord" => Some(s(may_write(r, a("args")?.as_ref())?)),
+        "mayDecideDeleteRequests" => {
+            let (sp, who) = (a("spaceId")?, a("deviceId")?);
+            Some(Jv::Bool(may_decide(r, sp.as_ref(), who.as_ref())?))
+        }
         "houseCloudRights" => Some(cloud_rights(a("role")?.as_ref())),
         "roomCloudFolderPlan" => {
             let (sp, room, f, me) = (a("spaceId")?, a("roomId")?, a("folderId")?, a("me")?);

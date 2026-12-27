@@ -16176,6 +16176,37 @@ const deleteAnswer = scenarioOf({
 });
 
 /**
+ * 7102 (cards 6.74, 10.7): the house cloud offers a decision on a delete
+ * request and a delete only where the other members' devices take it
+ * (house-delete-offers-check.ts, a made-up house, nothing leaves the device).
+ * `admin`: an admin without the founder's authorisation is not asked to
+ * decide. `authorised`: with it he is, live, until it ends. `founder`: always;
+ * a plain member never. `room`: in a room's folder the tick there counts for
+ * an admin too. `trash`: the same for bringing back and deleting for good.
+ * That another account takes such a decision stays with two devices.
+ */
+const houseDeleteOffers = scenarioOf({
+  id: 'house.delete-offers',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const check = await import('@/app/lib/testmode/house-delete-offers-check');
+    const p = await check.offersOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
+    try {
+      await ctx.step('admin', () => check.adminMayNotDecide(p));
+      await ctx.step('authorised', () => check.authorisedDecides(p));
+      await ctx.step('founder', async () => check.founderDecides(p));
+      await ctx.step('room', () => check.roomNeedsTick(p));
+      await ctx.step('trash', () => check.trashNeedsTick(p));
+    } finally {
+      p.done();
+    }
+  },
+});
+
+/**
  * 5213 (card 10.10): the GDPR model of the own cloud as this device keeps it.
  * `seal`: what goes to any connected provider (WebDAV, NextCloud, own S3,
  * Google Drive — one upload door, `cloud-file-io.ts`) is the encrypted form:
@@ -27842,6 +27873,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cloudTrash,
   folderKeyLate,
   deleteAnswer,
+  houseDeleteOffers,
   cloudPrivacy,
   deviceBack,
   nativeStore,

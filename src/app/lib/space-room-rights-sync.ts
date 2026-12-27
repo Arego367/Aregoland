@@ -107,9 +107,12 @@ const ROOM_RIGHTS_REVOKED_KEY = localKey("aregoland_space_room_rights_revoked", 
 void ROOM_RIGHTS_KEY;
 void ROOM_RIGHTS_REVOKED_KEY;
 
+/** Fired when the room rights of a house changed on this device. */
+export const ROOM_RIGHTS_CHANGED_EVENT = 'aregoland-space-room-rights-changed';
+
 const STORE = {
   pot: 'space_room_rights',     // Lösch-Notiz-Topf (Aufgabe 370)
-  notify: 'aregoland-space-room-rights-changed',
+  notify: ROOM_RIGHTS_CHANGED_EVENT,
 };
 
 /**

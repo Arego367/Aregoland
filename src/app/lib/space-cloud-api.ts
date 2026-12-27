@@ -64,6 +64,7 @@ import {
   spaceChainFolderId,
   saveAndBroadcastSpaceRecord,
   removeAndBroadcastSpaceRecord,
+  spaceFolderSubtree,
   stampUpdatedAt as stampSpaceIndex,
   type SpaceIndexFolderRecord,
   type SpaceIndexFileRecord,
@@ -269,11 +270,6 @@ function createFolderOk(spaceId: string, parent: string | null): boolean {
 /** Not into itself or below itself, and the moved subtree still fits; the refusal or null. */
 function moveFolderCheck(spaceId: string, folderId: string, newParent: string | null): string | null {
   return ask<string | null>({ q: 'moveCheck', spaceId, folderId: J(folderId), parent: J(newParent) });
-}
-
-/** A folder and every folder below it. */
-function folderSubtree(spaceId: string, folderId: string): string[] {
-  return J2(ask<string>({ q: 'subtree', spaceId, folderId: J(folderId) }));
 }
 
 /** The files (trashed ones too) lying in a subtree. */
@@ -486,7 +482,7 @@ export async function deleteSpaceFolder(
   // then out of the index. Until 2912w only the records went, and the bytes lay
   // at the provider for good with nothing pointing at them. What could not be
   // deleted stays, with the folders holding it.
-  const subtree = folderSubtree(spaceId, folderId);
+  const subtree = spaceFolderSubtree(spaceId, folderId);
   let keep: string[] = [];
   const reasons: string[] = [];
   for (const file of subtreeFiles(spaceId, subtree)) {
@@ -1312,6 +1308,8 @@ export async function emptySpaceTrash(
   actor: string,
   spaceId: string,
   delegation?: DelegationGrant | null,
+  /** 7102: only these — the ones the other members' devices let this one delete. */
+  only?: ReadonlySet<string>,
 ): Promise<{ purged: number }> {
   await ready();
   // 524ck A6b-pre: jede Papierkorb-Datei einzeln endgültig löschen — purgeSpaceFile
@@ -1322,6 +1320,7 @@ export async function emptySpaceTrash(
   const trashed = JSON.parse(ask<string>({ q: 'trashIds', spaceId })) as string[];
   let purged = 0;
   for (const id of trashed) {
+    if (only && !only.has(id)) continue;
     try { await purgeSpaceFile(signingKey, actor, spaceId, id, delegation); purged++; }
     catch (err) { console.warn('[SpaceCloud-524ck] emptySpaceTrash purge fehlgeschlagen:', err); }
   }

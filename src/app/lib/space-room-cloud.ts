@@ -18,6 +18,8 @@
  * The house, its members, the room rights and the delegations are card 6's and
  * read by the core itself. The cloud index and the bridges are card 10's: the
  * core asks for them (`record`, `folders`, `bridges`), and this file answers.
+ *  5) What this device may offer: the same gates asked for itself, so that no
+ *     button stands there whose result the others refuse (7102).
  * Saving the house, raising its version and sending it stay here.
  */
 
@@ -29,6 +31,8 @@ import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import {
   readSpaceRecord,
   readSpaceRecords,
+  spaceFolderSubtree,
+  type SpaceIndexFileRecord,
   type SpaceIndexKind,
   type SpaceIndexRecord,
 } from "@/app/lib/space-cloud-index-sync";
@@ -202,6 +206,56 @@ export function mayDeviceWriteIndexRecord(args: {
   now?: number;
 }): IndexWriteVerdict {
   return ask<IndexWriteVerdict>('mayDeviceWriteIndexRecord', { args: T(args) });
+}
+
+// ── 5) what this device may offer (7102) ──────────────────────────────────────
+
+/**
+ * Does a decision of this device on a delete request count on every device of
+ * the house? Only then is it offered: another admin's answer stayed on the own
+ * device and the member kept reading „noch keine Antwort".
+ */
+export function mayDecideDeleteRequests(spaceId: string): boolean {
+  return ask<boolean>('mayDecideDeleteRequests', { spaceId: T(spaceId), deviceId: T(meIn(spaceId)) }) === true;
+}
+
+/** Which deletes of the house cloud the other members' devices would take from this one. */
+export interface SpaceDeleteOffers {
+  /** Into the trash, and back out of it. */
+  trash(file: SpaceIndexFileRecord): boolean;
+  /** For good. */
+  purge(file: SpaceIndexFileRecord): boolean;
+  /** The folder with every folder below it. */
+  folder(folderId: string): boolean;
+}
+
+/**
+ * The receivers' own gates (3–4), asked for this device BEFORE a delete is
+ * offered: in a room's folder an admin without the tick there is refused like
+ * anyone else, and the file was gone on their device alone. One answer per
+ * folder and creator — nothing else in a file record changes it. Made anew
+ * whenever the house, the room rights or the index changed.
+ */
+export function spaceDeleteOffers(spaceId: string): SpaceDeleteOffers {
+  const signerDeviceId = meIn(spaceId);
+  const now = Date.now();
+  const known = new Map<string, boolean>();
+  const once = (key: string, look: () => boolean): boolean => {
+    let hit = known.get(key);
+    if (hit === undefined) known.set(key, hit = look());
+    return hit;
+  };
+  const gone = (kind: 'file' | 'folder', recordId: string) =>
+    mayDeviceDeleteIndexRecord({ spaceId, kind, recordId, claimedRoomId: null, signerDeviceId, at: now, now }) === true;
+  const place = (f: SpaceIndexFileRecord) => `${f.folderId}|${f.createdByDeviceId}`;
+  return {
+    trash: (f) => once(`trash|${!f.deletedAt}|${place(f)}`, () => mayDeviceWriteIndexRecord({
+      spaceId, kind: 'file', signerDeviceId, at: now, now,
+      record: { ...f, deletedAt: f.deletedAt ? null : new Date(now).toISOString() },
+    }) === 'allow'),
+    purge: (f) => once(`purge|${place(f)}`, () => gone('file', f.id)),
+    folder: (id) => spaceFolderSubtree(spaceId, id).every((f) => once(`folder|${f}`, () => gone('folder', f))),
+  };
 }
 
 /** What the bridge throws when the room rights forbid an operation. */

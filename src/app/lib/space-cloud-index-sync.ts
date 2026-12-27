@@ -500,6 +500,11 @@ export function spaceChainFolderId(spaceId: string, folderId: string): string {
   return askOr<string>({ q: 'chainFolder', spaceId, folderId }, folderId);
 }
 
+/** The folder and every folder below it (the core's `subtree`, the one `deleteSpaceFolder` walks). */
+export function spaceFolderSubtree(spaceId: string, folderId: string): string[] {
+  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { houseApi: { q: 'subtree', spaceId, folderId: text(folderId) } }, JSON.stringify([folderId])));
+}
+
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
 
 /**

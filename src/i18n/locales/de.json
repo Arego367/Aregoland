@@ -12309,6 +12309,16 @@
             "key": "Schlüssel des Gründers aus der Mitgliederliste"
           }
         },
+        "delete-offers": {
+          "title": "Haus-Wolke: Entscheiden und Löschen nur, wo es zählt",
+          "steps": {
+            "admin": "Admin ohne Vollmacht wird nicht nach der Lösch-Anfrage gefragt",
+            "authorised": "Mit Vollmacht erscheint die Anfrage, nach ihrem Ende geht sie",
+            "founder": "Gründer darf immer entscheiden, ein einfaches Mitglied nie",
+            "room": "Im Ordner eines Raums steht „Löschen“ nur mit Häkchen dort",
+            "trash": "Im Papierkorb gilt dasselbe"
+          }
+        },
         "settings": {
           "title": "Haus-Einstellungen lesen",
           "steps": {

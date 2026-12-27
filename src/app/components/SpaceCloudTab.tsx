@@ -78,7 +78,8 @@ import {
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
 import { NoBridgeOnlineError, NoStorageProviderError } from '@/app/lib/space-cloud-relay';
-import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+import { RoomCloudAccessDeniedError, mayDecideDeleteRequests, spaceDeleteOffers } from '@/app/lib/space-room-cloud';
+import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import { roleLabel as roleLabelOf } from '@/app/lib/space-access-notify';
@@ -95,8 +96,8 @@ import {
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
 import { distributeFolderKey, requestSpaceCloudFolderKeys, chaseFolderKeys, FolderKeyMissingError, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
-import { requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT } from '@/app/lib/space-cloud-index-sync';
-import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
+import { readSpaceRecords, requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT, type SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
+import { requestRoomRights, ROOM_RIGHTS_CHANGED_EVENT } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib/space-cloud-folder-secret-sync';
 import { CAP_MANAGE, defaultTtlDays } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
@@ -320,12 +321,20 @@ export default function SpaceCloudTab({
   // 418y: Verwalter-Recht für die zerstörerischen Aktionen (Löschen, Papierkorb,
   // Provider-Kette, Aufbewahrung, Markierungen) — der Gründer/Admin (`canDelete`)
   // ODER ein Mitglied mit gültigem Verwalter-Nachweis (`hasManageGrant`). Das
-  // schaltet nur die Knöpfe hier frei — ob eine Änderung angenommen wird,
-  // entscheidet der Empfänger (`mayDeviceWriteIndexRecord`, 1320a); die
-  // vier noch gründer-exklusiven Aktionen (endgültig löschen/Purge, Version
-  // wiederherstellen, deletable-after, Lösch-Antrag entscheiden) bleiben an
-  // `canDelete`.
+  // ist die Rolle allein — ob die Geräte der anderen eine Löschung annehmen,
+  // sagt `offers` (7102), und ein Knopf steht nur da, wenn beides gilt.
   const effectiveCanDelete = canDelete || hasManageGrant;
+  // 7102: a new authorisation, a new founder or another tick in the room rights
+  // changes what this device may offer, while the view stays open.
+  const [rightsTick, setRightsTick] = useState(0);
+  useEffect(() => {
+    const again = () => setRightsTick((n) => n + 1);
+    const off = subscribeSpacesChanged(again);
+    window.addEventListener(ROOM_RIGHTS_CHANGED_EVENT, again);
+    return () => { off(); window.removeEventListener(ROOM_RIGHTS_CHANGED_EVENT, again); };
+  }, []);
+  // Whose decision on a delete request the whole house takes — not every admin.
+  const mayDecide = useMemo(() => mayDecideDeleteRequests(spaceId), [spaceId, rightsTick]);
   // 2949r: the storage chain holds the house's provider secrets; only a bridge
   // (founder or holder of a manage grant) may set it — every other device's
   // push is refused by the receivers (`maySendSecrets`), so the editor stays
@@ -477,8 +486,8 @@ export default function SpaceCloudTab({
       setFiles(fileList);
       setFocusIndex(0);
       // 1226b/548f: Pending Lösch-Anfragen aus dem lokalen Haus-Index lesen
-      // (client-direkt, kein Server). Nur die Admin-Sicht braucht sie.
-      if (canDelete) {
+      // (client-direkt, kein Server). Nur wer darüber entscheidet, sieht sie (7102).
+      if (mayDecide) {
         try {
           setPendingDeleteRequests(listSpaceCloudFileDeleteRequests(spaceId, 'pending'));
         } catch { setPendingDeleteRequests([]); }
@@ -490,7 +499,7 @@ export default function SpaceCloudTab({
     } finally {
       setLoading(false);
     }
-  }, [actorDeviceId, spaceId, currentParentId, canDelete, signingKey]);
+  }, [actorDeviceId, spaceId, currentParentId, mayDecide, signingKey]);
 
   useEffect(() => { void reload(); }, [reload]);
 
@@ -1004,7 +1013,7 @@ export default function SpaceCloudTab({
     }
   }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, refreshSpaceVersions, loadManageGrant]);
 
-  // 1226b: Lösch-Anfrage-Decide (Admin).
+  // 1226b: Lösch-Anfrage-Decide (`mayDecide`).
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
   const [decideReason, setDecideReason] = useState('');
   // 6878: who asked — and who reads the reason written here.
@@ -1012,7 +1021,7 @@ export default function SpaceCloudTab({
     ? resolvePeerLabel(decideTarget.requested_by_device_id, spaceMembers.find((m) => memberHasDevice(m, decideTarget.requested_by_device_id))?.displayName)
     : '';
   const handleDecide = useCallback(async (decision: 'accept' | 'reject') => {
-    if (!decideTarget) return;
+    if (!decideTarget || !mayDecideDeleteRequests(spaceId)) return;
     setBusy('decide');
     setDialogError(null);
     try {
@@ -1111,13 +1120,28 @@ export default function SpaceCloudTab({
   }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
-  // Einträge entfernen. Das blockt nur die Knöpfe; ob eine Löschung angenommen
-  // wird, entscheidet der Empfänger (`mayDeviceWriteIndexRecord`).
-  const canDeleteEntry = useCallback((entry: ListEntry): boolean => {
-    if (effectiveCanDelete) return true; // 418y: Gründer/Admin ODER Delegierter
-    if (!canWrite) return false;
-    return entry.createdBy === actorDeviceId;
-  }, [effectiveCanDelete, canWrite, actorDeviceId]);
+  // Einträge entfernen — und nur, was die Geräte der anderen auch annehmen
+  // (7102): im Ordner eines Raums zählt dort das Häkchen, auch für einen Admin.
+  // The lists stand in the deps because the offers read the index they show.
+  const offers = useMemo(() => spaceDeleteOffers(spaceId), [spaceId, rightsTick, folders, files, trashFiles]);
+  // Read once per change, not once per row and redraw.
+  const fileRecords = useMemo(
+    () => new Map(readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).map((r) => [r.id, r])),
+    [offers, spaceId],
+  );
+  const takenFrom = useCallback((what: 'trash' | 'purge', fileId: string): boolean => {
+    const rec = fileRecords.get(fileId);
+    return !!rec && offers[what](rec);
+  }, [offers, fileRecords]);
+  const canDeleteEntry = useCallback((entry: Pick<ListEntry, 'kind' | 'id' | 'createdBy'>): boolean => {
+    // 418y: Gründer/Admin ODER Delegierter; sonst nur Eigenes.
+    if (!effectiveCanDelete && !(canWrite && entry.createdBy === actorDeviceId)) return false;
+    return entry.kind === 'folder' ? offers.folder(entry.id) : takenFrom('trash', entry.id);
+  }, [effectiveCanDelete, canWrite, actorDeviceId, offers, takenFrom]);
+  const purgeable = useMemo(
+    () => new Set(effectiveCanDelete ? trashFiles.filter((f) => takenFrom('purge', f.id)).map((f) => f.id) : []),
+    [effectiveCanDelete, trashFiles, takenFrom],
+  );
 
   // 1224b: Provider-Chain laden + speichern. Schreibrecht ist die Voraussetzung.
   const openChainSheet = useCallback(async (folderId: string, name: string) => {
@@ -1441,7 +1465,7 @@ export default function SpaceCloudTab({
     if (!confirmed) { setDeleteAsk({ kind: 'emptyTrash' }); return; }
     setBusy('empty-trash');
     try {
-      const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId, await loadManageGrant());
+      const result = await emptySpaceTrash(signingKey, actorDeviceId, spaceId, await loadManageGrant(), purgeable);
       await reloadTrash();
       setTrashError(t('spaceCloud.trash.emptyAllResult', { count: result.purged }));
     } catch {
@@ -1449,7 +1473,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant]);
+  }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant, purgeable]);
 
   const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
     if (entries.length === 0) return;
@@ -1477,7 +1501,7 @@ export default function SpaceCloudTab({
   // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
   const fileMenuActions = useCallback((file: SpaceCloudFile): AppMenuAction[] => {
     const pendingId = pendingByFileId.get(file.id)?.id;
-    const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
+    const allowedDelete = canDeleteEntry({ kind: 'file', id: file.id, createdBy: file.created_by_device_id });
     return [
       { id: 'download', label: t('spaceCloud.download'), icon: Download, onClick: () => void handleDownload(file) },
       ...(canWrite
@@ -1492,7 +1516,7 @@ export default function SpaceCloudTab({
             { id: 'tags', label: t('cloud.tags.menu'), icon: TagIcon, onClick: () => { setTagsTarget(file); setTagsError(null); } },
           ]
         : []),
-      ...(effectiveCanDelete && pendingId
+      ...(mayDecide && pendingId
         ? [{
             id: 'decide-request',
             label: t('spaceCloud.deleteRequestDecideTitle'),
@@ -1512,12 +1536,12 @@ export default function SpaceCloudTab({
           }]
         : []),
     ];
-  }, [pendingByFileId, effectiveCanDelete, canWrite, actorDeviceId, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, mayDecide, canDeleteEntry, canWrite, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
   const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
-    const allowedDelete = effectiveCanDelete || (canWrite && file.created_by_device_id === actorDeviceId);
+    const allowedDelete = canDeleteEntry({ kind: 'file', id: file.id, createdBy: file.created_by_device_id });
     if (!canWrite && !allowedDelete) return null;
     return (
       <AppMenu
@@ -1525,7 +1549,7 @@ export default function SpaceCloudTab({
         trigger={<AppMenuDotsButton size={16} label={t('spaceCloud.entryMenu', { name: file.name })} />}
       />
     );
-  }, [fileMenuActions, canWrite, effectiveCanDelete, actorDeviceId, t]);
+  }, [fileMenuActions, canWrite, canDeleteEntry, t]);
 
   return (
     <div className="space-y-3">
@@ -1687,7 +1711,7 @@ export default function SpaceCloudTab({
               <ArrowLeft className="rtl-mirror" size={16} aria-hidden="true" />
               <span>{spaceName}</span>
             </button>
-            {effectiveCanDelete && (
+            {effectiveCanDelete && (trashFiles.length === 0 || purgeable.size > 0) && (
               <Button
                 variant="soft"
                 tone="danger"
@@ -1756,8 +1780,9 @@ export default function SpaceCloudTab({
                   {/* 418y/418ac: Wiederherstellen UND endgültiges Löschen (Purge)
                       sind delegierte Verwalter-Aktionen (Gründer/Admin ODER
                       Delegierter mit gültigem manage-Nachweis) → an
-                      `effectiveCanDelete`. */}
-                  {effectiveCanDelete && (
+                      `effectiveCanDelete`, jede nur, wenn die anderen sie
+                      annehmen (7102). */}
+                  {effectiveCanDelete && takenFrom('trash', file.id) && (
                     /* Wiederherstellen ist die harmlose Neben-Aktion neben dem
                        endgültigen Löschen — grauer Standard-Knopf (0.1.7),
                        kein Palette-Ton. */
@@ -1773,7 +1798,7 @@ export default function SpaceCloudTab({
                       <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
                     </Button>
                   )}
-                  {effectiveCanDelete && (
+                  {purgeable.has(file.id) && (
                     <Button
                       variant="soft"
                       tone="danger"
@@ -2015,7 +2040,7 @@ export default function SpaceCloudTab({
                               : t('spaceCloud.deletableAfter', { date: formatDateDe(entry.deletableAfter) })}
                           </div>
                         )}
-                        {/* Pending Lösch-Anfrage-Marker — nur Admin sieht das. */}
+                        {/* Pending Lösch-Anfrage-Marker — nur wer entscheiden kann (7102). */}
                         {entry.pendingDeleteRequestId && (
                           <Button
                             variant="soft"
@@ -2574,9 +2599,9 @@ export default function SpaceCloudTab({
             </div>
           </CenteredDialog>
 
-      {/* 1226b: Lösch-Anfrage-Entscheidung (Admin). */}
+      {/* 1226b: Lösch-Anfrage-Entscheidung — zu, sobald die Entscheidung nicht mehr zählen würde (7102). */}
       <CenteredDialog
-        open={decideTarget != null}
+        open={decideTarget != null && mayDecide}
         onClose={() => { setDecideTarget(null); setDecideReason(''); }}
       >
             <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</DialogTitle>

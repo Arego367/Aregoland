@@ -23,6 +23,7 @@ import {
   internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, SPACE_INDEX_CHANGE_EVENTS,
   type SpaceIndexFileDeleteRequestRecord, type SpaceIndexFileRecord, type SpaceIndexFolderRecord,
 } from '@/app/lib/space-cloud-index-sync';
+import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
 const OWN_FOLDER = 'Testlauf Papierkorb';
@@ -93,6 +94,7 @@ export async function ownTrashTidy(who: TrashWho, o: OwnTrash): Promise<void> {
 export interface HouseTrash { folder: string; file: string; request: string }
 
 export function houseTrashTidy(): void {
+  dropMadeUpHouse(HOUSE);
   for (const kind of ['fileDeleteRequest', 'file', 'folder'] as const) {
     for (const r of readSpaceRecords(kind, HOUSE)) internalRemoveSpaceRecord(kind, HOUSE, r.id);
   }
@@ -167,6 +169,8 @@ export async function houseTrashDialog(signal: AbortSignal, { deviceId, key }: T
     .find((d) => d.getAttribute('data-state') !== 'closed' && d.textContent?.includes(t('spaceCloud.deleteRequestDecideTitle')));
   const reason = t('spaceCloud.purgeNeedsBridge');
   try {
+    // 7102: only whose decision the whole house takes is offered it.
+    layMadeUpHouse({ id: HOUSE, me: deviceId, role: 'admin', authorised: true });
     flushSync(() => root.render(createElement(SpaceCloudTab, {
       spaceId: HOUSE, spaceName: 'Testlauf', actorDeviceId: deviceId, signingKey: key, canWrite: true, canDelete: true,
     })));
@@ -181,6 +185,7 @@ export async function houseTrashDialog(signal: AbortSignal, { deviceId, key }: T
     allThere(o, 'im Fenster angenommen');
   } finally {
     done();
+    dropMadeUpHouse(HOUSE);
   }
 }
 
