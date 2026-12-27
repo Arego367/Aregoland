@@ -1546,7 +1546,7 @@
     "parentInboxAccept": "Acceptă",
     "parentInboxReject": "Respinge",
     "parentInboxDismiss": "Înlătură",
-    "parentInboxSelfDetermined": "De la limita de vârstă 12, {{name}} decide singur(ă): contactele le stabilește copilul tău fără ajutor. Poți doar să înlături această cerere — nu mai poți să o transmiți mai departe. Dacă copilul tău vrea să cunoască persoana, o adaugă singur(ă).",
+    "parentInboxSelfDetermined": "De la limita de vârstă 12, {{name}} decide singur(ă): contactele le stabilește copilul tău fără ajutor. Poți doar să înlături această cerere — nu mai poți să o transmiți mai departe.",
     "parentInboxHint": "Cererile de la persoane necunoscute pentru copilul tău ajung aici. La acceptare, contactul este deblocat pentru copilul tău — la respingere este pur și simplu înlăturată.",
     "activityOnDate": "pe {{date}}",
     "childCloudLogTitle": "Serviciile cloud ale copilului tău",

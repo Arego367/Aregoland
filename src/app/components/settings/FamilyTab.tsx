@@ -3856,7 +3856,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   // eine ältere, die noch liegt, kann der Verwalter nicht mehr
                   // durchreichen — der
                   // Server lehnt die Freigabe ab. Statt eines Knopfes, der ins Leere
-                  // liefe, steht hier der Grund. Das Kind fügt selbst hinzu.
+                  // liefe, steht hier der Grund. 7066: the notice does not say how the
+                  // child gets to the person — the asker's app repeats the request, and
+                  // from 12 the server lets it through to the child itself.
                   // Kontoweit gemessen wie in der Kind-Detailansicht: FSK gehört dem
                   // MENSCHEN, nicht dem Gerät (Aufgabe 36). Eine noch nicht
                   // nachgezogene Zeile eines Zweitgeräts darf hier nicht dazu führen,

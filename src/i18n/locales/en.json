@@ -3537,7 +3537,7 @@
     "parentInboxScanned": "{{name}} scanned this person's code in person",
     "parentInboxFromGroup": "{{name}} is in a group with this person and wants to add them",
     "parentInboxDismiss": "Dismiss",
-    "parentInboxSelfDetermined": "From age rating 12, {{name}} decides for themselves: your child decides about contacts alone. You can only dismiss this request — passing it on is no longer possible. If your child wants to get to know the person, they add them themselves.",
+    "parentInboxSelfDetermined": "From age rating 12, {{name}} decides for themselves: your child decides about contacts alone. You can only dismiss this request — passing it on is no longer possible.",
     "spaceJoinRequestTitle": "Your child's Space requests",
     "spaceJoinRequestAttempt": "{{name}} wants to join this Space",
     "spaceJoinRequestHouseFallback": "A Space",

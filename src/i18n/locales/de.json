@@ -3228,7 +3228,7 @@
     "parentInboxAccept": "Annehmen",
     "parentInboxReject": "Ablehnen",
     "parentInboxDismiss": "Wegräumen",
-    "parentInboxSelfDetermined": "{{name}} ist ab Altersfreigabe 12 selbst dran: Kontakte entscheidet dein Kind allein. Du kannst diese Anfrage nur wegräumen — durchreichen geht nicht mehr. Wenn dein Kind die Person kennen will, fügt es sie selbst hinzu.",
+    "parentInboxSelfDetermined": "{{name}} ist ab Altersfreigabe 12 selbst dran: Kontakte entscheidet dein Kind allein. Du kannst diese Anfrage nur wegräumen — durchreichen geht nicht mehr.",
     "parentInboxHint": "Fremde Anfragen an dein Kind landen hier. Beim Annehmen wird der Kontakt für dein Kind freigeschaltet — beim Ablehnen einfach verworfen.",
     "activityOnDate": "am {{date}}",
     "childCloudLogTitle": "Cloud-Dienste deines Kindes",
