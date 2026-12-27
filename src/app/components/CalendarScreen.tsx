@@ -3954,6 +3954,7 @@ function WeekView({
     () => computeRollingDates(anchor ?? new Date(), config.count, config.selectedDays),
     [anchor, config.count, config.selectedDays],
   );
+  const todayShown = visibleDates.some((d) => toDateStr(d) === todayStr);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const gridHeight = useElementHeight(gridRef);
@@ -3991,7 +3992,7 @@ function WeekView({
             (der Stunden-Label-Overlay liegt erst im Raster darunter). */}
         <div className="shrink-0 flex flex-row">
           <div className="shrink-0" style={{ width: TIME_GUTTER_W }} aria-hidden="true" />
-          {/* Day column headers */}
+          {/* Day column headers. Beside today's circle every number stands in a box as tall, so all share one line (4477ahx). */}
           {visibleDates.map((d) => {
             const ds = toDateStr(d);
             const isToday = ds === todayStr;
@@ -4001,7 +4002,7 @@ function WeekView({
                 className={`flex-1 min-w-0 flex flex-col items-center py-1 ${isToday ? "text-accent" : "text-fg-muted"}`}
               >
                 <span className="text-[10px] font-medium uppercase">{WEEKDAYS_SHORT[weekdayMon(d)]}</span>
-                <span className={`text-sm font-bold leading-tight ${isToday ? "bg-accent text-accent-fg w-7 h-7 rounded-full flex items-center justify-center" : ""}`}>
+                <span className={`text-sm font-bold leading-tight ${todayShown ? "h-7 flex items-center justify-center" : ""} ${isToday ? "bg-accent text-accent-fg w-7 rounded-full" : ""}`}>
                   {d.getDate()}
                 </span>
               </div>

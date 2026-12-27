@@ -132,9 +132,9 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
         daysWindow(startHour, endHour, bounds)
     }
     val moves = remember { WeekMoves() }
-    // Today's circle takes its whole number at any font size; the other days' numbers then stand level with it (4477aho).
-    val circle = if (today in shown) circleFor(dayNumber(today)) else CIRCLE
-    val drop = if (circle > CIRCLE) maxOf(0.dp, (circle - lineRoom(DAY_NUMBER)) / 2) else 0.dp
+    // Today's circle takes its whole number at any font size (4477aho); beside it every day's number
+    // stands centred in a box as tall, so all share one line (4477ahx).
+    val circle = if (today in shown) circleFor(dayNumber(today)) else null
     Column(Modifier.fillMaxSize()) {
         // The day heads.
         Row(Modifier.fillMaxWidth()) {
@@ -149,12 +149,16 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
                         maxLines = 1,
                     )
                     val day = dayNumber(ds)
-                    if (isToday) {
+                    if (circle == null) {
+                        Text(day, style = DAY_NUMBER, color = colors.textMuted, maxLines = 1)
+                    } else if (isToday) {
                         Box(Modifier.size(circle).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
                             Text(day, style = TODAY_NUMBER, color = colors.accentFg, maxLines = 1)
                         }
                     } else {
-                        Text(day, modifier = Modifier.padding(top = drop), style = DAY_NUMBER, color = colors.textMuted, maxLines = 1)
+                        Box(Modifier.height(circle), contentAlignment = Alignment.Center) {
+                            Text(day, style = TODAY_NUMBER, color = colors.textMuted, maxLines = 1)
+                        }
                     }
                 }
             }
