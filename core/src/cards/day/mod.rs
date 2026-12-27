@@ -15,7 +15,7 @@
 //!
 //! Its second part (3897a) is the EVENT STORE AND THE DAY FRAME, with the
 //! store: `events` (the own appointments and a received answer,
-//! [`events`]), `labels`, `alt` (the counter-proposal inbox and whether a
+//! [`events`]; what a new one starts with, [`form_defaults`]), `labels`, `alt` (the counter-proposal inbox and whether a
 //! proposal applies), `days` (the „Tage" view and the widget filter), `grid`
 //! (the rolling days), `frame` (the cancelled appointment's entry, the
 //! probe's count lines, the weekday summary) — [`frame`] — and `layout` (Settings → Alltag,
@@ -120,6 +120,7 @@ pub mod choices;
 pub mod bookings;
 pub mod day_rows;
 pub mod events;
+pub mod form_defaults;
 pub mod answers;
 pub mod frame;
 pub mod ics;
@@ -445,6 +446,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     Ok(match (part, q) {
         (Part::Events, "load") => Some(list(events::load(cx))),
+        (Part::Events, "formDefaults") => Some(form_defaults::load(cx)),
         (Part::Events, "strict") => Some(events::strict(cx).map_or(Jv::Null, list)),
         (Part::Events, "upsertPlan") => Some(events::upsert_plan(cx, a)?),
         (Part::Events, "deletePlan") => Some(events::delete_plan(cx, a)?),
@@ -515,6 +517,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
             events::save(cx, g("events"))?;
             None
         }
+        (Part::Events, "saveFormDefaults") => Some(form_defaults::save(cx, a)?),
         (Part::Events, "rsvp") => Some(events::rsvp(cx, g("eventId"), g("status"), g("proven"))?),
         (Part::Labels, "save") => {
             frame::labels_save(cx, g("labels"))?;

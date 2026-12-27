@@ -250,19 +250,6 @@ export interface CalendarLabel {
   updatedAt?: string;  // ISO datetime — Last-Write-Wins-Anker für Multi-Device-Sync (1079).
 }
 
-export interface CalendarEventDefaults {
-  duration: CalendarEvent['duration'];
-  customDurationMinutes?: number;
-  reminder: CalendarEvent['reminder'];
-  customReminderMinutes?: number;
-  /** 'custom' = every customRecurrenceInterval customRecurrenceUnit. */
-  recurrence: RecurrenceFreq | 'none' | 'custom';
-  customRecurrenceInterval?: number;
-  customRecurrenceUnit?: 'days' | 'weeks' | 'months' | 'years';
-  color: string;
-  label?: string;
-}
-
 export type TimeBlockType = 'work' | 'interruptible' | 'buffer' | 'available';
 
 // Semantische Block-Typen für Verfügbarkeits-Logik (Welle B → Welle D).

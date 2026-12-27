@@ -11898,6 +11898,13 @@
             "series": "Eine Serie fragt nach dem Umfang, und jeder Umfang verschiebt genau das Gewählte"
           }
         },
+        "form-defaults": {
+          "title": "Alltag: Womit ein neuer Termin beginnt",
+          "steps": {
+            "built-in": "Ohne gespeicherte Standardwerte eine Stunde und sonst nichts",
+            "kept": "Als Standard Gespeichertes kommt vollständig wieder, auch eigene Dauer und eigene Wiederholung"
+          }
+        },
         "search": {
           "title": "Alltag: Suche nach Terminen",
           "steps": {

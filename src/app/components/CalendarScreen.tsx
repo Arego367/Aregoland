@@ -51,6 +51,7 @@ import DurationInput from "./DurationInput";
 import {
   loadDurationPresets, formatDurationClock, formatDurationWords,
 } from "@/app/lib/duration-presets";
+import { loadEventDefaults, saveEventDefaults } from "@/app/lib/calendar-form-defaults";
 import { loadLabels, saveLabels } from "@/app/lib/calendar-labels";
 import { formatClockStamp } from "@/app/lib/clock-format";
 import SectionTile from "./SectionTile";
@@ -72,14 +73,12 @@ import { BottomSheet, ConfirmDialog, DialogTitle, OVERLAY_BG } from "@/app/compo
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import type {
   CalendarEvent,
-  RecurrenceFreq,
   CalendarLayer,
   EventInvitee,
   InviteStatus,
   TimeBlock,
   TimeBlockException,
   CalendarLabel,
-  CalendarEventDefaults,
   CalendarBirthday,
   EventReminder,
   EventReminderPreset,
@@ -274,36 +273,6 @@ function saveEvents(events: CalendarEvent[]) {
 
 
 // In `calendar-labels.ts` since 3693: Einstellungen → Alltag removes them too.
-
-// ── Event Defaults Persistence ──────────────────────────────────────────────
-
-const DEFAULTS_KEY = localKey("aregoland_calendar_event_defaults", {
-  stays: "unserved",
-  why: "Die Termin-Voreinstellungen gehören dem Menschen, reisen aber zu keinem seiner anderen Geräte.",
-});
-
-// Erinnerung bewusst auf "none": Der Vorgabewert stand auf "10min", womit JEDER
-// neu angelegte Termin ungefragt eine Erinnerung bekam — der Nutzer hatte keine
-// eingeschaltet und bekam sie trotzdem (Support #101). Wer eine Vorgabe will,
-// stellt sie in den Termin-Voreinstellungen ein; loadDefaults nimmt den
-// gespeicherten Wert dann vor diesen hier.
-const INITIAL_DEFAULTS: CalendarEventDefaults = {
-  duration: "1h",
-  reminder: "none",
-  recurrence: "none",
-  color: "blue",
-};
-
-function loadDefaults(): CalendarEventDefaults {
-  try {
-    const raw = readLocal(DEFAULTS_KEY);
-    return raw ? { ...INITIAL_DEFAULTS, ...JSON.parse(raw) } : INITIAL_DEFAULTS;
-  } catch { return INITIAL_DEFAULTS; }
-}
-
-function saveDefaults(defaults: CalendarEventDefaults) {
-  writeLocal(DEFAULTS_KEY, JSON.stringify(defaults));
-}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -4312,7 +4281,8 @@ export function EventFormModal({
   const columnPage = useColumnPage("eventform");
   const pageSlot = useColumnPageSlot("eventform");
   const { t } = useTranslation();
-  const defaults = useMemo(() => loadDefaults(), []);
+  // 5.4.3: they start a NEW appointment; a stored one shows what it holds.
+  const defaults = useMemo(() => loadEventDefaults(), []);
 
   // Recurrence-Scope-Wahl bei Klick auf eine Instanz einer wiederkehrenden Serie:
   // null = noch nicht gewählt → Vor-Dialog rendern; sonst: 'one'/'future'/'all' bestimmt Save-Verhalten.
@@ -4347,7 +4317,7 @@ export function EventFormModal({
   const spanMode = initial?.spanMode;
   const [startTime, setStartTime] = useState(initial?.startTime ?? defaultStartTime ?? "09:00");
   const [duration, setDuration] = useState<CalendarEvent["duration"]>(initial?.duration ?? defaults.duration);
-  const [customDurationMinutes, setCustomDurationMinutes] = useState<number>(initial?.customDurationMinutes ?? 60);
+  const [customDurationMinutes, setCustomDurationMinutes] = useState<number>(initial ? initial.customDurationMinutes ?? 60 : defaults.customDurationMinutes);
   const [customEndTimeInput, setCustomEndTimeInput] = useState<string>(() =>
     initial?.duration === "custom" && initial.customDurationMinutes
       ? addMinutesToTime(initial.startTime, initial.customDurationMinutes)
@@ -4366,10 +4336,10 @@ export function EventFormModal({
   // Multiple reminders state
   const [eventReminders, setEventReminders] = useState<EventReminder[]>(() => {
     if (initial?.reminders && initial.reminders.length > 0) return initial.reminders;
+    if (!initial) return defaults.reminders;
     // Fallback to legacy single reminder
-    const legacyPreset = initial?.reminder ?? defaults.reminder;
-    if (legacyPreset === 'none') return [];
-    return [{ preset: legacyPreset, customMinutes: initial?.customReminderMinutes ?? defaults.customReminderMinutes }];
+    if (!initial.reminder || initial.reminder === 'none') return [];
+    return [{ preset: initial.reminder, customMinutes: initial.customReminderMinutes }];
   });
   // Legacy compat — kept for defaults save (uses first reminder or 'none')
   const reminder: EventReminderPreset = eventReminders.length > 0 ? eventReminders[0].preset : 'none';
@@ -4384,7 +4354,7 @@ export function EventFormModal({
     return mins ? fromCustomReminderMinutes(mins).unit : 'minutes';
   })();
   const [color, setColor] = useState(initial?.color ?? defaults.color);
-  const [labelText, setLabelText] = useState(initial?.label ?? defaults.label ?? "");
+  const [labelText, setLabelText] = useState(initial ? initial.label ?? "" : defaults.label);
   const [address, setAddress] = useState(initial?.address ?? "");
   const [note, setNote, clearNoteDraft] = useDraft(
     eventDraftKey ? `${eventDraftKey}-note` : null,
@@ -4410,17 +4380,14 @@ export function EventFormModal({
   // [Einheit]“. A stored rule of the old preset list reads into the same
   // fields — „Wöchentlich“ is „Alle 1 Woche“.
   const [repeat, setRepeat] = useState<boolean>(() =>
-    initialParsed ? true : !initial && (defaults.recurrence ?? "none") !== "none");
+    initialParsed ? true : !initial && defaults.repeat.on);
   const [repN, setRepN] = useState<number>(() => {
     if (initialParsed) return Math.max(1, initialParsed.interval);
-    if (!initial && defaults.recurrence === "custom") return Math.max(1, defaults.customRecurrenceInterval ?? 1);
-    return 1;
+    return initial ? 1 : defaults.repeat.n;
   });
   const [repUnit, setRepUnit] = useState<RecurrenceUnit>(() => {
     if (initialParsed) return freqToRecurrenceUnit(initialParsed.freq);
-    if (!initial && defaults.recurrence === "custom") return defaults.customRecurrenceUnit ?? "weeks";
-    if (!initial && defaults.recurrence && defaults.recurrence !== "none" && defaults.recurrence !== "custom") return freqToRecurrenceUnit(defaults.recurrence);
-    return "weeks";
+    return initial ? "weeks" : defaults.repeat.unit;
   });
   // BYDAY (weeks only). The start date's weekday is chosen from the start
   // (Aras 4115n) — also for a stored weekly rule without BYDAY, which means
@@ -4635,25 +4602,16 @@ export function EventFormModal({
     setSelectedInvitees((prev) => togglePerson(prev, deviceId, people.samePerson));
   };
 
-  // The defaults keep their old shape: „Alle 1 Woche“ is „WEEKLY“, anything
-  // else „custom“ with interval and unit.
-  const storedRecurrence: RecurrenceFreq | "none" | "custom" = !repeat
-    ? "none"
-    : repN === 1 ? recurrenceUnitToFreq(repUnit) : "custom";
-
   const handleSaveDefaults = () => {
-    const newDefaults: CalendarEventDefaults = {
+    // A refused write is said by the card over Alltag (`StorageFailureNotice`), never confirmed here.
+    if (!saveEventDefaults({
       duration,
-      customDurationMinutes: duration === 'custom' ? customDurationMinutes : undefined,
-      reminder,
-      customReminderMinutes: reminder === 'custom' ? toCustomReminderMinutes(customReminderValue, customReminderUnit) : undefined,
-      recurrence: storedRecurrence,
-      customRecurrenceInterval: storedRecurrence === 'custom' ? repN : undefined,
-      customRecurrenceUnit: storedRecurrence === 'custom' ? repUnit : undefined,
+      customDurationMinutes,
+      reminders: eventReminders,
+      repeat: { on: repeat, n: repN, unit: repUnit },
       color,
-      label: labelText.trim() || undefined,
-    };
-    saveDefaults(newDefaults);
+      label: labelText,
+    })) return;
     setShowDefaultsSaved(true);
     setTimeout(() => setShowDefaultsSaved(false), 2000);
   };

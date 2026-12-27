@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -49,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +75,7 @@ import eu.aregoland.app.ui.help.MANUAL_DAY
 import eu.aregoland.app.ui.theme.Aregoland
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -119,22 +123,21 @@ internal val FormStartSaver = listSaver<FormStart?, String?>(
 
 /**
  * What the form reads before it opens: the stored appointment (null = new),
- * the start duration, the duration choices, the repeat fields it starts with
+ * the start duration with its own minutes, the duration choices, the repeat fields it starts with
  * and — for a stored rule the fields cannot express — that rule's words;
  * the colour, label, own colour row and saved labels it starts with.
  */
 private class FormRead(
-    val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>,
+    val initial: JSONObject?, val duration: String, val customMins: Int, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>,
     val color: String, val label: String, val row: List<String>, val labels: List<SavedLabel>,
     val people: InvitePeople, val ownName: String,
 )
 
 /** The repeat fields a form starts with (the stored rule / the defaults), read off the main thread. */
-private fun startRepeat(day: DayView, initial: JSONObject?, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
+private fun startRepeat(day: DayView, initial: JSONObject?, defaults: DayView.FormDefaults, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
     val stored = ruleRepeat(day, (initial?.member("rrule") as? String).orEmpty(), base)
-    val (n, freq) = (if (initial == null) day.formRepeat() else null) ?: return stored
-    val unit = DayView.UNIT_FREQ.entries.firstOrNull { it.value == freq }?.key ?: "weeks"
-    return stored.first.copy(on = true, n = n, unit = unit) to null
+    if (initial != null || !defaults.repeats) return stored
+    return stored.first.copy(on = true, n = defaults.every, unit = defaults.unit) to null
 }
 
 /** The reminder rows across a configuration change, as one line of text. */
@@ -154,12 +157,14 @@ fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () 
             val initial = start.copy?.let { runCatching { JSONObject(it) }.getOrNull() }
                 ?: start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
             val base = start.instanceDate?.takeIf { initial != null } ?: (initial?.member("date") as? String ?: start.date)
-            val (repeat, locked) = runCatching { startRepeat(day, initial, base) }
+            val defaults = runCatching { day.formDefaults() }.getOrDefault(DayView.FormDefaults("1h", 60, emptyList(), false, 1, "weeks", "blue", ""))
+            val (repeat, locked) = runCatching { startRepeat(day, initial, defaults, base) }
                 .getOrDefault(RepeatValue(false, 1, "weeks", emptyList(), "never", 10, "") to null)
-            val reminders = runCatching { day.formReminders(initial) }.getOrDefault(emptyList()).map { (p, m) -> ReminderRow(p, m) }
-            val (color, labelText) = runCatching { day.formColourLabel(initial) }.getOrDefault("blue" to "")
+            val reminders = (if (initial == null) defaults.reminders else day.storedReminders(initial)).map { (p, m) -> ReminderRow(p, m) }
+            val color = initial?.member("color") as? String ?: defaults.color
+            val labelText = if (initial == null) defaults.label else initial.member("label") as? String ?: ""
             FormRead(
-                initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders,
+                initial, defaults.duration, defaults.customMins(initial), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders,
                 paint.valueOf(color), labelText, paint.row(), savedLabels(runCatching { day.labels() }.getOrDefault(emptyList())),
                 runCatching { day.invitePeople() }.getOrDefault(InvitePeople(emptyList(), emptyMap())),
                 runCatching { day.ownName() }.getOrDefault(""),
@@ -201,7 +206,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     }
     var startTime by rememberSaveable { mutableStateOf(initial?.member("startTime") as? String ?: start.startTime ?: "09:00") }
     var duration by rememberSaveable { mutableStateOf(initial?.member("duration") as? String ?: r.duration) }
-    var customMins by rememberSaveable { mutableStateOf((initial?.member("customDurationMinutes") as? Number)?.toInt() ?: 60) }
+    var customMins by rememberSaveable { mutableStateOf(r.customMins) }
     var endInput by rememberSaveable {
         mutableStateOf(
             if (initial != null && initial.member("duration") == "custom" && initial.member("customDurationMinutes") != null) {
@@ -580,9 +585,43 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         priorityTouched = true
                     }
                 }
+                SaveDefaults {
+                    val form = DayView.FormDefaults(duration, customMins, reminders.map { it.preset to it.minutes }, rep.on, rep.n, rep.unit, color, labelText)
+                    withContext(Dispatchers.Default) { runCatching { day.saveFormDefaults(form) }.getOrDefault(false) }
+                }
                 HelpLink(label(R.string.calendar__form__helpMore)) { helping = true }
             }
         }
+    }
+}
+
+/** What „Eigene Dauer" stands at: a stored appointment's own minutes, for a new one the defaults'. */
+private fun DayView.FormDefaults.customMins(initial: JSONObject?): Int =
+    if (initial == null) customMinutes else (initial.member("customDurationMinutes") as? Number)?.toInt() ?: 60
+
+/**
+ * „Als Standard speichern" (5.4.3), a side action at the end of the list
+ * (0.1.113). [save] says whether the store took it; then the button reads
+ * „Standardwerte gespeichert" for two seconds, spoken too.
+ */
+@Composable
+private fun SaveDefaults(save: suspend () -> Boolean) {
+    val colors = Aregoland.colors
+    val scope = rememberCoroutineScope()
+    var savedRound by remember { mutableStateOf(0) }
+    LaunchedEffect(savedRound) {
+        if (savedRound > 0) {
+            delay(2000)
+            savedRound = 0
+        }
+    }
+    val saved = savedRound > 0
+    OutlinedButton(
+        onClick = { scope.launch { if (save()) savedRound++ } },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Glyph(if (saved) R.drawable.ic_check else R.drawable.ic_save, null, size = 16.dp)
+        Text(" " + label(if (saved) R.string.calendar__defaultsSaved else R.string.calendar__saveAsDefault), color = if (saved) colors.accent else colors.textMuted)
     }
 }
 

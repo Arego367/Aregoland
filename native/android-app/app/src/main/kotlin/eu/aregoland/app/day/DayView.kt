@@ -851,23 +851,6 @@ class DayView(
         return core.askDay("rrule", "build", JSONObject().put("opts", opts)) as? String ?: "FREQ=$freq"
     }
 
-    /**
-     * How a new appointment's repeat starts (`loadDefaults()` recurrence):
-     * off, or the stored freq / own interval and unit. Pair of (interval, freq); null = off.
-     */
-    fun formRepeat(): Pair<Int, String>? {
-        val d = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull() ?: return null
-        return when (val r = d.member("recurrence") as? String) {
-            null, "none" -> null
-            "custom" -> {
-                val unit = UNIT_FREQ[d.member("customRecurrenceUnit") as? String] ?: "WEEKLY"
-                maxOf(1, (d.member("customRecurrenceInterval") as? Number)?.toInt() ?: 1) to unit
-            }
-            in UNIT_FREQ.values -> 1 to r
-            else -> null
-        }
-    }
-
     /** `fromCustomReminderMinutes` (core `reminders` `unitsFromMinutes`): the number and its unit (minutes/hours/days/weeks). */
     fun reminderUnits(minutes: Int): Pair<Int, String> {
         val u = core.askDay("reminders", "unitsFromMinutes", JSONObject().put("minutes", minutes)) as? JSONObject
@@ -879,35 +862,49 @@ class DayView(
         (core.askDay("reminders", "unitsToMinutes", JSONObject().put("value", value).put("unit", unit)) as? Number)?.toInt() ?: value
 
     /**
-     * The reminders a form starts with: the stored list, else the single
-     * legacy one, else for a new appointment the stored default (`loadDefaults`
-     * `reminder` / `customReminderMinutes`); „none" = no row. Each a pair of
-     * preset and its own minutes (custom only).
+     * The reminders a stored appointment carries: its list, else the single
+     * legacy one; „none" = no row. Each a pair of preset and its own minutes
+     * (custom only).
      */
-    fun formReminders(initial: JSONObject?): List<Pair<String, Int?>> {
-        val list = initial?.optJSONArray("reminders")
-        if (list != null && list.length() > 0) {
-            return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { r ->
-                r.optString("preset", "10min") to (r.member("customMinutes") as? Number)?.toInt()
-            }
-        }
-        val d = if (initial == null) runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull() else null
-        val preset = (initial?.member("reminder") ?: d?.member("reminder")) as? String ?: "none"
+    fun storedReminders(initial: JSONObject): List<Pair<String, Int?>> {
+        val list = initial.optJSONArray("reminders")
+        if (list != null && list.length() > 0) return reminderPairs(list)
+        val preset = initial.member("reminder") as? String ?: "none"
         if (preset == "none" || (preset !in PRESETS && preset != "custom")) return emptyList()
-        val custom = ((initial?.member("customReminderMinutes") ?: d?.member("customReminderMinutes")) as? Number)?.toInt()
-        return listOf(preset to custom)
+        return listOf(preset to (initial.member("customReminderMinutes") as? Number)?.toInt())
     }
 
+    private fun reminderPairs(list: JSONArray): List<Pair<String, Int?>> =
+        (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { r ->
+            r.optString("preset", "10min") to (r.member("customMinutes") as? Number)?.toInt()
+        }
+
     /**
-     * The colour and label a form starts with (`initial?.color ?? defaults.color`,
-     * `initial?.label ?? defaults.label ?? ""`): the stored defaults over the
-     * built-in „blue" — also for an appointment that carries none.
+     * What a NEW appointment starts with (5.4.3, core `events`
+     * `formDefaults`): the person's stored defaults over the built-in values.
+     * A stored appointment shows what it holds itself.
      */
-    fun formColourLabel(initial: JSONObject?): Pair<String, String> {
-        val d = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull()
-        val color = (initial?.member("color") ?: d?.member("color")) as? String ?: "blue"
-        val label = (initial?.member("label") ?: d?.member("label")) as? String ?: ""
-        return color to label
+    data class FormDefaults(
+        val duration: String, val customMinutes: Int, val reminders: List<Pair<String, Int?>>,
+        val repeats: Boolean, val every: Int, val unit: String, val color: String, val label: String,
+    )
+
+    fun formDefaults(): FormDefaults {
+        val d = core.askDay("events", "formDefaults") as? JSONObject ?: JSONObject()
+        val repeat = d.optJSONObject("repeat") ?: JSONObject()
+        return FormDefaults(
+            d.optString("duration", "1h"), d.optInt("customDurationMinutes", 60), reminderPairs(d.optJSONArray("reminders") ?: JSONArray()),
+            repeat.optBoolean("on"), repeat.optInt("n", 1), repeat.optString("unit", "weeks"), d.optString("color", "blue"), d.optString("label"),
+        )
+    }
+
+    /** „Als Standard speichern" (core `events` `saveFormDefaults`); false when the store did not take it. */
+    fun saveFormDefaults(form: FormDefaults): Boolean {
+        val rows = JSONArray(form.reminders.map { (preset, minutes) -> JSONObject().put("preset", preset).apply { if (minutes != null) put("customMinutes", minutes) } })
+        val args = JSONObject().put("duration", form.duration).put("customDurationMinutes", form.customMinutes).put("reminders", rows)
+            .put("repeat", JSONObject().put("on", form.repeats).put("n", form.every).put("unit", form.unit))
+            .put("color", form.color).put("label", form.label)
+        return core.actDay("events", "saveFormDefaults", args) == true
     }
 
     /** The saved appointment labels (core `labels` `load`): name and colour each. */
@@ -970,16 +967,6 @@ class DayView(
     fun ownEvent(id: String): JSONObject? {
         val all = core.askDay("events", "load") as? JSONArray ?: return null
         return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("id") == id }
-    }
-
-    /**
-     * The duration a new appointment starts with (`loadDefaults().duration`):
-     * the person's stored defaults over the built-in „1h". Only read here —
-     * the defaults are set in the form's settings (`aregoland_calendar_event_defaults`).
-     */
-    fun formDuration(): String {
-        val stored = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull()
-        return (stored?.member("duration") as? String)?.takeIf { it in DURATIONS } ?: "1h"
     }
 
     /** The duration field's choices in minutes, built-in and own (core `choices` `all`). */
@@ -1245,11 +1232,9 @@ class DayView(
     }
 
     companion object {
-        private const val EVENT_DEFAULTS = "aregoland_calendar_event_defaults"
         private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"
         /** The form's repeat units and their rule frequency (`recurrenceUnitToFreq`). */
         val UNIT_FREQ = linkedMapOf("days" to "DAILY", "weeks" to "WEEKLY", "months" to "MONTHLY", "years" to "YEARLY")
-        private val DURATIONS = setOf("15min", "30min", "1h", "2h", "allday", "custom")
         private const val TASK_PLACES = "aregoland_task_places"
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"

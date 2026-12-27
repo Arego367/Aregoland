@@ -753,7 +753,7 @@
       "reach": {
         "stays": "unserved"
       },
-      "declaredIn": "src/app/components/CalendarScreen.tsx"
+      "declaredIn": "src/app/lib/calendar-form-defaults.ts"
     },
     {
       "name": "aregoland_calendar_events",

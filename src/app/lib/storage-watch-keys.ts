@@ -17,6 +17,7 @@
  */
 
 import { CONTACTS_KEY, BLOCKED_KEY } from "@/app/auth/contacts";
+import { EVENT_DEFAULTS_KEY } from "@/app/lib/calendar-form-defaults";
 import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { CHILD_RESEND_PENDING_KEY } from "@/app/lib/child-settings-resend";
 import { GRANTS_KEY, PENDING_CONTACT_REVOKES_KEY } from "@/app/lib/contact-grants";
@@ -103,6 +104,7 @@ export const PEOPLE_STORAGE_KEYS = [CONTACTS_KEY, BLOCKED_KEY, PENDING_SHARES_KE
  */
 export const DAY_STORAGE_KEYS = [
   CAL_EVENTS_KEY,
+  EVENT_DEFAULTS_KEY,
   TASKS_KEY,
   TASK_LISTS_KEY,
   RECIPES_KEY,
