@@ -11295,6 +11295,15 @@
             "own": "Ein sehr langer eigener Name steht ganz in der Kachel"
           }
         },
+        "refusal-view": {
+          "title": "Eine Fehlermeldung ist nach dem Drücken zu sehen",
+          "steps": {
+            "press": "Die Meldung unter dem Knopf rollt in den sichtbaren Teil",
+            "again": "Noch einmal gedrückt: sie ist wieder zu sehen",
+            "field": "Am Feld: Feld und Meldung sind beide zu sehen",
+            "quiet": "Ohne Drücken bewegt sich nichts"
+          }
+        },
         "select-width": {
           "title": "Auswahlfelder bleiben in ihrer Zeile",
           "steps": {

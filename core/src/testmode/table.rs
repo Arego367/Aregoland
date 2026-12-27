@@ -820,5 +820,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.media-caption", "connection", &[], &["0.1.27", "0.1.102", "11.8"], &["surface", "page", "moment"], None),
     // 6994: selection fields side by side stay inside their row; drawn off-screen.
     row("connection.select-width", "connection", &[], &["0.1.32", "6.49"], &["age", "long"], None),
+    // 7071: a refusal comes into view where it was pressed; a sheet with made-up texts.
+    row("connection.refusal-view", "connection", &[], &["0.1.56", "0.1.64", "6.71"], &["press", "again", "field", "quiet"], None),
     row("connection.module-gear", "connection", &[], &["0.1.1", "0.1.106", "14.2"], &["gears", "none", "cooking"], None),
 ];

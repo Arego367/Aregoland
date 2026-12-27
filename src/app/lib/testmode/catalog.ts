@@ -28465,6 +28465,23 @@ const selectWidth = scenarioOf({
 });
 
 /**
+ * 7071 (cards 0.1.56, 0.1.64, 6.71): a refusal is seen where it was pressed
+ * (refusal-view-check.ts). In a sheet taller than the window the sentence comes
+ * into view after a press, again after a second one, at a field together with
+ * the field; without a press nothing moves. Made-up texts, nothing stored or sent.
+ */
+const refusalView = scenarioOf({
+  id: 'connection.refusal-view',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkRefusalView } = await import('@/app/lib/testmode/refusal-view-check');
+    for (const step of ['press', 'again', 'field', 'quiet'] as const) {
+      await ctx.step(step, () => checkRefusalView(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 4953 (card 0.1.1 exception 8, 0.1.106 → 14.2): the module gears. Renders the
  * header off-screen in this device's bundle once per module and reads it: one
  * gear named „Kreis einstellen", „Haus einstellen", „Welt einstellen",
@@ -28918,5 +28935,5 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   columnFrameScenario,
   headerTitle, startTileName, weatherLines, cardTitle, mediaCaption,
   unlockWait,
-  moduleGear, selectWidth,
+  moduleGear, selectWidth, refusalView,
 ];

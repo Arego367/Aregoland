@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { refusalStands } from "./refusal-in-view";
 
 /**
  * Ansage-Bereich — der Rahmen, der die Live-Region hält, in der eine Ansage
@@ -45,6 +46,10 @@ import type { ReactNode } from "react";
  * jedes Kind außer dem letzten). Das nimmt eine Regel in `tailwind.css` weg,
  * die an `data-live-region` hängt — darum steht das Attribut hier.
  *
+ * **An assertive region is seen, too (7071).** It answers a press, so it brings
+ * itself into view when its sentence arrives outside the visible part
+ * (`refusal-in-view.ts`); an invisible one (`sr-only`) and a polite one never do.
+ *
  * **Nicht jede Karte bekommt einen Rahmen.** Er ist NUR für Ansagen, die
  * dazukommen, während der Mensch schon auf der Seite ist — ein Fehler nach
  * einem Knopfdruck, ein Zustand, der im Hintergrund umspringt. Eine Karte, die
@@ -74,12 +79,28 @@ export default function LiveRegion({
   /** Die Ansage — gern `{bedingung && <…/>}`. Nichts darin heißt: leer. */
   children?: ReactNode;
 }) {
+  const region = useRef<HTMLDivElement>(null);
+  const said = useRef<string | null>(null);
+  const ended = useRef<(() => void) | null>(null);
+  const seen = tone === "assertive" && !className?.split(" ").includes("sr-only");
+  // After every render: what counts is the text in the page, not `children`.
+  useEffect(() => {
+    if (!seen || !region.current) return;
+    const text = region.current.textContent ?? "";
+    if (text === said.current) return;
+    const arrives = said.current !== null;
+    said.current = text;
+    ended.current?.();
+    ended.current = text ? refusalStands(region.current, arrives) : null;
+  });
+  useEffect(() => () => { ended.current?.(); ended.current = null; said.current = null; }, []);
   return (
     <div
+      ref={region}
       role={tone === "assertive" ? "alert" : "status"}
       aria-live={tone}
       data-live-region=""
-      className={className ? `${className} empty:sr-only` : "empty:sr-only"}
+      className={`${className ? `${className} ` : ""}${seen ? "scroll-my-3 " : ""}empty:sr-only`}
     >
       {children}
     </div>
