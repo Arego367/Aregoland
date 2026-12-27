@@ -43,6 +43,7 @@ import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/memb
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
+import { FOLDER_TICKS_SCENARIO, folderTicksFounder } from '@/app/lib/testmode/folder-ticks-partner';
 import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat-delete-partner';
 import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
@@ -1108,6 +1109,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === CHAT_DELETE_SCENARIO) {
         const nonce = t.nonce;
         void chatDeleteFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 7106: a Testhaus member asks the founder for a room's folder with one
+      // tick at a time and for what arrives of its changes. Not awaited.
+      if (t.scenario === FOLDER_TICKS_SCENARIO) {
+        const nonce = t.nonce;
+        void folderTicksFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 6525cd: a Testhaus member asks the founder to post into a probe chat

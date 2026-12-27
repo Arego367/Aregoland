@@ -314,6 +314,8 @@ import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
 import { GUARDIAN_JOIN_FREE_WAIT_MS, GUARDIAN_JOIN_SCENARIO, guardianJoinNonce } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_END_WAIT_MS, AUTHOR_AWAY_FREE_WAIT_MS, AUTHOR_AWAY_JOIN_MS, AUTHOR_AWAY_MS, AUTHOR_AWAY_SCENARIO, authorAwayNonce, authorAwayText, joinRoomOnNodeLine } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_FOUNDER_MS, CHAT_AWAY_FREE_WAIT_MS, CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, CHAT_AWAY_STEP_WAIT_MS, chatAwayDescTail, chatAwayName, chatAwayNonce } from '@/app/lib/testmode/chat-away-partner';
+import type { SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
+import { FOLDER_TICKS_FREE_WAIT_MS, FOLDER_TICKS_SCENARIO, FOLDER_TICKS_STEP_WAIT_MS, folderTicksNames, folderTicksNonce } from '@/app/lib/testmode/folder-ticks-partner';
 import { CHAT_DELETE_FREE_WAIT_MS, CHAT_DELETE_SCENARIO, CHAT_DELETE_STEP_WAIT_MS, chatDeleteNames, chatDeleteNonce } from '@/app/lib/testmode/chat-delete-partner';
 import { joinNonce, MEMBER_JOIN_BACK_WAIT_MS, MEMBER_JOIN_FOUNDER_MS, MEMBER_JOIN_FREE_WAIT_MS, MEMBER_JOIN_LEAVE_WAIT_MS, MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, MEMBER_JOIN_WRITER_ROLE, memberJoinWelcomeText } from '@/app/lib/testmode/member-join-partner';
 import { MEMBER_AWAY_FOUNDER_AT_MS, MEMBER_AWAY_FOUNDER_MS, MEMBER_AWAY_FREE_WAIT_MS, MEMBER_AWAY_MEMBER_MS, MEMBER_AWAY_SCENARIO, memberAwayComment, memberAwayReadyNonce, memberAwayTitle } from '@/app/lib/testmode/member-away-partner';
@@ -16214,6 +16216,36 @@ const houseDeleteOffers = scenarioOf({
 });
 
 /**
+ * 7106 (cards 6 6.74, 10 10.7): the folder of a room offers a plain member
+ * what its tick there allows, on the real „Wolke" tab of a made-up house
+ * (house-folder-ticks-check.ts; nothing leaves the device).
+ * `none`: only the download. `delete`: with „löschen" alone the trash, there
+ * and back, and no change. `upload`: with „hochladen" alone every change and
+ * no delete, an old tag and an old version stay. `mark`: every receiver takes
+ * the signed deletion mark and its taking back, a device without the file too,
+ * and refuses any other change under „löschen".
+ */
+const houseFolderTicks = scenarioOf({
+  id: 'house.folder-ticks',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const check = await import('@/app/lib/testmode/house-folder-ticks-check');
+    const x = await check.ticksOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
+    try {
+      await ctx.step('none', () => check.noTick(x));
+      await ctx.step('delete', () => check.deleteTick(x));
+      await ctx.step('upload', () => check.uploadTick(x));
+      await ctx.step('mark', () => check.markTaken(x));
+    } finally {
+      x.done();
+    }
+  },
+});
+
+/**
  * 7102 (cards 6.74, 10.7): a delete request of a house, its reason and its
  * answer are only for those whose decision counts and the person who asked,
  * all devices of each (house-delete-readers-check.ts, a made-up house, nothing
@@ -22304,6 +22336,96 @@ const housePostBlock = scenarioOf({
 });
 
 /**
+ * 7106 (cards 6 6.74, 10 10.7): what the folder of a room offers with one tick
+ * arrives at another account — this device a member of the standing Testhaus,
+ * the founder answers in folder-ticks-partner.ts. File entries without bytes.
+ *  - `made`: the founder's room, its folder, the file and the tick „löschen"
+ *    stand here; only the trash is offered, no change;
+ *  - `trash`, `restore`: each arrives at the founder;
+ *  - `upload`: with only „hochladen" the delete date, a tag, two new folders,
+ *    one renamed and moved, are offered and arrive;
+ *  - `founder-back`: the founder removed everything again.
+ */
+const houseFolderTicksPair = scenarioOf({
+  id: FOLDER_TICKS_SCENARIO,
+  timeoutMs: FOLDER_TICKS_FREE_WAIT_MS + 5 * FOLDER_TICKS_STEP_WAIT_MS,
+  async run(outer) {
+    const steps = ['line', 'made', 'trash', 'restore', 'upload', 'founder-back'];
+    if (outer.role !== CHAT_DELETE_ROLE) {
+      for (const step of steps) outer.skip(step, `runs on ${CHAT_DELETE_ROLE}, a member of the Testhaus; the founder's half answers there`);
+      return;
+    }
+    const th = await testhausInput(outer, FOLDER_TICKS_SCENARIO, steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+    if (!founder) throw new Error(`${TESTHAUS_FOUNDER_ROLE} steht nicht in der Partner-Liste`);
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const [key, actor] = [getSigningKey(me), hausIdentity(sp.id)?.deviceId ?? me.deviceId];
+    const [api, index, room] = await Promise.all([
+      import('@/app/lib/space-cloud-api'), import('@/app/lib/space-cloud-index-sync'), import('@/app/lib/space-room-cloud'),
+    ]);
+    const nonce = newNonce();
+    const names = folderTicksNames(nonce);
+    const refused = () => partnerSaid(founder.deviceId, nonce);
+    const word = async (n: string, ms: number, what: string) => {
+      await waitFor(() => partnerSaid(founder.deviceId, n) !== null || refused() !== null, CHAT_EVENTS, ms, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} ${what}`);
+      const said = refused();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+    };
+    const file = () => index.readSpaceRecords<SpaceIndexFileRecord>('file', sp.id).find((f) => f.name === names.file);
+    const offers = () => {
+      const [f, o] = [file(), room.spaceCloudOffers(sp.id)];
+      return f ? { trash: o.trash(f), roomDelete: o.roomDelete(f), change: o.change(f), into: o.into(f.folderId) } : null;
+    };
+    const until = async (done: () => boolean, fail: () => string) => {
+      for (const end = Date.now() + 60_000; !done(); await new Promise((r) => setTimeout(r, 1_000))) {
+        if (ctx.signal.aborted) throw new Error('abgebrochen');
+        if (Date.now() > end) throw new Error(fail());
+      }
+    };
+    const shown = () => JSON.stringify(offers());
+    try {
+      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+      await ctx.step('made', async () => {
+        await sendText(founder.deviceId, testText(FOLDER_TICKS_SCENARIO, nonce));
+        await word(folderTicksNonce.made(nonce), FOLDER_TICKS_FREE_WAIT_MS + 60_000, 'legte den Prüf-Raum nicht an');
+        await until(() => { const o = offers(); return !!o && o.trash && o.roomDelete && !o.change && !o.into; }, () => `mit nur „löschen" bietet dieses Gerät das Falsche an: ${shown()}`);
+      });
+      const id = file()!.id;
+      await ctx.step('trash', async () => {
+        await api.deleteSpaceFile(key, actor, sp.id, id);
+        await word(folderTicksNonce.trashed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht im Papierkorb');
+      });
+      await ctx.step('restore', async () => {
+        await api.restoreSpaceFile(key, actor, sp.id, id);
+        await word(folderTicksNonce.restored(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht zurück');
+      });
+      await ctx.step('upload', async () => {
+        await until(() => { const o = offers(); return !!o && o.change && o.into && !o.roomDelete; }, () => `mit nur „hochladen" bietet dieses Gerät das Falsche an: ${shown()}`);
+        const top = file()!.folderId;
+        await api.setSpaceFileDeletableAfter(key, actor, sp.id, id, names.date);
+        await api.addSpaceFileTag(key, actor, sp.id, id, names.tag);
+        const inner = await api.createSpaceFolder(key, actor, sp.id, names.inner, top);
+        const made = await api.createSpaceFolder(key, actor, sp.id, names.made, top);
+        await api.renameSpaceFolder(key, actor, sp.id, made.id, names.renamed);
+        await api.moveSpaceFolder(key, actor, sp.id, made.id, inner.id);
+        await word(folderTicksNonce.changed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Änderungen nicht');
+      });
+    } finally {
+      // The founder clears up on this word whatever happened.
+      await sendText(founder.deviceId, trailText(folderTicksNonce.end(nonce), 'ende')).catch(() => {});
+    }
+    await ctx.step('founder-back', async () => {
+      await waitFor(() => hasReceipt(founder.deviceId, nonce) || refused() !== null, CHAT_EVENTS, 120_000, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} gab keine Quittung`);
+      const said = refused();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+    });
+  },
+});
+
+/**
  * 6525bw (card 6.50/6.73 „A deleted chat goes for every member, measured",
  * P10; 2957, 5922): a chat the founder deletes disappears at a member that is
  * online and at one that was away, and does not come back — measured between
@@ -27960,6 +28082,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   deleteAnswer,
   houseDeleteOffers,
   houseDeleteReaders,
+  houseFolderTicks,
   houseStorageAccess,
   cloudPrivacy,
   deviceBack,
@@ -28057,6 +28180,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMemberJoinAway,
   housePostBlock,
   houseChatDelete,
+  houseFolderTicksPair,
   houseAuthorAway,
   houseChatFounderAway,
   houseNodeWake,

@@ -29,6 +29,7 @@ use std::sync::Arc;
 use super::house_proofs::{verify_create, verify_delete, verify_write, CREATE_PROOF_CUTOFF_ISO};
 use super::index::{js_string, same, ts};
 use crate::doors::{keys, LocalKey};
+use crate::jsv::canon::MARKED_ON;
 use crate::jsv::jv::{lossy, Jv};
 use crate::store::Store;
 use crate::transport::sync::json::{iso, parse_iso};
@@ -484,17 +485,38 @@ impl<'a> HouseIndex<'a> {
         if let Jv::Obj(o) = &mut bare {
             o.remove("writeProof");
             o.remove("createProof");
+            o.remove(MARKED_ON);
         }
         Ok(bare)
     }
 
+    /// 7106: the state a file record was marked on (`markedOn`: its stamps and
+    /// its writer's proof), if that proof holds for exactly this content: who
+    /// wrote it and when. The marker answers for the deletion mark alone.
+    fn content_writer(kind: &str, record: &Jv, space: &str, now: f64) -> Option<(String, Jv)> {
+        let base = record.get(MARKED_ON).filter(|b| kind == "file" && b.is_obj())?;
+        let mut o = record.spread();
+        o.remove(MARKED_ON);
+        for k in ["updatedAt", "deletedAt", "writeProof"] {
+            match base.get(k) {
+                Some(v) => o.set(k, v.clone()),
+                None => {
+                    o.remove(k);
+                }
+            }
+        }
+        let proof = verify_write(Some(&Jv::Obj(o)), space, kind, now)?;
+        Some((js_string(proof.get("signer_id")), base.get("updatedAt")?.clone()))
+    }
+
     /// The check half of an incoming record: its signer, the record with its
     /// creator settled, its time anchor — or none without a valid proof.
-    pub fn incoming(&self, kind: &str, record: &Jv, space: &str, now: f64) -> Result<Option<(String, Jv, f64)>, CoreError> {
+    pub fn incoming(&self, kind: &str, record: &Jv, space: &str, now: f64) -> Result<Option<Incoming>, CoreError> {
         let Some(proof) = verify_write(Some(record), space, kind, now) else { return Ok(None) };
         let signer = js_string(proof.get("signer_id"));
-        let settled = self.settle_creator(kind, record, space, &signer)?;
-        Ok(Some((signer, settled, ts(record.get("updatedAt")))))
+        let content = Self::content_writer(kind, record, space, now);
+        let settled = self.settle_creator(kind, record, space, content.as_ref().map_or(&signer, |(w, _)| w))?;
+        Ok(Some(Incoming { signer, record: settled, at: ts(record.get("updatedAt")), content }))
     }
 
     /// The check half of a deletion: a proof of a known kind that holds, and
@@ -530,6 +552,17 @@ impl<'a> HouseIndex<'a> {
         self.store_deletion(proof)?;
         Ok(Applied::Removed)
     }
+}
+
+/// An incoming record whose proof holds.
+pub struct Incoming {
+    pub signer: String,
+    /// With its creator settled.
+    pub record: Jv,
+    /// Its time anchor.
+    pub at: f64,
+    /// Of a marked file record: who wrote its content, and that state's stamp (7106).
+    pub content: Option<(String, Jv)>,
 }
 
 /// What an allowed deletion did.
@@ -686,7 +719,10 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             let (space, now) = (text(m, "spaceId")?, num(m, "now"));
             match record {
                 Ok(record) => match ix.incoming(&kind, &record, &space, now)? {
-                    Some((signer, settled, at)) => json!({ "signerId": signer, "record": settled.text(), "at": crate::jsv::jv::num_value(at) }),
+                    Some(i) => json!({
+                        "signerId": i.signer, "record": i.record.text(), "at": crate::jsv::jv::num_value(i.at),
+                        "content": i.content.map(|(writer, at)| json!({ "signerDeviceId": writer, "updatedAt": js_string(Some(&at)) })),
+                    }),
                     None => Value::Null,
                 },
                 Err(()) => Value::Null,

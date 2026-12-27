@@ -94,7 +94,7 @@ export interface RoomCloudRightRecord extends RoomCloudRights {
   grant?: RoomRightsGrant;
 }
 
-const ROOM_RIGHTS_KEY = localKey("aregoland_space_room_rights", {
+export const ROOM_RIGHTS_KEY = localKey("aregoland_space_room_rights", {
   travels: "space",
   how: "Raum-Datei-Rechte gleichen sich signiert im Haus-Abgleich ab.",
 });
@@ -104,7 +104,6 @@ const ROOM_RIGHTS_REVOKED_KEY = localKey("aregoland_space_room_rights_revoked", 
 });
 
 // 4010d: read and written by the core (`core/src/cards/house/room_rights.rs`); declared here for the door.
-void ROOM_RIGHTS_KEY;
 void ROOM_RIGHTS_REVOKED_KEY;
 
 /** Fired when the room rights of a house changed on this device. */

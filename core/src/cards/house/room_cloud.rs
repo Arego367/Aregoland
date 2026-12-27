@@ -26,7 +26,8 @@
 //!   entries and their trash). A download record must be well-built before any
 //!   person counts (open ↔ no key, bound ↔ a key, a public one is open and
 //!   carries the house's seal on exactly this entry), and only the founder
-//!   writes the public switch.
+//!   writes the public switch. A room's tick „löschen" alone lets a member set
+//!   and take back a file's deletion mark, nothing else in its record (7106).
 //! * **Setting a room's folder** (2949r, 3248b): the house record after the
 //!   change, stamped, with the role this device writes the version under and
 //!   to whom the house goes.
@@ -51,14 +52,15 @@ use super::sync::ask::arg_text;
 use super::sync::members::{dot, elements, has_device, iterate, opt, role_list, same, truthy};
 use crate::cards::cooking::jsx::Lit;
 use crate::cards::people::js::{self as pjs, type_err};
+use crate::jsv::canon::MARKED_ON;
 use crate::jsv::jv::{u16s, Jv};
 use crate::jsv::wire::Members;
 use serde_json::Value;
 
-pub const OPS: [&str; 11] = [
+pub const OPS: [&str; 12] = [
     "resolveRoomForFolderStrict", "resolveRoomForFolder", "evaluateRoomCloudAccess", "evaluateRoomAccess", "resolveRoomForIndexRecord",
     "mayDeviceDeleteIndexRecord", "mayDeviceWriteIndexRecord", "houseCloudRights", "roomCloudFolderPlan",
-    "mayDecideDeleteRequests", "deleteRequestReaders",
+    "mayDecideDeleteRequests", "deleteRequestReaders", "markFileDeleted",
 ];
 
 /// The kinds of the cloud index (card 10.7).
@@ -742,8 +744,132 @@ fn download_well_formed(rec: Option<&Jv>) -> bool {
     true
 }
 
-/// `mayDeviceWriteIndexRecord(args)`.
+/// `mayDeviceWriteIndexRecord(args)`: the write rule, else the narrow one of
+/// the tick „löschen" ([`only_marks`]).
 fn may_write(r: &mut Run, args: Option<&Jv>) -> S<&'static str> {
+    let verdict = write_right(r, args)?;
+    if verdict == "deny" && only_marks(r, args)? {
+        return Ok("allow");
+    }
+    Ok(verdict)
+}
+
+/// What a deletion mark changes in a file record; everything else is its content.
+const MARK_FIELDS: [&str; 4] = ["updatedAt", "deletedAt", "writeProof", MARKED_ON];
+
+fn content_text(rec: &Jv) -> String {
+    let mut o = rec.spread();
+    for k in MARK_FIELDS {
+        o.remove(k);
+    }
+    crate::jsv::canon::canonical_value(Some(&Jv::Obj(o)))
+}
+
+/// `Date.parse` of a stamp (NaN = none).
+fn stamp_ms(v: Option<&Jv>) -> f64 {
+    v.and_then(Jv::as_str).and_then(|t| crate::transport::sync::json::parse_iso(&crate::jsv::jv::lossy(t))).map_or(f64::NAN, |m| m as f64)
+}
+
+fn may_mark_in(r: &mut Run, space: Option<&Jv>, area: &Area, signer: &Jv) -> S<bool> {
+    if !area.known || !area.room.truthy() {
+        return Ok(false);
+    }
+    let rights = ticks(r, space, Some(&area.room), signer)?;
+    Ok(matches!(opt(Some(&rights), "canDelete")?, Some(Jv::Bool(true))))
+}
+
+/// 7106: with the tick „löschen" of its room a member sets and takes back the
+/// deletion mark of a file, and nothing else in the record. Held here with the
+/// same content: that is all it takes. Else (a newcomer without the file, a
+/// device that missed the last edit) the content must be proven: `content`
+/// names who signed the state the mark was put on (checked by the caller,
+/// [`MARKED_ON`]), it is no older than the one held here, and its writer may
+/// write there.
+fn only_marks(r: &mut Run, args: Option<&Jv>) -> S<bool> {
+    if !is(dot(args, "kind")?.as_ref(), "file") {
+        return Ok(false);
+    }
+    let signer = trimmed(dot(args, "signerDeviceId")?.as_ref())?;
+    let space_id = dot(args, "spaceId")?;
+    let Some(space) = house(r, space_id.as_ref()).filter(|_| signer.truthy()) else { return Ok(false) };
+    if member_of(&space, Some(&signer))?.is_none() {
+        return Ok(false);
+    }
+    let Some(rec @ Jv::Obj(_)) = dot(args, "record")? else { return Ok(false) };
+    if !matches!(rec.get("deletedAt"), None | Some(Jv::Null | Jv::Str(_))) {
+        return Ok(false);
+    }
+    let area = incoming_area(r, space_id.as_ref(), "file", Some(&rec))?;
+    if !may_mark_in(r, space_id.as_ref(), &area, &signer)? {
+        return Ok(false);
+    }
+    let held = record(r, "file", rec.get("id"));
+    if let Some(h) = &held {
+        if !same(h.get("spaceId"), space_id.as_ref()) {
+            return Ok(false);
+        }
+        if content_text(h) == content_text(&rec) {
+            return Ok(true);
+        }
+    }
+    let Some(content @ Jv::Obj(_)) = dot(args, "content")? else { return Ok(false) };
+    if let Some(h) = &held {
+        let current = index_area(r, space_id.as_ref(), Some(&s("file")), rec.get("id"))?.unwrap_or_else(Area::unknown);
+        let since = stamp_ms(h.get(MARKED_ON).and_then(|m| m.get("updatedAt")).or_else(|| h.get("updatedAt")));
+        // Not `<`: an unreadable stamp proves nothing.
+        if !may_mark_in(r, space_id.as_ref(), &current, &signer)? || !(stamp_ms(content.get("updatedAt")) >= since) {
+            return Ok(false);
+        }
+    }
+    let mut by_writer = Lit::new();
+    by_writer.spread(args);
+    by_writer.set("signerDeviceId", content.get("signerDeviceId").cloned()).set("at", Some(Jv::Num(stamp_ms(content.get("updatedAt")))));
+    Ok(write_right(r, Some(&by_writer.done()))? == "allow")
+}
+
+/// `markFileDeleted(spaceId, record, deletedAt, deviceId)` (7106): the file
+/// record with its deletion mark set or taken back, not yet stamped. A device
+/// that may write there signs the whole record. One with only the tick
+/// „löschen" cannot vouch for the content: the state it marks goes along with
+/// its writer's proof, so a device that does not hold the file yet can check
+/// it. A mark on a mark keeps the first state.
+fn marked(r: &mut Run, space_id: Option<&Jv>, rec: Option<&Jv>, deleted_at: Option<&Jv>, device: Option<&Jv>) -> S<Jv> {
+    let Some(rec @ Jv::Obj(_)) = rec else { return Err(type_err().into()) };
+    let mut next = rec.spread();
+    next.remove(MARKED_ON);
+    next.set("deletedAt", deleted_at.cloned().unwrap_or(Jv::Null));
+    let next = Jv::Obj(next);
+    if content_right(r, space_id, &next, device)? {
+        return Ok(next);
+    }
+    let writer = rec.get("writeProof").and_then(|p| p.get("signer_id")).cloned();
+    let base = match rec.get(MARKED_ON) {
+        Some(m) if !content_right(r, space_id, rec, writer.as_ref())? => m.clone(),
+        _ => {
+            let Some(proof) = rec.get("writeProof").filter(|p| p.truthy()) else { return Ok(next) };
+            let mut b = Lit::new();
+            b.set("updatedAt", rec.get("updatedAt").cloned()).set("deletedAt", rec.get("deletedAt").cloned()).set("writeProof", Some(proof.clone()));
+            b.done()
+        }
+    };
+    let mut next = next.spread();
+    next.set(MARKED_ON, base);
+    Ok(Jv::Obj(next))
+}
+
+/// May this device write the file record as a whole, now?
+fn content_right(r: &mut Run, space_id: Option<&Jv>, rec: &Jv, device: Option<&Jv>) -> S<bool> {
+    let mut a = Lit::new();
+    a.set("spaceId", space_id.cloned())
+        .set("kind", Some(s("file")))
+        .set("record", Some(rec.clone()))
+        .set("signerDeviceId", device.cloned())
+        .set("at", Some(Jv::Num(r.at)));
+    Ok(write_right(r, Some(&a.done()))? == "allow")
+}
+
+/// The write rule itself: who may write this record as a whole.
+fn write_right(r: &mut Run, args: Option<&Jv>) -> S<&'static str> {
     let signer = trimmed(dot(args, "signerDeviceId")?.as_ref())?;
     if !signer.truthy() {
         return Ok("deny");
@@ -939,6 +1065,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "deleteRequestReaders" => {
             let (sp, by) = (a("spaceId")?, a("requestedByDeviceId")?);
             Some(Jv::Arr(request_readers(r, sp.as_ref(), by.as_ref())?))
+        }
+        "markFileDeleted" => {
+            let (sp, rec, at, who) = (a("spaceId")?, a("record")?, a("deletedAt")?, a("deviceId")?);
+            Some(marked(r, sp.as_ref(), rec.as_ref(), at.as_ref(), who.as_ref())?)
         }
         "houseCloudRights" => Some(cloud_rights(a("role")?.as_ref())),
         "roomCloudFolderPlan" => {

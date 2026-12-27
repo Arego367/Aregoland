@@ -430,6 +430,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6525bp: P36 — a real posting block on a Testhaus member (android-erwachsen) set, lifted and set again by the founder; the blocked member keeps receiving the house state, its input closes and opens live.
     row("house.post-block", "house", &["partner"], &["6.65", "6.73"], &["line", "set", "closed", "channel", "row", "lift", "again", "founder-back"], Some(DAY)),
     // 6525bw: P10 — a chat the founder deletes goes at a member online and at one that was away, and stays gone.
+    row("house.folder-ticks-pair", "house", &["partner"], &["6.74", "10.7"], &["line", "made", "trash", "restore", "upload", "founder-back"], Some(DAY)),
     row("house.chat-delete", "house", &["partner"], &["6.50", "6.73"], &["line", "made", "online", "away", "back", "stays", "others", "founder-back"], Some(DAY)),
     // 6525cd: P180 — a member opens a post the node hands back while its author (the founder) is off the server.
     row("house.author-away", "house", &["partner"], &["6.73"], &["line", "written", "room", "open", "founder-back"], Some(DAY)),
@@ -494,6 +495,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6825: a house count of one reads in the singular („1 Raum", „1 Kanal") — the real rooms tab with a made-up house off-screen, nothing stored or sent.
     // 7102: a decision and a delete are offered only where the others' devices take them.
     row("house.delete-offers", "house", &[], &["6.74", "10.7"], &["admin", "authorised", "founder", "founder-second", "second", "room", "trash"], None),
+    row("house.folder-ticks", "house", &[], &["6.74", "10.7"], &["none", "delete", "upload", "mark"], None),
     row("house.delete-readers", "house", &[], &["6.74", "10.7"], &["sent", "snapshot", "kept", "old"], None),
     // 7107: the access to a house's storage lies on every device of the founder and the managers, goes when the right or the device goes, and accepting a delete request works on a second device.
     row("house.storage-access", "house", &[], &["6.74", "10.7"], &["holders", "taken", "founder-second", "manager-second", "withdrawn", "member", "claimed"], None),

@@ -78,7 +78,7 @@ import {
   type SpaceFileVersionsResponse, type SpaceRetentionMode,
 } from '@/app/lib/space-cloud-api';
 import { NoBridgeOnlineError, NoStorageProviderError } from '@/app/lib/space-cloud-relay';
-import { RoomCloudAccessDeniedError, mayDecideDeleteRequests, spaceDeleteOffers } from '@/app/lib/space-room-cloud';
+import { RoomCloudAccessDeniedError, mayDecideDeleteRequests, spaceCloudOffers } from '@/app/lib/space-room-cloud';
 import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -369,6 +369,21 @@ export default function SpaceCloudTab({
   // Mitglieder mit Lösch-Rolle (`canDelete`).
   const [showTrash, setShowTrash] = useState(false);
   const [trashFiles, setTrashFiles] = useState<SpaceCloudFile[]>([]);
+  // 7102, 7106: what the others' devices take from this one — a button stands
+  // only for that. The lists stand in the deps because the offers read the
+  // index they show.
+  const offers = useMemo(() => spaceCloudOffers(spaceId), [spaceId, rightsTick, folders, files, trashFiles]);
+  // Read once per change, not once per row and redraw.
+  const fileRecords = useMemo(
+    () => new Map(readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).map((r) => [r.id, r])),
+    [offers, spaceId],
+  );
+  const takenFrom = useCallback((what: 'trash' | 'purge' | 'change' | 'untag' | 'roomDelete', fileId: string): boolean => {
+    const rec = fileRecords.get(fileId);
+    return !!rec && offers[what](rec);
+  }, [offers, fileRecords]);
+  const mayChange = useCallback((fileId: string) => canWrite && takenFrom('change', fileId), [canWrite, takenFrom]);
+  const mayAddHere = canWrite && offers.into(currentParentId);
   const [trashLoading, setTrashLoading] = useState(false);
   const [trashError, setTrashError] = useState<string | null>(null);
 
@@ -1084,11 +1099,11 @@ export default function SpaceCloudTab({
     // 3642af: a body from before the content hash is bound to its record on
     // this first read — by a device that may write here, so the other members
     // take the signed record.
-    if (!file.content_hash && canWrite) {
+    if (!file.content_hash && mayChange(file.id)) {
       recordSpaceFileContentHash(file.id, file.storage_key, await spaceContentHash(await plain.arrayBuffer()));
     }
     return plain;
-  }, [spaceId, signingKey, canWrite]);
+  }, [spaceId, signingKey, mayChange]);
 
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
@@ -1131,24 +1146,28 @@ export default function SpaceCloudTab({
   }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
-  // Einträge entfernen — und nur, was die Geräte der anderen auch annehmen
-  // (7102): im Ordner eines Raums zählt dort das Häkchen, auch für einen Admin.
-  // The lists stand in the deps because the offers read the index they show.
-  const offers = useMemo(() => spaceDeleteOffers(spaceId), [spaceId, rightsTick, folders, files, trashFiles]);
-  // Read once per change, not once per row and redraw.
-  const fileRecords = useMemo(
-    () => new Map(readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).map((r) => [r.id, r])),
-    [offers, spaceId],
-  );
-  const takenFrom = useCallback((what: 'trash' | 'purge', fileId: string): boolean => {
-    const rec = fileRecords.get(fileId);
-    return !!rec && offers[what](rec);
-  }, [offers, fileRecords]);
+  // Einträge entfernen, im Ordner eines Raums mit dem Häkchen „löschen" jede
+  // Datei (7106) — und nur, was die Geräte der anderen auch annehmen (7102).
   const canDeleteEntry = useCallback((entry: Pick<ListEntry, 'kind' | 'id' | 'createdBy'>): boolean => {
     // 418y: Gründer/Admin ODER Delegierter; sonst nur Eigenes.
-    if (!effectiveCanDelete && !(canWrite && entry.createdBy === actorDeviceId)) return false;
-    return entry.kind === 'folder' ? offers.folder(entry.id) : takenFrom('trash', entry.id);
+    const byRole = effectiveCanDelete || (canWrite && entry.createdBy === actorDeviceId);
+    if (entry.kind === 'folder') return byRole && offers.folder(entry.id);
+    return (byRole || takenFrom('roomDelete', entry.id)) && takenFrom('trash', entry.id);
   }, [effectiveCanDelete, canWrite, actorDeviceId, offers, takenFrom]);
+  // Who may take a file back: the role, or the tick „löschen" of its room (7106).
+  const mayRestore = useCallback(
+    (fileId: string) => (effectiveCanDelete || takenFrom('roomDelete', fileId)) && takenFrom('trash', fileId),
+    [effectiveCanDelete, takenFrom],
+  );
+  // The trash is shown to a plain member only for the files they can take back.
+  const mayOpenTrash = useMemo(
+    () => effectiveCanDelete || [...fileRecords.values()].some((r) => !!r.deletedAt && mayRestore(r.id)),
+    [effectiveCanDelete, fileRecords, mayRestore],
+  );
+  const shownTrash = useMemo(
+    () => (effectiveCanDelete ? trashFiles : trashFiles.filter((f) => mayRestore(f.id))),
+    [effectiveCanDelete, trashFiles, mayRestore],
+  );
   const purgeable = useMemo(
     () => new Set(effectiveCanDelete ? trashFiles.filter((f) => takenFrom('purge', f.id)).map((f) => f.id) : []),
     [effectiveCanDelete, trashFiles, takenFrom],
@@ -1512,13 +1531,13 @@ export default function SpaceCloudTab({
   // 270b (Befund 1): Datei-Menü-Einträge, geteilt zwischen Listen- und Galerie-
   // Modus. Vorher hingen alle Datei-Aktionen nur am Listen-Eintrag — beim
   // Umschalten auf Galerie/Video-Galerie verlor der Nutzer still alle Aktionen.
-  // Rollen-Gating (canWrite/canDelete) bleibt identisch zur Liste.
+  // Rollen- und Raum-Gating (mayChange, canDeleteEntry) gilt so für beide.
   const fileMenuActions = useCallback((file: SpaceCloudFile): AppMenuAction[] => {
     const pendingId = pendingByFileId.get(file.id)?.id;
     const allowedDelete = canDeleteEntry({ kind: 'file', id: file.id, createdBy: file.created_by_device_id });
     return [
       { id: 'download', label: t('spaceCloud.download'), icon: Download, onClick: () => void handleDownload(file) },
-      ...(canWrite
+      ...(mayChange(file.id)
         ? [
             {
               id: 'deletable-after',
@@ -1550,20 +1569,20 @@ export default function SpaceCloudTab({
           }]
         : []),
     ];
-  }, [pendingByFileId, mayDecide, canDeleteEntry, canWrite, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
+  }, [pendingByFileId, mayDecide, canDeleteEntry, mayChange, handleDownload, openVersionsSheet, openDecideForFile, handleDelete, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   // Sichtbar nur, wenn es überhaupt eine Aktion gibt (mirror der Listen-Logik).
   const renderFileMenu = useCallback((file: SpaceCloudFile): ReactNode => {
-    const allowedDelete = canDeleteEntry({ kind: 'file', id: file.id, createdBy: file.created_by_device_id });
-    if (!canWrite && !allowedDelete) return null;
+    const actions = fileMenuActions(file);
+    if (actions.length < 2) return null; // the download alone is the tile itself
     return (
       <AppMenu
-        actions={fileMenuActions(file)}
+        actions={actions}
         trigger={<AppMenuDotsButton size={16} label={t('spaceCloud.entryMenu', { name: file.name })} />}
       />
     );
-  }, [fileMenuActions, canWrite, canDeleteEntry, t]);
+  }, [fileMenuActions, t]);
 
   return (
     <div className="space-y-3">
@@ -1644,7 +1663,7 @@ export default function SpaceCloudTab({
               />
             </div>
           )}
-          {canWrite && (
+          {mayAddHere && (
             <AppMenu
               sideOffset={8}
               trigger={
@@ -1745,7 +1764,7 @@ export default function SpaceCloudTab({
             </h2>
             <p className="text-xs text-fg-muted mt-1">{t('spaceCloud.trash.intro')}</p>
           </div>
-          {!effectiveCanDelete && (
+          {!mayOpenTrash && (
             <p className="text-xs text-fg-muted px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
           )}
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
@@ -1769,12 +1788,12 @@ export default function SpaceCloudTab({
               <span>{t('spaceCloud.trash.loading')}</span>
             </div>
           )}
-          {!trashLoading && trashFiles.length === 0 && (
+          {!trashLoading && shownTrash.length === 0 && (
             <p className="text-center text-fg-muted py-6 text-sm">{t('spaceCloud.trash.empty')}</p>
           )}
-          {!trashLoading && trashFiles.length > 0 && (
+          {!trashLoading && shownTrash.length > 0 && (
             <ul aria-label={t('spaceCloud.trash.listAria')} className="space-y-1">
-              {trashFiles.map((file) => (
+              {shownTrash.map((file) => (
                 <li
                   key={`trash-${file.id}`}
                   className="flex items-center gap-3 p-3 rounded-lg bg-surface hover:bg-surface min-h-[56px]"
@@ -1795,8 +1814,9 @@ export default function SpaceCloudTab({
                       sind delegierte Verwalter-Aktionen (Gründer/Admin ODER
                       Delegierter mit gültigem manage-Nachweis) → an
                       `effectiveCanDelete`, jede nur, wenn die anderen sie
-                      annehmen (7102). */}
-                  {effectiveCanDelete && takenFrom('trash', file.id) && (
+                      annehmen (7102). Zurückholen darf auch, wer im Raum
+                      das Häkchen „löschen" hat (7106). */}
+                  {mayRestore(file.id) && (
                     /* Wiederherstellen ist die harmlose Neben-Aktion neben dem
                        endgültigen Löschen — grauer Standard-Knopf (0.1.7),
                        kein Palette-Ton. */
@@ -1885,8 +1905,8 @@ export default function SpaceCloudTab({
             <Cloud size={32} aria-hidden="true" />
           </div>
           <h3 className="text-sm font-semibold text-fg">{t('spaceCloud.emptyTitle')}</h3>
-          <p className="text-fg-muted max-w-xs text-xs leading-relaxed">{t(canWrite ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
-          {currentParentId === null && effectiveCanDelete && (
+          <p className="text-fg-muted max-w-xs text-xs leading-relaxed">{t(mayAddHere ? 'spaceCloud.emptyHintWrite' : 'spaceCloud.emptyHintRead')}</p>
+          {currentParentId === null && mayOpenTrash && (
             <button
               type="button"
               onClick={() => setShowTrash(true)}
@@ -1973,7 +1993,7 @@ export default function SpaceCloudTab({
           onKeyDown={handleListKeyDown}
           className="space-y-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded"
         >
-          {currentParentId === null && effectiveCanDelete && (
+          {currentParentId === null && mayOpenTrash && (
             <li className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
               <button
                 type="button"
@@ -1991,6 +2011,58 @@ export default function SpaceCloudTab({
           )}
           {entries.map((entry, i) => {
             const allowedDelete = canDeleteEntry(entry);
+            const file = entry.kind === 'file' ? files.find((f) => f.id === entry.id) : undefined;
+            // 270b: Datei-Aktionen aus der geteilten `fileMenuActions`-Funktion —
+            // identische Einträge + Rollen-Gating wie die Galerie-Tiles.
+            const actions: AppMenuAction[] = file ? fileMenuActions(file) : entry.kind === 'file' ? [] : [
+              ...(canWrite && offers.changeFolder(entry.id)
+                ? [
+                    {
+                      id: 'rename',
+                      label: t('spaceCloud.rename'),
+                      icon: Pencil,
+                      onClick: () => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); },
+                    },
+                    {
+                      id: 'move',
+                      label: t('spaceCloud.move'),
+                      icon: FolderInput,
+                      onClick: () => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name }),
+                    },
+                  ]
+                : []),
+              // 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
+              // und nur für Brücken (2949r). Chain lebt am Top-Vorfahren.
+              ...(mayEditChain && currentParentId === null
+                ? [{
+                    id: 'providers',
+                    label: t('cloud.providers.menuLabel'),
+                    icon: Cloud,
+                    onClick: () => void openChainSheet(entry.id, entry.name),
+                  }]
+                : []),
+              // 418h: Ordner-Freigabe — wer darf diesen Ordner sehen.
+              // Verwaltungs-Rolle (Gründer/Admin) wie die anderen
+              // steuernden Aktionen.
+              ...(canDelete
+                ? [{
+                    id: 'share',
+                    label: t('spaceCloud.share.menu'),
+                    icon: KeyRound,
+                    onClick: () => openShareDialog(entry.id, entry.name),
+                  }]
+                : []),
+              ...(allowedDelete
+                ? [{
+                    id: 'delete',
+                    label: t('spaceCloud.delete'),
+                    icon: Trash2,
+                    danger: true,
+                    separatorBefore: true,
+                    onClick: () => void handleDelete(entry),
+                  }]
+                : []),
+            ];
             return (
               <li
                 key={`${entry.kind}-${entry.id}`}
@@ -2087,66 +2159,11 @@ export default function SpaceCloudTab({
                     )}
                   </div>
                 </button>
-                {(canWrite || allowedDelete) && (
+                {/* The download alone is the row itself. */}
+                {actions.length > (file ? 1 : 0) && (
                   <AppMenu
                     trigger={<AppMenuDotsButton size={16} label={t('spaceCloud.entryMenu', { name: entry.name })} />}
-                    actions={entry.kind === 'folder'
-                      ? [
-                          ...(canWrite
-                            ? [
-                                {
-                                  id: 'rename',
-                                  label: t('spaceCloud.rename'),
-                                  icon: Pencil,
-                                  onClick: () => { setRenameTarget({ kind: 'folder', id: entry.id, name: entry.name }); setRenameName(entry.name); },
-                                },
-                                {
-                                  id: 'move',
-                                  label: t('spaceCloud.move'),
-                                  icon: FolderInput,
-                                  onClick: () => setMoveTarget({ kind: 'folder', id: entry.id, name: entry.name }),
-                                },
-                              ]
-                            : []),
-                          // 1224b: Provider-Chain nur an Top-Ordnern (parent_folder_id NULL),
-                          // und nur für Brücken (2949r). Chain lebt am Top-Vorfahren.
-                          ...(mayEditChain && currentParentId === null
-                            ? [{
-                                id: 'providers',
-                                label: t('cloud.providers.menuLabel'),
-                                icon: Cloud,
-                                onClick: () => void openChainSheet(entry.id, entry.name),
-                              }]
-                            : []),
-                          // 418h: Ordner-Freigabe — wer darf diesen Ordner sehen.
-                          // Verwaltungs-Rolle (Gründer/Admin) wie die anderen
-                          // steuernden Aktionen.
-                          ...(canDelete
-                            ? [{
-                                id: 'share',
-                                label: t('spaceCloud.share.menu'),
-                                icon: KeyRound,
-                                onClick: () => openShareDialog(entry.id, entry.name),
-                              }]
-                            : []),
-                          ...(allowedDelete
-                            ? [{
-                                id: 'delete',
-                                label: t('spaceCloud.delete'),
-                                icon: Trash2,
-                                danger: true,
-                                separatorBefore: true,
-                                onClick: () => void handleDelete(entry),
-                              }]
-                            : []),
-                        ]
-                      // 270b: Datei-Aktionen aus der geteilten `fileMenuActions`-
-                      // Funktion — identische Einträge + Rollen-Gating wie die
-                      // Galerie-Tiles, inkl. eigenem Trennstrich + Löschen.
-                      : (() => {
-                          const file = files.find((f) => f.id === entry.id);
-                          return file ? fileMenuActions(file) : [];
-                        })() }
+                    actions={actions}
                   />
                 )}
               </li>
@@ -2156,7 +2173,7 @@ export default function SpaceCloudTab({
       )}
 
       {/* Ordner-Anlegen-Dialog */}
-      <CenteredDialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)}>
+      <CenteredDialog open={createDialogOpen && mayAddHere} onClose={() => setCreateDialogOpen(false)}>
             <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.newFolder')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.newFolderDesc')}</DialogDescription>
             <TextField
@@ -2184,7 +2201,7 @@ export default function SpaceCloudTab({
           </CenteredDialog>
 
       {/* Umbenennen-Dialog */}
-      <CenteredDialog open={renameTarget != null} onClose={() => setRenameTarget(null)}>
+      <CenteredDialog open={renameTarget != null && offers.changeFolder(renameTarget.id)} onClose={() => setRenameTarget(null)}>
             <DialogTitle className="text-lg font-bold text-fg mb-3">{t('spaceCloud.rename')}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaceCloud.renameDesc')}</DialogDescription>
             <TextField
@@ -2211,13 +2228,14 @@ export default function SpaceCloudTab({
           </CenteredDialog>
 
       {/* Verschieben-Dialog */}
-      {moveTarget && signingKey && (
+      {moveTarget && signingKey && offers.changeFolder(moveTarget.id) && (
         <SpaceMoveDialog
           actorDeviceId={actorDeviceId}
           spaceId={spaceId}
           spaceName={spaceName}
           signingKey={signingKey}
           target={moveTarget}
+          mayMoveInto={offers.into}
           onClose={() => setMoveTarget(null)}
           onDone={async () => { setMoveTarget(null); await reload(); }}
           onError={(msg) => setError(msg)}
@@ -2512,7 +2530,7 @@ export default function SpaceCloudTab({
         onChange={handleSpaceNewVersionSelected}
         aria-label={t('cloud.versions.uploadNewVersion')}
       />
-      {versionsTarget && (
+      {versionsTarget && mayChange(versionsTarget.id) && (
         <FileVersionsSheet
           open={versionsTarget != null}
           fileName={versionsTarget.name}
@@ -2554,17 +2572,19 @@ export default function SpaceCloudTab({
           }}
           onRestore={(vid) => void handleRestoreSpaceVersion(vid)}
           onDelete={(vid) => void handleDeleteSpaceVersion(vid)}
+          mayDelete={offers.dropVersion}
           onChangeRetention={(mode, value) => void handleChangeSpaceRetention(mode, value)}
           onUploadNewVersion={() => newVersionInputRef.current?.click()}
         />
       )}
 
       {/* 1253b (Card 10.18): Tags-Sheet pro Haus-Wolke-Datei. */}
-      {tagsTarget && (
+      {tagsTarget && mayChange(tagsTarget.id) && (
         <FileTagsSheet
           open={tagsTarget != null}
           fileName={tagsTarget.name}
           initialTags={tagsTarget.tags ?? []}
+          keepExisting={!takenFrom('untag', tagsTarget.id)}
           busy={tagsBusy}
           errorMessage={tagsError}
           onClose={() => { setTagsTarget(null); setTagsError(null); }}
@@ -2574,7 +2594,7 @@ export default function SpaceCloudTab({
 
       {/* 1226b: Lösch-Kennzeichen-Setzen-Dialog. */}
       <CenteredDialog
-        open={deletableAfterTarget != null}
+        open={deletableAfterTarget != null && mayChange(deletableAfterTarget.id)}
         onClose={() => { setDeletableAfterTarget(null); setDeletableAfterValue(''); }}
       >
             <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.setDeletableAfter')}</DialogTitle>
@@ -2693,12 +2713,14 @@ interface SpaceMoveDialogProps {
   spaceName: string;
   signingKey: SigningKey;
   target: { kind: EntryKind; id: string; name: string };
+  /** Would the others' devices take the folder there (7106)? */
+  mayMoveInto: (folderId: string | null) => boolean;
   onClose: () => void;
   onDone: () => Promise<void>;
   onError: (msg: string) => void;
 }
 
-function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target, onClose, onDone, onError }: SpaceMoveDialogProps) {
+function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target, mayMoveInto, onClose, onDone, onError }: SpaceMoveDialogProps) {
   const { t } = useTranslation();
   const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: spaceName }]);
   const [folders, setFolders] = useState<SpaceCloudFolder[]>([]);
@@ -2782,7 +2804,7 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
             </DialogClose>
             <Button
               onClick={() => void handleMoveHere()}
-              disabled={busy}
+              disabled={busy || !mayMoveInto(currentParentId)}
             >
               {t('spaceCloud.moveHere')}
             </Button>

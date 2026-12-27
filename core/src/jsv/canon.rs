@@ -8,6 +8,8 @@ use super::jv::{str_text, u16s, Jv, U16};
 
 /// The member the proof itself travels in; never part of what it signs.
 pub const WRITE_PROOF_FIELD: &str = "writeProof";
+/// The field in which a marked house file carries the state it was marked on (7106).
+pub const MARKED_ON: &str = "markedOn";
 
 /// TS `canonicalValue`: sorted keys (UTF-16 order), `writeProof` left out.
 pub fn canonical_value(v: Option<&Jv>) -> String {

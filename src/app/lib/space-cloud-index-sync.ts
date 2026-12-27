@@ -154,6 +154,19 @@ export interface SpaceIndexFileRecord extends SpaceIndexBase {
   /** Per-Datei-Retention-Override (1243); null = Default aus den Haus-Settings. */
   retentionMode: 'all' | 'count' | 'days' | null;
   retentionValue: number | null;
+  /**
+   * 7106: the deletion mark was set or taken back by a member with only the
+   * tick „löschen" of the room. They cannot vouch for the content, so the
+   * state they marked goes along (its stamps and its writer's proof): a device
+   * that does not hold the file yet checks the content by it.
+   */
+  markedOn?: { updatedAt: string; deletedAt?: string | null; writeProof: SpaceIndexWriteProof };
+}
+
+/** 7106: who signed the state a file record was marked on (`markedOn`), and its stamp. */
+export interface IndexContentWriter {
+  signerDeviceId: string;
+  updatedAt: string;
 }
 
 /** Alte (archivierte) Version einer Haus-Datei (Server: space_cloud_file_versions). */
@@ -1204,7 +1217,7 @@ function applyAllowedDeletion(target: DeletionTarget, spaceId: string, now: numb
  * Datensatz ohnehin erneut. Ein Neuanlauf ist billiger als ein Topf, den ein
  * Mitglied mit unauflösbaren Zeilen vollschreiben kann.
  */
-interface DeferredWrite {
+export interface DeferredWrite {
   spaceId: string;
   kind: SpaceIndexKind;
   record: SpaceIndexRecord;
@@ -1213,6 +1226,8 @@ interface DeferredWrite {
   at: number;
   /** Wann zurückgelegt (Empfangszeit). */
   since: number;
+  /** 7106: of a marked file record, who signed the state the mark was put on. */
+  content?: IndexContentWriter | null;
 }
 
 const deferredWrites: DeferredWrite[] = [];
@@ -1246,7 +1261,7 @@ function dropDeferred(entry: DeferredWrite): void {
  * gemessen — verliert seine Vollmacht in den 10 Minuten Wartezeit ihre Deckung,
  * fällt er auf die Rechte seines Absenders als Mitglied zurück.
  */
-async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' | 'deny' | 'unresolved'> {
+export async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' | 'deny' | 'unresolved'> {
   const { mayDeviceWriteIndexRecord } = await import("@/app/lib/space-room-cloud");
   return mayDeviceWriteIndexRecord({
     spaceId: entry.spaceId,
@@ -1255,6 +1270,7 @@ async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' |
     signerDeviceId: entry.signerId,
     at: entry.at,
     now,
+    ...(entry.content ? { content: entry.content } : {}),
   });
 }
 
@@ -1274,16 +1290,16 @@ async function decideWrite(entry: DeferredWrite, now: number): Promise<'allow' |
  * The check half of an incoming record: its write proof holds, and its
  * creator is settled ({@link settleIncomingCreator}) — before its rights are asked.
  */
-async function incomingWrite(
+export async function incomingWrite(
   kind: SpaceIndexKind,
   record: SpaceIndexRecord,
   spaceId: string,
   now: number,
 ): Promise<DeferredWrite | null> {
   if (!cardsReady()) await whenCards();
-  const got = ask<{ signerId: string; record: string; at: number } | null>({ q: 'incoming', kind, record: text(record) ?? 'null', spaceId, now });
+  const got = ask<{ signerId: string; record: string; at: number; content: IndexContentWriter | null } | null>({ q: 'incoming', kind, record: text(record) ?? 'null', spaceId, now });
   if (!got) return null;
-  return { spaceId, kind, record: JSON.parse(got.record), signerId: got.signerId, at: got.at, since: now };
+  return { spaceId, kind, record: JSON.parse(got.record), signerId: got.signerId, at: got.at, since: now, content: got.content };
 }
 
 /**

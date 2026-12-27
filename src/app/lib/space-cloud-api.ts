@@ -38,7 +38,7 @@ import {
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
-import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+import { evaluateRoomCloudAccess, markFileDeleted, RoomCloudAccessDeniedError, spaceCloudOffers } from '@/app/lib/space-room-cloud';
 // 524ca: Mitglied→Brücke-Relay — ein normales Mitglied (kein Geheimnis) schiebt
 // seine Bytes P2P über eine online Brücke zum externen Speicher, statt über den
 // Server-Proxy. NoBridgeOnline = keine Brücke erreichbar (bis A6b Server-Fallback).
@@ -339,11 +339,22 @@ function mirrorSpaceFile(f: SpaceCloudFile): void {
   saveAndBroadcastSpaceRecord('file', stampSpaceIndex(spaceFileToIndex(f)), 'add');
 }
 
-/** Patch-Helfer: bestehenden Index-Datei-Record teil-aktualisieren + pushen. */
+/**
+ * Patch-Helfer: bestehenden Index-Datei-Record teil-aktualisieren + pushen.
+ * Who writes the content signs all of it: the state an earlier deletion mark
+ * was put on (`markedOn`, 7106) goes.
+ */
 function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord>): void {
   const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!existing) return;
-  saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, ...patch }));
+  const { markedOn: _gone, ...content } = existing;
+  saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...content, ...patch }));
+}
+
+/** Into the trash (`deletedAt`) or back out of it (`null`): the deletion mark alone (7106). */
+function markSpaceFile(fileId: string, deletedAt: string | null): void {
+  const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+  if (existing) saveAndBroadcastSpaceRecord('file', stampSpaceIndex(markFileDeleted(existing, deletedAt)));
 }
 
 /**
@@ -356,7 +367,7 @@ function patchSpaceFileIndex(fileId: string, patch: Partial<SpaceIndexFileRecord
 export function recordSpaceFileContentHash(fileId: string, storageKey: string, contentHash: string): boolean {
   const existing = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   if (!existing || !contentHashOk(existing, storageKey, contentHash)) return false;
-  saveAndBroadcastSpaceRecord('file', stampSpaceIndex({ ...existing, contentHash }));
+  patchSpaceFileIndex(fileId, { contentHash });
   return true;
 }
 
@@ -1263,7 +1274,7 @@ export async function deleteSpaceFile(
   // kein Server (A6a-Muster). Die Bytes bleiben beim Anbieter, bis purgeSpaceFile
   // sie entfernt. Rechte-Durchsetzung für Mitglieder sitzt an der Brücke (524bx);
   // der Haus-Index ist geteilt (wie Tags/Settings seit A6a).
-  patchSpaceFileIndex(fileId, { deletedAt: new Date().toISOString() });
+  markSpaceFile(fileId, new Date().toISOString());
 }
 
 // ── 1242: Papierkorb (Card 10.16) ──────────────────────────────────────────
@@ -1283,7 +1294,7 @@ export async function restoreSpaceFile(
 ): Promise<void> {
   await ready();
   // 524ck A6b-pre: aus dem Papierkorb zurück = reine Metadaten — index-only.
-  patchSpaceFileIndex(fileId, { deletedAt: null });
+  markSpaceFile(fileId, null);
 }
 
 export async function purgeSpaceFile(
@@ -1484,7 +1495,9 @@ export async function restoreSpaceFileVersion(
     if (plan) {
       if (plan.archive) saveAndBroadcastSpaceRecord('fileVersion', stampSpaceIndex(archiveRecord(spaceId, mintLocalSpaceVersionId(), fileId, fileRecDirect, new Date().toISOString())), 'add');
       patchSpaceFileIndex(fileId, JSON.parse(plan.patch) as Partial<SpaceIndexFileRecord>);
-      await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
+      // 7106: whoever may not delete there leaves the version in the history —
+      // the others would keep it, and only this device would miss it.
+      if (spaceCloudOffers(spaceId).dropVersion(versionId)) await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     }
     const updated = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
     if (!updated) throw new Error('file_not_found');

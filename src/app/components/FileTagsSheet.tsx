@@ -35,6 +35,8 @@ export interface FileTagsSheetProps {
   fileName: string;
   /** Aktuelle Tag-Liste — wird beim Öffnen in den lokalen Edit-State kopiert. */
   initialTags: ReadonlyArray<string>;
+  /** 7106: the tags from before stay — this device may add, not take away. */
+  keepExisting?: boolean;
   busy: boolean;
   errorMessage: string | null;
   onClose: () => void;
@@ -47,7 +49,7 @@ function normalizeForCompare(t: string): string {
 
 export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
   const { t } = useTranslation();
-  const { open, fileName, initialTags, busy, errorMessage, onClose, onSave } = props;
+  const { open, fileName, initialTags, keepExisting = false, busy, errorMessage, onClose, onSave } = props;
   const inputId = useId();
 
   const [tags, setTags] = useState<string[]>(() => [...initialTags]);
@@ -61,6 +63,8 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
       setLocalError(null);
     }
   }, [open, initialTags]);
+
+  const mayRemove = (tag: string): boolean => !keepExisting || !initialTags.includes(tag);
 
   // Übernimmt einen einzelnen Tag-String. Wird sowohl vom Plus-Knopf als
   // auch vom Enter-/Komma-Handler aufgerufen. Liefert true bei Erfolg,
@@ -128,7 +132,7 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
       addTag();
       return;
     }
-    if (e.key === 'Backspace' && draft === '' && tags.length > 0) {
+    if (e.key === 'Backspace' && draft === '' && tags.length > 0 && mayRemove(tags[tags.length - 1])) {
       e.preventDefault();
       setTags(tags.slice(0, -1));
       setLocalError(null);
@@ -219,13 +223,15 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
                         mit Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz
                         28 px und damit unter dem Tap-Ziel. Ton cyan, die
                         Kennfarbe der Wolke (teal gehört der Welt). */}
-                    <Badge
-                      tone="cyan"
-                      onRemove={() => removeTag(idx)}
-                      removeLabel={t('cloud.tags.removeAria', { tag }) as string}
-                    >
-                      {tag}
-                    </Badge>
+                    {mayRemove(tag) ? (
+                      <Badge
+                        tone="cyan"
+                        onRemove={() => removeTag(idx)}
+                        removeLabel={t('cloud.tags.removeAria', { tag }) as string}
+                      >
+                        {tag}
+                      </Badge>
+                    ) : <Badge tone="cyan">{tag}</Badge>}
                   </li>
                 ))}
               </ul>

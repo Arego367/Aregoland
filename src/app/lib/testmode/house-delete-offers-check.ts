@@ -21,7 +21,7 @@ import { mayDecideDeleteRequests, mayDeviceWriteIndexRecord } from '@/app/lib/sp
 import { dropMadeUpHouse, layMadeUpHouse, NOBODY, type MadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
-const HOUSE = 'testlauf-loeschknoepfe-haus';
+export const HOUSE = 'testlauf-loeschknoepfe-haus';
 const REASON = 'Testlauf: bitte löschen';
 const SCREEN = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;overflow:auto';
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
@@ -37,7 +37,7 @@ function tidy(): void {
   dropMadeUpHouse(HOUSE);
 }
 
-async function until<T>(p: { signal: AbortSignal }, what: string, look: () => T | null | undefined | false): Promise<T> {
+export async function until<T>(p: { signal: AbortSignal }, what: string, look: () => T | null | undefined | false): Promise<T> {
   for (const end = Date.now() + 5_000; ;) {
     const hit = look();
     if (hit) return hit;
@@ -45,13 +45,14 @@ async function until<T>(p: { signal: AbortSignal }, what: string, look: () => T 
     await wait(50);
   }
 }
-const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
+export const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
 
-const FREE = 'Testlauf frei';
-const ROOM = 'Testlauf Raum';
-const fileIn = (folder: string) => `${folder}.txt`;
+export const FREE = 'Testlauf frei';
+export const ROOM = 'Testlauf Raum';
+export const fileIn = (folder: string) => `${folder}.txt`;
 
-export async function offersOpen(signal: AbortSignal, who: OffersWho): Promise<OffersProbe> {
+/** `canDelete`: the tab as an admin's role gives it, else a plain member's. */
+export async function offersOpen(signal: AbortSignal, who: OffersWho, canDelete = true): Promise<OffersProbe> {
   tidy();
   const run = crypto.randomUUID();
   const at = new Date().toISOString();
@@ -79,7 +80,7 @@ export async function offersOpen(signal: AbortSignal, who: OffersWho): Promise<O
     const { default: SpaceCloudTab } = await import('@/app/components/SpaceCloudTab');
     const { host, root, done } = probeRoot(signal, SCREEN);
     flushSync(() => root.render(createElement(SpaceCloudTab, {
-      spaceId: HOUSE, spaceName: 'Testlauf', actorDeviceId: who.deviceId, signingKey: who.key, canWrite: true, canDelete: true,
+      spaceId: HOUSE, spaceName: 'Testlauf', actorDeviceId: who.deviceId, signingKey: who.key, canWrite: true, canDelete,
     })));
     return {
       free, room, request, host, signal, who, house,
@@ -93,17 +94,17 @@ export async function offersOpen(signal: AbortSignal, who: OffersWho): Promise<O
   } catch (e) { tidy(); throw e; }
 }
 
-async function into(p: OffersProbe, folder: string): Promise<void> {
+export async function into(p: OffersProbe, folder: string): Promise<void> {
   (await until(p, `der Ordner „${folder}" steht nicht da`, () => button(p.host, t('spaceCloud.openFolder', { name: folder })))).click();
   await until(p, `die Datei in „${folder}" steht nicht da`, () => button(p.host, t('spaceCloud.downloadFile', { name: fileIn(folder) })));
 }
-async function back(p: OffersProbe): Promise<void> {
+export async function back(p: OffersProbe): Promise<void> {
   (await until(p, 'der Weg zurück fehlt', () => button(p.host, 'Testlauf'))).click();
   await until(p, 'die Ordner stehen nicht wieder da', () => button(p.host, t('spaceCloud.openFolder', { name: FREE })));
 }
 
 /** The words of an entry's menu, opened by a touch and closed again. */
-async function menuOf(p: OffersProbe, name: string): Promise<string[]> {
+export async function menuOf(p: OffersProbe, name: string): Promise<string[]> {
   const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   const dots = await until(p, `das Menü von „${name}" fehlt`, () => button(p.host, t('spaceCloud.entryMenu', { name })));
   dots.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', button: 0 }));
@@ -159,7 +160,10 @@ export function founderDecides(p: OffersProbe): void {
 export async function roomNeedsTick(p: OffersProbe): Promise<void> {
   p.as({});
   await into(p, ROOM);
-  if ((await menuOf(p, fileIn(ROOM))).includes(t('spaceCloud.delete'))) throw new Error('im Ordner eines Raums steht „Löschen" für einen Admin ohne Häkchen dort');
+  // 7106: with nothing to offer there is no menu at all.
+  await wait(400);
+  const dots = () => button(p.host, t('spaceCloud.entryMenu', { name: fileIn(ROOM) }));
+  if (dots() && (await menuOf(p, fileIn(ROOM))).includes(t('spaceCloud.delete'))) throw new Error('im Ordner eines Raums steht „Löschen" für einen Admin ohne Häkchen dort');
   p.as({ authorised: true });
   await wait(400);
   if (!(await menuOf(p, fileIn(ROOM))).includes(t('spaceCloud.delete'))) throw new Error('mit Vollmacht fehlt „Löschen" im Ordner des Raums');

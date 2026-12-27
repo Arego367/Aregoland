@@ -12327,6 +12327,26 @@
             "trash": "Im Papierkorb gilt dasselbe"
           }
         },
+        "folder-ticks": {
+          "title": "Haus-Wolke: Im Ordner eines Raums gilt das Häkchen",
+          "steps": {
+            "none": "Ohne Häkchen bleibt nur das Herunterladen",
+            "delete": "Mit „löschen“ allein geht eine Datei in den Papierkorb und zurück, sonst nichts",
+            "upload": "Mit „hochladen“ allein gehen alle Änderungen, aber kein Löschen",
+            "mark": "Die anderen nehmen Löschen und Zurückholen an, eine andere Änderung nicht"
+          }
+        },
+        "folder-ticks-pair": {
+          "title": "Haus-Wolke: Was ein Häkchen erlaubt, kommt beim anderen Konto an",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "made": "Der Gründer legt einen Prüf-Ordner an und gibt nur „löschen“",
+            "trash": "Die Datei liegt auch beim Gründer im Papierkorb",
+            "restore": "Zurückgeholt steht sie auch beim Gründer wieder da",
+            "upload": "Mit „hochladen“ allein kommen Datum, Schlagwort und Ordner beim Gründer an",
+            "founder-back": "Der Gründer hat alles wieder weggeräumt"
+          }
+        },
         "delete-readers": {
           "title": "Haus-Wolke: Lösch-Anfragen nur an Beteiligte",
           "steps": {

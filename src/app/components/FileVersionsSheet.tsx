@@ -54,6 +54,8 @@ export interface FileVersionsSheetProps {
   onRestore: (versionId: string) => void;
   /** Called only after the user confirmed in the sheet's own dialog. */
   onDelete: (versionId: string) => void;
+  /** 7106: may this version be deleted? Without it every one may. */
+  mayDelete?: (versionId: string) => boolean;
   /** Neue Per-Datei-Policy setzen (null = Override zurücknehmen → Default). */
   onChangeRetention: (mode: RetentionMode | null, value: number | null) => void;
   /** Auslöser für „Neue Version hochladen" — Caller öffnet den File-Picker. */
@@ -82,7 +84,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
   const {
     open, fileName, versions, retention,
     fileRetentionMode, fileRetentionValue,
-    busy, errorMessage, onClose, onRestore, onDelete, onChangeRetention,
+    busy, errorMessage, onClose, onRestore, onDelete, mayDelete, onChangeRetention,
     onUploadNewVersion,
   } = props;
   const titleId = useId();
@@ -277,16 +279,18 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                       <Undo2 className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.versions.restore')}</span>
                     </Button>
-                    <Button
-                      variant="soft"
-                      tone="danger"
-                      size="icon"
-                      onClick={() => setAsk({ kind: 'delete', version: v })}
-                      disabled={busy}
-                      aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </Button>
+                    {(mayDelete?.(v.id) ?? true) && (
+                      <Button
+                        variant="soft"
+                        tone="danger"
+                        size="icon"
+                        onClick={() => setAsk({ kind: 'delete', version: v })}
+                        disabled={busy}
+                        aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
                   </>
                 )}
               </li>

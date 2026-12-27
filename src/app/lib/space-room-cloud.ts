@@ -32,7 +32,9 @@ import {
   readSpaceRecord,
   readSpaceRecords,
   spaceFolderSubtree,
+  type IndexContentWriter,
   type SpaceIndexFileRecord,
+  type SpaceIndexFolderRecord,
   type SpaceIndexKind,
   type SpaceIndexRecord,
 } from "@/app/lib/space-cloud-index-sync";
@@ -192,7 +194,8 @@ export function mayDeviceDeleteIndexRecord(args: {
 export type IndexWriteVerdict = 'allow' | 'deny' | 'unresolved';
 
 /**
- * May `signerDeviceId` write this record? `unresolved` (not `deny`) while the
+ * May `signerDeviceId` write this record? With only the tick „löschen" of its
+ * room: a file's deletion mark and nothing else in the record (7106). `unresolved` (not `deny`) while the
  * parent chain does not resolve here yet — the caller puts the record back and
  * asks again later. `at` is the record's time anchor (`updatedAt`).
  */
@@ -204,8 +207,21 @@ export function mayDeviceWriteIndexRecord(args: {
   at: number;
   /** "Now" for the delegation's second check; default `Date.now()`. */
   now?: number;
+  /** Of a marked file record: who signed the state it was marked on (7106). */
+  content?: IndexContentWriter;
 }): IndexWriteVerdict {
   return ask<IndexWriteVerdict>('mayDeviceWriteIndexRecord', { args: T(args) });
+}
+
+/**
+ * The file record with its deletion mark set (`deletedAt`) or taken back
+ * (`null`), as this device may sign it: with only the tick „löschen" the state
+ * it marks and that state's proof go along (7106, `markFileDeleted`).
+ */
+export function markFileDeleted(record: SpaceIndexFileRecord, deletedAt: string | null): SpaceIndexFileRecord {
+  return ask<SpaceIndexFileRecord>('markFileDeleted', {
+    spaceId: T(record.spaceId), record: T(record), deletedAt: T(deletedAt), deviceId: T(meIn(record.spaceId)),
+  });
 }
 
 // ── 5) what this device may offer (7102) ──────────────────────────────────────
@@ -219,8 +235,20 @@ export function mayDecideDeleteRequests(spaceId: string): boolean {
   return ask<boolean>('mayDecideDeleteRequests', { spaceId: T(spaceId), deviceId: T(meIn(spaceId)) }) === true;
 }
 
-/** Which deletes of the house cloud the other members' devices would take from this one. */
-export interface SpaceDeleteOffers {
+/** Which changes and deletes of the house cloud the other members' devices would take from this one. */
+export interface SpaceCloudOffers {
+  /** Edit the file: a new version, tags, the delete date, the retention. */
+  change(file: SpaceIndexFileRecord): boolean;
+  /** Rename or move this folder. */
+  changeFolder(folderId: string): boolean;
+  /** Put something into this folder (`null` = the top): a file, a new folder, a moved one. */
+  into(folderId: string | null): boolean;
+  /** Take a tag off this file. */
+  untag(file: SpaceIndexFileRecord): boolean;
+  /** Delete this archived version. */
+  dropVersion(versionId: string): boolean;
+  /** The tick „löschen" of the room this file lies in (or a right above it); `false` outside rooms. */
+  roomDelete(file: SpaceIndexFileRecord): boolean;
   /** Into the trash, and back out of it. */
   trash(file: SpaceIndexFileRecord): boolean;
   /** For good. */
@@ -230,13 +258,13 @@ export interface SpaceDeleteOffers {
 }
 
 /**
- * The receivers' own gates (3–4), asked for this device BEFORE a delete is
- * offered: in a room's folder an admin without the tick there is refused like
+ * The receivers' own gates (3–4), asked for this device BEFORE a change (7106)
+ * or a delete is offered: in a room's folder an admin without the tick there is refused like
  * anyone else, and the file was gone on their device alone. One answer per
  * folder and creator — nothing else in a file record changes it. Made anew
  * whenever the house, the room rights or the index changed.
  */
-export function spaceDeleteOffers(spaceId: string): SpaceDeleteOffers {
+export function spaceCloudOffers(spaceId: string): SpaceCloudOffers {
   const signerDeviceId = meIn(spaceId);
   const now = Date.now();
   const known = new Map<string, boolean>();
@@ -245,15 +273,31 @@ export function spaceDeleteOffers(spaceId: string): SpaceDeleteOffers {
     if (hit === undefined) known.set(key, hit = look());
     return hit;
   };
-  const gone = (kind: 'file' | 'folder', recordId: string) =>
+  const gone = (kind: SpaceIndexKind, recordId: string) =>
     mayDeviceDeleteIndexRecord({ spaceId, kind, recordId, claimedRoomId: null, signerDeviceId, at: now, now }) === true;
   const place = (f: SpaceIndexFileRecord) => `${f.folderId}|${f.createdByDeviceId}`;
+  const writes = (kind: SpaceIndexKind, record: SpaceIndexRecord) =>
+    mayDeviceWriteIndexRecord({ spaceId, kind, record, signerDeviceId, at: now, now }) === 'allow';
+  const purge = (f: SpaceIndexFileRecord) => once(`purge|${place(f)}`, () => gone('file', f.id));
+  const room = (folderId: string) => once(`room|${folderId}`, () => resolveRoomForFolder(spaceId, folderId) !== null);
   return {
+    // A changed name stands for any change of the content: the mark alone would pass with „löschen".
+    change: (f) => once(`change|${place(f)}`, () => writes('file', { ...f, name: `${f.name}.` })),
+    changeFolder: (id) => once(`rename|${id}`, () => {
+      const f = readSpaceRecord<SpaceIndexFolderRecord>('folder', id);
+      return !!f && writes('folder', f);
+    }),
+    into: (id) => once(`into|${id}`, () => writes('folder', {
+      id: '', spaceId, updatedAt: '', parentFolderId: id, name: '', createdByDeviceId: signerDeviceId, createdAt: '',
+    })),
+    untag: (f) => once(`untag|${place(f)}`, () => gone('fileTag', `${f.id}:`)),
+    dropVersion: (id) => gone('fileVersion', id),
+    roomDelete: (f) => room(f.folderId) && purge(f),
     trash: (f) => once(`trash|${!f.deletedAt}|${place(f)}`, () => mayDeviceWriteIndexRecord({
       spaceId, kind: 'file', signerDeviceId, at: now, now,
       record: { ...f, deletedAt: f.deletedAt ? null : new Date(now).toISOString() },
     }) === 'allow'),
-    purge: (f) => once(`purge|${place(f)}`, () => gone('file', f.id)),
+    purge,
     folder: (id) => spaceFolderSubtree(spaceId, id).every((f) => once(`folder|${f}`, () => gone('folder', f))),
   };
 }
