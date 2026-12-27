@@ -124,7 +124,14 @@ internal fun AlltagProposalsPage(
         if (busy) return
         refusal.clear()
         refused = id
-        work.launch { if (onAnswer(id, approved, why)) decline(null) else refusal.tell(day) }
+        work.launch {
+            if (!onAnswer(id, approved, why)) {
+                refusal.tell(day)
+            } else if (declining == id) {
+                // A reason being typed at another proposal stays (4477agt).
+                decline(null)
+            }
+        }
     }
     BackHandler { if (declining != null) decline(null) else onBack() }
     Scaffold(

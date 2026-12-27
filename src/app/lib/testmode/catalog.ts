@@ -197,7 +197,7 @@ import { newReminderRow, ruleToRow, rowToRule, savedTaskReminders } from '@/app/
 import { EVENT_DEFAULTS_KEY, loadEventDefaults, saveEventDefaults, type EventFormDefaults } from '@/app/lib/calendar-form-defaults';
 import { expandRecurrence } from '@/app/lib/rrule';
 import { draggedEvent, draggedTo, splitSeriesAt } from '@/app/lib/rrule-split';
-import { eventSegments, findConflicts, MAX_SPAN_DAYS, searchEvents, type EventSearch } from '@/app/lib/event-span';
+import { buildDayMap, eventSegments, findConflicts, MAX_SPAN_DAYS, searchEvents, type EventSearch } from '@/app/lib/event-span';
 import { extractSlug } from '@/public-root';
 import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import { parseText } from '@/app/lib/text-format';
@@ -7923,6 +7923,14 @@ const series = scenarioOf({
       const got = eventSegments({ date: '2026-11-02', startTime: '20:00', duration: 'custom', customDurationMinutes: 2880 })
         .map((s) => `${s.date} ${s.startMin}-${s.endMin}`).join();
       if (got !== '2026-11-02 1200-1440,2026-11-03 0-1440,2026-11-04 0-1200') throw new Error(`48 hours from 20:00 give ${got}`);
+      // 4477agp: a skipped first day stays free, also when the view asks for that day alone.
+      const skipping = {
+        id: 'testlauf-tage', title: 'Tage', date: '2026-11-02', endDate: '2026-11-04', startTime: '09:00', duration: '1h',
+        reminder: 'none', reminders: [], color: 'blue', skipDays: ['2026-11-02'],
+      } as CalendarEvent;
+      const on = (from: string, to: string) => [...buildDayMap([{ list: [skipping], expand: true }], from, to).keys()].join();
+      if (on('2026-11-02', '2026-11-02') !== '') throw new Error('an appointment stands on its skipped first day');
+      if (on('2026-11-02', '2026-11-04') !== '2026-11-03,2026-11-04') throw new Error(`with a skipped first day it stands on ${on('2026-11-02', '2026-11-04')}`);
     });
     await ctx.step('cap', async () => {
       const pieces = eventSegments({ date: '2026-11-02', startTime: '20:00', duration: 'custom', customDurationMinutes: Infinity });

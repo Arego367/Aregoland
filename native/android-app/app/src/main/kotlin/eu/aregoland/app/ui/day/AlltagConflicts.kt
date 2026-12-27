@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.Clash
 import eu.aregoland.app.day.ClashSide
@@ -63,6 +64,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -94,9 +96,9 @@ internal fun ConflictPill(clashes: Int, counters: Int, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = ink, size = 16.dp)
+            Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = ink, size = glyphSize(16.sp))
             Text(words, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-            Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = ink, size = 16.dp, modifier = Modifier.mirrorInRtl())
+            Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = ink, size = glyphSize(16.sp), modifier = Modifier.mirrorInRtl())
         }
     }
 }

@@ -593,7 +593,9 @@ fn seg_date(seg: &Jv) -> Jv {
 /// `CalendarScreen.tsx`, 4477gz): the sources in their order, each
 /// `{list, expand}`. An expanded source gives each record's pieces in the
 /// range (recurrence, span and skipped days in one pass, 5.4.4); a one-time
-/// record with no piece in the range still stands at its day. A source that
+/// record with no piece in the range still stands at its day, unless that day
+/// is a skipped one (4477agp: asked for this day alone, an appointment came
+/// back on the day it was taken off). A source that
 /// is not expanded (room tasks, done tasks, cancelled entries) stands at each
 /// record's `date`. Answers `[[date, [[source, index, piece, change]…]]…]` in
 /// the order the days were first met — the places, not copies, so the caller
@@ -619,7 +621,8 @@ pub fn day_map(sources: Option<&Jv>, range_start: Option<&Jv>, range_end: Option
             }
             let pieces = span::display(Some(ev), range_start, range_end)?;
             if pieces.is_empty() {
-                if !truthy(get(Some(ev), "rrule")?) {
+                let skipped = span::skipped(Some(ev))?.iter().any(|d| same_value_zero(d, &date));
+                if !skipped && !truthy(get(Some(ev), "rrule")?) {
                     put(date, place(s, i, Jv::Null, Jv::Null));
                 }
                 continue;

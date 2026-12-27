@@ -141,7 +141,8 @@ internal fun AnswerPart(inv: EventCard.Invitation, refusal: Refusal, onAnswer: (
         }
         if (inv.answer == null) {
             Text(label(R.string.calendar__notAnsweredYet), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
-        } else {
+        } else if (refusal.reason == null) {
+            // It speaks of the stored answer: beside a refused one it would read as if that had been delivered (4477agt).
             inv.sending?.let {
                 val word = when (it.state) {
                     DELIVERED -> R.string.calendar__answerDelivered
