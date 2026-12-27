@@ -579,14 +579,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                // „Weitere Angaben": its line names what is set (`moreSummary`).
-                val reminderLine = day.reminderOf(JSONObject().put("reminders", org.json.JSONArray(reminders.map { JSONObject().put("preset", it.preset).apply { if (it.minutes != null) put("customMinutes", it.minutes) } })))
-                val summary = listOf(
-                    reminderLine?.let { reminderText(it) } ?: label(R.string.calendar__remNone),
-                    colourLabelSummary(paint, color, labelText),
-                    priorityWords(autoFixed, effectivePriority),
-                ).joinToString(" · ")
-                MoreCard(summary, moreOpen, { moreOpen = !moreOpen }) {
+                MoreCard(moreOpen, { moreOpen = !moreOpen }) {
                     ReminderPart(day, reminders) { reminders = it }
                     ColourLabelPart(paint, colourRow, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it }, onMore = { colourPageOpen = true })
                     PriorityPart(autoFixed, effectivePriority) {

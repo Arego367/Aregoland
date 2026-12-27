@@ -5003,7 +5003,7 @@ const timesPerDay = scenarioOf({
       if (parentId) removeTask(parentId);
     }
     await ctx.step('names', async () => {
-      const keys = ['day.editorMultiDay', 'day.editorMultiDayHint', 'day.editorTimesPerDay', 'day.editorSumTimesPerDay'];
+      const keys = ['day.editorMultiDay', 'day.editorMultiDayHint', 'day.editorTimesPerDay'];
       const missing = keys.filter((k) => i18n.t(k) === k);
       if (missing.length) throw new Error(`texts missing: ${missing.join()}`);
     });

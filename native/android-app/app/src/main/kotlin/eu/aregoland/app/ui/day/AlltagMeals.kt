@@ -32,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -69,7 +68,6 @@ internal fun MealsCard(card: DayMealCard, open: Boolean, onToggle: () -> Unit, o
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     FoldCard(
         title = label(R.string.day__mealsTitle),
-        subtitle = pluralStringResource(if (card.fromWeek) R.plurals.day__mealsCountFromWeek else R.plurals.day__mealsCount, count, count.toString()),
         glyph = R.drawable.ic_utensils,
         tone = colors.iconAmber to colors.iconAmberSoft,
         open = open,

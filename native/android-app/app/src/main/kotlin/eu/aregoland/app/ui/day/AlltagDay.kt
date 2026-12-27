@@ -34,7 +34,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -172,7 +171,6 @@ private fun EventsCard(events: DayEvents, open: Boolean, onToggle: () -> Unit, p
     val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.day__eventsTitle),
-        subtitle = pluralStringResource(R.plurals.day__eventsCount, events.count, events.count.toString()),
         glyph = R.drawable.ic_calendar_days,
         tone = colors.iconViolet to colors.iconVioletSoft,
         open = open,

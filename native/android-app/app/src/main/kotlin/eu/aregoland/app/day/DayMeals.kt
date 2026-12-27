@@ -16,11 +16,10 @@ data class DayMeal(val id: String, val name: String, val meal: MealName?, val bl
 data class MealName(val name: String?, val factory: String?)
 
 /**
- * The card „Essen" of a day. [fromWeek] = Alltag uses Kochen, the card is a
- * day of its week; [recipes] = the names the field suggests; [blocks] = the
- * meal blocks to choose from, id to name.
+ * The card „Essen" of a day. [recipes] = the names the field suggests;
+ * [blocks] = the meal blocks to choose from, id to name.
  */
-data class DayMealCard(val fromWeek: Boolean, val meals: List<DayMeal>, val recipes: List<String>, val blocks: List<Pair<String, String>>)
+data class DayMealCard(val meals: List<DayMeal>, val recipes: List<String>, val blocks: List<Pair<String, String>>)
 
 /**
  * The card „Essen" (5.61, step 4477zi) — the web's `MealsSection`. The meal
@@ -51,7 +50,6 @@ class DayMeals internal constructor(private val core: AppCore, private val day: 
             )
         }
         return DayMealCard(
-            fromWeek = layout.cooking,
             meals = meals,
             recipes = if (layout.suggest) (0 until recipes.length()).map { recipes.getJSONObject(it).optString("name") }.filter { it.isNotBlank() }.distinct() else emptyList(),
             blocks = blocks.filter { it.member("blockType") == "meal" }.map { it.optString("id") to it.optString("name") },

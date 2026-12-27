@@ -2179,7 +2179,6 @@
     "myCode": "Oma koodi",
     "qrBoxTitle": "QR-koodi skannattavaksi",
     "shortCodeBoxTitle": "Lyhytkoodi sanottavaksi ääneen",
-    "shortCodeBoxDesc": "Luettavaksi ääneen puhelimessa, jos kukaan ei voi skannata",
     "scan": "Skannaa",
     "expired": "Vanhentunut",
     "validFor": "Voimassa: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Liity",
     "openLink": "Avaa",
     "scannedContent": "Skannattu sisältö",
-    "qrBoxDesc": "Toinen henkilö skannaa sen",
     "alIdClaimed": "Otettu koodista — Aregoland ei ole tarkistanut"
   },
   "links": {
@@ -4244,11 +4242,7 @@
   "day": {
     "eventsTitle": "Tapaamiset",
     "eventsEmpty": "Ei tapaamisia tänä päivänä.",
-    "eventsCount_one": "{{count}} tapaaminen",
-    "eventsCount": "{{count}} tapaamista",
     "mealsTitle": "Ateriat",
-    "mealsCount_one": "{{count}} ateria",
-    "mealsCount": "{{count}} ateriaa",
     "mealsEmpty": "Ei suunniteltuja aterioita.",
     "mealPlaceholder": "Mitä syödään? (esim. spagetti)",
     "mealAdd": "Lisää ateria",
@@ -4276,8 +4270,6 @@
     "weekPlanTasksAdded": "Juuri luotu",
     "weekPlanSoftNote": "Pehmeä suunnitelma – mikään ei ole pakollista. Jos blokki jää väliin tai sinulla ei ole intoa, tehtävät odottavat seuraavaa avointa blokkia.",
     "weekPlanDone": "Valmis",
-    "listsCount_one": "{{count}} lista",
-    "listsCount": "{{count}} listaa",
     "fromSpacesTitle": "Tiloista",
     "fromSpacesOpenInSpace": "Avaa tilassa {{space}}",
     "fromSpacesChildTitle": "Tehtävät {{name}}:lle",

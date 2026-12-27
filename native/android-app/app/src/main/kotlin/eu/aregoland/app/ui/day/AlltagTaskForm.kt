@@ -561,9 +561,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         },
                     )
                 }
-                // „Weitere Angaben": its line names the switches that are on.
                 val repeats = hasDue && (ruleLocked || rep.on)
-                MoreCard(taskMoreSummary(sw, hasDue, repeats, depends), moreOpen, { moreOpen = !moreOpen }) {
+                MoreCard(moreOpen, { moreOpen = !moreOpen }) {
                     val locked = r.lockedRule
                     val needsDue = if (hasDue) null else label(R.string.day__editorRecurNeedsDueDate)
                     if (locked != null) {

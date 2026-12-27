@@ -48,17 +48,6 @@ internal val TaskSwitchesSaver = Saver<TaskSwitches, String>(
     restore = { TaskSwitches.of(JSONObject(it)) },
 )
 
-/** The closed line of „Weitere Angaben": the names of the switches that are on. */
-@Composable
-internal fun taskMoreSummary(v: TaskSwitches, hasDue: Boolean, repeats: Boolean, depends: TaskDepends): String = listOfNotNull(
-    if (repeats) label(R.string.day__editorSumRepeat) else null,
-    if (v.dueTimeOn && hasDue) label(R.string.day__editorSumDueTime, v.dueTime) else null,
-    if (v.priorityOn) label(R.string.day__taskCard__priority) else null,
-    if (v.multiOn) label(R.string.day__editorSumTimesPerDay, v.timesPerDay.coerceAtLeast(2)) else null,
-    if (depends.on && (v.timeBlockOn || (depends.waitsOn && depends.rows.isNotEmpty()) || (depends.beforeOn && depends.drafts.isNotEmpty()))) label(R.string.day__editorSumDepends) else null,
-    if (v.listOn) label(R.string.day__taskCard__list) else null,
-).joinToString(" · ")
-
 /** The switches, each behind its line; [repeats] = the task has a repetition. */
 @Composable
 internal fun TaskSwitchParts(

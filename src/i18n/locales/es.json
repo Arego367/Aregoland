@@ -2179,7 +2179,6 @@
     "myCode": "Mi código",
     "qrBoxTitle": "Código QR para escanear",
     "shortCodeBoxTitle": "Código corto para dictar",
-    "shortCodeBoxDesc": "Para leerlo por teléfono cuando nadie puede escanear",
     "scan": "Escanear",
     "expired": "Caducado",
     "validFor": "Válido por: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Unirse",
     "openLink": "Abrir",
     "scannedContent": "Contenido escaneado",
-    "qrBoxDesc": "La otra persona lo escanea",
     "alIdClaimed": "Tomado del código — no comprobado por Aregoland"
   },
   "links": {
@@ -4249,11 +4247,7 @@
   "day": {
     "eventsTitle": "Citas",
     "eventsEmpty": "No hay citas este día.",
-    "eventsCount_one": "{{count}} cita",
-    "eventsCount": "{{count}} citas",
     "mealsTitle": "Comida",
-    "mealsCount_one": "{{count}} comida",
-    "mealsCount": "{{count}} comidas",
     "mealsEmpty": "No hay comida planificada.",
     "mealPlaceholder": "¿Qué hay? (p. ej. espaguetis)",
     "mealAdd": "Añadir comida",
@@ -4281,8 +4275,6 @@
     "weekPlanTasksAdded": "Recién creadas",
     "weekPlanSoftNote": "Plan flexible – nada es obligatorio. Si un bloque se cae o no te apetece, las tareas esperan al siguiente bloque libre.",
     "weekPlanDone": "Listo",
-    "listsCount_one": "{{count}} lista",
-    "listsCount": "{{count}} listas",
     "fromSpacesTitle": "De espacios",
     "fromSpacesOpenInSpace": "Abrir en el espacio {{space}}",
     "fromSpacesChildTitle": "Tareas para {{name}}",

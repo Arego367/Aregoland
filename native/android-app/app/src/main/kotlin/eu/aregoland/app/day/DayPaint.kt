@@ -84,7 +84,7 @@ class DayPaint(private val core: AppCore) {
      * key around the name („≈ {{name}}" for a free colour), null when the name
      * stands alone; the name itself is [Name.word] or [Name.of] around it.
      */
-    data class Name(val wrap: String?, val of: String?, val word: String, val ready: Boolean)
+    data class Name(val wrap: String?, val of: String?, val word: String)
 
     @Synchronized
     fun name(value: String): Name {
@@ -101,7 +101,6 @@ class DayPaint(private val core: AppCore) {
             wrap = facts?.optString("short")?.takeIf { facts.has("short") && !facts.isNull("short") && it.isNotEmpty() },
             of = spec?.optString("of")?.takeIf { spec.has("of") && it.isNotEmpty() },
             word = word,
-            ready = facts != null && facts.has("ready") && !facts.isNull("ready"),
         )
         if (names.size >= MAX_CACHED) names.clear()
         names[value] = n

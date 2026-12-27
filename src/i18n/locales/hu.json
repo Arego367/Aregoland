@@ -2179,7 +2179,6 @@
     "myCode": "Kódom",
     "qrBoxTitle": "QR-kód beolvasáshoz",
     "shortCodeBoxTitle": "Rövidkód bemondáshoz",
-    "shortCodeBoxDesc": "Telefonon felolvasáshoz, ha senki sem tud beolvasni",
     "scan": "Beolvasás",
     "expired": "Lejárt",
     "validFor": "Érvényes: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Csatlakozás",
     "openLink": "Megnyitás",
     "scannedContent": "Beolvasott tartalom",
-    "qrBoxDesc": "A másik személy beolvassa",
     "alIdClaimed": "A kódból átvéve — az Aregoland nem ellenőrizte"
   },
   "links": {
@@ -4240,11 +4238,7 @@
   "day": {
     "eventsTitle": "Találkozók",
     "eventsEmpty": "Nincs találkozó ezen a napon.",
-    "eventsCount_one": "{{count}} találkozó",
-    "eventsCount": "{{count}} találkozó",
     "mealsTitle": "Étkezések",
-    "mealsCount_one": "{{count}} étkezés",
-    "mealsCount": "{{count}} étkezés",
     "mealsEmpty": "Nincs tervezett étkezés.",
     "mealPlaceholder": "Mi lesz? (pl. spagetti)",
     "mealAdd": "Étkezés hozzáadása",
@@ -4272,8 +4266,6 @@
     "weekPlanTasksAdded": "Most létrehozva",
     "weekPlanSoftNote": "Puha terv – semmi sem kötelező. Ha kimarad egy blokk, vagy nincs hozzá kedved, a feladatok megvárják a következő szabad blokkot.",
     "weekPlanDone": "Kész",
-    "listsCount_one": "{{count}} lista",
-    "listsCount": "{{count}} lista",
     "fromSpacesTitle": "Terekből",
     "fromSpacesOpenInSpace": "Megnyitás ebben a térben: {{space}}",
     "fromSpacesChildTitle": "{{name}} feladatai",

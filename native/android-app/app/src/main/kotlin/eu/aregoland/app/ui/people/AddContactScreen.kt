@@ -127,7 +127,6 @@ fun AddContactScreen(
         val c = Aregoland.colors
         FoldCard(
             title = label(R.string.addContact__addMenu__addContact),
-            subtitle = null,
             glyph = R.drawable.ic_user_plus,
             tone = c.iconPink to c.iconPinkSoft,
             open = open == "add",

@@ -106,7 +106,6 @@ internal fun TasksCard(
     val sections = slots(card, acts.finished)
     FoldCard(
         title = label(R.string.day__freestandingTasksTitle),
-        subtitle = label(R.string.day__bubbleCount, (card.open + houses.count).toString(), (card.total + houses.count).toString()),
         glyph = R.drawable.ic_square_check_big,
         tone = colors.accent to colors.accentSoft,
         open = open,
@@ -114,6 +113,8 @@ internal fun TasksCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The list shows only so many at once, so how many there are stands above it.
+                Small(label(R.string.day__bubbleCount, (card.open + houses.count).toString(), (card.total + houses.count).toString()))
                 if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty() && houses.count == 0) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }

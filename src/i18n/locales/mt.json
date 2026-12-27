@@ -2179,7 +2179,6 @@
     "myCode": "Il-Kodiċi Tiegħi",
     "qrBoxTitle": "Kodiċi QR għall-iskennjar",
     "shortCodeBoxTitle": "Kodiċi qasir biex tgħidu",
-    "shortCodeBoxDesc": "Biex taqrah bit-telefon meta ħadd ma jista’ jiskennja",
     "scan": "Skennja",
     "expired": "Skadut",
     "validFor": "Validu għal: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Issieħeb",
     "openLink": "Iftaħ",
     "scannedContent": "Kontenut skenjat",
-    "qrBoxDesc": "Il-persuna l-oħra tiskennjah",
     "alIdClaimed": "Meħud mill-kodiċi — mhux ivverifikat minn Aregoland"
   },
   "links": {
@@ -4249,11 +4247,7 @@
   "day": {
     "eventsTitle": "Appuntamenti",
     "eventsEmpty": "L-ebda appuntament f’dan il-jum.",
-    "eventsCount_one": "{{count}} appuntament",
-    "eventsCount": "{{count}} appuntamenti",
     "mealsTitle": "Ikel",
-    "mealsCount_one": "{{count}} ikla",
-    "mealsCount": "{{count}} ikliet",
     "mealsEmpty": "L-ebda ikla ppjanata.",
     "mealPlaceholder": "X’se nieklu? (eż. spagetti)",
     "mealAdd": "Żid ikla",
@@ -4281,8 +4275,6 @@
     "weekPlanTasksAdded": "Għadhom kif inħolqu",
     "weekPlanSoftNote": "Pjan artab – xejn mhu obbligatorju. Jekk jaqa’ blokk jew ma jkollokx aptit, il-kompiti jistennew il-blokk miftuħ li jmiss.",
     "weekPlanDone": "Lest",
-    "listsCount_one": "{{count}} lista",
-    "listsCount": "{{count}} listi",
     "fromSpacesTitle": "Mill-ispazji",
     "fromSpacesOpenInSpace": "Iftaħ fl-ispazju “{{space}}”",
     "fromSpacesChildTitle": "Kompiti għal {{name}}",

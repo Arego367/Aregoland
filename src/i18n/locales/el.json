@@ -2179,7 +2179,6 @@
     "myCode": "Ο κωδικός μου",
     "qrBoxTitle": "Κωδικός QR για σάρωση",
     "shortCodeBoxTitle": "Σύντομος κωδικός για υπαγόρευση",
-    "shortCodeBoxDesc": "Για να τον διαβάσεις στο τηλέφωνο, όταν δεν μπορεί κανείς να σαρώσει",
     "scan": "Σάρωση",
     "expired": "Έληξε",
     "validFor": "Ισχύει για: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Συμμετοχή",
     "openLink": "Άνοιγμα",
     "scannedContent": "Σαρωμένο περιεχόμενο",
-    "qrBoxDesc": "Το άλλο άτομο τον σαρώνει",
     "alIdClaimed": "Από τον κωδικό — δεν ελέγχθηκε από το Aregoland"
   },
   "links": {
@@ -4249,11 +4247,7 @@
   "day": {
     "eventsTitle": "Ραντεβού",
     "eventsEmpty": "Κανένα ραντεβού αυτήν την ημέρα.",
-    "eventsCount_one": "{{count}} ραντεβού",
-    "eventsCount": "{{count}} ραντεβού",
     "mealsTitle": "Γεύματα",
-    "mealsCount_one": "{{count}} γεύμα",
-    "mealsCount": "{{count}} γεύματα",
     "mealsEmpty": "Κανένα γεύμα στο πρόγραμμα.",
     "mealPlaceholder": "Τι θα φάμε; (π.χ. σπαγγέτι)",
     "mealAdd": "Προσθήκη γεύματος",
@@ -4281,8 +4275,6 @@
     "weekPlanTasksAdded": "Μόλις προστέθηκαν",
     "weekPlanSoftNote": "Χαλαρό πρόγραμμα – τίποτα δεν είναι υποχρεωτικό. Αν πέσει έξω ένα μπλοκ ή δεν έχεις όρεξη, οι εργασίες περιμένουν το επόμενο ελεύθερο μπλοκ.",
     "weekPlanDone": "Έτοιμο",
-    "listsCount_one": "{{count}} λίστα",
-    "listsCount": "{{count}} λίστες",
     "fromSpacesTitle": "Από τους χώρους",
     "fromSpacesOpenInSpace": "Άνοιγμα στον χώρο «{{space}}»",
     "fromSpacesChildTitle": "Εργασίες για: {{name}}",

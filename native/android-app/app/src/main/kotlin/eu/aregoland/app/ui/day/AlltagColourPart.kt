@@ -74,14 +74,6 @@ internal fun colourName(n: DayPaint.Name, short: Boolean = true): String {
     return if (short) n.wrap?.let { t(it, base) } ?: base else base
 }
 
-/** `colorLabelSummary`: the label, else the colour's ready name, a free one „Eigene Farbe". */
-@Composable
-internal fun colourLabelSummary(paint: DayPaint, color: String, labelText: String): String {
-    labelText.trim().takeIf { it.isNotEmpty() }?.let { return it }
-    val n = remember(color) { paint.name(color) }
-    return if (n.ready) colourName(n, short = false) else label(R.string.common__colors__own)
-}
-
 @Composable
 internal fun ColourLabelPart(
     paint: DayPaint,

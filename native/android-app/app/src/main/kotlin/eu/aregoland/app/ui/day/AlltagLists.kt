@@ -44,7 +44,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -105,7 +104,6 @@ internal fun ListsCard(
     val count = lists.size + if (shopping == null) 0 else 1
     FoldCard(
         title = label(R.string.day__listsTitle),
-        subtitle = pluralStringResource(R.plurals.day__listsCount, count, count.toString()),
         glyph = R.drawable.ic_list_checks,
         tone = colors.warning to colors.warningSoft,
         open = open,

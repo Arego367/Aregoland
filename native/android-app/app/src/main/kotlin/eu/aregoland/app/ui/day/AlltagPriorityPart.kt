@@ -51,16 +51,6 @@ internal fun PriorityPart(autoFixed: Boolean, effective: String, onPick: (String
     }
 }
 
-/** The words of the priority in the „Weitere Angaben" line. */
-@Composable
-internal fun priorityWords(autoFixed: Boolean, effective: String): String = label(
-    when {
-        autoFixed -> R.string.calendar__form__priorityAuto
-        effective == "fixed" -> R.string.calendar__priorityFixed
-        else -> R.string.calendar__priorityFlexible
-    },
-)
-
 /** One time-block hint (`NoticeBox` warning). */
 @Composable
 internal fun BlockHint(name: String, onPause: () -> Unit, onIgnore: () -> Unit) {

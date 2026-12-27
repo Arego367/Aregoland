@@ -69,6 +69,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
@@ -301,7 +302,6 @@ private fun OwnCodeCards(ui: OwnCodeUi, open: String?, onOpen: (String?) -> Unit
             if (ui.facts?.third == true) {
                 FoldCard(
                     title = label(R.string.qrScreen__shortCodeBoxTitle),
-                    subtitle = label(R.string.qrScreen__shortCodeBoxDesc),
                     glyph = R.drawable.ic_hash,
                     tone = Aregoland.colors.iconCyan to Aregoland.colors.iconCyanSoft,
                     open = open == "short",
@@ -332,7 +332,6 @@ internal fun OwnQrFold(ui: OwnCodeUi, open: Boolean, onToggle: () -> Unit) {
     val expired = ui.state is CodeState.Ready && left <= 0L
     FoldCard(
         title = label(R.string.qrScreen__qrBoxTitle),
-        subtitle = label(R.string.qrScreen__qrBoxDesc),
         glyph = R.drawable.ic_qr_code,
         tone = Aregoland.colors.iconBlue to Aregoland.colors.iconBlueSoft,
         open = open,
@@ -340,11 +339,10 @@ internal fun OwnQrFold(ui: OwnCodeUi, open: Boolean, onToggle: () -> Unit) {
     ) { QrCard(ui.state, left, expired, ui.facts, ui.onRenew, ui.onShare, ui.onSave) }
 }
 
-/** 0.1.5 CollapsibleSection as a card: the leading tile, title and line, the chevron; the row toggles. */
+/** 0.1.5 CollapsibleSection as a card: the leading tile, the title on at most two lines, the chevron, nothing under the title; the row toggles. */
 @Composable
 internal fun FoldCard(
     title: String,
-    subtitle: String?,
     glyph: Int,
     tone: Pair<Color, Color>,
     open: Boolean,
@@ -356,17 +354,14 @@ internal fun FoldCard(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .clickable(onClickLabel = label(R.string.common__expandCollapse), role = Role.Button, onClick = onToggle)
-                .padding(16.dp),
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(Modifier.size(40.dp).background(tone.second, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Glyph(glyph, contentDescription = null, tint = tone.first, size = 20.dp)
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
-            }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null, tint = c.textMuted)
         }
         AnimatedVisibility(open) { Box(Modifier.fillMaxWidth()) { content() } }

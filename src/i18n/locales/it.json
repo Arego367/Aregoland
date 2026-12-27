@@ -2179,7 +2179,6 @@
     "myCode": "Il mio codice",
     "qrBoxTitle": "Codice QR da scansionare",
     "shortCodeBoxTitle": "Codice breve da dettare",
-    "shortCodeBoxDesc": "Da leggere al telefono, quando nessuno può scansionare",
     "scan": "Scansiona",
     "expired": "Scaduto",
     "validFor": "Valido per: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "Entra",
     "openLink": "Apri",
     "scannedContent": "Contenuto scansionato",
-    "qrBoxDesc": "L'altra persona lo scansiona",
     "alIdClaimed": "Preso dal codice — non verificato da Aregoland"
   },
   "links": {
@@ -4249,11 +4247,7 @@
   "day": {
     "eventsTitle": "Appuntamenti",
     "eventsEmpty": "Nessun appuntamento in questo giorno.",
-    "eventsCount_one": "{{count}} appuntamento",
-    "eventsCount": "{{count}} appuntamenti",
     "mealsTitle": "Pasti",
-    "mealsCount_one": "{{count}} pasto",
-    "mealsCount": "{{count}} pasti",
     "mealsEmpty": "Nessun pasto pianificato.",
     "mealPlaceholder": "Cosa si mangia? (ad es. spaghetti)",
     "mealAdd": "Aggiungi un pasto",
@@ -4281,8 +4275,6 @@
     "weekPlanTasksAdded": "Appena creato",
     "weekPlanSoftNote": "Piano flessibile – niente è obbligatorio. Se un blocco salta o non ne hai voglia, le attività aspettano il prossimo blocco libero.",
     "weekPlanDone": "Fatto",
-    "listsCount_one": "{{count}} elenco",
-    "listsCount": "{{count}} elenchi",
     "fromSpacesTitle": "Dagli spazi",
     "fromSpacesOpenInSpace": "Apri nello spazio {{space}}",
     "fromSpacesChildTitle": "Attività per {{name}}",

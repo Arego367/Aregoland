@@ -2,12 +2,9 @@
 
 package eu.aregoland.app.ui.day
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -33,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +37,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
@@ -50,7 +46,7 @@ import org.json.JSONObject
 
 /*
  * „Weitere Angaben" of the appointment form (0.1.113, Aras 4115a): what is
- * rarely touched in ONE card that opens, its line naming what is set. Native
+ * rarely touched in ONE card that opens. Native
  * 4477jv holds its first part, the Erinnerung rows (5.7, 5.10): several at
  * once, each a select of 10 Min / 30 Min / 1 Std / 1 Tag vorher and „Eigene"
  * — Eigene with a number 1–999 and Minuten/Stunden/Tage/Wochen (core
@@ -84,37 +80,18 @@ internal fun putReminders(ev: JSONObject, rows: List<ReminderRow>) {
     if (first?.preset == "custom") ev.put("customReminderMinutes", first.minutes ?: 15) else ev.remove("customReminderMinutes")
 }
 
-/** The card „Weitere Angaben": a head with its line, opening onto [content]. */
+/** The card „Weitere Angaben", opening onto [content]. */
 @Composable
-internal fun MoreCard(summary: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+internal fun MoreCard(open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
     val colors = Aregoland.colors
-    val (ink, ground) = colors.tone(AccentTone.INDIGO)
-    val title = label(R.string.calendar__form__more)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(16.dp))
-            .border(1.dp, colors.line, RoundedCornerShape(16.dp)),
+    FoldCard(
+        title = label(R.string.calendar__form__more),
+        glyph = R.drawable.ic_sliders_horizontal,
+        tone = colors.tone(AccentTone.INDIGO),
+        open = open,
+        onToggle = onToggle,
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(role = Role.Button, onClick = onToggle)
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(40.dp).background(ground, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Glyph(R.drawable.ic_sliders_horizontal, contentDescription = null, tint = ink, size = 22.dp)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.text)
-                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-            }
-            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null)
-        }
-        if (open) {
+        Column {
             HorizontalDivider(color = colors.line)
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
         }

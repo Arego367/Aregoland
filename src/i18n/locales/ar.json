@@ -2179,7 +2179,6 @@
     "myCode": "رمزي",
     "qrBoxTitle": "رمز QR للمسح",
     "shortCodeBoxTitle": "رمز قصير للإملاء",
-    "shortCodeBoxDesc": "للقراءة عبر الهاتف عندما لا يستطيع أحد المسح",
     "scan": "مسح",
     "expired": "منتهي الصلاحية",
     "validFor": "صالح لمدة: {{time}}",
@@ -2215,7 +2214,6 @@
     "spaceInviteJoin": "انضمام",
     "openLink": "فتح",
     "scannedContent": "المحتوى الممسوح",
-    "qrBoxDesc": "الشخص الآخر يمسحه ضوئياً",
     "alIdClaimed": "مأخوذ من الرمز — لم تتحقق منه Aregoland"
   },
   "links": {
@@ -4250,11 +4248,7 @@
   "day": {
     "eventsTitle": "المواعيد",
     "eventsEmpty": "لا مواعيد في هذا اليوم.",
-    "eventsCount_one": "{{count}} موعد",
-    "eventsCount": "{{count}} مواعيد",
     "mealsTitle": "الوجبات",
-    "mealsCount_one": "{{count}} وجبة",
-    "mealsCount": "{{count}} وجبات",
     "mealsEmpty": "لا وجبات مخططة.",
     "mealPlaceholder": "ما الطبق؟ (مثل سباغيتي)",
     "mealAdd": "إضافة وجبة",
@@ -4282,8 +4276,6 @@
     "weekPlanTasksAdded": "أُنشئت الآن",
     "weekPlanSoftNote": "خطة مرنة – لا شيء إلزامي. إذا سقطت فترة أو لم تكن في المزاج، تنتظر المهام الفترة المفتوحة التالية.",
     "weekPlanDone": "تم",
-    "listsCount_one": "{{count}} قائمة",
-    "listsCount": "{{count}} قوائم",
     "fromSpacesTitle": "من المساحات",
     "fromSpacesOpenInSpace": "فتح في المساحة «{{space}}»",
     "fromSpacesChildTitle": "مهام لـ: {{name}}",

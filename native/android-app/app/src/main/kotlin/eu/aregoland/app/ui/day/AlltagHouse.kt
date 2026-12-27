@@ -101,7 +101,6 @@ internal fun ChildTasksCard(child: ChildTasks, open: Boolean, onToggle: () -> Un
     val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.day__fromSpacesChildTitle, child.name),
-        subtitle = pluralStringResource(R.plurals.day__fromSpacesChildCount, child.rows.size, child.rows.size.toString()),
         glyph = R.drawable.ic_building_2,
         tone = colors.iconViolet to colors.iconVioletSoft,
         open = open,

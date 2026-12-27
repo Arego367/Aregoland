@@ -287,16 +287,17 @@ private fun InvitePart(
     val colors = Aregoland.colors
     val rows = r.people.rows
     val picked = rows.filter { row -> people.any { r.people.same(it, row.id) } }.map { it.id }
-    val names = people.map { id -> rows.firstOrNull { r.people.same(it.id, id) }?.label ?: r.of?.people?.get(id).orEmpty() }.filter { it.isNotEmpty() }.distinct()
+    // Members without a row of their own: only their names say that they are in the list.
+    val others = people.filter { id -> rows.none { r.people.same(it.id, id) } }.map { r.of?.people?.get(it).orEmpty() }.filter { it.isNotEmpty() }.distinct()
     FoldCard(
         title = label(R.string.day__editorAddMembers),
-        subtitle = names.joinToString(", ").ifEmpty { null },
         glyph = R.drawable.ic_user_plus,
         tone = colors.accent to colors.accentSoft,
         open = open,
         onToggle = onToggle,
     ) {
         Column(Modifier.fillMaxWidth()) {
+            if (others.isNotEmpty()) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { Small(others.joinToString(", ")) }
             if (id != null && !locked) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { TaskSendingLine(day, true, id) }
             PersonPicks(
                 rows.map { PersonRow(it.id, it.label, it.label) }, picked,

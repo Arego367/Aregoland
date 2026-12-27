@@ -2565,7 +2565,6 @@
     "myCode": "Codul meu",
     "qrBoxTitle": "Cod QR de scanat",
     "shortCodeBoxTitle": "Cod scurt de comunicat",
-    "shortCodeBoxDesc": "Pentru a fi citit cu voce tare la telefon, când nimeni nu poate scana",
     "scan": "Scanează",
     "expired": "Expirat",
     "validFor": "Valabil pentru: {{time}}",
@@ -2601,7 +2600,6 @@
     "spaceInviteJoin": "Alătură-te",
     "openLink": "Deschide",
     "scannedContent": "Conținut scanat",
-    "qrBoxDesc": "Cealaltă persoană îl scanează",
     "alIdClaimed": "Preluat din cod — neverificat de Aregoland"
   },
   "links": {
@@ -4734,11 +4732,7 @@
   "day": {
     "eventsTitle": "Evenimente",
     "eventsEmpty": "Niciun eveniment în această zi.",
-    "eventsCount_one": "{{count}} eveniment",
-    "eventsCount": "{{count}} evenimente",
     "mealsTitle": "Mese",
-    "mealsCount_one": "{{count}} masă",
-    "mealsCount": "{{count}} mese",
     "mealsEmpty": "Nicio masă planificată.",
     "mealPlaceholder": "Ce mâncăm? (de ex. spaghete)",
     "mealAdd": "Adaugă masă",
@@ -4766,8 +4760,6 @@
     "weekPlanTasksAdded": "Abia adăugat",
     "weekPlanSoftNote": "Plan flexibil – nimic nu e obligatoriu. Dacă un bloc pică sau nu ai chef, sarcinile așteaptă următorul bloc liber.",
     "weekPlanDone": "Gata",
-    "listsCount_one": "{{count}} listă",
-    "listsCount": "{{count}} liste",
     "fromSpacesTitle": "Din spații",
     "fromSpacesOpenInSpace": "Deschide în spațiul {{space}}",
     "fromSpacesChildTitle": "Sarcini pentru {{name}}",
