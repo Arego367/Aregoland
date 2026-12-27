@@ -209,6 +209,8 @@ export async function deleteDateDialog(signal: AbortSignal, { deviceId, key }: T
 
   const house = houseTrashOpen(deviceId);
   try {
+    // 7118: the date is offered only where the members of the house take the change (7106).
+    layMadeUpHouse({ id: HOUSE, me: deviceId, role: 'admin', authorised: true });
     const file = readSpaceRecord<SpaceIndexFileRecord>('file', house.file);
     if (!file || !internalSaveSpaceRecord('file', { ...file, updatedAt: new Date().toISOString(), deletableAfter: DATE })) throw new Error('die Haus-Wolke nahm das Lösch-Datum nicht an');
     const houseDate = async () => readSpaceRecord<SpaceIndexFileRecord>('file', house.file)?.deletableAfter ?? null;
