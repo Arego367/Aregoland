@@ -11269,6 +11269,14 @@
             "qr": "Auf der QR-Karte steht unter dem Titel nichts"
           }
         },
+        "weather-lines": {
+          "title": "Wetter-Knopf bei größter Schrift ganz lesen",
+          "steps": {
+            "prompt": "Ohne gewählten Ort: beide Zeilen sind ganz",
+            "place": "Mit Ort und Stundenvorschau: beide Zeilen sind ganz",
+            "normal": "Was passt, behält seine Größe"
+          }
+        },
         "start-tile-name": {
           "title": "Namen der Startkacheln bei größter Schrift ganz lesen",
           "steps": {

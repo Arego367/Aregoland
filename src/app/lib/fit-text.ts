@@ -1,7 +1,8 @@
 /**
- * 6910/6939 — a text that does not fit gets smaller, only until it is whole.
- * The page title (HeaderTitle.tsx) and the start tiles' names
- * (DashboardTile.tsx) share this one way.
+ * 6910/6939/7034 — a text that does not fit gets smaller, only until it is
+ * whole. The page title (HeaderTitle.tsx), the start tiles' names
+ * (DashboardTile.tsx) and the weather button's two lines (WeatherLines.tsx)
+ * share this one way.
  *
  * Android enlarges text on top of the page's own sizes, and what a script reads
  * back as `font-size` does not say so reliably. So nothing here trusts that
@@ -63,9 +64,23 @@ export function fitSize(
   fullPx: number,
   whole: (px: number) => boolean,
 ): boolean {
-  const setSize = (px: number) => {
-    el.style.fontSize = px >= fullPx ? "" : `calc(var(${sizeVar}) * ${px / fullPx})`;
-  };
+  return fitScale((scale) => {
+    el.style.fontSize = scale === 1 ? "" : `calc(var(${sizeVar}) * ${scale})`;
+  }, leastPx, fullPx, whole);
+}
+
+/**
+ * The search behind `fitSize`, for texts that shrink together: `setScale`
+ * gives them a share of their full size, `leastPx` and `fullPx` are the shown
+ * sizes of the one that sets the limit.
+ */
+export function fitScale(
+  setScale: (scale: number) => void,
+  leastPx: number,
+  fullPx: number,
+  whole: (px: number) => boolean,
+): boolean {
+  const setSize = (px: number) => setScale(px >= fullPx ? 1 : px / fullPx);
   const holds = (px: number) => {
     setSize(px);
     return whole(px);

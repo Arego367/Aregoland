@@ -31,6 +31,7 @@ import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVEN
 import { loadIdentity } from "@/app/auth/identity";
 import AppHeader from "./AppHeader";
 import DashboardTile, { tileGridClass } from "./DashboardTile";
+import WeatherLines from "./WeatherLines";
 
 /**
  * Nur die Stunde aus einem ISO-Zeitstempel für die kompakte Kopf-Vorschau.
@@ -304,16 +305,14 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                 <span className={`text-2xl shrink-0 ${weatherStale ? "opacity-50" : ""}`} aria-hidden="true">
                   {weatherCodeEmoji(weatherSnap.current.weatherCode, weatherSnap.current.isDay)}
                 </span>
-                <div className="min-w-0 shrink">
-                  <p className={`text-base font-bold text-fg leading-tight ${weatherStale ? "opacity-50" : ""}`}>
-                    {Math.round(weatherSnap.current.temperature)}°
-                  </p>
-                  <p className="text-[11px] text-fg-muted truncate">
-                    {weatherStale
-                      ? t('dashboard.weatherStaleCity', { city: weatherName, when: weatherWhen })
-                      : weatherName}
-                  </p>
-                </div>
+                <WeatherLines
+                  large
+                  dimmed={weatherStale}
+                  first={`${Math.round(weatherSnap.current.temperature)}°`}
+                  second={weatherStale
+                    ? t('dashboard.weatherStaleCity', { city: weatherName, when: weatherWhen })
+                    : weatherName}
+                />
                 {/* 438: Kompakte Vorschau der nächsten Stunden. Anzahl per
                     Einstellung „Startseite → Wetter-Anzeige" (0 = aus). Teil des
                     Wetter-Knopfes — Tippen öffnet ebenfalls den Wetter-Screen. */}
@@ -340,14 +339,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
             ) : (
               <>
                 <span className="text-2xl shrink-0" aria-hidden="true">🌤️</span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-fg leading-tight truncate">
-                    {t('dashboard.weatherTeaserTitle')}
-                  </p>
-                  <p className="text-[11px] text-fg-muted truncate">
-                    {t('dashboard.weatherTeaserHint')}
-                  </p>
-                </div>
+                <WeatherLines first={t('dashboard.weatherTeaserTitle')} second={t('dashboard.weatherTeaserHint')} />
               </>
             )}
           </button>

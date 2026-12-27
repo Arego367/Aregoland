@@ -46,10 +46,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.dashboard.DashboardTiles
@@ -57,6 +61,7 @@ import eu.aregoland.app.ui.atLeastSize
 import eu.aregoland.app.ui.fittedStyle
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.shownAt
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
@@ -248,10 +253,18 @@ internal fun AvatarMenu(onMenu: (MenuEntry) -> Unit, menuOpen: Boolean = false, 
     }
 }
 
+/** What the weather button's two lines may take of the bar's 64 dp, together. */
+private val TEASER_ROOM = 60.dp
+/** The smallest size its second line shrinks to, as shown on the screen; the first in proportion. */
+private val LEAST_HINT = 11.dp
+/** The TextButton's own sides; above and below only what the bar leaves beside [TEASER_ROOM]. */
+private val TEASER_PADDING = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+
 /**
  * The weather mini display (3.4) before a place is chosen: „Wetter" /
  * „Standort wählen", one button that opens the weather. The stored forecast
  * (temperature, place, the next hours) follows with the weather on the core.
+ * 7034: lines that do not fit get smaller together, only until both are whole.
  */
 @Composable
 private fun WeatherTeaser(onWeather: () -> Unit) {
@@ -263,28 +276,72 @@ private fun WeatherTeaser(onWeather: () -> Unit) {
             role = Role.Button
             onClick { onWeather(); true }
         },
+        contentPadding = TEASER_PADDING,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Glyph(R.drawable.ic_cloud_sun, contentDescription = null, tint = Aregoland.colors.text)
-            Column {
-                Text(
-                    label(R.string.dashboard__weatherTeaserTitle),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Aregoland.colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    label(R.string.dashboard__weatherTeaserHint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Aregoland.colors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            TeaserLines(label(R.string.dashboard__weatherTeaserTitle), label(R.string.dashboard__weatherTeaserHint))
         }
     }
+}
+
+@Composable
+private fun TeaserLines(title: String, hint: String) {
+    BoxWithConstraints {
+        val titleStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+        val hintStyle = MaterialTheme.typography.labelSmall
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val room = constraints.maxWidth
+        val (titleFitted, hintFitted) = remember(title, hint, titleStyle, hintStyle, room, density, measurer) {
+            teaserStyles(title, hint, titleStyle, hintStyle, room, density, measurer)
+        }
+        Column {
+            Text(
+                title,
+                style = titleFitted,
+                color = Aregoland.colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                hint,
+                style = hintFitted,
+                color = Aregoland.colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Both lines at the largest common share of their own sizes at which each is whole on one line. */
+private fun teaserStyles(
+    title: String,
+    hint: String,
+    titleStyle: TextStyle,
+    hintStyle: TextStyle,
+    room: Int,
+    density: Density,
+    measurer: TextMeasurer,
+): Pair<TextStyle, TextStyle> {
+    fun px(style: TextStyle) = with(density) { style.fontSize.toPx() }
+    val height = with(density) { TEASER_ROOM.toPx() }
+    // The title's style that goes with the second line as drawn.
+    fun titleFor(drawnHint: TextStyle): TextStyle =
+        if (drawnHint.fontSize == hintStyle.fontSize) titleStyle
+        else titleStyle.shownAt(px(titleStyle) * px(drawnHint) / px(hintStyle), density)
+
+    val fitted = fittedStyle(hint, hintStyle, LEAST_HINT, room, density, measurer) { drawn ->
+        val above = measurer.measure(
+            title,
+            titleFor(drawn.layoutInput.style),
+            constraints = Constraints(maxWidth = room),
+            density = density,
+        )
+        drawn.lineCount == 1 && above.lineCount == 1 && drawn.size.height + above.size.height <= height
+    } ?: hintStyle.atLeastSize(LEAST_HINT, density)
+    return titleFor(fitted) to fitted
 }
 
 /** The smallest size a tile's name shrinks to, as shown on the screen. */

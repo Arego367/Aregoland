@@ -28352,6 +28352,24 @@ const startTileName = scenarioOf({
 });
 
 /**
+ * 7034 (card 3.4): the weather button's two lines get smaller together until
+ * both are whole (weather-lines-check.ts). `prompt`: before a place is chosen,
+ * text 1.7 and 2 times. `place`: temperature and place beside the hour
+ * preview. `normal`: what fits keeps its size. Drawn off-screen, nothing
+ * stored or sent.
+ */
+const weatherLines = scenarioOf({
+  id: 'connection.weather-lines',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkWeatherLines } = await import('@/app/lib/testmode/weather-lines-check');
+    for (const step of ['prompt', 'place', 'normal'] as const) {
+      await ctx.step(step, () => checkWeatherLines(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 6748 (card 0.1.27): white text on a picture is readable over a white one, on
  * a surface of its own (media-caption-check.ts). `surface`: the building block
  * over white and black. `page`: the titles on pictures and videos of a public
@@ -28837,7 +28855,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   linkSafety,
   identityStart,
   columnFrameScenario,
-  headerTitle, startTileName, cardTitle, mediaCaption,
+  headerTitle, startTileName, weatherLines, cardTitle, mediaCaption,
   unlockWait,
   moduleGear, selectWidth,
 ];

@@ -10,9 +10,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.em
 
 /*
- * A text that does not fit gets smaller, only until it is whole (6910, 6939):
- * the page title (BarTitle.kt) and the start tiles' names share this one way,
- * the web's `fit-text.ts`.
+ * A text that does not fit gets smaller, only until it is whole (6910, 6939,
+ * 7034): the page title (BarTitle.kt), the start tiles' names and the weather
+ * button share this one way, the web's `fit-text.ts`.
  */
 
 private val LINE_HEIGHT = 1.25.em
@@ -56,5 +56,5 @@ internal fun TextStyle.atLeastSize(least: Dp, density: Density): TextStyle =
     shownAt(with(density) { minOf(least.toPx(), fontSize.toPx()) }, density)
 
 /** From pixels, so a system font size that grows unevenly is met exactly. */
-private fun TextStyle.shownAt(px: Float, density: Density): TextStyle =
+internal fun TextStyle.shownAt(px: Float, density: Density): TextStyle =
     copy(fontSize = with(density) { px.toSp() }, lineHeight = LINE_HEIGHT)
