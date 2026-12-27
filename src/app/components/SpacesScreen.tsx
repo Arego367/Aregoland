@@ -161,6 +161,7 @@ import { useSpaceLook } from "@/app/hooks/use-space-look";
 import { usePageReports } from "@/app/hooks/use-page-reports";
 import PageReportSheet, { type PageReportStart } from "./PageReportSheet";
 import { FskFloorStatement, FskFloorWarning } from "./spaces/FskFloorStatement";
+import SpaceFskRange from "@/app/components/spaces/SpaceFskRange";
 import { fskFloorSeen, markFskFloorSeen } from "@/app/lib/fsk-floor-seen";
 import { fetchNodePage } from "@/app/lib/page-report-net";
 import Tabs from "./Tabs";
@@ -15770,36 +15771,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="space-y-2">
                               <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">{t('spaces.spaceFskOwnTitle')}</p>
                               <NoticeBox tone="info">{t('spaces.spaceFskPhaseNotice')}</NoticeBox>
-                              <div className="flex items-center gap-2">
-                                <span className="text-[11px] text-fg-muted shrink-0">{t('spaces.spaceFskFrom')}</span>
-                                <SelectField<SpaceFskLevel>
-                                  value={spaceFskFrom}
-                                  onChange={(v) => { setSpaceFskFrom(v); setSpaceFskError(null); if (spaceFskTo !== null && v > spaceFskTo) setSpaceFskTo(v); }}
-                                  // 3400 (3400aj): below our floor the levels stand there, locked (0.1.32).
-                                  options={SPACE_FSK_LEVELS.map((l) => ({
-                                    value: l,
-                                    label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}`,
-                                    ...(fskFloor && l < fskFloor.level ? { disabled: true, icon: <Lock size={12} aria-hidden="true" /> } : {}),
-                                  }))}
-                                  ariaLabel={t('spaces.spaceFskFromAria')}
-                                  size="sm"
-                                  className="flex-1"
-                                />
-                                <span className="text-[11px] text-fg-muted shrink-0">{t('spaces.spaceFskTo')}</span>
-                                {/* „bis" bietet nur an, was ≥ „ab" ist. Die verbotene
-                                    Hälfte ist gar nicht erst da — kein ausgegrauter
-                                    Eintrag (Katalog-Regel 1), und die Lücke ist damit
-                                    nicht darstellbar (**S12**). */}
-                                <SelectField<SpaceFskLevel>
-                                  value={spaceFskTo}
-                                  onChange={(v) => { setSpaceFskTo(v); setSpaceFskError(null); }}
-                                  options={SPACE_FSK_LEVELS.filter((l) => spaceFskFrom === null || l >= spaceFskFrom)
-                                    .map((l) => ({ value: l, label: l === 18 ? t('spaces.spaceFskLevel18Label') : `FSK ${l}` }))}
-                                  ariaLabel={t('spaces.spaceFskToAria')}
-                                  size="sm"
-                                  className="flex-1"
-                                />
-                              </div>
+                              <SpaceFskRange
+                                from={spaceFskFrom}
+                                to={spaceFskTo}
+                                floor={fskFloor?.level}
+                                onFrom={(v) => { setSpaceFskFrom(v); setSpaceFskError(null); if (spaceFskTo !== null && v > spaceFskTo) setSpaceFskTo(v); }}
+                                onTo={(v) => { setSpaceFskTo(v); setSpaceFskError(null); }}
+                              />
                               <p className="text-[11px] text-fg-muted">
                                 {t('spaces.spaceFskCurrent', { levels: spaceFskLevels(selectedSpace).join(', ') })}
                               </p>

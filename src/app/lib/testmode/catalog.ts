@@ -28336,6 +28336,24 @@ const mediaCaption = scenarioOf({
 });
 
 /**
+ * 6994 (cards 0.1.32, 6.49): a selection field stays inside its row
+ * (select-width-check.ts). `age`: „ab … bis …" of a house's age rating at phone
+ * widths, normal and largest text — both fields inside the card, their level
+ * whole. `long`: two fields with a far too long text share the row. Drawn
+ * off-screen, nothing stored or sent.
+ */
+const selectWidth = scenarioOf({
+  id: 'connection.select-width',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkSelectWidth } = await import('@/app/lib/testmode/select-width-check');
+    for (const step of ['age', 'long'] as const) {
+      await ctx.step(step, () => checkSelectWidth(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 4953 (card 0.1.1 exception 8, 0.1.106 → 14.2): the module gears. Renders the
  * header off-screen in this device's bundle once per module and reads it: one
  * gear named „Kreis einstellen", „Haus einstellen", „Welt einstellen",
@@ -28786,5 +28804,5 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   columnFrameScenario,
   headerTitle, startTileName, cardTitle, mediaCaption,
   unlockWait,
-  moduleGear,
+  moduleGear, selectWidth,
 ];

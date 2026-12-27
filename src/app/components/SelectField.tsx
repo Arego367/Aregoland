@@ -95,7 +95,7 @@ interface SelectFieldProps<V extends string | number> {
 
 /** Das geschlossene Feld — Fläche, Rand, Rundung, Höhe und Fokus-Ring aus den Rollen. */
 const TRIGGER_BASE =
-  "inline-flex items-center gap-2 w-full min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
+  "inline-flex items-center gap-2 w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface border border-line-strong text-fg text-start transition-colors hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 disabled:cursor-not-allowed data-[state=open]:border-accent";
 
 /** Eine Möglichkeit in der aufgeklappten Liste. */
 /**

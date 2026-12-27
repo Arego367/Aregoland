@@ -11294,6 +11294,13 @@
             "own": "Ein sehr langer eigener Name steht ganz in der Kachel"
           }
         },
+        "select-width": {
+          "title": "Auswahlfelder bleiben in ihrer Zeile",
+          "steps": {
+            "age": "„ab“ und „bis“ der Altersfreigabe stehen ganz in der Karte",
+            "long": "Zwei Felder mit sehr langem Text teilen sich die Zeile"
+          }
+        },
         "nest-diag": {
           "title": "Nest-Karte „Diagnose“ lesen",
           "steps": {
