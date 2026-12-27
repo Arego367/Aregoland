@@ -17960,8 +17960,9 @@ const safeReset = scenarioOf({
 /**
  * 6660w (cards 4.28, 4.29, 4.30): the two switches for contact requests, at
  * the server and at the sender (request-switches-check.ts). The receiver is an
- * account made for this run: `child` below 12, `untouched` an adult who chose
- * nothing — the sender reads the same; `house-on`, `house-off`, `follow` — one
+ * account made for this run: `child` below 12, `untouched` who chose
+ * nothing: at 12 refused by recommendation or link (6937), as an adult the
+ * sender reads the same as below 12; `house-on`, `house-off`, `follow` — one
  * house against the switch for all, asked by this device out of the Testhaus;
  * `link-off`, `blocked`, `old-app`; `link-dialog` — a refused contact link
  * connects nobody; `own-house` — this device's own choice for the Testhaus,
