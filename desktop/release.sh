@@ -261,6 +261,10 @@ if [[ "${build_linux}" == true ]]; then
     # shared from the Linux app — the patch's own refusal text is in the library.
     strings -n 6 "${wk}" | grep 'No pipewiresrc' >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch screencast nicht (ohne ihn lässt sich in der Linux-App kein Bildschirm teilen; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    # 7068: without our live-no-wait patch the page can freeze for good when a
+    # call closes a line — the patch's own trace text is in the library.
+    strings -n 6 "${wk}" | grep AREGOLAND-LIVE-NO-WAIT >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch live-no-wait nicht (ohne ihn kann die Seite einfrieren, wenn ein Anruf eine Leitung schließt; Cache von linux-webkit/build-webkit.sh zu alt?)"
     for plugin in webrtc nice dtls srtp sctp pipewire; do
       [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
         || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
