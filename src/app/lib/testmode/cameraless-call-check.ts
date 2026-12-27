@@ -97,8 +97,9 @@ const stateOf = (picture: Picture) => picture()?.getVideoTracks().map((t) => `Sp
 
 /**
  * 6896: the real 1:1 call window of the side with the camera; `says` waits until
- * its status line tells whether a picture arrives. Gets the pictures only — the
- * sound would come out of this device beside its own microphone.
+ * its status line tells whether the other camera's picture arrives, or, for
+ * `null`, until it says nothing: so while a screen is shared (6895). Gets the
+ * pictures only — the sound would come out of this device beside its own microphone.
  */
 function statusLine(m: CallManager, kind: string, signal: AbortSignal): { says: NonNullable<Pair['says']>; close: () => void } {
   // inert (6766): drawn unseen, it must not count as a call that covers the app.
@@ -117,9 +118,11 @@ function statusLine(m: CallManager, kind: string, signal: AbortSignal): { says: 
   const shows = (key: string) => !!host.textContent?.includes(i18n.t(key));
   return {
     says: async (arrives, when) => {
-      const [want, other] = arrives ? ['call.remoteVideoAlive', 'call.remoteVideoSilent'] : ['call.remoteVideoSilent', 'call.remoteVideoAlive'];
-      if (await until(() => { draw(); return shows(want) && !shows(other); }, signal)) return;
-      throw new Error(`${kind}, ${when}: die Statuszeile sagt ${shows(other) ? `„${i18n.t(other)}“` : 'nichts'} statt „${i18n.t(want)}“`);
+      const lines = ['call.remoteVideoAlive', 'call.remoteVideoSilent'];
+      const want = arrives == null ? null : lines[arrives ? 0 : 1];
+      if (await until(() => { draw(); return lines.every((key) => shows(key) === (key === want)); }, signal)) return;
+      const said = lines.filter(shows).map((key) => `„${i18n.t(key)}“`).join(' und ') || 'nichts';
+      throw new Error(`${kind}, ${when}: die Statuszeile sagt ${said} statt ${want ? `„${i18n.t(want)}“` : 'nichts'}`);
     },
     close: done,
   };
@@ -135,8 +138,8 @@ interface Pair {
   atMore: Picture;
   screenAtMore: Picture;
   running: () => boolean;
-  /** 1:1 only: what `more`'s call window says about the picture; the house and group window has no such line. */
-  says?: (arrives: boolean, when: string) => Promise<void>;
+  /** 1:1 only: what `more`'s call window says about the picture (`null`: nothing); the house and group window has no such line. */
+  says?: (arrives: boolean | null, when: string) => Promise<void>;
   /** 6889: how long the first picture took — a slow device and a broken line read the same without it. */
   firstPictureMs?: number;
 }
@@ -191,7 +194,7 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   // 6847h: the whole share while this side has no camera.
   await p.says?.(false, 'ohne Kamera und ohne geteilten Bildschirm');
   await share('ohne Kamera geteilt');
-  if (shares) await p.says?.(true, 'ohne Kamera geteilt');
+  if (shares) await p.says?.(null, 'ohne Kamera geteilt');
   await otherOffAndOn('ohne Kamera');
   await endShare('ohne Kamera, nach „Teilen beenden“');
   await p.says?.(false, 'ohne Kamera, nach „Teilen beenden“');
@@ -199,6 +202,7 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   await share('zum zweiten Mal geteilt');
   await turnOn(p.less, 'dem, der ohne begann');
   await see(p, 'nach „Kamera an“', 'das Bild kommt drüben nicht an', p.atMore, signal);
+  await p.says?.(shares ? null : true, shares ? 'mit Kamera geteilt' : 'nach „Kamera an“');
   await see(p, 'nach „Kamera an“', 'das Bild der Gegenseite ist weg', p.atLess, signal);
   await otherOffAndOn('mit Kamera');
   await turnOff(p.less, 'dem, der ohne begann');
@@ -206,6 +210,7 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   await endShare('mit Kamera, nach „Teilen beenden“');
   await turnOn(p.less, 'dem, der ohne begann');
   await see(p, 'nach erneutem „Kamera an“', 'das Bild kommt drüben nicht wieder', p.atMore, signal);
+  await p.says?.(true, 'nach dem Teilen, mit Kamera');
   // 6797: waited for — with the Linux app a house line is built anew at every change and is away for that moment.
   if (!await until(p.running, signal)) throw new Error(`${p.kind}: der Anruf endete unterwegs`);
 }

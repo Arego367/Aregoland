@@ -9770,7 +9770,7 @@ const cameraSwitch = scenarioOf({
  * `missing` — 1:1, the caller's camera is refused or not there, the called
  * side's is on · `house-start`, `house-join` — the house and group engine.
  * After it camera and screen change on that line, and no picture stays standing;
- * the called side's real window counts the shared screen as a picture (6896).
+ * the called side's real window says nothing about it while a screen is shared (6895).
  * Both ends are this device: in the Linux app two Linux apps call each other (6797).
  * `released` — the Linux app lets go of the lines of all these calls (6824).
  */
