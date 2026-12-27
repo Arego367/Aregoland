@@ -15,7 +15,8 @@ export interface DrawnPicture {
   sourceEnded: () => boolean;
 }
 
-export function drawnPicture(): DrawnPicture {
+/** Runs through all colours, or stays in the one of `hue` and only changes its brightness (7069). */
+export function drawnPicture(hue?: number): DrawnPicture {
   const canvas = document.createElement('canvas');
   canvas.width = 320;
   canvas.height = 180;
@@ -28,7 +29,7 @@ export function drawnPicture(): DrawnPicture {
       if (ended) return 'ended';
       await new Promise((r) => setTimeout(r, 100));
       if (!g) return null;
-      g.fillStyle = `hsl(${(after * 7) % 360}, 60%, 50%)`;
+      g.fillStyle = hue == null ? `hsl(${(after * 7) % 360}, 60%, 50%)` : `hsl(${hue}, 90%, ${40 + (after % 5) * 5}%)`;
       g.fillRect(0, 0, canvas.width, canvas.height);
       const picture = canvasBlob(canvas, 'image/jpeg', 0.7);
       return picture ? { n: after + 1, picture } : null;

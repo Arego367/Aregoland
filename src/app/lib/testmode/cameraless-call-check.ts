@@ -39,7 +39,7 @@ async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS): Prom
 }
 
 /** While `ask` runs, a request with a camera gets `camera` beside the real microphone, or is refused under this name. */
-async function cameraIs<T>(camera: DrawnPicture | string, ask: () => Promise<T>): Promise<T> {
+export async function cameraIs<T>(camera: DrawnPicture | string, ask: () => Promise<T>): Promise<T> {
   const media = navigator.mediaDevices;
   const own = Object.getOwnPropertyDescriptor(media, 'getUserMedia');
   const real = media.getUserMedia.bind(media);

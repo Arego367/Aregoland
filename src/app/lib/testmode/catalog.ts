@@ -9933,6 +9933,34 @@ const camerelessCaller = scenarioOf({
 });
 
 /**
+ * 7069 (card 4 4.61, 4.133): the file of a recorded video call shows every
+ * camera the other side turned on while it ran (call-recording-check.ts).
+ */
+const callRecording = scenarioOf({
+  id: 'calls.recording',
+  timeoutMs: 240_000,
+  async run(ctx) {
+    const { calls } = getTestBridge();
+    const check = await import('@/app/lib/testmode/call-recording-check');
+    try {
+      const { CallManager } = await ctx.step('free', async () => {
+        const quiet = await pollFor(async () => !servingPartnerCall() && !calls.inCall() && !pageHidden(), HOUSE_CALL_WAIT_MS, ctx.signal);
+        if (!quiet) throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein anderer Anruf läuft'})`);
+        const piece = await loadCallPiece();
+        setOwnCall('calling', null);
+        return piece;
+      });
+      const file = await ctx.step('record', () => check.recordChangingCall(CallManager, ctx.signal));
+      // WebKitGTK stamps picture and sound with two clocks, so its recorder never puts a picture beside sound.
+      if (isLinuxWebKit(navigator.userAgent)) ctx.skip('played', 'the Linux app records no picture beside sound');
+      else await ctx.step('played', () => check.checkRecordedPictures(file, ctx.signal));
+    } finally {
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
  * 6831 (card 4 4.133, 4.61; card 6 6.25; card 11 11.12): the system takes the
  * microphone of a running call, or sharing the screen fails — the call window
  * says so and a tap brings the microphone back (own-trouble-check.ts). `one` —
@@ -28618,6 +28646,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   oneRing,
   cameraSwitch,
   camerelessCaller,
+  callRecording,
   ownTrouble,
   lostCandidates,
   screenShare,

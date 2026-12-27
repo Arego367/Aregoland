@@ -14,6 +14,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import type { CallType } from '@/app/lib/call-manager';
+import { livePicture, recordCall, RECORDING_EXTENSION, type CallRecorder } from '@/app/lib/call-recorder';
 
 export type RecordingConsent = 'idle' | 'requesting' | 'pending' | 'accepted' | 'rejected';
 
@@ -43,14 +44,6 @@ export interface CallRecordingActions {
   cleanup: () => void;
 }
 
-const MIME_TYPE = typeof MediaRecorder !== 'undefined'
-  ? MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-    ? 'video/webm;codecs=vp8,opus'
-    : MediaRecorder.isTypeSupported('video/webm')
-    ? 'video/webm'
-    : 'video/mp4'
-  : 'video/webm';
-
 export function useCallRecording(
   sendSignal: (signal: CallSignal) => Promise<boolean>,
   callType: CallType,
@@ -63,85 +56,40 @@ export function useCallRecording(
   const [elapsed, setElapsed] = useState(0);
   const [incomingRequest, setIncomingRequest] = useState(false);
 
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const recorderRef = useRef<CallRecorder | null>(null);
+  const fileNameRef = useRef('');
   const timerRef = useRef<ReturnType<typeof setInterval>>();
   const isInitiatorRef = useRef(false);
 
-  // 6797: a call with the Linux app gets a new line, and with it a new track of the other voice,
-  // whenever a camera or screen comes or goes; the running recording follows it.
-  const mixRef = useRef<{ ctx: AudioContext; dest: MediaStreamAudioDestinationNode; voice: MediaStreamTrack | null; source: MediaStreamAudioSourceNode | null } | null>(null);
-  const followVoice = useCallback((stream: MediaStream | null) => {
-    const mix = mixRef.current;
-    const voice = stream?.getAudioTracks()[0] ?? null;
-    if (!mix || !voice || voice === mix.voice) return;
-    mix.source?.disconnect();
-    mix.voice = voice;
-    mix.source = mix.ctx.createMediaStreamSource(new MediaStream([voice]));
-    mix.source.connect(mix.dest);
-  }, []);
-  useEffect(() => followVoice(remoteStream), [followVoice, remoteStream]);
+  // The other side's tracks change while the call runs (6797, 7069); the recording follows them.
+  useEffect(() => recorderRef.current?.follow(remoteStream), [remoteStream]);
 
   const startMediaRecorder = useCallback(() => {
-    if (!localStream && !remoteStream) return;
+    if (recorderRef.current || (!localStream && !remoteStream)) return;
 
-    // AudioContext zum Mixen beider Streams
-    const ctx = new AudioContext();
-    const dest = ctx.createMediaStreamDestination();
+    // A voice call that shows no picture when both agree stays a voice recording.
+    recorderRef.current = recordCall(localStream, remoteStream, callType === 'video' || !!livePicture(remoteStream));
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    fileNameRef.current = `call-${contactName.replace(/\s+/g, '_')}-${ts}.${RECORDING_EXTENSION}`;
 
-    if (localStream) {
-      const localSource = ctx.createMediaStreamSource(localStream);
-      localSource.connect(dest);
-    }
-    mixRef.current = { ctx, dest, voice: null, source: null };
-    followVoice(remoteStream);
+    setIsRecording(true);
+    setElapsed(0);
+    timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000);
+  }, [localStream, remoteStream, callType, contactName]);
 
-    // Für Video-Calls: Remote-Video-Track + gemischtes Audio
-    const tracks: MediaStreamTrack[] = [...dest.stream.getAudioTracks()];
-    if (callType === 'video' && remoteStream) {
-      const videoTrack = remoteStream.getVideoTracks()[0];
-      if (videoTrack) tracks.push(videoTrack);
-    }
-
-    const combinedStream = new MediaStream(tracks);
-    const recorder = new MediaRecorder(combinedStream, { mimeType: MIME_TYPE });
-    chunksRef.current = [];
-
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunksRef.current.push(e.data);
-    };
-
-    recorder.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: MIME_TYPE });
-      const ext = MIME_TYPE.includes('webm') ? 'webm' : 'mp4';
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      const fileName = `call-${contactName.replace(/\s+/g, '_')}-${ts}.${ext}`;
-
+  const stopMediaRecorder = useCallback(() => {
+    const recorder = recorderRef.current;
+    const fileName = fileNameRef.current;
+    recorderRef.current = null;
+    void recorder?.stop().then((blob) => {
+      if (!blob) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
-
-      chunksRef.current = [];
-      if (mixRef.current?.ctx === ctx) mixRef.current = null;
-      ctx.close();
-    };
-
-    recorder.start(1000);
-    recorderRef.current = recorder;
-
-    setIsRecording(true);
-    setElapsed(0);
-    timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000);
-  }, [localStream, remoteStream, callType, contactName, followVoice]);
-
-  const stopMediaRecorder = useCallback(() => {
-    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-      recorderRef.current.stop();
-    }
-    recorderRef.current = null;
+    }).catch((e) => console.warn('[call] recording failed', e));
     clearInterval(timerRef.current);
     setIsRecording(false);
     setElapsed(0);
