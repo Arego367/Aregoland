@@ -37,7 +37,7 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCHES. Four fixes on top of Ubuntu's source, in the heredocs below.
+# OUR PATCHES. Five fixes on top of Ubuntu's source, in the heredocs below.
 #
 # `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
@@ -96,6 +96,19 @@
 # its device provider's rank away (linux_webrtc.rs), so camera and microphone
 # keep their way.
 #
+# `live-no-wait` (7068): closing a line could freeze the page for good. Where the
+# page is drawn without the compositor (no usable OpenGL, or switched off), the
+# video thread waits in triggerRepaint, without a limit, until the page's thread
+# has drawn the frame; meanwhile it holds the locks of its stream. The page's
+# thread takes just these locks when a line ends: RTCPeerConnection::close() ends
+# the tracks, and „no more streams" is handled by decodebin3 on the spot (it shuts a
+# pad); prepareForClose() stops the line's own pipeline, one of whose threads may be
+# handing an event into that player. Each then waits for the other. Measured 27.12
+# with the app's own library, four lines per page, backtraces of all threads: every
+# page froze after 0 to 5 lines; with the wait taken out none in 167. A live picture
+# (camera, line, shared screen) needs no wait: the next draw takes the newest frame.
+# A video file keeps it. Never seen with the compositor on (about 250 lines).
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -112,7 +125,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -121,7 +134,8 @@ LIB="$DEST/usr/lib/$ARCH_DIR"
 
 # `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
 # `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
-# `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842).
+# `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842);
+# `live-no-wait`: the fifth (7068).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -666,6 +680,28 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-sc.log" 2>&1
              if (firstInvalidConstraint == MediaConstraintType::Unknown)
 PATCH
 log "patched (screencast)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-live.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-live.log"; fail "our live-no-wait patch does not apply"; }
+--- a/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp
++++ b/Source/WebCore/platform/graphics/gstreamer/MediaPlayerPrivateGStreamer.cpp
+@@ -4050,6 +4050,15 @@
+         if (m_isBeingDestroyed)
+             return;
+         m_drawTimer.startOneShot(0_s);
++#if ENABLE(MEDIA_STREAM)
++        // Aregoland 7068: this thread holds the locks of its stream, and the main thread
++        // takes them when a line ends: waiting for it here froze the page. A live
++        // picture needs no wait, the next draw takes the newest frame.
++        if (m_streamPrivate) {
++            GST_TRACE_OBJECT(pipeline(), "AREGOLAND-LIVE-NO-WAIT");
++            return;
++        }
++#endif
+         m_drawCondition.wait(m_drawLock);
+         return;
+     }
+PATCH
+log "patched (live-no-wait)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
