@@ -183,17 +183,22 @@ struct Io<'a> {
 }
 
 impl Io<'_> {
-    /// `localStorage.getItem(key)`: these three stores are read past the shelf,
-    /// as the web read them.
+    /// `localStorage.getItem(key)`: the contacts' device lists count only as
+    /// the store took them — whom a device belongs to is a permission.
     fn committed(&self, key: &LocalKey) -> Option<String> {
         self.cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+    }
+    /// With a refused write waiting on the shelf (6916).
+    fn get(&self, key: &LocalKey) -> Option<String> {
+        self.cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
     }
     fn put(&mut self, key: &LocalKey, value: &str) -> bool {
         self.wrote = true;
         self.cx.store.put(key, value.as_bytes()).is_ok()
     }
-    fn map(&self, key: &LocalKey) -> Map {
-        Map::parse(self.committed(key))
+    /// The names this device gave: no permission, so the shelf counts.
+    fn names(&self) -> Map {
+        Map::parse(self.get(&keys::AREGOLAND_PEER_DEVICE_NAMES))
     }
 }
 
@@ -346,13 +351,21 @@ fn peer_name(io: &Io, device_id: &str) -> Option<Jv> {
     if device_id.is_empty() {
         return None;
     }
-    io.map(&keys::AREGOLAND_PEER_DEVICE_NAMES).get(device_id).filter(|e| e.truthy() && readable_name(e, false)).cloned()
+    io.names().get(device_id).filter(|e| e.truthy() && readable_name(e, false)).cloned()
 }
 
 // ── the contacts' rosters ───────────────────────────────────────────────────
 
+/// The lists that count: a permission, so only what the store really holds.
 fn rosters(io: &Io) -> Map {
-    io.map(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS)
+    Map::parse(io.committed(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS))
+}
+
+/// The lists a save builds on, with a refused write waiting on the shelf
+/// (6916): built on the stored ones alone, the next contact's list dropped the
+/// shelved one, and a removed contact's list came back once there was room.
+fn rosters_to_save(io: &Io) -> Map {
+    Map::parse(io.get(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS))
 }
 
 /// The attestation a received list would store (1606m): only one that was
@@ -411,7 +424,7 @@ fn newer_or_same(existing: Option<&Jv>, updated_at: Option<&Jv>) -> bool {
 /// attestation is stored. The ids to note as proven, or `None`.
 fn upgrade(io: &mut Io, contact: &str, msg: &Jv, attested: &[String], before: &[String]) -> Result<Option<Vec<String>>, CoreError> {
     let Some(attestation) = attestation_of(msg, attested) else { return Ok(None) };
-    let mut store = rosters(io);
+    let mut store = rosters_to_save(io);
     let Some(existing) = store.get(contact).cloned() else { return Ok(None) };
     let (a, b) = (parse_time(existing.get("updatedAt")), parse_time(msg.get("updatedAt")));
     if a.is_none() || a != b {
@@ -513,9 +526,13 @@ fn keep_newer_profiles(next: Vec<Jv>, previous: &Jv, now: i64) -> Result<Vec<Jv>
 /// that became as new or newer meanwhile wins. The ids to note as proven
 /// (possibly none), or `None` where nothing was written.
 fn save(io: &mut Io, contact: &str, msg: &Jv, kept: Vec<Jv>, attested: &[String]) -> Result<Option<Vec<String>>, CoreError> {
-    let mut store = rosters(io);
+    if newer_or_same(rosters(io).get(contact), msg.get("updatedAt")) {
+        return Ok(None);
+    }
+    let mut store = rosters_to_save(io);
     let current = store.get(contact).cloned();
-    if newer_or_same(current.as_ref(), msg.get("updatedAt")) {
+    // A newer list the store refused wins too; the same one is tried again.
+    if matches!((parse_time(member(current.as_ref(), "updatedAt")), parse_time(msg.get("updatedAt"))), (Some(a), Some(b)) if a > b) {
         return Ok(None);
     }
     let known: Vec<Jv> = kept.iter().filter_map(|d| d.get("deviceId").cloned()).collect();
@@ -544,7 +561,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::CanonAttestation { sender, devices, updated_at } => json!(canon_attestation(&sender, &devices, &updated_at)?),
         // TS `readSigCache`: an object with a text stamp and a text signature.
         Query::CachedSig { updated_at } => {
-            let cached = io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_SIG).and_then(|t| Jv::parse(&t));
+            let cached = io.get(&keys::AREGOLAND_ACCOUNT_DEVICES_SHARE_SIG).and_then(|t| Jv::parse(&t));
             match cached.as_ref().map(|c| (c.get("updatedAt"), c.get("signature"))) {
                 Some((Some(at), Some(sig @ Jv::Str(_)))) if at.is_str(&updated_at) => sig.to_value(),
                 _ => Value::Null,
@@ -553,7 +570,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::PeerName { device_id } => peer_name(&io, &device_id).map_or(Value::Null, |e| json!(e.text())),
         // TS `getAllPeerDeviceNames`.
         Query::PeerNames => {
-            let all: Vec<Jv> = io.map(&keys::AREGOLAND_PEER_DEVICE_NAMES).values().into_iter().filter(|e| e.truthy() && readable_name(e, true)).collect();
+            let all: Vec<Jv> = io.names().values().into_iter().filter(|e| e.truthy() && readable_name(e, true)).collect();
             json!(Jv::Arr(all).text())
         }
         Query::Devices { contact } => {
@@ -684,7 +701,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             if device_id.is_empty() || clean.is_empty() {
                 Value::Null
             } else {
-                let mut store = io.map(&keys::AREGOLAND_PEER_DEVICE_NAMES);
+                let mut store = io.names();
                 let mut e = JsObject::new();
                 e.set("deviceId", Jv::s(&device_id));
                 e.set("name", Jv::Str(clean));
@@ -701,7 +718,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let theirs = other.filter(|o| !o.is_empty()).and_then(|o| parse_iso(&o));
             match (theirs, parse_time(mine.get("profileAt"))) {
                 (Some(t), Some(m)) if t > m => {
-                    let mut store = io.map(&keys::AREGOLAND_PEER_DEVICE_NAMES);
+                    let mut store = io.names();
                     store.remove(&device_id);
                     io.put(&keys::AREGOLAND_PEER_DEVICE_NAMES, &store.text());
                     json!(true)
@@ -710,7 +727,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
         }
         Action::ForgetPeerNames { ids } => {
-            let mut store = io.map(&keys::AREGOLAND_PEER_DEVICE_NAMES);
+            let mut store = io.names();
             let mut changed = false;
             for id in &ids {
                 if store.contains(id) {
@@ -726,7 +743,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         Action::Upgrade { contact, msg, attested, before } => upgrade(&mut io, &contact, &msg, &attested, &before)?.map_or(Value::Null, |ids| arr_strs(&ids).to_value()),
         Action::Save { contact, msg, kept, attested } => save(&mut io, &contact, &msg, kept, &attested)?.map_or(Value::Null, |ids| arr_strs(&ids).to_value()),
         Action::Remove { contact } => {
-            let mut store = rosters(&io);
+            let mut store = rosters_to_save(&io);
             if store.contains(&contact) {
                 store.remove(&contact);
                 io.put(&keys::AREGOLAND_CONTACT_DEVICE_ROSTERS, &store.text());
@@ -736,7 +753,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
         }
         Action::DropProfiles { contacts } => {
-            let mut store = rosters(&io);
+            let mut store = rosters_to_save(&io);
             let mut changed = false;
             for contact in &contacts {
                 let Some(Jv::Obj(mut entry)) = store.get(contact).cloned() else { continue };

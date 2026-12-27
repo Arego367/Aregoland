@@ -15,7 +15,7 @@
  * Gerät — das ist gewollt und keine Ungenauigkeit.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 export const STORE_KEY = localKey("aregoland_device_last_seen", {
   stays: "device",
   why: "Was DIESES Gerät selbst beobachtet hat; der Stand weicht je Gerät bewusst ab.",
@@ -29,7 +29,7 @@ type SeenStore = Record<string, string>;
 
 function loadStore(): SeenStore {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
+    const parsed = JSON.parse(readLocal(STORE_KEY) ?? "{}");
     return parsed && typeof parsed === "object" ? (parsed as SeenStore) : {};
   } catch {
     return {};

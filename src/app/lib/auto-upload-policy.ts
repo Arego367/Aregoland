@@ -21,7 +21,7 @@
  */
 
 import { isOnCellular, subscribeNetworkType } from '@/app/lib/network-type';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /*
@@ -42,8 +42,7 @@ const CHANGED_EVENT = 'aregoland-auto-upload-cellular-changed';
 
 /** Darf die App auch im Mobilfunk von selbst hochladen? Standard: nein. */
 export function isCellularAutoUploadAllowed(): boolean {
-  let raw: string | null = null;
-  try { raw = localStorage.getItem(STORAGE_KEY); } catch { raw = null; }
+  const raw = readLocal(STORAGE_KEY);
   return uploadAsk<boolean>('uploadAllowed', { raw });
 }
 

@@ -27,7 +27,7 @@ import { effectiveChatPreviewLevel, type ChatPreviewLevel } from "@/app/lib/noti
 import { appIsVisible, postAppNotification } from "@/app/lib/app-notification";
 import { encodeNotificationTarget, type NotificationTarget } from "@/app/lib/notification-target";
 import { nativeEnrichWakeup } from "@/app/lib/native/bridge";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import i18n from "@/i18n/i18n";
 import { notifAsk } from "@/app/lib/notif-core";
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
@@ -77,7 +77,7 @@ export const PUSH_TRIGGER_DEFAULTS: PushTriggerSettings = filledOnTouch<PushTrig
 
 export function loadPushTriggerSettings(): PushTriggerSettings {
   if (typeof localStorage === "undefined") return { ...PUSH_TRIGGER_DEFAULTS };
-  const raw = localStorage.getItem(PUSH_TRIGGER_KEY);
+  const raw = readLocal(PUSH_TRIGGER_KEY);
   return JSON.parse(askDay<string>("triggers", "settings", { raw: raw ?? undefined })) as PushTriggerSettings;
 }
 

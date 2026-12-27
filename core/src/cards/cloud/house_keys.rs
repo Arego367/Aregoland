@@ -272,7 +272,18 @@ fn strings(v: Option<&Jv>) -> Jv {
 
 /// `loadDelegationPolicy` (what the store holds — no shelf, as `getItem`).
 pub fn load_policy(cx: &Context, space: &str) -> Option<Jv> {
-    let text = committed(cx, &policy_key(space)).filter(|t| !t.is_empty())?;
+    policy_of(committed(cx, &policy_key(space)))
+}
+
+/// The choice a save builds on, with a refused write waiting on the shelf
+/// (6916): built on the stored one, a renewal brought back a role whose
+/// removal the full store had refused.
+fn policy_to_save(cx: &Context, space: &str) -> Option<Jv> {
+    policy_of(cx.store.get(&policy_key(space)).ok().flatten().and_then(|b| String::from_utf8(b).ok()))
+}
+
+fn policy_of(text: Option<String>) -> Option<Jv> {
+    let text = text.filter(|t| !t.is_empty())?;
     let p = Jv::parse(&text)?;
     if !matches!(p.get("roles"), Some(Jv::Arr(_))) {
         return None;
@@ -403,6 +414,7 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             }
         }
         "policy" => load_policy(cx, &text(m, "spaceId")?).map(|p| Value::String(p.text())).unwrap_or(Value::Null),
+        "policyToSave" => policy_to_save(cx, &text(m, "spaceId")?).map(|p| Value::String(p.text())).unwrap_or(Value::Null),
         // 5201f: the key and rights rules around the parts.
         other => match super::house_rights::query(cx, other, m)? {
             Some(v) => v,

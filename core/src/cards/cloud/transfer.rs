@@ -59,8 +59,10 @@ pub fn whole(resumable: bool, multipart_methods: bool, size: f64, chunk_size: f6
     !resumable || size <= chunk_size || !multipart_methods
 }
 
+/// With a refused write waiting on the shelf (6916): past it, an upload cut
+/// off on a full store sent its confirmed parts again.
 fn read(cx: &Context, id: &str) -> Option<Jv> {
-    match cx.store.get_committed(&families::AREGOLAND_CLOUD_TRANSFER_.key(id)) {
+    match cx.store.get(&families::AREGOLAND_CLOUD_TRANSFER_.key(id)) {
         Ok(Some(b)) if !b.is_empty() => Jv::parse(&String::from_utf8_lossy(&b)),
         _ => None,
     }

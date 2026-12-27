@@ -69,10 +69,6 @@ fn read(cx: &Context, key: &crate::doors::LocalKey) -> Option<String> {
     cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
 }
 
-fn committed(cx: &Context, key: &crate::doors::LocalKey) -> Option<String> {
-    cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
-}
-
 /// `loadOutbox`: through the shelf (a refused enqueue still counts as queued).
 pub fn outbox(cx: &Context) -> Vec<Jv> {
     list(read(cx, &keys::AREGOLAND_CROSS_OWNER_OUTBOX))
@@ -171,9 +167,10 @@ pub fn set_status(cx: &Context, id: &str, status: &str) -> Result<bool, CoreErro
     Ok(true)
 }
 
-/// `loadReceived`: past the shelf, as the web read it.
+/// `loadReceived`: with a refused write waiting on the shelf (6916: past it, a
+/// copy received on a full store was taken a second time).
 fn received(cx: &Context) -> Vec<Jv> {
-    list(committed(cx, &keys::AREGOLAND_CROSS_OWNER_RECEIVED))
+    list(read(cx, &keys::AREGOLAND_CROSS_OWNER_RECEIVED))
 }
 
 pub fn is_received(cx: &Context, id: &str) -> bool {

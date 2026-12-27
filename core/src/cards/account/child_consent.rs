@@ -220,8 +220,19 @@ fn nonempty_str(e: &Jv, k: &str) -> bool {
 /// TS `readAll`: read RAW (what the store committed, no shelf) — a witness is
 /// a permission, not a queue. Only entries with both ids as non-empty texts.
 fn co_guardian_consents(cx: &Context) -> Vec<Jv> {
-    let raw = cx.store.get_committed(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).ok().flatten().and_then(|b| String::from_utf8(b).ok());
-    let parsed = match raw {
+    consent_list(cx.store.get_committed(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).ok().flatten())
+}
+
+/// The yeses a save builds on, with a refused write waiting on the shelf
+/// (6916): built on the stored ones alone, a new yes would drop the shelved
+/// one, and forgetting a child would miss it — it came into force once there
+/// was room.
+fn consents_to_save(cx: &Context) -> Vec<Jv> {
+    consent_list(cx.store.get(&keys::AREGOLAND_CO_GUARDIAN_CONSENTS).ok().flatten())
+}
+
+fn consent_list(raw: Option<Vec<u8>>) -> Vec<Jv> {
+    let parsed = match raw.and_then(|b| String::from_utf8(b).ok()) {
         None => Some(Jv::Arr(Vec::new())),
         Some(t) => Jv::parse(&t),
     };
@@ -242,7 +253,7 @@ fn remember_co_guardian(cx: &Context, child: &str, guardian: &str, at: &str) -> 
     if child.is_empty() || guardian.is_empty() {
         return json!({ "saved": false, "stored": false });
     }
-    let mut rest: Vec<Jv> = co_guardian_consents(cx)
+    let mut rest: Vec<Jv> = consents_to_save(cx)
         .into_iter()
         .filter(|e| !(e.get("childId").is_some_and(|c| c.is_str(child)) && e.get("guardianId").is_some_and(|g| g.is_str(guardian))))
         .collect();
@@ -261,7 +272,7 @@ fn remember_co_guardian(cx: &Context, child: &str, guardian: &str, at: &str) -> 
 /// entries of the named children go; with `keep`, every child outside it goes.
 /// Nothing written when nothing changes.
 fn forget_co_guardian_children(cx: &Context, drop: &[String], keep: Option<&[String]>) -> Value {
-    let all = co_guardian_consents(cx);
+    let all = consents_to_save(cx);
     let total = all.len();
     let rest: Vec<Jv> = all
         .into_iter()

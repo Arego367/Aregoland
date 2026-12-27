@@ -18,9 +18,10 @@ use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::Context;
 
-/// `loadStore()`: an object or a list as stored, else `{}`.
+/// `loadStore()`: an object or a list as stored, else `{}`; with a refused
+/// write waiting on the shelf (6916), or the next house's switch dropped it.
 fn load(cx: &Context) -> Jv {
-    let raw = pjs::committed(cx, &keys::AREGOLAND_NETWORK_HELPER).unwrap_or_else(|| "{}".into());
+    let raw = pjs::read(cx, &keys::AREGOLAND_NETWORK_HELPER).unwrap_or_else(|| "{}".into());
     match pjs::parse_stored(&raw) {
         Some(v @ (Jv::Obj(_) | Jv::Arr(_))) => v,
         _ => Jv::Obj(JsObject::new()),

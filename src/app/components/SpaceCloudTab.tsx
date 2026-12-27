@@ -109,7 +109,7 @@ import {
   type FolderSharePolicy,
 } from '@/app/lib/space-cloud-folder-share-policy';
 import {
-  loadDelegationPolicy, saveDelegationPolicy, clearDelegationPolicy,
+  loadDelegationPolicy, delegationPolicyToSave, saveDelegationPolicy, clearDelegationPolicy,
 } from '@/app/lib/space-cloud-delegation-policy';
 import { sendCrossOwnerCopy } from '@/app/lib/cross-owner-delivery';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
@@ -624,13 +624,17 @@ export default function SpaceCloudTab({
   useEffect(() => {
     if (!isFounder || !signingKey || !spaceId || !actorDeviceId) return;
     if (renewRef.current === spaceId) return; // schon erneuert für diesen Raum
-    const policy = loadDelegationPolicy(spaceId);
+    // 6916: renewed from the newest choice, a refused write included — else a
+    // role taken away on a full store would get fresh proofs. A role only the
+    // refused write names gets none yet.
+    const policy = delegationPolicyToSave(spaceId);
     if (!policy || policy.roles.length === 0) return;
+    const storedRoles = loadDelegationPolicy(spaceId)?.roles ?? [];
     const identity = hausIdentity(spaceId);
     if (!identity?.publicKeyJwk) return;
     const founderPublicKeyJwk = identity.publicKeyJwk;
     const targets = spaceMembers
-      .filter((m) => m.role && policy.roles.includes(m.role) && m.deviceId && m.deviceId !== actorDeviceId)
+      .filter((m) => m.role && policy.roles.includes(m.role) && storedRoles.includes(m.role) && m.deviceId && m.deviceId !== actorDeviceId)
       .map((m) => m.deviceId);
     // Devices that left the house or lost the role come off the list right away
     // (the secret and relay gates also check membership and role on every read;
@@ -1331,7 +1335,7 @@ export default function SpaceCloudTab({
 
   // ── 418y: „Wer darf verwalten" (nur Gründer) ────────────────────────────────
   const openDelegationDialog = useCallback(() => {
-    const policy = loadDelegationPolicy(spaceId);
+    const policy = delegationPolicyToSave(spaceId);
     setDelegationRoles(new Set(policy?.roles ?? []));
     setDelegationError(null);
     setDelegationNotice(null);

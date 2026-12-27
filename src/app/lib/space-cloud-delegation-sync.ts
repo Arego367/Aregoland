@@ -49,7 +49,7 @@ import {
   type DelegationGrant,
 } from '@/app/lib/space-cloud-delegation';
 import { cacheDelegation } from '@/app/lib/space-cloud-delegation-cache';
-import { loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
+import { delegationPolicyToSave, loadDelegationPolicy, saveDelegationPolicy, type DelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
@@ -380,6 +380,9 @@ async function respondToDelegationRequest(
   if (!policy) return;
   const requesterRoles = memberRoleList(requester);
   if (!policyAllows(policy, requesterRoles)) return;
+  // 6916: a role taken away on a full store waits on the shelf — no new proof for it.
+  const waiting = delegationPolicyToSave(spaceId);
+  if (!waiting || !policyAllows(waiting, requesterRoles)) return;
   // 5201f: once in 30 s per member, the memory wiped past 500 (the core's).
   const throttleKey = `${spaceId}|${requesterId}`;
   const now = Date.now();
@@ -406,10 +409,11 @@ async function respondToDelegationRequest(
   // Frisch bediente Geräte im Merker nachführen, damit die Auto-Erneuerung
   // (418y) sie künftig mitnimmt. Ablauf-Zeit nicht anfassen — sie gehört zur
   // letzten Sammel-Ausgabe.
-  if (result.delivered.includes(requesterId) && !policy.issuedDeviceIds.includes(requesterId)) {
+  const base = delegationPolicyToSave(spaceId);
+  if (base && result.delivered.includes(requesterId) && !base.issuedDeviceIds.includes(requesterId)) {
     saveDelegationPolicy(spaceId, {
-      ...policy,
-      issuedDeviceIds: [...policy.issuedDeviceIds, requesterId],
+      ...base,
+      issuedDeviceIds: [...base.issuedDeviceIds, requesterId],
     });
   }
 }

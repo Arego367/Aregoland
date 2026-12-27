@@ -10,6 +10,7 @@ import { setupReminderReplan } from "@/app/lib/reminder-replan";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
+import { readLocal } from "@/app/lib/local-store";
 import { setupNotifTextsSync } from "@/app/lib/notif-texts";
 
 /**
@@ -147,7 +148,7 @@ export function usePushRouting(opts: {
 
     const onNotifChanged = () => {
       let masterOn = defaultPushEnabled();
-      try { masterOn = (JSON.parse(localStorage.getItem("aregoland_notifications") ?? "{}").push ?? defaultPushEnabled()); } catch { /* kontoabhängiger Default */ }
+      try { masterOn = (JSON.parse(readLocal("aregoland_notifications") ?? "{}").push ?? defaultPushEnabled()); } catch { /* kontoabhängiger Default */ }
       if (masterOn) ensureWebPush();
       else {
         webPushOk = true; // aus = nichts nachzuholen

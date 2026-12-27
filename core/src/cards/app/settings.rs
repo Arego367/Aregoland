@@ -522,9 +522,11 @@ fn profile_config(raw: Option<&J>) -> J {
 }
 
 /// `loadThemeProfiles`: missing members filled from the defaults (as for the
-/// active look); rows without a string id and name are left out.
+/// active look); rows without a string id and name are left out. With a
+/// refused write waiting on the shelf (6916): past it, a theme saved on a full
+/// store was gone with the next one saved.
 fn load_profiles(cx: &Context) -> Vec<Saved> {
-    let text = committed(cx, &keys::AREGOLAND_THEME_PROFILES).unwrap_or_else(|| "[]".into());
+    let text = cx.store.get(&keys::AREGOLAND_THEME_PROFILES).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_else(|| "[]".into());
     let Some(J::Arr(rows)) = parse(&text) else { return Vec::new() };
     rows.iter()
         .filter_map(|p| {

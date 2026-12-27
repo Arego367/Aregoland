@@ -406,6 +406,26 @@ fn load(io: &Io) -> Map {
     Map::parse(io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES))
 }
 
+/// The list a save builds on, with a refused write waiting on the shelf
+/// (6916): built on the stored one alone, the next save dropped the shelved
+/// device, and removing it missed it — it came back as one of mine once there
+/// was room.
+fn load_to_save(io: &Io) -> Map {
+    Map::parse(io.get(&keys::AREGOLAND_ACCOUNT_DEVICES))
+}
+
+/// A list the store refused earlier is laid down now if there is room: the
+/// shelf would do it without raising the share stamp, and the receivers would
+/// never take the changed list. `true` = it lies there now.
+fn settle(io: &mut Io) -> Result<bool, CoreError> {
+    let Some(waiting) = io.get(&keys::AREGOLAND_ACCOUNT_DEVICES) else { return Ok(false) };
+    if io.committed(&keys::AREGOLAND_ACCOUNT_DEVICES).as_deref() == Some(waiting.as_str()) || !io.put(&keys::AREGOLAND_ACCOUNT_DEVICES, &waiting) {
+        return Ok(false);
+    }
+    notify(io)?;
+    Ok(true)
+}
+
 fn save(io: &mut Io, map: &Map) -> bool {
     io.put(&keys::AREGOLAND_ACCOUNT_DEVICES, &map.text())
 }
@@ -470,7 +490,8 @@ fn same_content(a: Option<&Jv>, b: &Jv) -> bool {
 /// TS `ensureSelf`: this device's entry in the list, re-stamped only when its
 /// content changed (no new version, signature and share at every start).
 fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
-    let mut map = load(io);
+    let settled = settle(io)?;
+    let mut map = load_to_save(io);
     let mut base = JsObject::new();
     base.set("deviceId", Jv::s(&p.device_id));
     base.set("publicKeyJwk", p.public_jwk);
@@ -490,7 +511,7 @@ fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
     }
     let base = Jv::Obj(base);
     if let Some(existing) = map.get(&p.device_id).filter(|e| same_content(Some(e), &base)) {
-        return Ok((json!(existing.text()), false));
+        return Ok((json!(existing.text()), settled));
     }
     map.set(&p.device_id, base.clone());
     // 2943: only a stored list raises the share stamp.
@@ -498,7 +519,7 @@ fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
     if saved {
         notify(io)?;
     }
-    Ok((json!(base.text()), saved))
+    Ok((json!(base.text()), saved || settled))
 }
 
 /// TS `entryIsNewer`: a newer core or a newer profile.
@@ -533,14 +554,15 @@ fn admit(io: &Io, device: &Jv, forgotten: bool) -> bool {
 /// 3305: lasting statements nobody can make for another device).
 fn merge(io: &mut Io, device: &Jv, self_id: &str) -> Result<bool, CoreError> {
     let Some(id) = device.get("deviceId").map(key_of) else { return Ok(false) };
-    let mut map = load(io);
+    let settled = settle(io)?;
+    let mut map = load_to_save(io);
     let existing = map.get(&id).filter(|e| e.truthy()).cloned();
     let ex = existing.as_ref();
     let core_newer = ex.is_none() || stamp(device.get("updatedAt")) > stamp(member(ex, "updatedAt"));
     let incoming = sanitize(Some(device), io.now);
     let profile_newer = incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(ex, "profileAt")));
     if !core_newer && !profile_newer {
-        return Ok(false);
+        return Ok(settled);
     }
     let pick = |k: &str| -> Option<Jv> {
         let ours = member(ex, k);
@@ -575,7 +597,7 @@ fn merge(io: &mut Io, device: &Jv, self_id: &str) -> Result<bool, CoreError> {
     }
     map.set(&id, Jv::Obj(entry));
     if !save(io, &map) {
-        return Ok(false);
+        return Ok(settled);
     }
     // This device renamed by a sibling: the own profile and name follow, or
     // `ensureSelf` would write the old name straight back (ping-pong).
@@ -599,7 +621,7 @@ fn refresh(io: &mut Io, self_id: &str, facts: &Jv, label: &str) -> Result<bool, 
     let typed = trim(stored.get("name").and_then(Jv::as_str).unwrap_or(&[])).to_vec();
     let name = if typed.is_empty() {
         let mut taken = Vec::new();
-        for d in load(io).values() {
+        for d in load_to_save(io).values() {
             if d == Jv::Null {
                 return Err(type_error("Cannot read properties of null (reading 'deviceId')"));
             }
@@ -650,7 +672,7 @@ fn rename(io: &mut Io, device_id: &str, name: &str, self_id: &str) -> Result<Opt
         return Ok(None);
     }
     let clean = Jv::Str(clean);
-    let mut map = load(io);
+    let mut map = load_to_save(io);
     let Some(existing) = map.get(device_id).filter(|e| e.truthy()).cloned() else { return Ok(None) };
     if existing.get("name").is_some_and(|n| n.strict_eq(&clean)) {
         return Ok(None);
@@ -676,7 +698,7 @@ fn peer_name(io: &mut Io, device_id: &str, name: &str, profile_at: &str, self_id
     src.set("profileAt", Jv::s(profile_at));
     let clean = sanitize(Some(&Jv::Obj(src)), io.now);
     let (Some(n), Some(at)) = (clean.get("name").cloned(), clean.get("profileAt").cloned()) else { return Ok(None) };
-    let mut map = load(io);
+    let mut map = load_to_save(io);
     let Some(existing) = map.get(device_id).filter(|e| e.truthy()).cloned() else { return Ok(None) };
     if stamp(Some(&at)) <= stamp(existing.get("profileAt")) || existing.get("name").is_some_and(|x| x.strict_eq(&n)) {
         return Ok(None);
@@ -696,7 +718,7 @@ fn peer_name(io: &mut Io, device_id: &str, name: &str, profile_at: &str, self_id
 /// TS `forgetAccountDevice`'s list half (1531s): out at once, with a raised
 /// share stamp — the shrunk list must win at the receivers.
 fn forget(io: &mut Io, device_id: &str) -> Result<bool, CoreError> {
-    let mut map = load(io);
+    let mut map = load_to_save(io);
     if !map.contains(device_id) {
         return Ok(false);
     }
@@ -720,7 +742,7 @@ fn prune(io: &mut Io, cluster: &Jv, self_id: &str) -> Result<bool, CoreError> {
     if !self_id.is_empty() {
         allowed.push(self_id.to_string()); // never throw this device itself away
     }
-    let mut map = load(io);
+    let mut map = load_to_save(io);
     let keep = |k: &str| allowed.iter().any(|a| a == k);
     let mut changed = false;
     match &mut map {

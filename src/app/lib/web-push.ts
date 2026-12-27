@@ -14,6 +14,7 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
+import { readLocal } from '@/app/lib/local-store';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { isEmbeddedShell } from '@/app/lib/server-base';
 import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
@@ -43,7 +44,7 @@ export function isWebPushSupported(): boolean {
 /** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
 function isMasterPushOn(): boolean {
   try {
-    const s = JSON.parse(localStorage.getItem(NOTIF_KEY) ?? '{}');
+    const s = JSON.parse(readLocal(NOTIF_KEY) ?? '{}');
     return s.push ?? defaultPushEnabled();
   } catch {
     return defaultPushEnabled();

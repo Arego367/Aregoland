@@ -329,6 +329,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.store-room", "connection", &[], &["0.48"], &["measure", "room"], None),
     // 6912: contact and calendar lists and the guardian anchor while the key store is full.
     row("connection.full-store-lists", "connection", &[], &["0.48", "4.8", "4.22", "4.28", "4.78", "4.105", "5.6", "6.40"], &["contacts", "groups", "calendar", "timetable", "anchor", "guardian"], None),
+    // 6916: the other lists and the permissions on them while the key store is full.
+    row("connection.full-store-rest", "connection", &[], &["0.1.92", "0.48", "2.1.19", "2.5.3b", "4.49", "4.86", "10.15", "10.46"], &["themes", "pictures", "notices", "people", "consent", "devices", "contact"], None),
     // 6575x: the delivery door with a made-up wire — order, receipt id, clearing, wake.
     row("connection.delivery-door", "connection", &[], &["0.57", "0.131"], &["table", "park", "receipt", "clear", "wake", "nest", "outside"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.

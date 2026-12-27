@@ -19,8 +19,9 @@
 //! values: photos and videos on, documents off; only photos and videos come
 //! from the gallery, so only they need its observer.
 //!
-//! These values are read as `localStorage.getItem` read them — what the store
-//! holds, without a refused write's shelf ([`Store::get_committed`]).
+//! These values are read with a refused write waiting on the shelf (6916):
+//! past it, a full store lost the parked pictures at the next save, and an
+//! area switched off went on being captured.
 
 use crate::doors::families;
 use crate::doors::LocalKey;
@@ -58,15 +59,15 @@ impl List {
     }
 }
 
-fn committed(cx: &Context, key: &LocalKey) -> Option<Vec<u8>> {
-    cx.store.get_committed(key).ok().flatten()
+fn stored(cx: &Context, key: &LocalKey) -> Option<Vec<u8>> {
+    cx.store.get(key).ok().flatten()
 }
 
 // ── the photo backup's switch and folder ────────────────────────────────────
 
 /// `isPhotoBackupEnabledPref`.
 pub fn backup_on(cx: &Context, device_id: &str) -> bool {
-    committed(cx, &families::AREGOLAND_PHOTOBACKUP_ENABLED_V1_.key(device_id)).is_some_and(|v| v == b"1")
+    stored(cx, &families::AREGOLAND_PHOTOBACKUP_ENABLED_V1_.key(device_id)).is_some_and(|v| v == b"1")
 }
 
 /// `setPhotoBackupEnabledPref`: on = `"1"`, off = no value.
@@ -77,7 +78,7 @@ pub fn set_backup(cx: &Context, device_id: &str, on: bool) {
 
 /// `getCachedFolderId`.
 pub fn backup_folder(cx: &Context, device_id: &str) -> Option<String> {
-    committed(cx, &families::AREGOLAND_PHOTOBACKUP_FOLDERID_V1_.key(device_id)).map(|b| String::from_utf8_lossy(&b).into_owned())
+    stored(cx, &families::AREGOLAND_PHOTOBACKUP_FOLDERID_V1_.key(device_id)).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// `setCachedFolderId` (a refused write is fine: it is looked up again).
@@ -89,7 +90,7 @@ pub fn set_backup_folder(cx: &Context, device_id: &str, id: &str) {
 
 /// `loadRetryQueue` / `loadWaiting`: nothing, no JSON or no list = empty.
 pub fn load(cx: &Context, list: List, device_id: &str) -> Vec<Jv> {
-    match committed(cx, &list.key(device_id)) {
+    match stored(cx, &list.key(device_id)) {
         Some(b) if !b.is_empty() => match Jv::parse(&String::from_utf8_lossy(&b)) {
             Some(Jv::Arr(a)) => a,
             _ => Vec::new(),
@@ -166,7 +167,7 @@ fn switch_key(device_id: &str, area: &str) -> LocalKey {
 
 /// `isNestAutoCapture`: the choice made, else the start value.
 pub fn nest_switch(cx: &Context, device_id: &str, area: &str) -> Option<bool> {
-    match committed(cx, &switch_key(device_id, area)) {
+    match stored(cx, &switch_key(device_id, area)) {
         None => start_value(area),
         Some(v) => Some(v == b"1"),
     }

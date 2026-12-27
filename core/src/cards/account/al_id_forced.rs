@@ -17,9 +17,9 @@
 //!   notice goes — a name that is no own member of the store is nothing to
 //!   forget, a prototype name is one (`in`), and the store is written again.
 //!
-//! The account's store is read past the shelf (`localStorage.getItem`), as
-//! the web read it, and written through it. What stays on the web: the
-//! events the dialogs hang on.
+//! Both stores are read with a refused write waiting on the shelf (6916): past
+//! it, a notice noted or read on a full store was lost or came back. What
+//! stays on the web: the events the dialogs hang on.
 
 use serde_json::{json, Value};
 
@@ -81,13 +81,13 @@ fn text(v: Option<&Jv>) -> Option<&Jv> {
 }
 
 fn read(cx: &Context) -> Option<Jv> {
-    let raw = js::committed(cx, &keys::AREGOLAND_AL_ID_FORCED).filter(|r| !r.is_empty())?;
+    let raw = js::read(cx, &keys::AREGOLAND_AL_ID_FORCED).filter(|r| !r.is_empty())?;
     let p = js::parse_stored(&raw)?;
     (p.truthy() && matches!(p.get("word"), Some(Jv::Str(_))) && matches!(p.get("at"), Some(Jv::Str(_)))).then_some(p)
 }
 
 fn read_spaces(cx: &Context) -> JsObject<Jv> {
-    match js::committed(cx, &keys::AREGOLAND_SPACE_AL_ID_FORCED).filter(|r| !r.is_empty()).as_deref().map(js::parse_stored) {
+    match js::read(cx, &keys::AREGOLAND_SPACE_AL_ID_FORCED).filter(|r| !r.is_empty()).as_deref().map(js::parse_stored) {
         Some(Some(Jv::Obj(o))) => o,
         _ => Jv::obj(),
     }

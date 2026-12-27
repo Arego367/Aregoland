@@ -165,8 +165,18 @@ fn anchored(cx: &Context, id: &str) -> bool {
 
 /// The ledger: own members with a finite number; anything else is `{}`.
 fn ledger(cx: &Context) -> Jv {
+    ledger_of(js::committed(cx, &keys::AREGOLAND_GUARDIAN_GRANT_LEDGER))
+}
+
+/// The ledger a save builds on, with a refused write waiting on the shelf
+/// (6916): else the next order drops the time of the one before.
+fn ledger_to_save(cx: &Context) -> Jv {
+    ledger_of(js::read(cx, &keys::AREGOLAND_GUARDIAN_GRANT_LEDGER))
+}
+
+fn ledger_of(raw: Option<String>) -> Jv {
     let mut out = crate::js::JsObject::new();
-    if let Some(Jv::Obj(o)) = js::committed(cx, &keys::AREGOLAND_GUARDIAN_GRANT_LEDGER).filter(|r| !r.is_empty()).and_then(|r| js::parse_stored(&r)) {
+    if let Some(Jv::Obj(o)) = raw.filter(|r| !r.is_empty()).and_then(|r| js::parse_stored(&r)) {
         for (k, v) in o.iter() {
             if matches!(v, Jv::Num(n) if n.is_finite()) {
                 out.set(k, v.clone());
@@ -178,10 +188,16 @@ fn ledger(cx: &Context) -> Jv {
 
 pub(crate) fn admit(cx: &Context, subject: &str, ts: &str) -> Result<bool, CoreError> {
     let Some(incoming) = js::date_ms(Some(&Jv::s(ts))).filter(|n| n.is_finite()) else { return Ok(false) };
-    let mut book = ledger(cx);
-    let stored = book.get(subject).cloned();
+    let mut book = ledger_to_save(cx);
+    // An order older than one the full store refused is old all the same.
+    if matches!(book.get(subject), Some(Jv::Num(s)) if incoming < *s) {
+        return Ok(false);
+    }
+    // Only a stored time says „already admitted": the refused one is written again.
+    let held = ledger(cx);
+    let stored = held.get(subject).cloned();
     // A prototype's name answers a function: never older, never written.
-    if stored.is_none() && js::has_in(&book, subject)? {
+    if stored.is_none() && js::has_in(&held, subject)? {
         return Ok(true);
     }
     if let Some(Jv::Num(s)) = &stored {

@@ -391,7 +391,17 @@ fn remove_inbox(cx: &Context, id: &str) -> Result<Value, CoreError> {
 
 /// `JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}")`; `None` when it does not read.
 fn settings(cx: &Context) -> Option<Jv> {
-    match cx.store.get_committed(&keys::AREGOLAND_CHILD_SETTINGS).ok().flatten().and_then(|b| String::from_utf8(b).ok()) {
+    settings_of(cx.store.get_committed(&keys::AREGOLAND_CHILD_SETTINGS).ok().flatten())
+}
+
+/// What a save builds on, with a refused write waiting on the shelf (6916):
+/// else it drops another setting the full store did not take.
+fn settings_to_save(cx: &Context) -> Option<Jv> {
+    settings_of(cx.store.get(&keys::AREGOLAND_CHILD_SETTINGS).ok().flatten())
+}
+
+fn settings_of(raw: Option<Vec<u8>>) -> Option<Jv> {
+    match raw.and_then(|b| String::from_utf8(b).ok()) {
         None => Some(Jv::Obj(Jv::obj())),
         Some(t) => Jv::parse(&t),
     }
@@ -418,7 +428,7 @@ fn visible_spaces(cx: &Context, self_determined: bool) -> Value {
 /// beside its items); `null` throws on either and a text, number or boolean
 /// throws on a set — caught, nothing written.
 fn save_visible_spaces(cx: &Context, ids: Option<&[String]>) -> Value {
-    let Some(s) = settings(cx) else { return json!({ "written": false }) };
+    let Some(s) = settings_to_save(cx) else { return json!({ "written": false }) };
     let next = match s {
         Jv::Null => return json!({ "written": false }),
         Jv::Obj(mut o) => {

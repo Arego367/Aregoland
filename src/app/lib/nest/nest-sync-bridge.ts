@@ -46,7 +46,7 @@ import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { diagErrorText } from "@/app/lib/diag-error";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
-import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
 import { noteNestMailRound, noteNestMailCard } from "@/app/lib/nest/nest-mail-state";
 import { getOwnNestCard } from "@/app/lib/nest/nest-card";
@@ -111,7 +111,7 @@ const REFUSED_PAUSE_MS = 10 * 60_000;
 
 function loadMarker(key: string): Record<string, number> {
   try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? "{}");
+    const parsed = JSON.parse(readLocal(key) ?? "{}");
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};

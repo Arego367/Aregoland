@@ -76,7 +76,7 @@ const PRUNE_AFTER_MS = 24 * 60 * 60_000;
 
 /** Was der Kern für den Master-Push-Schalter liest (der Text, die Vorgabe). */
 function pushInputs(): { notif: string | null; pushDefault: boolean } {
-  return { notif: localStorage.getItem(NOTIF_KEY), pushDefault: defaultPushEnabled() };
+  return { notif: readLocal(NOTIF_KEY), pushDefault: defaultPushEnabled() };
 }
 
 /**

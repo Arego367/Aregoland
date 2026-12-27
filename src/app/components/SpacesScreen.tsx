@@ -1231,7 +1231,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world", "shop"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
-      const raw: TileId[] = JSON.parse(localStorage.getItem(`aregoland_space_tiles_${spaceId}`) ?? "[]");
+      const raw: TileId[] = JSON.parse(readLocal(`aregoland_space_tiles_${spaceId}`) ?? "[]");
       if (!raw.length) return TILE_DEFAULTS;
       const valid = new Set(TILE_DEFAULTS);
       const filtered = raw.filter(id => valid.has(id));

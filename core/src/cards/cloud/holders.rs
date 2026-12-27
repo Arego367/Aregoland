@@ -67,9 +67,11 @@ thread_local! {
     static LAST: std::cell::RefCell<Option<(Vec<u8>, crate::transport::sync::json::JsObject<Jv>)>> = const { std::cell::RefCell::new(None) };
 }
 
-/// `readStore`: the stored object; broken, missing or not an object → empty.
+/// `readStore`: the stored object, with a refused write waiting on the shelf
+/// (6916: past it, the next note dropped the refused one); broken, missing or
+/// not an object → empty.
 fn read(cx: &Context) -> crate::transport::sync::json::JsObject<Jv> {
-    let raw = match cx.store.get_committed(&keys::AREGOLAND_MEDIA_HOLDERS) {
+    let raw = match cx.store.get(&keys::AREGOLAND_MEDIA_HOLDERS) {
         Ok(Some(b)) if !b.is_empty() => b,
         _ => return Jv::obj(),
     };

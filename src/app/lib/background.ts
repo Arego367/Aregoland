@@ -1,4 +1,4 @@
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 // Aufgabe 405d: App-weites Hintergrundbild — der Nutzer setzt ein eigenes Bild
 // als App-Hintergrund. BEWUSST getrennt vom teilbaren Theme (theme.ts):
@@ -43,7 +43,7 @@ export const DEFAULT_BACKGROUND: BackgroundSettings = { overlay: "strong" };
 
 export function loadBackgroundSettings(): BackgroundSettings {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+    const raw = JSON.parse(readLocal(SETTINGS_KEY) ?? "{}");
     return { ...DEFAULT_BACKGROUND, ...raw };
   } catch {
     return { ...DEFAULT_BACKGROUND };

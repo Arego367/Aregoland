@@ -25,7 +25,7 @@ import {
   readAgeUnits,
   type SharedBirthday,
 } from "@/app/lib/birthday";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { isBlocked } from "@/app/auth/contacts";
 import { loadContactCategories } from "@/app/lib/contact-categories";
 import { todayLocal } from "@/app/lib/calendar-grid";
@@ -307,7 +307,7 @@ export function profileAudienceSignature(contactIds: readonly string[]): string 
 
 function loadOwnAbsencesRaw(): ReturnType<typeof readOwnAbsences> {
   try {
-    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}') as { absences?: unknown };
+    const p = JSON.parse(readLocal(PROFILE_KEY) ?? '{}') as { absences?: unknown };
     return readOwnAbsences(p?.absences);
   } catch { return []; }
 }
@@ -349,7 +349,7 @@ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedPro
   const absences = absencesFor(recipient, loadOwnAbsencesRaw(), todayLocal());
   const visible = profileFieldsVisibleTo(recipient);
   let p: Record<string, unknown> = {};
-  try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
+  try { p = JSON.parse(readLocal(PROFILE_KEY) ?? '{}'); } catch { p = {}; }
   // 6053: phone, e-mail („contact") and address („address") each by their own
   // group, independent of „personal" — a group not visible sends nothing.
   const reach = ownReachFields(p, visible);
@@ -391,7 +391,7 @@ export function buildMyProfileShare(recipient: ProfileShareRecipient): SharedPro
   // Identität darüber, geprüft mit der EINEN Formprüfung. Fehlt sie noch (Konto
   // ohne Server-Kontakt seit dem Deploy), bleibt das Feld weg; der nächste
   // Austausch bringt sie nach.
-  const myAlId = normalizeAlId(localStorage.getItem(AL_ID_KEY));
+  const myAlId = normalizeAlId(readLocal(AL_ID_KEY));
   if (myAlId) out.alId = myAlId;
   if (absences.length) out.absences = absences;
   Object.assign(out, reach);
@@ -448,7 +448,7 @@ export function getMyAvatarBase64(recipient: ProfileShareRecipient): string | nu
   // es sehen darf.
   if (!profileFieldsVisibleTo(recipient).has('personal')) return null;
   try {
-    const p = JSON.parse(localStorage.getItem(PROFILE_KEY) ?? '{}');
+    const p = JSON.parse(readLocal(PROFILE_KEY) ?? '{}');
     return typeof p.avatarBase64 === 'string' ? p.avatarBase64 : null;
   } catch { return null; }
 }
@@ -498,7 +498,7 @@ export function chunkAvatar(
  * „jetzt" gesetzt, damit der erste Versand greift.
  */
 export function getMyProfileUpdatedAt(): string {
-  let ts = localStorage.getItem(MY_UPDATED_AT_KEY);
+  let ts = readLocal(MY_UPDATED_AT_KEY);
   if (!ts) { ts = new Date().toISOString(); writeLocal(MY_UPDATED_AT_KEY, ts); }
   return ts;
 }
@@ -508,7 +508,7 @@ export function bumpMyProfileUpdatedAt(): string {
   const ts = new Date().toISOString();
   writeLocal(MY_UPDATED_AT_KEY, ts);
   // Eine echte Profil-Änderung hebt einen früheren Lösch-Tombstone auf.
-  localStorage.removeItem(MY_DELETED_AT_KEY);
+  dropLocal(MY_DELETED_AT_KEY);
   return ts;
 }
 
@@ -532,6 +532,6 @@ export function markMyProfileDeleted(): string {
  * gelöscht — ein veralteter Tombstone wird ignoriert.
  */
 export function isMyProfileDeleted(): boolean {
-  if (localStorage.getItem(PROFILE_KEY)) return false;
-  return localStorage.getItem(MY_DELETED_AT_KEY) != null;
+  if (readLocal(PROFILE_KEY)) return false;
+  return readLocal(MY_DELETED_AT_KEY) != null;
 }

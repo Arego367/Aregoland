@@ -20,7 +20,7 @@
 
 import type { ElementType } from "react";
 import { ArrowLeft, ChevronLeft, ArrowBigLeft, CornerUpLeft } from "lucide-react";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 // ── Symbol-Satz: Zurück-Pfeil ──────────────────────────────────────────────
 export type HeaderBackIcon = "arrow" | "chevron" | "arrowBig" | "corner";
@@ -63,7 +63,7 @@ export const HEADER_UPDATED_EVENT = "aregoland-header-updated";
 // AppHeader gereicht und die ganze Seite zerlegen.
 export function loadHeaderAppearance(): HeaderAppearance {
   try {
-    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") as Partial<HeaderAppearance>;
+    const raw = JSON.parse(readLocal(SETTINGS_KEY) ?? "{}") as Partial<HeaderAppearance>;
     return {
       backIcon: raw.backIcon && raw.backIcon in BACK_ICONS ? raw.backIcon : DEFAULT_HEADER_APPEARANCE.backIcon,
       profileSize:

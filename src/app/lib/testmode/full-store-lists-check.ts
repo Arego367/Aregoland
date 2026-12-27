@@ -22,7 +22,7 @@ import { dropLocal, localKey, writeLocal } from '@/app/lib/local-store';
 import type { ShareableName } from '@/app/lib/shareable-name';
 
 /** Runs `act` while the key store takes nothing, as a full one does. No await inside. */
-function whileStoreRefuses(act: () => void): void {
+export function whileStoreRefuses(act: () => void): void {
   const proto = Storage.prototype;
   const before = proto.setItem;
   proto.setItem = function setItem(): void {
@@ -37,7 +37,7 @@ const ROOM_KEY = localKey('aregoland_testlauf_platz', {
 });
 
 /** One write that goes through: the shelf then lays down what waits. */
-function roomIsBack(): void {
+export function roomIsBack(): void {
   const ok = writeLocal(ROOM_KEY, '1');
   dropLocal(ROOM_KEY);
   if (!ok) throw new Error('der Speicher dieses Geräts ist wirklich voll');

@@ -186,13 +186,16 @@ fn canonical_jv(jwk: &Jv) -> Jv {
 
 // ── the own seal key ────────────────────────────────────────────────────────
 
-fn committed(cx: &Context, key: &crate::doors::LocalKey) -> Option<String> {
-    cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
+/// With a refused write waiting on the shelf (6916): these are keys, no
+/// permissions — each one is proven where it is used. Past the shelf, a full
+/// store made a new seal key at every ask and forgot the learned ones.
+fn stored(cx: &Context, key: &crate::doors::LocalKey) -> Option<String> {
+    cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
 }
 
 /// TS `loadSealKey`: `{publicKeyJwk, privateKeyJwk}` both truthy, else none.
 fn load_seal(cx: &Context) -> Option<Jv> {
-    let raw = committed(cx, &keys::AREGOLAND_DEVICE_SEAL_KEY)?;
+    let raw = stored(cx, &keys::AREGOLAND_DEVICE_SEAL_KEY)?;
     if raw.is_empty() {
         return None;
     }
@@ -329,9 +332,9 @@ fn attach(lineage: &Lineage, cx: &Context, device: &str, identity: &Jv, seal: &J
 
 // ── the learned identity keys ───────────────────────────────────────────────
 
-/// TS `loadMap`: past the shelf; an object or an array, else empty.
+/// TS `loadMap`: an object or an array, else empty.
 fn load_map(cx: &Context) -> Map {
-    Map::parse(committed(cx, &keys::AREGOLAND_LEARNED_IDENTITY_KEYS).filter(|r| !r.is_empty()))
+    Map::parse(stored(cx, &keys::AREGOLAND_LEARNED_IDENTITY_KEYS).filter(|r| !r.is_empty()))
 }
 
 fn save_map(cx: &Context, map: &Map) {

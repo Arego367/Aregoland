@@ -9923,6 +9923,18 @@
             "guardian": "Ohne Frage nur vom echten Verwalter"
           }
         },
+        "full-store-rest": {
+          "title": "Weitere Listen – voller Speicher",
+          "steps": {
+            "themes": "Gesicherte Designs bleiben",
+            "pictures": "Wartende Bilder bleiben vorgemerkt",
+            "notices": "Neue Adressen von Häusern bleiben",
+            "people": "Gelernte Schlüssel bleiben",
+            "consent": "Eine zurückgenommene Zustimmung gilt nicht",
+            "devices": "Ein entferntes eigenes Gerät bleibt weg",
+            "contact": "Ein entfernter Kontakt hat keine Geräte"
+          }
+        },
         "store-room": {
           "title": "Speicher – es ist noch Platz",
           "steps": {

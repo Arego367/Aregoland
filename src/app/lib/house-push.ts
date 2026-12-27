@@ -32,6 +32,7 @@
  */
 
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
+import { readLocal } from '@/app/lib/local-store';
 import { isWebPushSupported } from '@/app/lib/web-push';
 import { onHouseLineFrame, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
 import { loadSpaces } from '@/app/lib/spaces-domain';
@@ -67,7 +68,7 @@ export function housePushKept(spaceId: string): boolean | null {
 export function pushAllowed(): boolean {
   if (!isWebPushSupported()) return false;
   try {
-    const s = JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') as { push?: boolean };
+    const s = JSON.parse(readLocal('aregoland_notifications') ?? '{}') as { push?: boolean };
     if (!(s.push ?? defaultPushEnabled())) return false;
   } catch {
     if (!defaultPushEnabled()) return false;

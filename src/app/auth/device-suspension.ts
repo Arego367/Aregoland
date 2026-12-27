@@ -88,7 +88,7 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { recordContact } from "@/app/auth/security-lock";
 import { postFlagCheck } from "@/app/auth/device-revocation";
 import { getAccountProofRecord, suspensionFingerprintVerdict } from "@/app/auth/account-proof-fp";
@@ -237,7 +237,7 @@ export function markSuspensionLifted(issuedAt: string): void {
   // (`maybeCheckSuspension` weist es ab).
   if (!stampMs(issuedAt)) return;
   try {
-    const prev = localStorage.getItem(SUSPENSION_SEEN_KEY) ?? "";
+    const prev = readLocal(SUSPENSION_SEEN_KEY) ?? "";
     // Nie zurückdrehen: ein älterer Stempel würde ein schon erledigtes Flag
     // wieder scharf machen.
     if (stampMs(issuedAt) >= stampMs(prev)) {

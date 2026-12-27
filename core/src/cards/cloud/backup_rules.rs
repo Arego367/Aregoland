@@ -113,12 +113,13 @@ fn migrate(parsed: &Jv) -> Jv {
     out
 }
 
-/// `getCloudBackupScope`: the stored choice (read without the shelf, as
-/// `localStorage.getItem`), defaults where it says nothing; an old
+/// `getCloudBackupScope`: the stored choice, with a refused write waiting on
+/// the shelf (6916: past it, a tile switched off went on being backed up and
+/// the next switch dropped it); defaults where it says nothing; an old
 /// per-category choice is moved over and stored at once.
 pub fn scope(cx: &Context) -> Jv {
     let base = defaults();
-    let raw = match cx.store.get_committed(&keys::AREGOLAND_CLOUD_BACKUP_SCOPE) {
+    let raw = match cx.store.get(&keys::AREGOLAND_CLOUD_BACKUP_SCOPE) {
         Ok(Some(b)) if !b.is_empty() => String::from_utf8_lossy(&b).into_owned(),
         _ => return base,
     };

@@ -54,6 +54,16 @@ export function loadDelegationPolicy(spaceId: string): DelegationPolicy | null {
   return text === null ? null : JSON.parse(text);
 }
 
+/**
+ * What a save builds on (6916): the choice with a write a full store refused.
+ * {@link loadDelegationPolicy} judges without it; a save built on that one
+ * would bring back a role whose removal still waits.
+ */
+export function delegationPolicyToSave(spaceId: string): DelegationPolicy | null {
+  const text = queryCardOr<string | null, null>(CoreCard.Cloud, { houseKeys: { q: 'policyToSave', spaceId } }, null);
+  return text === null ? null : JSON.parse(text);
+}
+
 /** Speichert den Merker. */
 export function saveDelegationPolicy(spaceId: string, policy: DelegationPolicy): void {
   actCard(CoreCard.Cloud, { houseKeys: { op: 'savePolicy', spaceId, policy: JSON.stringify(policy) } });

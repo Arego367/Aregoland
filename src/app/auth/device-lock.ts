@@ -37,7 +37,7 @@
  */
 
 import { nativeSetReminders } from "@/app/lib/native/bridge";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { noteSocket } from "@/app/lib/socket-census";
 import type { Argon2Record } from "@/app/lib/crypto/argon2";
 
@@ -243,7 +243,7 @@ export function isRevocationLifted(issuedAt: string): boolean {
 function markRevocationLifted(issuedAt: string): void {
   if (!stampMs(issuedAt)) return;
   try {
-    const prev = localStorage.getItem(REVOCATION_LIFTED_KEY) ?? "";
+    const prev = readLocal(REVOCATION_LIFTED_KEY) ?? "";
     if (stampMs(issuedAt) >= stampMs(prev)) writeLocal(REVOCATION_LIFTED_KEY, issuedAt);
   } catch {
     // Quota o.ä. — dann legt sich das Gerät beim nächsten Kontakt erneut still.

@@ -76,7 +76,7 @@ import { admitGuardianGrant, contactGrantSubject, spaceJoinGrantSubject, groupJo
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish, hasAboveLevelSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
-import { localWriteRejections, writeLocal } from "@/app/lib/local-store";
+import { localWriteRejections, readLocal, writeLocal } from "@/app/lib/local-store";
 import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { isMyGuardianDevice, isClaimedGuardianDevice } from "@/app/lib/share-consent";
@@ -1145,7 +1145,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       try {
         // Bestehendes Profil robust lesen — defektes JSON darf das Sync nicht abbrechen.
         let current: Record<string, unknown> = {};
-        try { current = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}'); } catch { current = {}; }
+        try { current = JSON.parse(readLocal('aregoland_profile') ?? '{}'); } catch { current = {}; }
         const p = profile;
         if (p.firstName !== undefined) current.firstName = p.firstName;
         if (p.lastName !== undefined) current.lastName = p.lastName;
@@ -1157,7 +1157,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Kernfelder zuerst OHNE Avatar speichern — ein großes Avatar-Base64 darf
         // bei knappem Speicher (Quota) nicht Name/Kontaktdaten mitreißen.
         writeLocal(PROFILE_KEY, JSON.stringify(current));
-        const idRaw = localStorage.getItem('aregoland_identity');
+        const idRaw = readLocal('aregoland_identity');
         if (idRaw) {
           const id = JSON.parse(idRaw);
           const fullName = [p.firstName, p.lastName].filter(Boolean).join(' ');
@@ -1275,7 +1275,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (isMe) {
       // Eigenes Konto: Verwalter-Daten entfernen
       try {
-        const idRaw = localStorage.getItem('aregoland_identity');
+        const idRaw = readLocal('aregoland_identity');
         if (idRaw) {
           const id = JSON.parse(idRaw);
           delete id.is_child;

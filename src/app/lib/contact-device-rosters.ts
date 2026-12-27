@@ -108,8 +108,8 @@ const rosterRemovals = new Map<string, number>();
 
 /**
  * 3906p: the store and its rules run in the core's account card (part
- * `rosters`, start module, `core/src/cards/account/rosters.rs`) — read past
- * the shelf as before. The session's proven ids and removal counter stay
+ * `rosters`, start module, `core/src/cards/account/rosters.rs`) — judged past
+ * the shelf, saved on top of it (6916). The session's proven ids and removal counter stay
  * here and come in. Values cross as JSON text.
  */
 function rostersAct<T>(action: Record<string, unknown>): T {

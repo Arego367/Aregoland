@@ -128,7 +128,9 @@ fn own_device_id(cx: &Context) -> String {
 
 /// TS `ownAccountDeviceIds` — also the sender gate's (card 4, `menschen.rs`, 6838).
 pub(crate) fn own_account_ids(cx: &Context) -> Vec<String> {
-    let Some(Jv::Obj(o)) = read(cx, &keys::AREGOLAND_ACCOUNT_DEVICES) else { return Vec::new() };
+    // Past the shelf (6916): a device the store did not take is not mine yet.
+    let raw = cx.store.get_committed(&keys::AREGOLAND_ACCOUNT_DEVICES).ok().flatten().and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+    let Some(Jv::Obj(o)) = Jv::parse(&raw) else { return Vec::new() };
     let mut out = Vec::new();
     for (k, v) in o.iter() {
         let from_key = js_trim(k).to_string();

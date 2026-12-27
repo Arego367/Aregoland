@@ -110,9 +110,10 @@ pub fn remember(cx: &Context, pending_text: &str) {
     let _ = cx.store.put(&keys::AREGOLAND_CLOUDOAUTHPKCE_PENDING_V1, pending_text.as_bytes());
 }
 
-/// `localStorage.getItem` of the pending login.
+/// The pending login, with a refused write waiting on the shelf (6916: past
+/// it, a sign-in begun on a full store found nothing when it came back).
 fn raw(cx: &Context) -> Option<Vec<u8>> {
-    cx.store.get_committed(&keys::AREGOLAND_CLOUDOAUTHPKCE_PENDING_V1).ok().flatten()
+    cx.store.get(&keys::AREGOLAND_CLOUDOAUTHPKCE_PENDING_V1).ok().flatten()
 }
 
 /// `readPendingPkce`: nothing or no JSON = none.
