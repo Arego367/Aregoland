@@ -10,6 +10,10 @@
  * the person asked the child first, the guardian's yes is the answer.
  */
 
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import i18n from '@/i18n/i18n';
+import { InsertedAtChild } from '@/app/components/ReleaseAnswerNotice';
 import { isDeviceId } from '@/app/auth/device-id';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { encodePayload } from '@/app/auth/share';
@@ -26,6 +30,7 @@ import type { ReleaseAnswer } from '@/app/lib/release-answer';
 import { readLocal, writeLocal } from '@/app/lib/local-store';
 import { loadSharedContactProfiles } from '@/app/lib/shared-contact-profiles';
 import { wireName } from '@/app/lib/shareable-name';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Freigabe');
@@ -112,6 +117,24 @@ export async function releaseAnswerRun(
     throw new Error(`${when}: beim Verwalter steht „${releaseAnswerOf([child.id], p.id) ?? 'nichts'}" statt „${want}"`);
   };
 
+  /** 7076: the done page of „Beim Kind einfügen" with the answer that stands here — „as soon as they accept" only while it is open. */
+  const pageSays = (p: Person, promise: boolean, refusal: boolean) => {
+    const probe = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:390px');
+    try {
+      flushSync(() => probe.root.render(createElement(InsertedAtChild, { contact: NAME, child: 'Kind', answer: releaseAnswerOf([child.id], p.id), onDone: () => {} })));
+      const text = probe.host.textContent ?? '';
+      for (const [key, options, want] of [
+        ['contactDetail.insertAtChildPendingHint', { contact: NAME }, promise],
+        ['contactRequest.refusedLink', { name: NAME }, refusal],
+      ] as const) {
+        const line = i18n.t(key, options) as string;
+        if (text.includes(line) !== want) throw new Error(`auf der Seite „Beim Kind einfügen" ${want ? 'fehlt' : 'steht'} „${line}"`);
+      }
+    } finally {
+      probe.done();
+    }
+  };
+
   const mustArrive = async (p: Person, when: string) => {
     if (!await until(() => requests(p).length > 0)) throw new Error(`${when}: die Anfrage des Kindes kam nicht an`);
     const said = await decryptStringFromSender(p.sealPrivate, p.id, String(requests(p)[0].sealed ?? ''))
@@ -192,16 +215,19 @@ export async function releaseAnswerRun(
       await release(first);
       await mustArrive(first, 'freigegeben');
       await reads(first, 'waiting', 'Anfrage angekommen, noch nicht beantwortet');
+      pageSays(first, true, false);
     },
     async accepted() {
       await accept(first!);
       await reads(first!, 'accepted', 'angenommen');
+      pageSays(first!, false, false);
     },
     async off() {
       refusing = await person();
       await linkSwitch(refusing, false);
       await release(refusing);
       await reads(refusing, 'off', 'Schalter aus');
+      pageSays(refusing, false, true);
       if (requests(refusing).length) throw new Error('die abgelehnte Anfrage kam trotzdem an');
     },
     async again() {

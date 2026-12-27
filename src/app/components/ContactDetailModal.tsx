@@ -39,7 +39,7 @@ import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import i18n from "@/i18n/i18n";
-import { ReleaseRefused, ReleaseWaiting } from "@/app/components/ReleaseAnswerNotice";
+import { DoneBlock, InsertedAtChild, ReleaseRefused, ReleaseWaiting } from "@/app/components/ReleaseAnswerNotice";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/app/lib/account-key-lineage";
@@ -865,22 +865,6 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
     </div>
   );
 
-  // A done state of „Kontakt teilen"/„Beim Kind einfügen": what happened and
-  // „Fertig", which leaves the page back to the contact (as the window's did).
-  const doneBlock = (title: string, hint: string, onDone: () => void, note?: React.ReactNode) => (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
-        <div>
-          <p className="text-lg font-semibold text-fg">{title}</p>
-          <p className="text-sm text-fg-muted mt-1">{hint}</p>
-        </div>
-      </div>
-      {note}
-      <Button variant="primary" block onClick={onDone}>{t('common.done')}</Button>
-    </div>
-  );
-
   /** 6682: what the released person answered, over all devices of that child. */
   const answerAt = (childId: string | null) => {
     const child = managedChildren.find((c) => c.childId === childId);
@@ -893,7 +877,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   // empfehlen?" with its sentence and one row per contact; no bar, back leaves.
   const sharePage = frame({ "data-contact-share-page": "" }, t('contactDetail.shareContact'), closeShare,
     section(t('contactDetail.shareContactTitle'), shareDoneTo
-      ? doneBlock(t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo }), t('contactDetail.shareContactSuccessHint', { target: shareDoneTo }), closeShare)
+      ? <DoneBlock title={t('contactDetail.shareContactSuccess', { contact: sharedName, target: shareDoneTo })} hint={t('contactDetail.shareContactSuccessHint', { target: shareDoneTo })} onDone={closeShare} />
       : (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">{t('contactDetail.shareContactBody', { name: sharedName })}</p>
@@ -931,8 +915,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   // welchem Kind einfügen?" with its sentence and one row per child; no bar.
   const insertPage = frame({ "data-contact-insert-page": "" }, t('contactDetail.insertAtChild'), closeInsert,
     section(t('contactDetail.insertAtChildTitle'), insertDoneChild
-      ? doneBlock(t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild }), t('contactDetail.insertAtChildPendingHint', { contact: sharedName }), closeInsert,
-        <LiveRegion tone="polite">{answerAt(insertDoneId) === 'off' && <ReleaseRefused name={sharedName} />}</LiveRegion>)
+      ? <InsertedAtChild contact={sharedName} child={insertDoneChild} answer={answerAt(insertDoneId)} onDone={closeInsert} />
       : (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">{t('contactDetail.insertAtChildBody', { name: sharedName })}</p>
