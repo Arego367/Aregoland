@@ -96,8 +96,9 @@ internal fun ConflictPill(clashes: Int, counters: Int, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = ink, size = glyphSize(16.sp))
-            Text(words, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+            SignLine(R.drawable.ic_triangle_alert, 16.sp, MaterialTheme.typography.labelLarge, ink, 8.dp, Modifier.weight(1f)) {
+                Text(words, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+            }
             Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = ink, size = glyphSize(16.sp), modifier = Modifier.mirrorInRtl())
         }
     }

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
@@ -73,6 +74,7 @@ import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -136,12 +138,10 @@ private fun ListBlock(
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
+            SignLine(
+                R.drawable.ic_list_checks, 18.sp, MaterialTheme.typography.bodyMedium, colors.warning, 8.dp,
                 Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Glyph(R.drawable.ic_list_checks, null, tint = colors.warning, size = 18.dp)
                 Column(Modifier.weight(1f)) {
                     Text(
                         list.title,
@@ -267,7 +267,8 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: 
             .padding(start = if (nested) 32.dp else 8.dp, end = 8.dp).semantics(mergeDescendants = true) {},
     ) {
         if (nested) {
-            Glyph(R.drawable.ic_corner_down_right, null, Modifier.padding(top = 18.dp), tint = colors.textMuted, size = 12.dp)
+            // Level with the tick box it stands before.
+            Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = glyphSize(12.sp)) }
         } else if (entry.color != null) {
             Box(Modifier.padding(top = 12.dp).width(4.dp).height(24.dp).background(paintOf(paint, entry.color), CircleShape))
         }
@@ -286,8 +287,8 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: 
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (entry.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
-                if (entry.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
+                if (entry.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = glyphSize(12.sp))
+                if (entry.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = glyphSize(12.sp))
                 if (entry.count > 0 && !entry.acts) {
                     val times = label(R.string.day__multiTapCount, entry.count.toString())
                     val spoken = "${label(R.string.day__multiTapCountName)}: $times"

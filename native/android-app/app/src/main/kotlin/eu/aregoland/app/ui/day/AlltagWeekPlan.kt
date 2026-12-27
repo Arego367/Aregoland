@@ -72,6 +72,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -269,7 +270,7 @@ private fun MadeRow(task: WeekPlanTask, paint: DayPaint) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Glyph(R.drawable.ic_check, null, tint = colors.iconGreen, size = 14.dp)
+        Glyph(R.drawable.ic_check, null, tint = colors.iconGreen, size = glyphSize(14.sp))
         Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         task.block?.let { BlockPill(it, paint) }
     }

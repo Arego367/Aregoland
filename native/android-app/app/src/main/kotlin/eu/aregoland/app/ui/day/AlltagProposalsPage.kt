@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
@@ -76,13 +77,14 @@ internal fun ProposalBand(count: Int, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(R.drawable.ic_inbox, contentDescription = null, tint = colors.accent, size = 16.dp)
-            Text(
-                pluralStringResource(R.plurals.calendar__proposal__bannerLabel, count, count.toString()),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
-            )
+            SignLine(R.drawable.ic_inbox, 16.sp, MaterialTheme.typography.labelLarge, colors.accent, 8.dp, Modifier.weight(1f)) {
+                Text(
+                    pluralStringResource(R.plurals.calendar__proposal__bannerLabel, count, count.toString()),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.accent,
+                )
+            }
             // The sentence says the number already; the pill is for the eye.
             Text(
                 count.toString(),

@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
@@ -74,6 +75,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
@@ -372,7 +374,8 @@ private fun RestoreChips(days: List<String>, onRestore: (String) -> Unit) {
     val colors = Aregoland.colors
     val months = stringArrayResource(R.array.calendar__months)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(R.drawable.ic_calendar_x_2, null, tint = colors.textMuted, size = 14.dp, modifier = Modifier.padding(top = 14.dp))
+        // Level with the first row of chips.
+        Box(Modifier.height(44.dp), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_calendar_x_2, null, tint = colors.textMuted, size = glyphSize(14.sp)) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             days.forEach { d ->
                 val shown = dayMonth(d, months)
@@ -429,8 +432,7 @@ private fun ColourBar(stored: Any?, paint: DayPaint) {
 
 @Composable
 private fun Line(icon: Int, text: String, tint: Color = Aregoland.colors.textMuted, textColor: Color = Aregoland.colors.textMuted) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(icon, null, tint = tint, size = 14.dp)
+    SignLine(icon, 14.sp, MaterialTheme.typography.bodyMedium, tint, 8.dp) {
         Text(text, style = MaterialTheme.typography.bodyMedium, color = textColor)
     }
 }

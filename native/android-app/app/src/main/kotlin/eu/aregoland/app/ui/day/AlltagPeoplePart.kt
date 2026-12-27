@@ -32,9 +32,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import java.util.Locale
 
@@ -133,7 +135,7 @@ internal fun PersonPicks(rows: List<PersonRow>, picked: List<String>, summary: S
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (row.icon != null) Glyph(row.icon, null, tint = colors.textMuted, size = 16.dp)
+                if (row.icon != null) Glyph(row.icon, null, tint = colors.textMuted, size = glyphSize(16.sp))
                 Text(row.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (active) colors.accent else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(
                     Modifier.size(20.dp)

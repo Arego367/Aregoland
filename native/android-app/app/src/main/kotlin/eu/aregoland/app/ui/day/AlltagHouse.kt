@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.ChildTasks
 import eu.aregoland.app.day.DayPaint
@@ -35,6 +36,7 @@ import eu.aregoland.app.day.TaskHouse
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -69,7 +71,7 @@ internal fun HouseTaskCard(task: HouseTaskRow, child: String?, paint: DayPaint, 
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.spaces__roomTasks__recurringBadge), tint = colors.iconTeal, size = 12.dp)
+                if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.spaces__roomTasks__recurringBadge), tint = colors.iconTeal, size = glyphSize(12.sp))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(task.house.name, style = MaterialTheme.typography.bodySmall, color = colors.iconTeal, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -84,7 +86,7 @@ internal fun HouseTaskCard(task: HouseTaskRow, child: String?, paint: DayPaint, 
                 }
                 task.due?.let {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = 11.dp)
+                        Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = glyphSize(11.sp))
                         Small(dateText(it, withOtherYear(it, "ddMMM"), appFormatLocale()))
                     }
                 }

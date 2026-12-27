@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,11 +143,36 @@ private fun StorageTitle(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * How tall one line of [style] stands. By the font size and not by the line
+ * height itself: Android enlarges big sizes less than small ones, and a text
+ * keeps its line in proportion to its letters.
+ */
+@Composable
+internal fun lineRoom(style: TextStyle): Dp = with(LocalDensity.current) { style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value) }
+
 /** A sign beside a text: it grows with the font and stands level with the first line of [beside]. */
 @Composable
-internal fun LineGlyph(id: Int, size: TextUnit, beside: TextStyle, tint: Color = Aregoland.colors.danger, spoken: String? = null) {
-    val line = with(LocalDensity.current) { beside.lineHeight.toDp() }
-    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Glyph(id, spoken, tint = tint, size = glyphSize(size)) }
+internal fun LineGlyph(id: Int, size: TextUnit, beside: TextStyle, tint: Color = Aregoland.colors.danger, spoken: String? = null, modifier: Modifier = Modifier) {
+    val line = lineRoom(beside)
+    // A sign taller than the line keeps its size and reaches over it evenly.
+    Box(modifier.height(line), contentAlignment = Alignment.Center) {
+        Glyph(id, spoken, Modifier.wrapContentHeight(unbounded = true), tint = tint, size = glyphSize(size))
+    }
+}
+
+/**
+ * A bare sign and the text beside it ([LineGlyph]; designer 4477ahc). Every
+ * such pair in this folder grows with the font; signs in a coloured tile, in
+ * the header, in the view switch and in a button with its word keep their size.
+ * One line that is never wrapped needs only [glyphSize] in a centred row.
+ */
+@Composable
+internal fun SignLine(id: Int, size: TextUnit, beside: TextStyle, tint: Color, gap: Dp, modifier: Modifier = Modifier, text: @Composable RowScope.() -> Unit) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
+        LineGlyph(id, size, beside, tint)
+        text()
+    }
 }
 
 @Composable

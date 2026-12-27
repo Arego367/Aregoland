@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockedTask
 import eu.aregoland.app.day.DayHouseTasks
@@ -62,6 +63,7 @@ import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.people.formatClock
 import eu.aregoland.app.ui.theme.Aregoland
@@ -221,7 +223,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                 }
                 task.subs.forEach { sub ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
+                        Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = glyphSize(12.sp))
                         Text(
                             sub.title,
                             modifier = Modifier.weight(1f).then(openTask(sub.opens) { acts.onOpen(sub.id) }).padding(vertical = 14.dp),
@@ -259,8 +261,8 @@ private fun TaskHead(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
-            if (task.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
+            if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = glyphSize(12.sp))
+            if (task.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = glyphSize(12.sp))
             if (task.count > 0 && !task.acts) {
                 val times = label(R.string.day__multiTapCount, task.count.toString())
                 val spoken = "${label(R.string.day__multiTapCountName)}: $times"
@@ -297,8 +299,7 @@ private fun TaskHead(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
 private fun DoneByLine(people: List<String>) {
     if (people.isEmpty()) return
     val colors = Aregoland.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Glyph(R.drawable.ic_check, null, tint = colors.accent, size = 14.dp)
+    SignLine(R.drawable.ic_check, 14.sp, MaterialTheme.typography.bodySmall, colors.accent, 4.dp) {
         Text(
             when (people.size) {
                 1 -> label(R.string.day__taskDoneByOne, people[0])
@@ -356,7 +357,7 @@ internal fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (icon != null) Glyph(icon, null, tint = iconTint, size = 10.dp)
+        if (icon != null) Glyph(icon, null, tint = iconTint, size = glyphSize(10.sp))
         Text(text, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -389,12 +390,13 @@ internal fun InlineFold(title: String, summary: String, icon: Int, open: Boolean
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(icon, null, tint = colors.textMuted, size = 12.dp)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, color = colors.text)
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            SignLine(icon, 12.sp, MaterialTheme.typography.labelLarge, colors.textMuted, 8.dp, Modifier.weight(1f)) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, color = colors.text)
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                }
             }
-            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = 18.dp)
+            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = glyphSize(18.sp))
         }
         if (open) Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
     }

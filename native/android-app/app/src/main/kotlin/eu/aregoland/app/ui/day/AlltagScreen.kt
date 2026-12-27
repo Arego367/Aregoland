@@ -96,6 +96,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.SearchToggle
 import eu.aregoland.app.ui.start.EmergencyPanel
 import eu.aregoland.app.ui.theme.Aregoland
@@ -1200,7 +1201,7 @@ internal fun EntryPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = 10.dp)
+            Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = glyphSize(10.sp))
             Text(title, style = pillStyle().copy(textDecoration = TextDecoration.LineThrough), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         return
@@ -1221,7 +1222,7 @@ internal fun EntryPill(
                 Text(time, style = pillStyle(), color = ink.copy(alpha = 0.8f), maxLines = 1)
             }
             Row(verticalAlignment = Alignment.Top) {
-                if (roomTask) Glyph(R.drawable.ic_clipboard_check, null, tint = ink.copy(alpha = 0.9f), size = 10.dp, modifier = Modifier.padding(end = 4.dp, top = 1.dp))
+                if (roomTask) LineGlyph(R.drawable.ic_clipboard_check, 10.sp, pillStyle(), ink.copy(alpha = 0.9f), modifier = Modifier.padding(end = 4.dp))
                 Text(
                     if (shape.time == TimePlace.BEFORE) "$time $title" else title,
                     style = pillStyle(),
@@ -1249,8 +1250,8 @@ internal fun EntryPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (roomTask || childTask) Glyph(R.drawable.ic_clipboard_check, null, tint = ink.copy(alpha = 0.9f), size = 10.dp)
-        if (done) Glyph(R.drawable.ic_check, null, tint = ink, size = 10.dp)
+        if (roomTask || childTask) Glyph(R.drawable.ic_clipboard_check, null, tint = ink.copy(alpha = 0.9f), size = glyphSize(10.sp))
+        if (done) Glyph(R.drawable.ic_check, null, tint = ink, size = glyphSize(10.sp))
         if (childTask) ChildMark(childName)
         Text(
             title,

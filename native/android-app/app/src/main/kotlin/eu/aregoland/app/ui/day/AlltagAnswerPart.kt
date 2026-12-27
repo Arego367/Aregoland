@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -30,7 +29,6 @@ import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.Sending
 import eu.aregoland.app.day.Withdrawn
 import eu.aregoland.app.ui.gallery.EvenSegments
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -181,8 +179,7 @@ internal fun SendingLine(state: String, word: Int, onResend: (() -> Unit)?) {
         else -> R.drawable.ic_clock
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Glyph(icon, contentDescription = null, tint = colors.textMuted, size = 13.dp)
+        SignLine(icon, 13.sp, MaterialTheme.typography.bodySmall, colors.textMuted, 6.dp) {
             Text(label(word), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
         if (state == NOT_DELIVERED && onResend != null) {

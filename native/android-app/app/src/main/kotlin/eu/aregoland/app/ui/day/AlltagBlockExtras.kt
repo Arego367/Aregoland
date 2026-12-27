@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockQuiet
 import eu.aregoland.app.day.DayView
@@ -193,8 +194,11 @@ private fun ThroughChip(row: PersonRow, onRemove: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (row.icon != null) Glyph(row.icon, contentDescription = null, tint = colors.textMuted, size = 16.dp)
-        Text(row.label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = colors.text)
+        val style = MaterialTheme.typography.labelLarge
+        Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (row.icon != null) LineGlyph(row.icon, 16.sp, style, colors.textMuted)
+            Text(row.label, Modifier.weight(1f, fill = false), style = style, color = colors.text)
+        }
         IconButton(onClick = onRemove) {
             Glyph(R.drawable.ic_x, label(R.string.calendar__dndEntryRemove, row.label), tint = colors.textMuted, size = 16.dp)
         }

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayMeal
 import eu.aregoland.app.day.DayMealCard
@@ -47,6 +48,7 @@ import eu.aregoland.app.day.MealName
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -124,7 +126,7 @@ private fun MealRow(meal: DayMeal, onRemove: () -> Unit) {
             )
             meal.block?.let {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Glyph(R.drawable.ic_clock_3, null, tint = colors.textMuted, size = 11.dp)
+                    Glyph(R.drawable.ic_clock_3, null, tint = colors.textMuted, size = glyphSize(11.sp))
                     Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

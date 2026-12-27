@@ -63,8 +63,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -76,7 +78,6 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.appFormatLocale
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
@@ -131,6 +132,9 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
         daysWindow(startHour, endHour, bounds)
     }
     val moves = remember { WeekMoves() }
+    // Today's circle takes its whole number at any font size; the other days' numbers then stand level with it (4477aho).
+    val circle = if (today in shown) circleFor(dayNumber(today)) else CIRCLE
+    val drop = if (circle > CIRCLE) maxOf(0.dp, (circle - lineRoom(DAY_NUMBER)) / 2) else 0.dp
     Column(Modifier.fillMaxSize()) {
         // The day heads.
         Row(Modifier.fillMaxWidth()) {
@@ -144,13 +148,13 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
                         color = if (isToday) colors.accent else colors.textMuted,
                         maxLines = 1,
                     )
-                    val day = ds.takeLast(2).trimStart('0')
+                    val day = dayNumber(ds)
                     if (isToday) {
-                        Box(Modifier.size(28.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
-                            Text(day, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = colors.accentFg, maxLines = 1)
+                        Box(Modifier.size(circle).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(day, style = TODAY_NUMBER, color = colors.accentFg, maxLines = 1)
                         }
                     } else {
-                        Text(day, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp), color = colors.textMuted, maxLines = 1)
+                        Text(day, modifier = Modifier.padding(top = drop), style = DAY_NUMBER, color = colors.textMuted, maxLines = 1)
                     }
                 }
             }
@@ -205,7 +209,7 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
                     if (i < perDay.size - 1) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
                 }
             }
-            if (shown.contains(today)) NowLine(window, height)
+            if (shown.contains(today)) NowLine(window, height, (maxWidth - GUTTER_W - 1.dp * (shown.size - 1)) / shown.size)
             if (moves.said.isNotEmpty()) {
                 Box(
                     Modifier.size(1.dp).semantics {
@@ -216,6 +220,32 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
             }
         }
     }
+}
+
+private fun dayNumber(ds: String): String = ds.takeLast(2).trimStart('0')
+
+/** Today's circle: as wide as its number needs, never under [CIRCLE]. */
+@Composable
+private fun circleFor(day: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val drawn = measurer.measure(day, TODAY_NUMBER, maxLines = 1).size
+    return with(LocalDensity.current) { maxOf(CIRCLE, drawn.width.toDp() + 8.dp, drawn.height.toDp()) }
+}
+
+/**
+ * The style so that one whole line stands in [room] dp (4477aho): the letters
+ * shrink only as far as that needs and never below [least] dp, their size at
+ * the normal font; still too tall, the line gets tighter, never under the letters.
+ */
+private fun TextStyle.inHeight(room: Float, least: Float, density: Density): TextStyle = with(density) {
+    val own = fontSize.toDp().value
+    val ratio = lineHeight.value / fontSize.value
+    // At the normal font nothing changes; the hundredth is the rounding of the way there and back.
+    if (own <= least + 0.01f || own * ratio <= room) return this@inHeight
+    val letters = maxOf(least, room / ratio)
+    val line = if (letters * ratio <= room) ratio else maxOf(1f, room / letters)
+    val size = letters.dp.toSp()
+    copy(fontSize = size, lineHeight = (size.value * line).sp)
 }
 
 /** An appointment of the grid on its minutes. */
@@ -285,6 +315,8 @@ private fun lanesOf(timed: List<Timed>): List<Triple<Timed, Int, Int>> {
 @Composable
 private fun TimeGutter(startMin: Int, endMin: Int, height: Dp) {
     val range = endMin - startMin
+    val style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp)
+    val half = lineRoom(style) / 2
     Box(Modifier.width(GUTTER_W).fillMaxHeight().clearAndSetSemantics { }) {
         if (range <= 0 || height <= 0.dp) return@Box
         val perMin = height.value / range
@@ -295,8 +327,8 @@ private fun TimeGutter(startMin: Int, endMin: Int, height: Dp) {
             if ((h - first) % step == 0) {
                 Text(
                     "%02d".format(Locale.ROOT, h),
-                    modifier = Modifier.align(Alignment.TopEnd).offset(y = ((h * 60 - startMin) * perMin).dp - 6.dp).padding(end = 4.dp),
-                    style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp),
+                    modifier = Modifier.align(Alignment.TopEnd).offset(y = ((h * 60 - startMin) * perMin).dp - half).padding(end = 4.dp),
+                    style = style,
                     color = Aregoland.colors.textMuted,
                     maxLines = 1,
                 )
@@ -339,11 +371,12 @@ private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>
             val e = minOf(minutesOf(tb.optString("endTime")), endMin)
             if (e > s) {
                 val (ground, ink) = blockPaint(paint, tb.member("color") as? String)
-                Box(Modifier.fillMaxWidth().offset(y = y(s)).height(((e - s) * perMin).dp).background(ground)) {
+                val tall = (e - s) * perMin
+                Box(Modifier.fillMaxWidth().offset(y = y(s)).height(tall.dp).background(ground)) {
                     Text(
                         tb.optString("name"),
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = TextStyle(fontSize = 10.sp, lineHeight = 10.sp),
+                        style = TextStyle(fontSize = 10.sp, lineHeight = 10.sp).inHeight(tall - PILL_PAD_V, 10f, density),
                         color = ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -393,17 +426,28 @@ internal fun blockPaint(paint: DayPaint, color: String?): Pair<Color, Color> {
     }
 }
 
-/** `weekPillShape` (4927, Q793): the time before the name where it fits, the place as a second line where high enough, the name over the lines left. */
-private data class GridShape(val time: Boolean, val place: Boolean, val fontSp: Int, val lines: Int)
+/**
+ * `weekPillShape` (4927, Q793): the time before the name where it fits, the
+ * place as a second line where high enough, the name over the lines left.
+ * Counted with the letters as they are really drawn (4477aho): a larger system
+ * font drops first the place, then the time, and the name last.
+ */
+private data class GridShape(val time: Boolean, val place: Boolean, val fontSp: Int, val style: TextStyle, val lines: Int)
 
-private fun gridShape(heightDp: Float, widthDp: Float, hasPlace: Boolean, compact: Boolean): GridShape {
-    val time = heightDp >= 26 && widthDp >= PILL_TIME_MIN_W
-    val place = hasPlace && heightDp >= PILL_PLACE_MIN_H
+private fun gridShape(heightDp: Float, widthDp: Float, hasPlace: Boolean, compact: Boolean, density: Density): GridShape {
+    /** How much larger than at the normal font a size is drawn. */
+    fun grown(style: TextStyle, sp: Int): Float = maxOf(1f, with(density) { style.fontSize.toDp().value } / sp)
     val base = if (compact) 11 else 12
     val max = if (compact) 15 else 18
-    val font = Math.round(minOf(max.toFloat(), maxOf(base.toFloat(), heightDp * 0.16f)))
-    val lines = maxOf(1, ((heightDp - 4 - (if (place) PILL_PLACE_LINE_H else 0f)) / (font * 1.25f)).toInt())
-    return GridShape(time, place, font, lines)
+    val font = Math.round(minOf(max.toFloat(), maxOf(base.toFloat(), heightDp * 0.16f / grown(TextStyle(fontSize = base.sp), base))))
+    val style = TextStyle(fontSize = font.sp, lineHeight = (font * 1.25f).sp, fontWeight = FontWeight.SemiBold)
+        .inHeight(heightDp - PILL_PAD_V, base.toFloat(), density)
+    val by = grown(style, font)
+    val time = heightDp >= 26 && widthDp >= PILL_TIME_MIN_W * by
+    val place = hasPlace && heightDp >= PILL_PAD_V + (PILL_PLACE_MIN_H - PILL_PAD_V) * by
+    val placeLine = if (place) PILL_PLACE_LINE_H * grown(PLACE_LINE, 10) else 0f
+    val lines = maxOf(1, ((heightDp - PILL_PAD_V - placeLine) / (font * 1.25f * by)).toInt())
+    return GridShape(time, place, font, style, lines)
 }
 
 /** What is being moved in Woche (5.35): the held pill, where it would go, the shown columns, and what a screen reader hears. */
@@ -555,7 +599,7 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
     val title = ev.optString("title")
     val place = ev.optString("address").trim()
     val withdrawal = ev.member("withdrawal") as? String
-    val shape = gridShape(heightDp, widthDp, place.isNotEmpty(), compact)
+    val shape = gridShape(heightDp, widthDp, place.isNotEmpty(), compact, LocalDensity.current)
     val (ground, ink) = if (withdrawal != null) {
         colors.surface2 to colors.text
     } else {
@@ -569,7 +613,7 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
     } else {
         "${ev.optString("startTime")} $title"
     }
-    val style = TextStyle(fontSize = shape.fontSp.sp, lineHeight = (shape.fontSp * 1.25f).sp, fontWeight = FontWeight.SemiBold)
+    val style = shape.style
     Column(
         modifier
             .then(if (move === Modifier) openTap(entry) else move)
@@ -579,7 +623,7 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
     ) {
         Row(verticalAlignment = Alignment.Top) {
             if (withdrawal != null) {
-                Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = maxOf(10, shape.fontSp - 1).dp, modifier = Modifier.padding(end = 4.dp))
+                LineGlyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, (style.fontSize.value * maxOf(10, shape.fontSp - 1) / shape.fontSp).sp, style, colors.textMuted, modifier = Modifier.padding(end = 4.dp))
             }
             Text(
                 if (shape.time) "${ev.optString("startTime")} $title" else title,
@@ -590,14 +634,14 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
             )
         }
         if (shape.place) {
-            Text("📍 $place", style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp), color = ink.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("📍 $place", style = PLACE_LINE, color = ink.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** The „jetzt" line over all days while today is shown and the time lies in the window: a dot at its start, the time in a box at its end. */
+/** The „jetzt" line over all days while today is shown and the time lies in the window: a dot at its start, the time in a box at its end, whole at any font size and never wider than the last day's [column] (4477aho). */
 @Composable
-private fun NowLine(window: Pair<Int, Int>, height: Dp) {
+private fun NowLine(window: Pair<Int, Int>, height: Dp, column: Dp) {
     val colors = Aregoland.colors
     var now by remember { mutableStateOf(nowMinute()) }
     LaunchedEffect(Unit) {
@@ -612,11 +656,23 @@ private fun NowLine(window: Pair<Int, Int>, height: Dp) {
     val top = ((now - startMin) * height.value / range).dp
     val time = "%02d:%02d".format(Locale.ROOT, now / 60, now % 60)
     val spoken = label(R.string.calendar__nowLineLabel, time)
-    Box(Modifier.fillMaxWidth().padding(start = GUTTER_W).offset(y = top - 7.dp).height(14.dp).semantics { contentDescription = spoken }) {
-        Box(Modifier.fillMaxWidth().height(2.dp).align(Alignment.CenterStart).background(colors.accent))
-        Box(Modifier.size(8.dp).align(Alignment.CenterStart).offset(x = (-4).dp).background(colors.accent, CircleShape))
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val own = TextStyle(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
+    val style = with(density) {
+        val wide = measurer.measure(time, own, maxLines = 1).size.width.toDp()
+        val room = column - 8.dp
+        // A little under the exact share, so rounding never cuts the last digit.
+        if (wide <= room || room <= 0.dp) own else (own.fontSize.toDp() * (room / wide) * 0.97f).toSp().let { own.copy(fontSize = it, lineHeight = it * 1.1f) }
+    }
+    val tall = maxOf(NOW_H, lineRoom(style) + 2.dp)
+    // The label's middle: on the line, near the grid's edge moved inwards so it stays whole.
+    val middle = if (tall > NOW_H && height > tall) top.coerceIn(tall / 2, height - tall / 2) else top
+    Box(Modifier.fillMaxWidth().padding(start = GUTTER_W).offset(y = middle - tall / 2).height(tall).semantics { contentDescription = spoken }) {
+        Box(Modifier.fillMaxWidth().align(Alignment.CenterStart).offset(y = top - middle).height(2.dp).background(colors.accent))
+        Box(Modifier.size(8.dp).align(Alignment.CenterStart).offset(x = (-4).dp, y = top - middle).background(colors.accent, CircleShape))
         Box(Modifier.align(Alignment.CenterEnd).background(colors.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
-            Text(time, style = TextStyle(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold), color = colors.accentFg, maxLines = 1)
+            Text(time, style = style, color = colors.accentFg, maxLines = 1)
         }
     }
 }
@@ -658,12 +714,18 @@ internal fun weekLadder(locale: Locale, shown: List<String>): List<Rung> {
 private val DAY_SKELETONS = listOf("EEEEdMMMMy", "EdMMMMy", "dMMMMy", "dMMMMyy", "dMMMyy", "dMMM")
 
 private val GUTTER_W = 28.dp
+private val CIRCLE = 28.dp
+private val NOW_H = 14.dp
+private val TODAY_NUMBER = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold)
+private val DAY_NUMBER = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp)
+private val PLACE_LINE = TextStyle(fontSize = 10.sp, lineHeight = 13.sp)
 private const val SLOT_MIN = 30
 private const val DAY_MIN = 24 * 60
 private const val MIN_PILL_H = 16f
 private const val MIN_BAND_H = 8f
 private const val HELD_ALPHA = 0.4f
 private const val LABEL_GAP = 26f
+private const val PILL_PAD_V = 4f
 private const val PILL_TIME_MIN_W = 72f
 private const val PILL_PLACE_MIN_H = 42f
 private const val PILL_PLACE_LINE_H = 13f

@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.FinishedTask
 import eu.aregoland.app.day.PutOff
@@ -58,6 +59,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -206,7 +208,7 @@ internal fun UndoRow(task: FinishedTask, height: Int, onUndo: () -> Unit, modifi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Glyph(R.drawable.ic_check, null, tint = colors.textMuted, size = 14.dp)
+        Glyph(R.drawable.ic_check, null, tint = colors.textMuted, size = glyphSize(14.sp))
         Text(
             label(if (task.calledOff) R.string.day__undoCancelled else R.string.day__undoDone, task.title),
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
@@ -254,8 +256,9 @@ internal fun AlltagPutOffPage(onPick: (PutOff) -> Unit, onBack: () -> Unit, onMe
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Glyph(R.drawable.ic_alarm_clock, null, tint = colors.textMuted, size = 16.dp)
-                            Text(label(text), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.text)
+                            SignLine(R.drawable.ic_alarm_clock, 16.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, 12.dp) {
+                                Text(label(text), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.text)
+                            }
                         }
                     }
                 }

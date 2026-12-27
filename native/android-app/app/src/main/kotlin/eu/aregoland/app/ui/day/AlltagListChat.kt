@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.ListChat
 import eu.aregoland.app.day.ListComment
@@ -67,8 +68,7 @@ internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
         if (peer == null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Glyph(R.drawable.ic_users_round, null, Modifier.padding(top = 2.dp), tint = colors.textMuted, size = 14.dp)
+            SignLine(R.drawable.ic_users_round, 14.sp, MaterialTheme.typography.bodySmall, colors.textMuted, 8.dp, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Small(label(R.string.day__miniChatGroupPending))
             }
             return@Column
@@ -78,13 +78,14 @@ internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Glyph(R.drawable.ic_message_square, null, tint = colors.textMuted, size = 14.dp)
-            Text(
-                if (chat.count == 0) label(R.string.day__miniChatHeader_zero) else pluralStringResource(R.plurals.day__miniChatHeader, chat.count, chat.count.toString()),
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-            )
+            SignLine(R.drawable.ic_message_square, 14.sp, MaterialTheme.typography.bodySmall, colors.textMuted, 8.dp, Modifier.weight(1f)) {
+                Text(
+                    if (chat.count == 0) label(R.string.day__miniChatHeader_zero) else pluralStringResource(R.plurals.day__miniChatHeader, chat.count, chat.count.toString()),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
+            }
             if (chat.count > 0) {
                 TextButton(onClick = { acts.onChat(peer) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Glyph(R.drawable.ic_external_link, null, tint = colors.accent, size = 12.dp)

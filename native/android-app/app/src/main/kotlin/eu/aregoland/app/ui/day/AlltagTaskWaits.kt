@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TaskDepends
@@ -69,6 +71,7 @@ import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -170,8 +173,9 @@ private fun WaitCard(glyph: Int, name: String, onRemove: () -> Unit, badge: Stri
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(glyph, null, tint = if (badge == null) colors.textMuted else colors.accent, size = 16.dp)
-            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+            SignLine(glyph, 16.sp, MaterialTheme.typography.bodyMedium, if (badge == null) colors.textMuted else colors.accent, 8.dp, Modifier.weight(1f)) {
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+            }
             if (badge != null) Text(badge, style = MaterialTheme.typography.labelSmall, color = colors.accent)
             if (!LocalLookOnly.current) IconButton(onClick = onRemove) { Glyph(R.drawable.ic_x, label(R.string.day__editorBlockerRemove) + ": " + name, size = 18.dp) }
         }
@@ -273,8 +277,9 @@ internal fun TaskWaitPage(choices: List<TaskWaitRow>, listNames: Map<String, Str
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Glyph(waitGlyph(row), null, tint = colors.textMuted, size = 18.dp)
-                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+                                SignLine(waitGlyph(row), 18.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, 12.dp, Modifier.weight(1f)) {
+                                    Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+                                }
                             }
                             HorizontalDivider(color = colors.line)
                         }
@@ -316,16 +321,18 @@ internal fun TaskSubsGroup(day: DayView, id: String, title: String, onTitle: (St
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 14.dp)
-                Box(Modifier.size(10.dp).background(if (sub.done) colors.accent else colors.line, CircleShape))
-                Text(
-                    sub.title,
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (sub.done) colors.textMuted else colors.text,
-                    textDecoration = if (sub.done) TextDecoration.LineThrough else null,
-                )
-                if (sub.opens) Glyph(R.drawable.ic_chevron_right, null, Modifier.mirrorInRtl(), tint = colors.textMuted, size = 14.dp)
+                SignLine(R.drawable.ic_corner_down_right, 14.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, 8.dp, Modifier.weight(1f)) {
+                    val line = lineRoom(MaterialTheme.typography.bodyMedium)
+                    Box(Modifier.height(line), contentAlignment = Alignment.Center) { Box(Modifier.size(10.dp).background(if (sub.done) colors.accent else colors.line, CircleShape)) }
+                    Text(
+                        sub.title,
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (sub.done) colors.textMuted else colors.text,
+                        textDecoration = if (sub.done) TextDecoration.LineThrough else null,
+                    )
+                }
+                if (sub.opens) Glyph(R.drawable.ic_chevron_right, null, Modifier.mirrorInRtl(), tint = colors.textMuted, size = glyphSize(14.sp))
             }
         }
         if (LocalLookOnly.current) return@Group

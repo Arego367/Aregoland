@@ -33,12 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.WithdrawnLine
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -96,12 +96,7 @@ internal fun WithdrawnTaskRow(w: WithdrawnLine, paint: DayPaint, onResend: (With
 /** `WithdrawnListHead`. */
 @Composable
 internal fun WithdrawnListHead(w: WithdrawnLine, onResend: (WithdrawnLine) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Glyph(R.drawable.ic_list_checks, null, tint = Aregoland.colors.warning, size = 18.dp)
+    SignLine(R.drawable.ic_list_checks, 18.sp, MaterialTheme.typography.bodyMedium, Aregoland.colors.warning, 8.dp, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Column(Modifier.weight(1f)) { WithdrawnText(w, FontWeight.SemiBold, onResend) }
     }
 }
@@ -129,8 +124,7 @@ private fun WithdrawnText(w: WithdrawnLine, weight: FontWeight, onResend: (Withd
 @Composable
 private fun SignRow(icon: Int, word: String, ink: Color, spoken: String, onResend: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Glyph(icon, null, tint = ink, size = 13.dp)
+        SignLine(icon, 13.sp, MaterialTheme.typography.bodySmall, ink, 6.dp, Modifier.weight(1f)) {
             Text(word, style = MaterialTheme.typography.bodySmall, color = ink)
         }
         if (onResend != null) {

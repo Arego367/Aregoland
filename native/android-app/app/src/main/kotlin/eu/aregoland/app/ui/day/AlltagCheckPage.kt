@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ReportCheck
@@ -127,8 +128,7 @@ internal fun AlltagCheckPage(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(report.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
                     val time = report.at?.let { SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "ddMMjjmm"), locale).format(Date(it)) }.orEmpty()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Glyph(R.drawable.ic_clock_3, null, tint = colors.textMuted, size = 12.dp)
+                    SignLine(R.drawable.ic_clock_3, 12.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, 6.dp) {
                         Text(label(R.string.day__approvalDecideReported, report.name, time), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                     }
                 }

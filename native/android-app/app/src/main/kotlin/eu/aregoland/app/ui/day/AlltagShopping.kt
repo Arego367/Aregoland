@@ -51,12 +51,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.ShoppingLine
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -73,12 +75,10 @@ internal fun ShoppingBlock(card: ShoppingCard, acts: ShoppingActs) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
+            SignLine(
+                R.drawable.ic_shopping_cart, 18.sp, MaterialTheme.typography.bodyMedium, colors.warning, 8.dp,
                 Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Glyph(R.drawable.ic_shopping_cart, null, tint = colors.warning, size = 18.dp)
                 Column(Modifier.weight(1f)) {
                     Text(
                         label(R.string.shopping__title),
@@ -152,7 +152,7 @@ private fun StoreHead(name: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Glyph(R.drawable.ic_store, null, tint = colors.textMuted, size = 12.dp)
+        Glyph(R.drawable.ic_store, null, tint = colors.textMuted, size = glyphSize(12.sp))
         Text(
             name.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),

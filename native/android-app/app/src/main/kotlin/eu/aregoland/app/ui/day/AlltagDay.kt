@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayBirthday
 import eu.aregoland.app.day.DayEventRow
@@ -57,6 +59,7 @@ import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
@@ -208,10 +211,9 @@ private fun BirthdayRow(b: DayBirthday) {
     Row(
         Modifier.fillMaxWidth().background(colors.iconPinkSoft, shape).border(1.dp, colors.iconPink.copy(alpha = 0.3f), shape)
             .padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_cake, null, tint = colors.iconPink, size = 18.dp) }
+        LineGlyph(R.drawable.ic_cake, 18.sp, MaterialTheme.typography.bodyMedium, colors.iconPink, modifier = Modifier.widthIn(min = 34.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 b.name,
@@ -249,7 +251,7 @@ private fun EventRow(row: DayEventRow, paint: DayPaint) {
             // 4927: the name is never cut.
             Text(ev.optString("title"), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = 12.dp)
+                Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = glyphSize(12.sp))
                 Text(
                     if (row.allDay) label(R.string.day__allDay) else "${row.from} – ${row.to}",
                     style = MaterialTheme.typography.bodySmall,
@@ -265,12 +267,7 @@ private fun EventRow(row: DayEventRow, paint: DayPaint) {
 @Composable
 internal fun CardHeading(text: String, icon: Int) {
     val colors = Aregoland.colors
-    Row(
-        Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) { heading() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Glyph(icon, null, tint = colors.textMuted, size = 12.dp)
+    SignLine(icon, 12.sp, MaterialTheme.typography.labelMedium, colors.textMuted, 4.dp, Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) { heading() }) {
         Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
     }
 }

@@ -15,9 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.gallery.EvenSegments
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -57,8 +57,7 @@ internal fun BlockHint(name: String, onPause: () -> Unit, onIgnore: () -> Unit) 
     val colors = Aregoland.colors
     Surface(color = colors.warningSoft, contentColor = colors.text, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = colors.warning)
+            SignLine(R.drawable.ic_triangle_alert, 24.sp, MaterialTheme.typography.bodyMedium, colors.warning, 12.dp) {
                 Text(label(R.string.calendar__tbHintInBlock, name), style = MaterialTheme.typography.bodyMedium)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

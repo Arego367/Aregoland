@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.HouseholdPerson
@@ -57,6 +58,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -140,12 +142,7 @@ private fun HouseholdPart(others: List<HouseholdPerson>, addable: List<Household
     val colors = Aregoland.colors
     var picking by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Glyph(R.drawable.ic_users, null, tint = colors.textMuted, size = 14.dp)
+        SignLine(R.drawable.ic_users, 14.sp, MaterialTheme.typography.labelMedium, colors.textMuted, 6.dp, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { heading() }) {
             Text(label(R.string.shopping__shareTitle), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
         }
         Small(label(R.string.shopping__shareHint))
@@ -170,7 +167,7 @@ private fun HouseholdPart(others: List<HouseholdPerson>, addable: List<Household
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Glyph(R.drawable.ic_plus, null, tint = colors.accent, size = 16.dp)
+                    Glyph(R.drawable.ic_plus, null, tint = colors.accent, size = glyphSize(16.sp))
                     Text(person.name, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
@@ -333,8 +334,7 @@ private fun ViewersPart(rows: List<InvitePeople.Row>, picked: List<String>, onCh
 /** Why the page takes nothing, with a lock before it. */
 @Composable
 internal fun LockedLine(text: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(R.drawable.ic_lock, null, tint = Aregoland.colors.textMuted, size = 16.dp)
+    SignLine(R.drawable.ic_lock, 16.sp, MaterialTheme.typography.bodySmall, Aregoland.colors.textMuted, 8.dp) {
         Small(text)
     }
 }

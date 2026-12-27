@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockType
 import eu.aregoland.app.day.DayPaint
@@ -59,6 +60,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -222,7 +224,7 @@ internal fun AlltagBlockTypesPage(
                 } else {
                     Column(card.padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Glyph(blockIcon(icon), null, tint = colors.textMuted, size = 20.dp)
+                            Glyph(blockIcon(icon), null, tint = colors.textMuted, size = glyphSize(20.sp))
                             OutlinedTextField(
                                 value = name,
                                 onValueChange = { name = it },
@@ -252,8 +254,9 @@ private fun TypeRow(type: BlockType, name: String, onEdit: () -> Unit, onRemove:
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Glyph(blockIcon(type.icon), null, tint = colors.textMuted, size = 16.dp)
-        Text(name, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+        SignLine(blockIcon(type.icon), 16.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, 8.dp, Modifier.weight(1f).padding(vertical = 8.dp)) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+        }
         if (type.locks) Text(label(R.string.calendar__typeLocksPriorityShort), style = MaterialTheme.typography.labelSmall, color = colors.warning)
         IconButton(onClick = onEdit) {
             Glyph(R.drawable.ic_pen_line, "${label(R.string.common__edit)}: $name", tint = colors.textMuted, size = 16.dp)

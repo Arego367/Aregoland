@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockFields
 import eu.aregoland.app.day.BlockPause
@@ -77,6 +78,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -531,24 +533,26 @@ private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, grip: @Composabl
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             grip()
-            Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
-            Glyph(blockIcon(b.type.icon), name, tint = colors.textMuted, size = 16.dp)
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                val at = if (b.days.isEmpty()) label(R.string.calendar__substituteOnly) else "${daysShort(b.days, short)} ${b.start}–${b.end}"
-                Text(
-                    "${b.name} | $at | ${label(if (b.interruptible) R.string.calendar__interruptibleYes else R.string.calendar__interruptibleNo)}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = colors.text,
-                )
-                val buffers = listOfNotNull(
-                    b.before?.let { label(R.string.calendar__bufferBefore) to it },
-                    b.after?.let { label(R.string.calendar__bufferAfter) to it },
-                )
-                if (buffers.isNotEmpty()) BlockNote(buffers.joinToString(" ") { (what, x) -> "$what: ${x.first} min" + (x.second?.let { " ($it)" } ?: "") }, colors.textMuted)
-                if (b.pauses.isNotEmpty()) BlockNote("${label(R.string.calendar__vacationLabel)}: ${b.pauses.size}", colors.textMuted)
-                if (b.quiet.on) BlockNote("${label(R.string.calendar__dndLabel)}: ${label(R.string.calendar__dndActive)}", colors.textMuted)
+            Row(Modifier.weight(1f).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
+                LineGlyph(blockIcon(b.type.icon), 16.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, name)
+                Column(Modifier.weight(1f)) {
+                    val at = if (b.days.isEmpty()) label(R.string.calendar__substituteOnly) else "${daysShort(b.days, short)} ${b.start}–${b.end}"
+                    Text(
+                        "${b.name} | $at | ${label(if (b.interruptible) R.string.calendar__interruptibleYes else R.string.calendar__interruptibleNo)}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = colors.text,
+                    )
+                    val buffers = listOfNotNull(
+                        b.before?.let { label(R.string.calendar__bufferBefore) to it },
+                        b.after?.let { label(R.string.calendar__bufferAfter) to it },
+                    )
+                    if (buffers.isNotEmpty()) BlockNote(buffers.joinToString(" ") { (what, x) -> "$what: ${x.first} min" + (x.second?.let { " ($it)" } ?: "") }, colors.textMuted)
+                    if (b.pauses.isNotEmpty()) BlockNote("${label(R.string.calendar__vacationLabel)}: ${b.pauses.size}", colors.textMuted)
+                    if (b.quiet.on) BlockNote("${label(R.string.calendar__dndLabel)}: ${label(R.string.calendar__dndActive)}", colors.textMuted)
+                }
             }
-            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = 16.dp)
+            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = glyphSize(16.sp))
             IconButton(onClick = onRemove) {
                 Glyph(R.drawable.ic_trash_2, "${label(R.string.common__delete)}: ${b.name}", tint = colors.textMuted, size = 16.dp)
             }
