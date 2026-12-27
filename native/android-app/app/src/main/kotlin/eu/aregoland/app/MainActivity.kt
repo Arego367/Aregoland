@@ -287,7 +287,7 @@ class MainActivity : ComponentActivity() {
             }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
-                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey, session::taken)
+                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey, session::taken) { name -> contactNotice(name) }
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.
@@ -467,6 +467,12 @@ class MainActivity : ComponentActivity() {
     /** 6473: a new contact request announced (`contactRequest.incomingToast`); the row waits in People. */
     private fun requestNotice(name: String?) {
         val text = runCatching { getString(R.string.contactRequest__incomingToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
+        notice(text)
+    }
+
+    /** 6958k: a new contact announced (`contactRequest.nowContactToast`), named as everywhere. */
+    private fun contactNotice(name: String?) {
+        val text = runCatching { getString(R.string.contactRequest__nowContactToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
         notice(text)
     }
 

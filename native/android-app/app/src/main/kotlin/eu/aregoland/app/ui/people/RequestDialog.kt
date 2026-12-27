@@ -80,8 +80,11 @@ fun RequestDialogHost(answer: RequestAnswer, id: String, tick: Int, onClose: () 
     var shown by remember(id) { mutableStateOf<RequestAnswer.Shown?>(null) }
     var read by remember(id) { mutableStateOf(false) }
     var accepted by remember(id) { mutableStateOf<RequestAnswer.Accepted?>(null) }
-    LaunchedEffect(id, tick) {
-        if (accepted != null) return@LaunchedEffect
+    var busy by remember(id) { mutableStateOf(false) }
+    // 6958k: the accept removes the request itself and so sets off a reread before it has said what came of it;
+    // while an answer runs nothing is read, and an answer that was refused reads once more when it is through.
+    LaunchedEffect(id, tick, busy) {
+        if (busy || accepted != null) return@LaunchedEffect
         shown = withContext(Dispatchers.Default) { answer.read(id, unknown) }
         read = true
     }
@@ -90,7 +93,6 @@ fun RequestDialogHost(answer: RequestAnswer, id: String, tick: Int, onClose: () 
         return
     }
     val scope = rememberCoroutineScope()
-    var busy by remember(id) { mutableStateOf(false) }
     shown?.let { s ->
         val run = { act: (RequestAnswer.Shown) -> Unit ->
             if (!busy) {

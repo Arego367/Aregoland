@@ -7,7 +7,9 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.settings.NoticeGate
 import eu.aregoland.core.AppCore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.Executors
@@ -44,10 +46,12 @@ import java.util.concurrent.Executors
  *    `requests`/`shares` `remove`), the contact is saved and marked mutual
  *    with its 1:1 row ([RequestAnswer.takePairing], the anchor only when
  *    proven), and my own pairing and request jobs to them end (card 4
- *    `pairing` `tables` `answerEnds`, 1377f).
+ *    `pairing` `tables` `answerEnds`, 1377f);
+ *  * a person who was not my contact when the frame came is announced once,
+ *    after the save (card 4 `added` `claim`/`announce`, 3328; [newContact],
+ *    6958k), when the contact notices are on ([NoticeGate]).
  *
- * Not on Android yet: the contact-added notice,
- * the Signal bundle (no native Signal), profiles (no further identities).
+ * Not on Android yet: the Signal bundle (no native Signal), profiles (no further identities).
  * Each exit writes one content-free line (`pairing <outcome>`) to the log.
  */
 class PairingReceive(
@@ -61,11 +65,14 @@ class PairingReceive(
     private val openingKey: () -> String?,
     /** 7101: this frame was dealt with ([eu.aregoland.app.account.OwnSession.taken]); a failed one is not named and comes again. */
     private val taken: (JSONObject) -> Unit,
+    /** The announcement of a new contact (`contactRequest.nowContactToast`): the name, null for „unknown". */
+    private val newContact: (name: String?) -> Unit,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "pairing-receive").apply { isDaemon = true } }
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
     private val names = NameFacts(core)
+    private val gate = NoticeGate(core)
 
     /** The line's frames: only `sym_pairing` with its payload. */
     fun onFrame(type: String, frame: JSONObject) {
@@ -126,9 +133,34 @@ class PairingReceive(
         people("requests", JSONObject().put("op", "remove").put("id", from))
         people("shares", JSONObject().put("op", "remove").put("id", from))
         val alId = p.opt("al_id")?.orNull() as? String
+        val noticeDue = runCatching { claimNotice(from) }.getOrDefault(false)
         val saved = answer.takePairing(p, alId, now)
         note(if (saved) "saved" else "save refused", from, "evidence=$evidence")
         answered(from)
+        if (saved && noticeDue) runCatching { announce(from, p.opt("displayName").orNull() as? String, alId) }
+    }
+
+    /** `claimContactAddedNotice`: whether this person is new to me right now; never a device of my own account. */
+    private fun claimNotice(from: String): Boolean {
+        val roster = JSONArray(core.ask(CARD_ACCOUNT, "roster", JSONObject().put("q", "list")) as String)
+        val devices = JSONArray()
+        for (i in 0 until roster.length()) devices.put(roster.optJSONObject(i)?.opt("deviceId") ?: JSONObject.NULL)
+        val self = core.ask(
+            CARD_PEOPLE, "added",
+            JSONObject().put("q", "ownPeer").put("deviceId", from).put("identity", false).put("identityDevice", false).put("roster", devices),
+        ) == true
+        val held = names.contacts().any { it.optString("deviceId") == from }
+        return people(
+            "added",
+            JSONObject().put("op", "claim").put("deviceId", from).put("furtherId", JSONObject.NULL).put("own", self).put("known", held),
+        ) == true
+    }
+
+    /** `showContactAddedNotice`: once per person, gated by the contact switch and quiet hours. */
+    private fun announce(from: String, displayName: String?, alId: String?) {
+        if (people("added", JSONObject().put("op", "announce").put("deviceId", from).put("furtherId", JSONObject.NULL)) != true) return
+        if (!gate.shows("contact", from)) return
+        newContact(names.requestKnown(from, displayName, alId))
     }
 
     /** 5734 (`lockedChildTakesPairingFrom`): a locked child takes a pairing only from an approved person or a guardian. */
