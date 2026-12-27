@@ -59,7 +59,9 @@ import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.TaskTurns
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -466,27 +468,27 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                             ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
                         } else {
                             if (editing) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ActionRow {
                                     OutlinedButton(
                                         onClick = { ask(true) },
-                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                        modifier = Modifier.heightIn(min = 44.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                                     ) {
                                         Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                        Text(" " + label(R.string.day__editorDelete))
+                                        ButtonLabel(label(R.string.day__editorDelete), afterGlyph = 4.dp)
                                     }
-                                    if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                    if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.heightIn(min = 44.dp)) {
                                         Glyph(R.drawable.ic_copy, null, size = 16.dp)
-                                        Text(" " + label(R.string.calendar__duplicate))
+                                        ButtonLabel(label(R.string.calendar__duplicate), afterGlyph = 4.dp)
                                     }
                                 }
                             }
                             if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 if (editing) {
                                     Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                    Text(" " + label(R.string.day__editorSave))
+                                    ButtonLabel(label(R.string.day__editorSave), afterGlyph = 4.dp)
                                 } else {
-                                    Text(label(R.string.day__taskCreate))
+                                    ButtonLabel(label(R.string.day__taskCreate))
                                 }
                             }
                         }

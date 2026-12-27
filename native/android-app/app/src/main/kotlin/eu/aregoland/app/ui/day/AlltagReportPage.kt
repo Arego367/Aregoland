@@ -50,6 +50,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TaskPhoto
 import eu.aregoland.app.day.TaskReport
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -133,7 +134,7 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
                     },
                     enabled = of != null && making == null,
                     modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text(label(R.string.day__approvalReportSubmit)) }
+                ) { ButtonLabel(label(R.string.day__approvalReportSubmit)) }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,

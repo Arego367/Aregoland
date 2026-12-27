@@ -67,7 +67,9 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -186,32 +188,32 @@ fun AlltagEventPage(
                                 Column {
                                     OutlinedButton(onClick = { store { onSkipDay(card.date) } }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                                         Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
-                                        Text(" " + label(R.string.calendar__skipDay))
+                                        ButtonLabel(label(R.string.calendar__skipDay), afterGlyph = 4.dp)
                                     }
                                     RefusalLine(refusal)
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ActionRow {
                                 if (onDelete != null) {
                                     OutlinedButton(
                                         onClick = { ask(true) },
-                                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                        modifier = Modifier.heightIn(min = 44.dp),
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                                     ) {
                                         Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                        Text(" " + label(R.string.common__delete))
+                                        ButtonLabel(label(R.string.common__delete), afterGlyph = 4.dp)
                                     }
                                 }
                                 if (onDuplicate != null) {
-                                    OutlinedButton(onClick = onDuplicate, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                    OutlinedButton(onClick = onDuplicate, modifier = Modifier.heightIn(min = 44.dp)) {
                                         Glyph(R.drawable.ic_copy, null, size = 16.dp)
-                                        Text(" " + label(R.string.calendar__duplicate))
+                                        ButtonLabel(label(R.string.calendar__duplicate), afterGlyph = 4.dp)
                                     }
                                 }
                             }
                             Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Glyph(R.drawable.ic_pencil, null, size = 16.dp)
-                                Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
+                                ButtonLabel(label(R.string.common__edit), afterGlyph = 4.dp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -336,11 +338,11 @@ internal fun PageDeleteQuestion(question: String, final: String, refusal: Refusa
         Text(question, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
         choice()
         Button(onClick = onCancel, modifier = full, colors = ButtonDefaults.buttonColors(containerColor = colors.surface2, contentColor = colors.text)) {
-            Text(label(R.string.common__cancel))
+            ButtonLabel(label(R.string.common__cancel))
         }
         Button(onClick = { stage = 2 }, modifier = full, colors = danger) {
             Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
-            Text(" " + label(R.string.common__delete))
+            ButtonLabel(label(R.string.common__delete), afterGlyph = 4.dp)
         }
     } else {
         val sure = label(R.string.common__confirmSureTitle)
@@ -351,7 +353,7 @@ internal fun PageDeleteQuestion(question: String, final: String, refusal: Refusa
         Column {
             Button(onClick = onConfirm, modifier = full, colors = danger) {
                 Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
-                Text(" " + label(R.string.common__confirmYesDelete))
+                ButtonLabel(label(R.string.common__confirmYesDelete), afterGlyph = 4.dp)
             }
             RefusalLine(refusal)
         }
@@ -361,7 +363,7 @@ internal fun PageDeleteQuestion(question: String, final: String, refusal: Refusa
             colors = ButtonDefaults.buttonColors(containerColor = colors.safe, contentColor = colors.safeFg),
         ) {
             Glyph(R.drawable.ic_undo_2, null, size = 16.dp)
-            Text(" " + label(R.string.common__cancel))
+            ButtonLabel(label(R.string.common__cancel), afterGlyph = 4.dp)
         }
         LaunchedEffect(Unit) { runCatching { safeFocus.requestFocus() } }
     }

@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.ShoppingLine
+import eu.aregoland.app.ui.ActionRow
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
@@ -236,9 +238,9 @@ internal fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, am
             ItemField(store, { store = it }, R.string.shopping__storePlaceholder, Modifier.weight(1f), ::submit)
             ItemField(amount, { amount = it }, R.string.shopping__amountPlaceholder, Modifier.width(112.dp), ::submit)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { adding = false }, modifier = Modifier.weight(1f)) { Text(label(R.string.common__cancel)) }
-            Button(onClick = { submit() }, enabled = name.isNotBlank(), modifier = Modifier.weight(1f)) { Text(label(R.string.shopping__addSubmit)) }
+        ActionRow {
+            OutlinedButton(onClick = { adding = false }) { ButtonLabel(label(R.string.common__cancel)) }
+            Button(onClick = { submit() }, enabled = name.isNotBlank()) { ButtonLabel(label(R.string.shopping__addSubmit)) }
         }
     }
 }

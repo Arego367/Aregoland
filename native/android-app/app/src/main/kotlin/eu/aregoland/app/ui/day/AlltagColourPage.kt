@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -193,7 +194,7 @@ fun ColourPage(
                 Button(
                     onClick = { onTake(if (!picked.startsWith("#")) picked else (paint.normalizeHex(code) ?: picked)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text(label(R.string.common__colors__take), fontWeight = FontWeight.Bold) }
+                ) { ButtonLabel(label(R.string.common__colors__take), fontWeight = FontWeight.Bold) }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,

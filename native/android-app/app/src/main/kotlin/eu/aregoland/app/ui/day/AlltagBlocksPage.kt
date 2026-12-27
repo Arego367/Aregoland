@@ -70,6 +70,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -379,7 +380,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                            Text(" " + label(R.string.calendar__addTimeBlock), fontWeight = FontWeight.Bold)
+                            ButtonLabel(label(R.string.calendar__addTimeBlock), afterGlyph = 4.dp, fontWeight = FontWeight.Bold)
                         }
                     }
                     // A refused move has no button of its own; it is said here too.

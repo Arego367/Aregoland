@@ -30,6 +30,8 @@ import eu.aregoland.app.day.DayBlocks
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NewSubstitute
+import eu.aregoland.app.ui.ActionRow
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -133,8 +135,8 @@ private fun DraftPart(draft: SubstituteDraft, types: List<BlockType>, paint: Day
     BlockField(label(R.string.calendar__color)) { ColourRow(paint, row, draft.color, onColor = { onChange(draft.copy(color = it)) }, onMore = onMore) }
     SwitchLine(label(R.string.calendar__interruptible), null, draft.interruptible) { onChange(draft.copy(interruptible = it)) }
     Small(label(R.string.calendar__substituteNewHint))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = { onChange(null) }, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text(label(R.string.common__cancel)) }
-        Button(onClick = onMake, enabled = draft.name.isNotBlank(), modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text(label(R.string.calendar__substituteCreate)) }
+    ActionRow {
+        OutlinedButton(onClick = { onChange(null) }, modifier = Modifier.heightIn(min = 44.dp)) { ButtonLabel(label(R.string.common__cancel)) }
+        Button(onClick = onMake, enabled = draft.name.isNotBlank(), modifier = Modifier.heightIn(min = 44.dp)) { ButtonLabel(label(R.string.calendar__substituteCreate)) }
     }
 }

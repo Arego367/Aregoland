@@ -51,7 +51,9 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -210,14 +212,14 @@ private fun ProposalCard(
             )
         }
         if (!declining) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onApprove, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+            ActionRow {
+                Button(onClick = onApprove, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                     Glyph(R.drawable.ic_check, contentDescription = null, size = 16.dp)
-                    Text(label(R.string.calendar__proposal__approve), modifier = Modifier.padding(start = 8.dp))
+                    ButtonLabel(label(R.string.calendar__proposal__approve), afterGlyph = 8.dp)
                 }
-                OutlinedButton(onClick = onDecline, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                OutlinedButton(onClick = onDecline, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                     Glyph(R.drawable.ic_circle_x, contentDescription = null, size = 16.dp)
-                    Text(label(R.string.calendar__proposal__decline), modifier = Modifier.padding(start = 8.dp))
+                    ButtonLabel(label(R.string.calendar__proposal__decline), afterGlyph = 8.dp)
                 }
             }
         } else {
@@ -228,14 +230,14 @@ private fun ProposalCard(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionRow {
                 Button(
                     onClick = onSendDecline,
                     enabled = !busy,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) { Text(label(R.string.calendar__proposal__declineConfirm)) }
-                OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { ButtonLabel(label(R.string.calendar__proposal__declineConfirm)) }
+                OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.common__cancel)) }
             }
         }
         if (refusal != null) RefusalLine(refusal)

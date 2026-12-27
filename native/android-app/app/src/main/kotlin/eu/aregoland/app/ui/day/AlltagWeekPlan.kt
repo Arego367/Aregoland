@@ -65,6 +65,7 @@ import eu.aregoland.app.day.TaskBlock
 import eu.aregoland.app.day.WeekPlan
 import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -153,9 +154,9 @@ internal fun AlltagWeekPlanPage(
             PageBar {
                 Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    if (step > 0) OutlinedButton(onClick = { step-- }, modifier = wide) { Text(label(R.string.common__back)) }
+                    if (step > 0) OutlinedButton(onClick = { step-- }, modifier = wide) { ButtonLabel(label(R.string.common__back)) }
                     Button(onClick = { if (step < STEPS - 1) step++ else onBack() }, modifier = wide) {
-                        Text(label(if (step < STEPS - 1) R.string.common__next else R.string.day__weekPlanDone), fontWeight = FontWeight.Bold)
+                        ButtonLabel(label(if (step < STEPS - 1) R.string.common__next else R.string.day__weekPlanDone), fontWeight = FontWeight.Bold)
                     }
                 }
             }

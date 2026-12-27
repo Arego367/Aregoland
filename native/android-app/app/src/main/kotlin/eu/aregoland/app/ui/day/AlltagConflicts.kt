@@ -57,7 +57,9 @@ import eu.aregoland.app.day.ClashSide
 import eu.aregoland.app.day.CounterProposal
 import eu.aregoland.app.day.DayConflicts
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -241,11 +243,11 @@ private fun CounterCard(p: CounterProposal, busy: Boolean, onTake: () -> Unit, o
             "series" -> Text(label(R.string.calendar__altSeriesHint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
             "gone" -> Text(label(R.string.calendar__altGoneHint), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
-        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ActionRow(Modifier.padding(top = 4.dp)) {
             if (p.fits == "ok") {
-                Button(onClick = onTake, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.calendar__altApply)) }
+                Button(onClick = onTake, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.calendar__altApply)) }
             }
-            OutlinedButton(onClick = onDrop, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.calendar__altDismiss)) }
+            OutlinedButton(onClick = onDrop, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.calendar__altDismiss)) }
         }
     }
 }
@@ -287,7 +289,7 @@ private fun ClashCard(
         }
         // Two beside each other, as many as the clash offers.
         val offered = buildList<@Composable (Modifier) -> Unit> {
-            add { m -> Button(onClick = onKeep, enabled = !busy, modifier = m) { Text(label(R.string.calendar__conflictActionAccept)) } }
+            add { m -> Button(onClick = onKeep, enabled = !busy, modifier = m) { ButtonLabel(label(R.string.calendar__conflictActionAccept)) } }
             if (c.declines) {
                 add { m ->
                     Button(
@@ -295,21 +297,18 @@ private fun ClashCard(
                         enabled = !busy,
                         colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
                         modifier = m,
-                    ) { Text(label(R.string.calendar__conflictActionDecline)) }
+                    ) { ButtonLabel(label(R.string.calendar__conflictActionDecline)) }
                 }
             }
-            if (c.proposes) add { m -> Button(onClick = onPropose, enabled = !busy, modifier = m) { Text(label(R.string.calendar__conflictActionPropose)) } }
+            if (c.proposes) add { m -> Button(onClick = onPropose, enabled = !busy, modifier = m) { ButtonLabel(label(R.string.calendar__conflictActionPropose)) } }
             add { m ->
                 OutlinedButton(onClick = onKeep, enabled = !busy, border = BorderStroke(1.dp, colors.line), modifier = m) {
-                    Text(label(R.string.calendar__conflictActionIgnore))
+                    ButtonLabel(label(R.string.calendar__conflictActionIgnore))
                 }
             }
         }
         offered.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { it(Modifier.weight(1f).heightIn(min = 48.dp)) }
-                if (pair.size == 1) Box(Modifier.weight(1f))
-            }
+            ActionRow { pair.forEach { it(Modifier.heightIn(min = 48.dp)) } }
         }
     }
 }
@@ -374,10 +373,10 @@ private fun AlternativeForm(
         minLines = 2,
         modifier = Modifier.fillMaxWidth(),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onSend, enabled = !busy && isDate(date) && TIME.matches(time), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-            Text(label(R.string.calendar__conflictProposeSend))
+    ActionRow {
+        Button(onClick = onSend, enabled = !busy && isDate(date) && TIME.matches(time), modifier = Modifier.heightIn(min = 48.dp)) {
+            ButtonLabel(label(R.string.calendar__conflictProposeSend))
         }
-        OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+        OutlinedButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.common__cancel)) }
     }
 }

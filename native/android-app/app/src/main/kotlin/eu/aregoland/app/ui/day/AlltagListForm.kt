@@ -42,14 +42,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.ListEditing
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -220,20 +221,20 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                                 ) {
                                     Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                    Text(" " + label(R.string.day__editorDelete))
+                                    ButtonLabel(label(R.string.day__editorDelete), afterGlyph = 4.dp)
                                 }
                             }
                             // Somebody else's list has no button that only closes (0.1.8).
-                            if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                    Text(label(R.string.day__editorCancel))
+                            if (!locked) ActionRow {
+                                OutlinedButton(onClick = onDone, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    ButtonLabel(label(R.string.day__editorCancel))
                                 }
                                 Button(
                                     onClick = { if (shop) onShopping?.invoke() else save() },
                                     enabled = if (shop) !r.shopping else title.isNotBlank(),
-                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp),
                                 ) {
-                                    Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                    ButtonLabel(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

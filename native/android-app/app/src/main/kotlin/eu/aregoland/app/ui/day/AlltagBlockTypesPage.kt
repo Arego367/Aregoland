@@ -52,7 +52,9 @@ import eu.aregoland.app.day.BlockType
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TypeFields
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -167,8 +169,8 @@ internal fun AlltagBlockTypesPage(
             PageBar {
                 Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
                     if (at != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = ::back, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
+                        ActionRow {
+                            OutlinedButton(onClick = ::back, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.common__cancel)) }
                             Button(
                                 onClick = {
                                     // An untouched colour stays as it was stored.
@@ -178,10 +180,10 @@ internal fun AlltagBlockTypesPage(
                                 },
                                 // A built-in type left without a name takes the app's again.
                                 enabled = !busy && (name.isNotBlank() || edited?.own == false),
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Glyph(R.drawable.ic_check, null, size = 16.dp)
-                                Text(" " + label(R.string.common__save), fontWeight = FontWeight.Bold)
+                                ButtonLabel(label(R.string.common__save), afterGlyph = 4.dp, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else if (asked != null) {
@@ -198,7 +200,7 @@ internal fun AlltagBlockTypesPage(
                     } else {
                         Button(onClick = { open(NEW_TYPE, null) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Glyph(R.drawable.ic_plus, null, size = 16.dp)
-                            Text(" " + label(R.string.calendar__addType), fontWeight = FontWeight.Bold)
+                            ButtonLabel(label(R.string.calendar__addType), afterGlyph = 4.dp, fontWeight = FontWeight.Bold)
                         }
                     }
                     if (asked == null) RefusalLine(refusal)

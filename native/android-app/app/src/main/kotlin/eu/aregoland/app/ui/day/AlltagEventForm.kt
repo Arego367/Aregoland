@@ -62,6 +62,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -437,9 +438,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                     Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         if (editing) {
                             Glyph(R.drawable.ic_check, null, size = 16.dp)
-                            Text(" " + label(R.string.common__save))
+                            ButtonLabel(label(R.string.common__save), afterGlyph = 4.dp)
                         } else {
-                            Text(label(R.string.calendar__createEvent))
+                            ButtonLabel(label(R.string.calendar__createEvent))
                         }
                     }
                     RefusalLine(refusal)

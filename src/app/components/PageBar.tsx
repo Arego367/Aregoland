@@ -37,13 +37,16 @@ export function PageBar({ children, className }: { children: ReactNode; classNam
 
 /**
  * The row above the main action: the other actions side by side, filling the
- * row. Each starts from its own words (`flex-auto`, not equal halves `flex-1`)
- * and the room left is shared: at 320 px „Löschen · Duplizieren" both keep
- * their word on one line, where equal halves squeezed „Duplizieren" into two
- * (6001; the label wraps since 5900). Guard: scripts/check-button-wrap.mjs C.
+ * row. Each starts from its own words on ONE line (`flex-auto`, not equal
+ * halves `flex-1`, 6001) and the room left is shared. A button whose words no
+ * longer fit beside the others moves to the next line and fills it, the order
+ * stays (`flex-wrap`, 7050): at large text the bar grows, no word is split and
+ * the text keeps the person's size. A label wider than the whole line wraps
+ * between its words; `wrap-anywhere` of the button only cuts a single word
+ * wider than that. The native twin is `ActionRow` (ui/ActionRow.kt).
  */
 export function PageBarRow({ children }: { children: ReactNode }) {
-  return <div className="flex items-center gap-2 [&>*]:flex-auto">{children}</div>;
+  return <div className="flex flex-wrap items-center gap-2 [&>*]:flex-auto">{children}</div>;
 }
 
 export function PageDeleteQuestion({

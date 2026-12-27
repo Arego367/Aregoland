@@ -45,6 +45,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ProposalWish
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -141,7 +142,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
             PageBar {
                 Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
                     Button(onClick = ::send, enabled = canSend, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(label(R.string.calendar__proposal__send))
+                        ButtonLabel(label(R.string.calendar__proposal__send))
                     }
                     RefusalLine(refusal)
                 }

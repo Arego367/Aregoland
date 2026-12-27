@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,7 +44,9 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ReportCheck
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -95,26 +96,26 @@ internal fun AlltagCheckPage(
         },
         bottomBar = {
             PageBar {
-                Row(Modifier.widthIn(max = 512.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val wide = Modifier.weight(1f).heightIn(min = 48.dp)
+                ActionRow(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    val tall = Modifier.heightIn(min = 48.dp)
                     if (declining) {
-                        OutlinedButton(onClick = { declining = false }, modifier = wide) { Text(label(R.string.day__editorCancel)) }
+                        OutlinedButton(onClick = { declining = false }, modifier = tall) { ButtonLabel(label(R.string.day__editorCancel)) }
                         Button(
                             onClick = { onDecide(false, why) },
                             enabled = of != null,
                             colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
-                            modifier = wide,
-                        ) { Text(label(R.string.day__approvalRejectSend)) }
+                            modifier = tall,
+                        ) { ButtonLabel(label(R.string.day__approvalRejectSend)) }
                     } else {
                         OutlinedButton(
                             onClick = { declining = true },
                             enabled = of != null,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                            modifier = wide,
-                        ) { Text(label(R.string.day__approvalReject)) }
-                        Button(onClick = { onDecide(true, "") }, enabled = of != null, modifier = wide) {
+                            modifier = tall,
+                        ) { ButtonLabel(label(R.string.day__approvalReject)) }
+                        Button(onClick = { onDecide(true, "") }, enabled = of != null, modifier = tall) {
                             Glyph(R.drawable.ic_check, null, size = 16.dp)
-                            Text(label(R.string.day__approvalApprove), modifier = Modifier.padding(start = 8.dp))
+                            ButtonLabel(label(R.string.day__approvalApprove), afterGlyph = 8.dp)
                         }
                     }
                 }

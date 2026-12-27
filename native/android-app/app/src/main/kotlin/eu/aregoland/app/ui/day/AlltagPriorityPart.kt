@@ -2,7 +2,6 @@ package eu.aregoland.app.ui.day
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
@@ -17,6 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.ActionRow
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -60,13 +61,12 @@ internal fun BlockHint(name: String, onPause: () -> Unit, onIgnore: () -> Unit) 
             SignLine(R.drawable.ic_triangle_alert, 24.sp, MaterialTheme.typography.bodyMedium, colors.warning, 12.dp) {
                 Text(label(R.string.calendar__tbHintInBlock, name), style = MaterialTheme.typography.bodyMedium)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionRow {
                 Button(
                     onClick = onPause,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.warning, contentColor = colors.surface),
-                    modifier = Modifier.weight(1f),
-                ) { Text(label(R.string.calendar__tbHintPause)) }
-                OutlinedButton(onClick = onIgnore, modifier = Modifier.weight(1f)) { Text(label(R.string.calendar__tbHintIgnore)) }
+                ) { ButtonLabel(label(R.string.calendar__tbHintPause)) }
+                OutlinedButton(onClick = onIgnore) { ButtonLabel(label(R.string.calendar__tbHintIgnore)) }
             }
         }
     }
