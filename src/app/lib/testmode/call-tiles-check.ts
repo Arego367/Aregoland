@@ -337,7 +337,7 @@ function checkSentence(at: string, page: Document): void {
 const CARD_LEAST = 84;
 
 /** 6945: the windows `checkNotices` draws, one of each kind: upright with one row of buttons and with two, sideways, slim. */
-const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360, 320]];
+const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360, 320], [360, 240]];
 
 /**
  * 6945: every notice of the call can be read. Alone and in every combination
@@ -346,13 +346,15 @@ const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360,
  * sight, whatever the card has to give way to. Only where the card already
  * stands at its smallest may the column's end cut the passing reason. Under a
  * big shared screen they leave the line that says who shares free as well; the
- * lowest windows have no room for that.
+ * lowest windows have no room for that. There the card also takes the place of
+ * the microphone's sentence, which stays for the screen reader until the card
+ * goes; in the smallest one the passing reason may be cut whole.
  */
 async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
   const bar = wholeBar(signal);
   // From the head of the column to its end.
   const NOTICES = [
-    { name: 'der Satz zum Mikrofon', find: '[data-mic-problem]', props: { micLoss: 'failed' } },
+    { name: 'der Satz zum Mikrofon', find: '[data-mic-problem]', props: { micLoss: 'refused' } },
     { name: '„Verbindung wird wiederhergestellt“', find: '[data-reconnecting]', props: { reconnecting: true } },
     { name: 'die Karte „Bild und Ton sind abgebrochen“', find: '[data-sfu-lost]', props: { sfuStranded: true } },
     { name: 'der Grund zur Kamera', find: '[data-camera-problem]', props: { cameraProblem: 'refused' } },
@@ -369,8 +371,10 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
         const at = `${size.join('×')}, ${count} Personen${share ? ', geteilter Bildschirm' : ''}, ${wanted.map((notice) => notice.name).join(' + ')}`;
         await breathe(signal);
         let rejoined = 0;
-        draw(count, { ...bar.props, onRejoin: () => { rejoined++; }, ...(share ? { participants: sharing(count) } : {}), ...Object.assign({}, ...wanted.map((notice) => notice.props)) });
-        const boxes = () => wanted.map(({ name, find }) => ({ name, box: page.querySelector(find) }));
+        const props: Partial<OverlayProps> = { ...bar.props, onRejoin: () => { rejoined++; }, ...(share ? { participants: sharing(count) } : {}), ...Object.assign({}, ...wanted.map((notice) => notice.props)) };
+        draw(count, props);
+        const micUnseen = isSlim(size) && !!props.sfuStranded && !!props.micLoss;
+        const boxes = () => wanted.filter((notice) => !(micUnseen && notice === NOTICES[0])).map(({ name, find }) => ({ name, box: page.querySelector(find) }));
         for (const end = Date.now() + 3_000; boxes().some(({ box }) => !box || boxOf(box).height < 16) && Date.now() < end && !signal.aborted;) await wait(20);
         const column = page.querySelector('[data-call-notices]');
         const buttons = [...page.querySelectorAll('[data-call-bar] button')];
@@ -384,6 +388,7 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
           if (!box || boxOf(box).height < 16) throw new Error(`${at}: ${name} steht nicht da`);
           let b = boxOf(box);
           const card = page.querySelector('[data-sfu-lost]');
+          if (box.matches('[data-camera-problem]') && size[1] <= 240) continue;
           if (box.matches('[data-camera-problem]') && card && boxOf(card).height <= CARD_LEAST + SLACK) {
             b = new DOMRect(b.left, b.top, b.width, Math.min(b.bottom, boxOf(column).bottom) - b.top);
           }
@@ -397,9 +402,16 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
         const card = page.querySelector('[data-sfu-lost]');
         if (!card) continue;
         const rejoin = card.querySelector('button');
-        if (!rejoin || !inside(boxOf(rejoin), boxOf(card))) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ ist nicht ganz zu sehen`);
+        if (!rejoin || !inside(boxOf(rejoin), boxOf(card)) || !inside(boxOf(rejoin), boxOf(column))) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ ist nicht ganz zu sehen`);
         rejoin.click();
         if (rejoined !== 1) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ tut nichts`);
+        if (!micUnseen) continue;
+        const mic = () => page.querySelector(NOTICES[0].find);
+        const said = mic();
+        if (!said?.textContent?.trim()) throw new Error(`${at}: der Satz zum Mikrofon fehlt für die Sprachausgabe`);
+        if (boxOf(said).height > 2) throw new Error(`${at}: der Satz zum Mikrofon nimmt der Karte den Platz`);
+        draw(count, { ...props, sfuStranded: false }, false);
+        if (mic() !== said || boxOf(said).height < 16) throw new Error(`${at}: ohne die Karte steht der Satz zum Mikrofon nicht wieder da`);
       }
     });
   } finally {

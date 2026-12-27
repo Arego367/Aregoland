@@ -33,9 +33,11 @@ interface CallProblemsProps {
   boxClassName: string;
   /** The box of the passing reasons alone, and whether a sentence that stays stands over it: gone, it leaves its room to the others. */
   passing?: 'alone' | 'beside';
+  /** 6945: something more important needs the room: the microphone's sentence stays for the screen reader only. */
+  micUnseen?: boolean;
 }
 
-export function CallProblems({ refusal = null, mic, camera, screen, callState, controlsShown, className, boxClassName, passing }: CallProblemsProps) {
+export function CallProblems({ refusal = null, mic, camera, screen, callState, controlsShown, className, boxClassName, passing, micUnseen = false }: CallProblemsProps) {
   const { t } = useTranslation();
   const cameraNow = useCallProblemShown(camera, callState, controlsShown);
   const screenNow = useCallProblemShown(screen, callState, controlsShown);
@@ -60,10 +62,10 @@ export function CallProblems({ refusal = null, mic, camera, screen, callState, c
         data-mic-problem={mic ?? undefined}
         data-camera-problem={camera ?? undefined}
         data-screen-problem={screen ?? undefined}
-        className={any ? cn('rounded-xl bg-surface px-3 py-1.5 shadow-lg', boxClassName) : undefined}
+        className={!any ? undefined : micUnseen && !refusal ? 'sr-only' : cn('rounded-xl bg-surface px-3 py-1.5 shadow-lg', boxClassName)}
       >
         <InlineError className="mt-0 py-0.5">{refusal}</InlineError>
-        <InlineError className="mt-0 py-0.5">{mic ? t(MIC_PROBLEM_TEXT[mic]) : null}</InlineError>
+        <div className={micUnseen ? 'sr-only' : undefined}><InlineError className="mt-0 py-0.5">{mic ? t(MIC_PROBLEM_TEXT[mic]) : null}</InlineError></div>
         <div className={aside(cameraNow)}><InlineError className="mt-0 py-0.5">{camera ? t(CAMERA_PROBLEM_TEXT[camera]) : null}</InlineError></div>
         <div className={aside(screenNow)}><InlineError className="mt-0 py-0.5">{screen ? t(SCREEN_PROBLEM_TEXT[screen]) : null}</InlineError></div>
       </div>

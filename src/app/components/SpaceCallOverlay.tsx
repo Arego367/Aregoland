@@ -781,7 +781,10 @@ export default function SpaceCallOverlay({
   /** The own small picture (`LocalPip`) is there. */
   const ownPip = isVideoCall && callState === 'active' && !splitPlan.ownField;
   // 6831: a sentence that stays takes the room below the header, and what follows stands under it.
-  const problemStays = !!callError || (!mutedHere && micGone !== null);
+  // 6945: in the lowest windows the card of the lost call needs that room for its button. While it
+  // stands nobody hears anybody, so the microphone's sentence is there for the screen reader only.
+  const micUnseen = slim && sfuStranded;
+  const problemStays = !!callError || (!mutedHere && micGone !== null && !micUnseen);
   // 6864: under a slim header the first notices' box holds its room, so what follows starts at 0.
   const belowHeader = slim ? (problemStays ? 'pt-2' : '') : problemStays ? 'pt-2 [@media(max-height:500px)]:pt-24' : 'pt-24';
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
@@ -945,11 +948,14 @@ export default function SpaceCallOverlay({
       <CallProblems
         refusal={callError}
         mic={mutedHere ? null : micGone}
+        micUnseen={micUnseen}
         camera={null}
         screen={null}
         callState={callState}
         controlsShown={controlsVisible || !isVideoCall}
-        className={cn('z-30', ownPip && 'ps-32', slim ? 'relative shrink-0 pt-[calc(2.75rem_+_env(safe-area-inset-top))]' : problemStays
+        // Beside it a long sentence needs twice the height: in a narrow window it takes the whole
+        // width while reconnecting stands under it, else that would not be whole above the bar.
+        className={cn('z-30', ownPip && 'ps-32', reconnecting && '[@media(max-width:360px)]:ps-4', slim ? 'relative shrink-0 pt-[calc(2.75rem_+_env(safe-area-inset-top))]' : problemStays
           ? 'relative shrink-0 pt-[calc(6rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
           : 'absolute top-24')}
         boxClassName={cn('max-w-md w-full', problemStays && !slim && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
@@ -985,7 +991,7 @@ export default function SpaceCallOverlay({
             beim Erscheinen stumm. */}
         <LiveRegion tone="polite" className="shrink-0 flex justify-center px-4">
           {reconnecting && (
-            <div data-reconnecting="" className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
+            <div data-reconnecting="" className={`flex items-center gap-2 rounded-full bg-warning px-4 ${slim ? 'py-1' : 'py-2'} text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse`}>
               <WifiOff size={16} aria-hidden="true" />
               <span>{t('spaceCall.reconnecting')}</span>
             </div>
@@ -1020,8 +1026,9 @@ export default function SpaceCallOverlay({
           screen={screenProblem}
           callState={callState}
           controlsShown={controlsVisible || !isVideoCall}
-          // Under the card it is past the own small picture's start place already.
-          className={cn('shrink-0', ownPip && !sfuStranded && 'ps-32')}
+          // Under the card it is past the own small picture's start place already; in a narrow
+          // window under a sentence that stays it would not fit above the bar beside it.
+          className={cn('shrink-0', ownPip && !sfuStranded && 'ps-32', problemStays && '[@media(max-width:360px)]:ps-4')}
           boxClassName="max-w-md w-full"
           passing={problemStays ? 'beside' : 'alone'}
         />
