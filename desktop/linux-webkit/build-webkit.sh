@@ -37,7 +37,7 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCHES. Five fixes on top of Ubuntu's source, in the heredocs below.
+# OUR PATCHES. Six fixes on top of Ubuntu's source, in the heredocs below.
 #
 # `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
@@ -109,6 +109,18 @@
 # (camera, line, shared screen) needs no wait: the next draw takes the newest frame.
 # A video file keeps it. Never seen with the compositor on (about 250 lines).
 #
+# `one-clock` (7127): a call recorded in the Linux app had sound only. Every kind of
+# track carries times of its own: the sound of an AudioContext counts from 0, a canvas and
+# a received picture from the computer's start (44 hours on the test machine). The
+# recorder's muxer writes the earliest first, so the picture never came. Now the recorder
+# moves each track onto the time since its first sample. The second fault was at its stop:
+# a flush cut the last fragment behind its header, the header then stood in the file twice
+# (31 of 31 files), and a file with a picture alone failed at its end („Failed to
+# decode"). Without the flush none in 142. Both tried 27.12 with the app's own
+# library and a preloaded stand-in. The length in the header stays wrong (the first
+# second): it is handed over before the end is known, the app puts it right
+# (src/app/lib/mp4-length.ts).
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -125,7 +137,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -135,7 +147,7 @@ LIB="$DEST/usr/lib/$ARCH_DIR"
 # `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
 # `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
 # `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842);
-# `live-no-wait`: the fifth (7068).
+# `live-no-wait`: the fifth (7068); `one-clock`: the sixth (7127).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -702,6 +714,134 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-live.log" 2>
      }
 PATCH
 log "patched (live-no-wait)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-clock.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-clock.log"; fail "our one-clock patch does not apply"; }
+--- a/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.cpp
++++ b/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.cpp
+@@ -218,10 +218,8 @@
+         return;
+     }
+ 
+-    GST_DEBUG_OBJECT(m_pipeline.get(), "Flushing");
+-    gst_element_send_event(m_pipeline.get(), gst_event_new_flush_start());
+-    gst_element_send_event(m_pipeline.get(), gst_event_new_flush_stop(FALSE));
+-
++    // Aregoland 7127: upstream flushes here. That cut the muxer's last fragment behind its
++    // header, which then stood in the file twice, and a player failed on it.
+     GST_DEBUG_OBJECT(m_pipeline.get(), "Emitting EOS event(s)");
+     if (!gst_element_send_event(m_pipeline.get(), gst_event_new_eos())) {
+         GST_WARNING_OBJECT(m_pipeline.get(), "EOS event wasn't handled");
+@@ -423,6 +421,7 @@
+ {
+     auto selectedTracks = MediaRecorderPrivate::selectTracks(stream());
+     auto* src = WEBKIT_MEDIA_STREAM_SRC(element);
++    webkitMediaStreamSrcStampByArrival(src);
+     if (RefPtr audioTrack = selectedTracks.audioTrack.get())
+         webkitMediaStreamSrcAddTrack(src, audioTrack.get());
+     if (RefPtr videoTrack = selectedTracks.videoTrack.get())
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
+@@ -390,7 +390,8 @@
+         }
+ 
+         m_hasPushedInitialSample = true;
+-        gst_app_src_push_sample(GST_APP_SRC(m_src.get()), sample.get());
++        auto stamped = stampedByArrival(sample);
++        gst_app_src_push_sample(GST_APP_SRC(m_src.get()), stamped.get());
+ 
+         updateStats(sample.get());
+     }
+@@ -571,6 +572,7 @@
+ 
+     void updateFirstVideoSampleSeenFlag();
+     bool receivedAudioSampleBeforeVideo();
++    GRefPtr<GstSample> stampedByArrival(const GRefPtr<GstSample>&);
+ 
+     const GstStructure* stats() const { return m_stats.get(); }
+ 
+@@ -882,6 +884,8 @@
+     double m_totalAudioEnergy { 0 };
+     unsigned m_audioSamplesCountSinceLastTotalEnergyCalculation { 0 };
+     GUniquePtr<GstStructure> m_stats;
++    std::optional<GstClockTimeDiff> m_arrivalOffset;
++    GstClockTime m_stampedEnd { 0 };
+ };
+ 
+ struct _WebKitMediaStreamSrcPrivate {
+@@ -895,6 +899,9 @@
+     Atomic<unsigned> videoPadCounter;
+     unsigned groupId;
+     bool firstVideoSampleSeen { false };
++    bool stampByArrival { false };
++    Lock firstArrivalLock;
++    std::optional<GstClockTime> firstArrival WTF_GUARDED_BY_LOCK(firstArrivalLock);
+ };
+ 
+ enum {
+@@ -931,6 +938,51 @@
+     return false;
+ }
+ 
++// Aregoland 7127: every kind of track is stamped by a clock of its own (Web Audio from 0, a
++// canvas and a received picture by the system clock). A recorder that puts two of them into
++// one file wrote the earlier one only. So each track is moved onto the time since the
++// recording's first sample, and keeps its own spacing unless it falls out of step.
++GRefPtr<GstSample> InternalSource::stampedByArrival(const GRefPtr<GstSample>& sample)
++{
++    auto parent = m_parent.get();
++    auto buffer = gst_sample_get_buffer(sample.get());
++    if (!parent || !buffer || !GST_BUFFER_PTS_IS_VALID(buffer))
++        return sample;
++
++    auto priv = WEBKIT_MEDIA_STREAM_SRC_CAST(parent.get())->priv;
++    if (!priv->stampByArrival)
++        return sample;
++
++    auto clock = adoptGRef(gst_system_clock_obtain());
++    auto arrival = gst_clock_get_time(clock.get());
++    {
++        Locker locker { priv->firstArrivalLock };
++        if (!priv->firstArrival) {
++            GST_DEBUG_OBJECT(parent.get(), "AREGOLAND-ONE-CLOCK");
++            priv->firstArrival = arrival;
++        }
++        arrival -= *priv->firstArrival;
++    }
++
++    static constexpr GstClockTimeDiff s_outOfStep = 200 * GST_MSECOND;
++    auto presentationTime = static_cast<GstClockTimeDiff>(GST_BUFFER_PTS(buffer));
++    if (!m_arrivalOffset || std::abs(presentationTime + *m_arrivalOffset - static_cast<GstClockTimeDiff>(arrival)) > s_outOfStep)
++        m_arrivalOffset = static_cast<GstClockTimeDiff>(std::max(arrival, m_stampedEnd)) - presentationTime;
++
++    // The same buffer may be on its way to a player or a line, so only a copy is changed.
++    auto stamped = adoptGRef(gst_buffer_copy(buffer));
++    GST_BUFFER_PTS(stamped.get()) = presentationTime + *m_arrivalOffset;
++    if (GST_BUFFER_DTS_IS_VALID(buffer))
++        GST_BUFFER_DTS(stamped.get()) = GST_BUFFER_DTS(buffer) + *m_arrivalOffset;
++    m_stampedEnd = GST_BUFFER_PTS(stamped.get()) + (GST_BUFFER_DURATION_IS_VALID(buffer) ? GST_BUFFER_DURATION(buffer) : 0);
++    return adoptGRef(gst_sample_new(stamped.get(), gst_sample_get_caps(sample.get()), nullptr, nullptr));
++}
++
++void webkitMediaStreamSrcStampByArrival(WebKitMediaStreamSrc* self)
++{
++    self->priv->stampByArrival = true;
++}
++
+ void WebKitMediaStreamObserver::activeStatusChanged()
+ {
+     auto src = m_src.get();
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.h
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.h
+@@ -54,6 +54,7 @@
+ GstElement* webkitMediaStreamSrcNew();
+ void webkitMediaStreamSrcSetStream(WebKitMediaStreamSrc*, WebCore::MediaStreamPrivate*, bool isVideoPlayer);
+ void webkitMediaStreamSrcAddTrack(WebKitMediaStreamSrc*, WebCore::MediaStreamTrackPrivate*, bool consumerIsVideoPlayer = false);
++void webkitMediaStreamSrcStampByArrival(WebKitMediaStreamSrc*);
+ void webkitMediaStreamSrcReplaceTrack(WebKitMediaStreamSrc*, WTF::RefPtr<WebCore::MediaStreamTrackPrivate>&&);
+ void webkitMediaStreamSrcConfigureAudioTracks(WebKitMediaStreamSrc*, float volume, bool isMuted, bool isPlaying);
+ bool webkitMediaStreamSrcSignalEndOfStream(WebKitMediaStreamSrc*);
+PATCH
+log "patched (one-clock)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.

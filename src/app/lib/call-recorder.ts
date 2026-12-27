@@ -9,6 +9,7 @@
  * picture drawn here. Without a picture over there the file shows black, as the
  * call window drops the last picture too.
  */
+import { withMp4Length } from '@/app/lib/mp4-length';
 
 const MIME_TYPE = typeof MediaRecorder !== 'undefined'
   ? MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
@@ -196,6 +197,8 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
   let recorder: MediaRecorder | null = null;
   let picture: ReturnType<typeof drawnTrack> | null = null;
   let stopped = false;
+  let startedAt = 0;
+  let endedAt = 0;
   const failed = () => { if (!stopped) onFail?.(); };
   const started = (async () => {
     const shape = withPicture ? await shapeOf(livePicture(current)) : null;
@@ -204,8 +207,10 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
     recorder = new MediaRecorder(new MediaStream([...mix.stream.getAudioTracks(), ...(picture ? [picture.track] : [])]), { mimeType: MIME_TYPE });
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     recorder.onerror = failed;
-    recorder.onstop = failed;
+    // It can end by itself: the length counts to here, not to the later `stop`.
+    recorder.onstop = () => { endedAt = performance.now(); failed(); };
     recorder.start(1000);
+    startedAt = performance.now();
   })();
   started.catch(failed);
 
@@ -217,13 +222,16 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
         await started;
         const r = recorder;
         if (r && r.state !== 'inactive') {
+          endedAt = performance.now();
           await new Promise<void>((done) => { r.onstop = () => done(); r.stop(); });
         }
       } finally {
         picture?.stop();
         void ctx.close();
       }
-      return chunks.length ? new Blob(chunks, { type: MIME_TYPE }) : null;
+      if (!chunks.length) return null;
+      const file = new Blob(chunks, { type: MIME_TYPE });
+      return MIME_TYPE.includes('mp4') ? withMp4Length(file, (endedAt - startedAt) / 1000) : file;
     },
   };
 }
