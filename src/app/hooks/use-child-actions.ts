@@ -3,7 +3,7 @@ import { wireName } from "@/app/lib/shareable-name";
 import { saveContact, loadContacts, removeContact, updateContactDisplayName } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { deriveRoomId } from "@/app/auth/share";
-import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, setKindStatus, setVerwalterConfirmed, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, normalizeAlId, setKindStatus, setVerwalterConfirmed, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
@@ -1736,6 +1736,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       childId,
       fromDeviceId: fromId,
       fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
+      ...(normalizeAlId(msg.from_al_id) ? { fromAlId: normalizeAlId(msg.from_al_id)! } : {}), // 6958
       fromPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind,
@@ -1776,6 +1777,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // dauerhaft als Kontakt-Name in der Liste. Hier ist sie der letzte
       // Ausweg, damit die Zeile überhaupt jemanden benennt.
       fromDisplayName: typeof msg.from_display_name === 'string' && msg.from_display_name ? msg.from_display_name : fromId,
+      ...(normalizeAlId(msg.from_al_id) ? { fromAlId: normalizeAlId(msg.from_al_id)! } : {}), // 6958
       fromPublicKeyJwk: (msg.from_public_key_jwk && typeof msg.from_public_key_jwk === 'object')
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind: 'connect',

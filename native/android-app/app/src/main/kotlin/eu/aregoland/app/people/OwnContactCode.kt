@@ -6,6 +6,7 @@ import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
@@ -144,12 +145,16 @@ class OwnContactCode(
         val n = ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         val text = core.ask(
             CARD_PEOPLE, "pairing",
-            JSONObject().put("q", "payload").put("deviceId", identity.deviceId).put("name", name).put("publicKeyJwk", identity.publicKeyJwk)
+            JSONObject().put("q", "payload").put("deviceId", identity.deviceId).put("name", name).put("nickname", nickname() ?: JSONObject.NULL).put("publicKeyJwk", identity.publicKeyJwk)
                 .put("alId", alId ?: JSONObject.NULL).put("personal", personal).put("now", now).put("n", n),
         ) as String
         // The core's payload lasts a day (a sent request); a code's lasts five minutes — the members keep their order.
         return EXP.replaceFirst(text, "\"exp\":${now + TTL_MS}")
     }
+
+    /** 6958: my profile's nickname — a person who set no other name introduces itself with it. */
+    private fun nickname(): String? =
+        runCatching { core.local(MyCode.PROFILE_KEY)?.let(::JSONObject)?.opt("nickname") as? String }.getOrNull()
 
     /** The stored identity's name (`loadIdentity().displayName`). */
     private fun storedName(): String {

@@ -39,7 +39,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl, ContactSharePayload } from "@/app/auth/share";
+import { createSharePayload, ownAskedName, encodePayload, serverVisiblePayload, sentPayloadTtl, ContactSharePayload } from "@/app/auth/share";
 import { contactRemovedAt, loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
@@ -911,7 +911,7 @@ export async function sendContactShare(
       const sealedContent = pairingAsk<string>({
         q: "shareSealed",
         personal: profileFieldsVisibleTo({ kind: "contact", deviceId: targetDeviceId }).has("personal"),
-        name: JSON.stringify(identity.displayName),
+        name: JSON.stringify(ownAskedName(identity.displayName)),
         recId: recommended.deviceId,
         recName: JSON.stringify(recommended.displayName),
         recKey: JSON.stringify(recKey ?? null),

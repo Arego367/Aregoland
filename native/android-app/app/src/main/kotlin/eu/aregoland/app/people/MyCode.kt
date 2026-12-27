@@ -50,7 +50,7 @@ class MyCode(private val core: AppCore, val code: OwnContactCode) {
 
     private fun isDeviceId(id: String): Boolean = core.ask(CARD_PEOPLE, "small", JSONObject().put("q", "isDeviceId").put("id", id)) == true
 
-    private companion object {
+    internal companion object {
         const val PROFILE_KEY = "aregoland_profile"
     }
 }

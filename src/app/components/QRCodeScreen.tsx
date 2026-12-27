@@ -647,7 +647,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
                         </div>
                         <div className="font-bold text-lg text-icon-pink">{t('childLock.contactAskedTitle')}</div>
-                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
+                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scanResult.payload.al_id })}</div>
                         <p className="text-sm text-fg-muted leading-relaxed">{t('childLock.contactAskedDesc')}</p>
                         <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                           {t('qrScreen.scanAnother')}
@@ -662,7 +662,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <UserPlus size={28} className="text-accent" />
                         </div>
                         <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
-                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
+                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scanResult.payload.al_id })}</div>
                         {contactPairingWarning && (
                           // Kommt oft erst NACH der Karte (Sym-Pairing antwortet später); der
                           // stehende Rahmen oben sagt auch das Nachrücken an — keine zweite Region.
@@ -814,10 +814,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold">
-                          {(resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })[0] ?? "").toUpperCase()}
+                          {(resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scanResult.payload.al_id })[0] ?? "").toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-lg">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
+                          <div className="font-bold text-lg">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scanResult.payload.al_id })}</div>
                           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die
                               interne Geräte-ID. Ältere Clients senden keine al_id im
                               QR-Payload — dann Platzhalter statt Geräte-ID.
@@ -833,7 +833,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                             const scannedAlId = normalizeAlId(scanResult.payload.al_id);
                             return (
                               <>
-                                <div className={`text-sm text-fg-muted break-all ${scannedAlId ? 'font-mono' : ''}`}>{scannedAlId ?? t('profile.alIdUnknown')}</div>
+                                {!(scannedAlId && scannedAlId === resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scannedAlId })) && <div className={`text-sm text-fg-muted break-all ${scannedAlId ? 'font-mono' : ''}`}>{scannedAlId ?? t('profile.alIdUnknown')}</div>}
                                 {scannedAlId && <div className="text-xs text-fg-muted">{t('qrScreen.alIdClaimed')}</div>}
                               </>
                             );

@@ -73,6 +73,8 @@ export function sendGuardianRelay(payload: Record<string, unknown>): GuardianRel
 export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;
   fromDisplayName: ShareableName;
+  /** 6958: the AL-ID the request brought; the guardian's card shows it when there is no name. */
+  fromAlId?: string;
   fromPublicKeyJwk?: JsonWebKey;
   kind: "message" | "call" | "connect";
   preview?: string;
@@ -102,6 +104,7 @@ export function forwardStrangerRequestToGuardians(req: {
 export function requestContactApproval(req: {
   fromDeviceId: string;
   fromDisplayName: ShareableName;
+  fromAlId?: string;
   fromPublicKeyJwk?: JsonWebKey;
   fromGroup?: boolean;
   /** The group the child asked from, by name — sealed to the guardians like the rest. */

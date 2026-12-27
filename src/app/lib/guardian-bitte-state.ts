@@ -90,7 +90,7 @@ export function askGuardiansForContact(req: {
   // 2786e: the AL-ID comes from the scanned QR — kept only in the shape an
   // AL-ID has, else not at all (the row then shows the name alone).
   const alId = normalizeAlId(req.alId);
-  const sent = requestContactApproval(req);
+  const sent = requestContactApproval({ ...req, ...(alId ? { fromAlId: alId } : {}) });
   const plan = bittePlan({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName, alId, sent, waits: guardianRelayWaits(sent) });
   if (!plan.record) return sent;
   const relayId = plan.relayless ? "" : (currentGuardianRelay(plan.payload)?.relayId ?? "");

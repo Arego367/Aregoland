@@ -154,7 +154,7 @@ export interface MenschenGathered {
 /** What only the web can answer while the list is built: names, a preview, hidden identities. */
 export interface MenschenAsk {
   name(id: string): string;
-  requestName(req: { deviceId: string; displayName?: string }): string;
+  requestName(req: { deviceId: string; displayName?: string; alId?: string }): string;
   sharePreview(from: { deviceId: string; displayName?: string }): string;
   hidden(id: string): boolean;
 }
@@ -252,7 +252,7 @@ export function buildMenschenFrom(g: MenschenGathered, ask: MenschenAsk): Mensch
     });
     if (typeof r === "string") return JSON.parse(r) as MenschenEntry[];
     for (const id of r.need.names) answers.names.push([id, ask.name(id)]);
-    for (const q of r.need.requests) answers.requests.push([q, ask.requestName(JSON.parse(q) as { deviceId: string; displayName?: string })]);
+    for (const q of r.need.requests) answers.requests.push([q, ask.requestName(JSON.parse(q) as { deviceId: string; displayName?: string; alId?: string })]);
     for (const q of r.need.previews) answers.previews.push([q, ask.sharePreview(JSON.parse(q) as { deviceId: string; displayName?: string })]);
     if (r.need.hidden.length) answers.hidden = r.need.hidden.filter((id) => ask.hidden(id));
   }

@@ -57,14 +57,16 @@ class NameFacts(private val core: AppCore) {
     }
 
     /** `resolveKnownContactRequestName`: a request's name, or null. */
-    fun requestKnown(id: String, displayName: String?): String? {
+    fun requestKnown(id: String, displayName: String?, alId: String? = null): String? {
         val a = JSONObject().put("id", id)
         if (displayName != null) a.put("displayName", displayName)
+        // 6958: the AL-ID the request brought names a person nothing else names.
+        ShortCodeRedeem.normalizeAlId(alId)?.let { a.put("alId", it) }
         return names("requestKnown", a, id) as? String
     }
 
     /** `resolveContactRequestName`. */
-    fun requestName(id: String, displayName: String?, unknown: String): String = requestKnown(id, displayName) ?: unknown
+    fun requestName(id: String, displayName: String?, unknown: String, alId: String? = null): String = requestKnown(id, displayName, alId) ?: unknown
 
     /** One question of card 0 part `names`, asked again with the facts it needs about device [id]. */
     internal fun names(q: String, a: JSONObject, id: String): Any? {

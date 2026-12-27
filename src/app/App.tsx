@@ -2397,6 +2397,8 @@ export default function App() {
       displayName: req.displayName,
       publicKeyJwk: req.publicKeyJwk,
       addedAt: new Date().toISOString(),
+      // 6958: without a name the contact is called by the AL-ID the request brought.
+      ...(req.alId ? { alId: req.alId } : {}),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
       // 1559: nur den BEWIESENEN. Die Anfrage hat den Anker ungeprüft
       // aufgehoben; gebunden wird er erst hier, also wird er auch erst hier
@@ -2551,7 +2553,10 @@ export default function App() {
     // und das wird hier gesagt, statt „gesendet" zu melden (P14, P16).
     setContactShareResult({ text: hatSchluessel
       ? i18n.t('contactRequest.sentToast')
-      : i18n.t('contactShare.noKeyToast', { from: share.fromDisplayName, name: share.recommendedDisplayName }) });
+      : i18n.t('contactShare.noKeyToast', {
+        from: resolvePeerLabel(share.fromDeviceId, share.fromDisplayName),
+        name: resolveContactRequestName({ deviceId: share.recommendedDeviceId, displayName: share.recommendedDisplayName, alId: share.recommendedAlId }),
+      }) });
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.

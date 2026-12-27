@@ -32,6 +32,7 @@
 
 import i18n from "@/i18n/i18n";
 import { loadContacts } from "@/app/auth/contacts";
+import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { isOwnIdentityDevice, ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -70,17 +71,19 @@ export function claimContactAddedNotice(deviceId: string, furtherId?: string | n
  * The notice itself: toast + system notification, gated by the contact switch
  * and quiet mode. Call only after the contact is saved, for a frame whose
  * claim was due; of overlapping copies the first one announces (3347i).
+ * `name` is the sent one and may be empty: the person is then called by what
+ * this device knows, else by the AL-ID that came along (`opts.alId`, 6958).
  */
 export function showContactAddedNotice(
   deviceId: string,
   name: string,
   setToast: (toast: AppToastInfo | null) => void,
-  opts: { systemNotification?: boolean; furtherId?: string | null } = {},
+  opts: { systemNotification?: boolean; furtherId?: string | null; alId?: string | null } = {},
 ): void {
   if (!peopleAct<boolean>("added", { op: "announce", deviceId, furtherId: opts.furtherId ?? null })) return;
   const decision = decideNotif("contact", { senderDeviceId: deviceId });
   if (!decision.show) return;
-  const text = i18n.t("contactRequest.nowContactToast", { name });
+  const text = i18n.t("contactRequest.nowContactToast", { name: resolveContactRequestName({ deviceId, displayName: name, alId: opts.alId }) });
   setToast({
     text,
     type: "info",

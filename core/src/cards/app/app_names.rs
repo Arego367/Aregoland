@@ -20,7 +20,8 @@
 //!   the wire's name → the group's roster → AL-ID → „Unbekannt"), a peer's
 //!   name from a snapshot (`peerName`, 961/3336), a member's shareable name
 //!   (`memberShareable`, 3301dr), a peer's label (`peerLabel`, 2837e), the
-//!   AL-ID (`contactAlId`, 439j), a request's name (`requestKnown`, 363z),
+//!   AL-ID (`contactAlId`, 439j), a request's name (`requestKnown`, 363z;
+//!   6958: with nothing else known the AL-ID the request itself brought),
 //!   the contact detail's name (`detailName`, 442/4133, 4477t);
 //! * **rooms** (`peerFromRoom`; `canonicalRoom`, 506/4703w: the proven
 //!   person index first, then the device rosters);
@@ -62,6 +63,9 @@ impl From<CoreError> for Stop {
 }
 
 type R<T> = Result<T, Stop>;
+
+/// The longest AL-ID, in UTF-16 units (`AL_ID_SHAPE`, identity.ts).
+const AL_ID_MAX: usize = 37;
 
 /// The facts read together: what the cascade reads up to the contact, then the rest; the
 /// child lock's two gates; the roster and learned names; the own name and AL-ID.
@@ -450,7 +454,16 @@ fn answer(q: &str, a: &Jv) -> R<Jv> {
                     return Ok(s(&t[..t.len().min(100)]));
                 }
             }
-            known(&id, true, &f)?
+            let local = known(&id, true, &f)?;
+            if local.truthy() {
+                return Ok(local);
+            }
+            // 6958: the AL-ID the request brought — the sender's own word like its name, so
+            // whatever this device knows goes first. Its shape is the caller's (`normalizeAlId`).
+            match a.get("alId") {
+                Some(Jv::Str(u)) if !trim(u).is_empty() && trim(u).len() <= AL_ID_MAX && !is_device_id(trim(u)) => s(trim(u)),
+                _ => local,
+            }
         }
         "peerFromRoom" => peer_from_room(&text_of(a.get("room"))?, a.get("me")),
         "canonicalRoom" => {

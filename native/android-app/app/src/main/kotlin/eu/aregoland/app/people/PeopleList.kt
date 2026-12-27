@@ -307,7 +307,7 @@ class PeopleList(
             need.getJSONArray("names").forEachText { id -> named.put(JSONArray().put(id).put(rowName(id))) }
             need.getJSONArray("requests").forEachText { req ->
                 val o = JSONObject(req)
-                val shown = names.requestName(o.getString("deviceId"), o.opt("displayName") as? String, texts.unknown)
+                val shown = names.requestName(o.getString("deviceId"), o.opt("displayName") as? String, texts.unknown, o.opt("alId") as? String)
                 requests.put(JSONArray().put(req).put(shown))
             }
             // 6328: the recommender named with the label the recommendation's dialog uses.

@@ -8,6 +8,7 @@ import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
@@ -402,7 +403,7 @@ class PairingSend(
         val sealed = try {
             val content = people(
                 "pairing",
-                JSONObject().put("q", "shareSealed").put("personal", personalVisibleTo(target)).put("name", JSONObject.quote(storedName()))
+                JSONObject().put("q", "shareSealed").put("personal", personalVisibleTo(target)).put("name", JSONObject.quote(askedName()))
                     .put("recId", recId).put("recName", JSONObject.quote(recName)).put("recKey", recKey?.toString() ?: "null")
                     .put("recAlId", savedContact(recId)?.opt("alId")?.orNull() ?: JSONObject.NULL)
                     // 6473n: what the recommended person opens with, as this device keeps it.
@@ -499,10 +500,18 @@ class PairingSend(
         val n = ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }
         return people(
             "pairing",
-            JSONObject().put("q", "payload").put("deviceId", identity.deviceId).put("name", name).put("publicKeyJwk", identity.publicKeyJwk)
+            JSONObject().put("q", "payload").put("deviceId", identity.deviceId).put("name", name).put("nickname", nickname() ?: JSONObject.NULL).put("publicKeyJwk", identity.publicKeyJwk)
                 .put("alId", alId ?: JSONObject.NULL).put("personal", personal).put("now", now).put("n", n),
         ) as String
     }
+
+    /** `ownAskedName`: the stored name, else the nickname (card 4 `pairing` `askedName`). */
+    private fun askedName(): String =
+        people("pairing", JSONObject().put("q", "askedName").put("name", storedName()).put("nickname", nickname() ?: JSONObject.NULL)) as String
+
+    /** 6958: my profile's nickname — a person who set no other name introduces itself with it. */
+    private fun nickname(): String? =
+        runCatching { core.local(MyCode.PROFILE_KEY)?.let(::JSONObject)?.opt("nickname") as? String }.getOrNull()
 
     /** The stored identity's name (`loadIdentity().displayName`). */
     private fun storedName(): String {

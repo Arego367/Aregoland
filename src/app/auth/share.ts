@@ -38,6 +38,7 @@ import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/acco
 import { getSessionToken } from '@/app/auth/session-token';
 import { isFieldVisibleTo, NEW_CONTACT_CATEGORIES } from '@/app/lib/privacy-visibility';
 import { peopleAsk } from '@/app/lib/core/people-core';
+import { readLocal } from '@/app/lib/local-store';
 // 1859: `pairing-offers` is loaded at the call, not here — it reads the outbox
 // lifetime, and the outbox chain leads back to this file (a static import made
 // `contact-outbox` evaluate before `delivery-pipeline` had its constants).
@@ -208,6 +209,17 @@ function randomHex(bytes: number): string {
     .join('');
 }
 
+/**
+ * 6958: the name I introduce myself with where nobody knows me yet: `name` (the
+ * identity's first and last name), else my profile's nickname. The core's
+ * (`pairing` `askedName`), the same order as the shared profile's.
+ */
+export function ownAskedName(name: string, profile: string | null = readLocal('aregoland_profile')): string {
+  let nickname: unknown;
+  try { nickname = (JSON.parse(profile ?? '{}') as { nickname?: unknown } | null)?.nickname; } catch { /* no profile */ }
+  return peopleAsk<string>('pairing', { q: 'askedName', name: name ?? '', ...(typeof nickname === 'string' ? { nickname } : {}) });
+}
+
 /** Erstellt ein frisches Share-Payload für den eigenen Kontakt */
 export function createSharePayload(
   identity: UserIdentity,
@@ -253,7 +265,7 @@ export function createSharePayload(
   // nicht mit; der Empfänger löst über das spätere geteilte Profil auf, das je
   // Empfänger gefiltert ist (`buildMyProfileShare`).
   const personalOpen = isFieldVisibleTo('personal', NEW_CONTACT_CATEGORIES);
-  const shareName = !personalOpen || isDeviceId(identity.displayName) ? '' : identity.displayName;
+  const shareName = personalOpen ? ownAskedName(identity.displayName) : '';
   return {
     v: 1,
     deviceId: identity.deviceId,

@@ -140,7 +140,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       }
       // Not through yet, but queued: it goes out by itself.
       if (!sent.ok && !getContactOutboxForTarget(payload.deviceId).some((i) => i.kind === 'contact-request')) {
-        setError(t('spaces.insertContactFailed', { name: resolveContactRequestName(payload) }));
+        setError(t('spaces.insertContactFailed', { name: resolveContactRequestName({ ...payload, alId: payload.al_id }) }));
         return;
       }
       markNonceUsed(payload.n);
@@ -183,7 +183,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
               <AlertDialogTitle className="text-xl font-bold text-accent">
                 {t(done === 'sent' ? 'contactRequest.sentToast' : 'addContact.contactAdded')}
               </AlertDialogTitle>
-              <p className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName })}</p>
+              <p className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName, alId: payload.al_id })}</p>
               <Button variant="secondary" block onClick={close}>{t('common.done')}</Button>
             </div>
           ) : (
@@ -191,15 +191,15 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
               <div className="flex flex-col items-center text-center space-y-3">
                 <div className="w-20 h-20 rounded-full bg-icon-blue-solid text-white flex items-center justify-center">
                   <span className="text-2xl font-bold select-none" aria-hidden="true">
-                    {initial(resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName }))}
+                    {initial(resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName, alId: payload.al_id }))}
                   </span>
                 </div>
                 <div>
                   <AlertDialogTitle className="text-xl font-bold text-fg">
-                    {resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName })}
+                    {resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName, alId: payload.al_id })}
                   </AlertDialogTitle>
                   {/* 0.1.60: bei einem Fremden lädt nichts nach — „AL-ID unbekannt" (P16). */}
-                  <p className={`text-sm text-fg-muted mt-1 break-all ${payload.al_id ? 'font-mono' : ''}`}>{payload.al_id ?? t('profile.alIdUnknown')}</p>
+                  {!(payload.al_id && payload.al_id === resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName, alId: payload.al_id })) && <p className={`text-sm text-fg-muted mt-1 break-all ${payload.al_id ? 'font-mono' : ''}`}>{payload.al_id ?? t('profile.alIdUnknown')}</p>}
                 </div>
               </div>
 

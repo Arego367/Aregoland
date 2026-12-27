@@ -3847,10 +3847,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   // Platzhalter wie einen Namen aussehen. Was die Zeilen
                   // auseinanderhaelt, ist nicht der Name: beide Knoepfe sitzen IN
                   // der Zeile, dazu Kind, Art, Vorschau und Datum.
-                  const knownName = resolveKnownContactRequestName({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName });
+                  const knownName = resolveKnownContactRequestName({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName, alId: req.fromAlId });
                   const fromName = knownName ?? t('menschen.unknownLabel');
                   const initial = knownName ? knownName[0].toUpperCase() : '?';
-                  const fromAlId = resolveContactAlId(req.fromDeviceId);
+                  const fromAlId = resolveContactAlId(req.fromDeviceId) ?? req.fromAlId;
                   // 987a: Ab FSK 12 entscheidet das Kind selbst über seine Kontakte.
                   // Ab 12 kommen Anfragen gar nicht mehr hierher (2943ah/2943ai);
                   // eine ältere, die noch liegt, kann der Verwalter nicht mehr
@@ -3881,7 +3881,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               Known contacts show their AL-ID; for anyone else the
                               line is left out — „AL-ID unbekannt" gave the
                               guardian nothing to act on. */}
-                          {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
+                          {fromAlId && fromAlId !== fromName && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
                           <ParentInboxReason req={req} childName={childName} />
                           {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>

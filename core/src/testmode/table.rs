@@ -122,6 +122,8 @@ pub const SCENARIOS: &[Row] = &[
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
     row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
     row("connection.two-device-request", "connection", &[], &["4.28", "4.36"], &["once", "accept", "leftover", "opens", "decline"], Some(6.0 * HOUR)),
+    // 6958: a request without a name is called by the AL-ID it brought — row, dialog, notice, guardian's card, after the yes (4.28, 4.9, 4.17); who set only a nickname sends it.
+    row("connection.nameless-request", "connection", &[], &["4.28", "4.9", "4.17"], &["order", "row", "dialog", "notice", "guardian", "nickname", "accept"], Some(24.0 * HOUR)),
     // 7101: a request and a recommendation sent while the receiver's app is closed outlast its house line, its pair room and a frozen inbox line, and arrive at the running app (4.36, 4.26, 4.28).
     row("connection.closed-receiver", "connection", &[], &["4.26", "4.28", "4.36"], &["closed", "frozen", "opened", "answers"], Some(6.0 * HOUR)),
     // 6660: a contact link asks — nobody stands in the list before the owner's yes, also with the owner offline at the tap; somebody I have stays (4.33, 4.17).

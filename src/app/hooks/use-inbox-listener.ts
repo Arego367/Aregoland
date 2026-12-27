@@ -8,7 +8,7 @@ import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, loadAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, applyServerChildStatus, requiresTouchToSign } from "@/app/auth/identity";
+import { normalizeAlId, getSigningKey, saveAlId, loadAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, applyServerChildStatus, requiresTouchToSign } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -207,7 +207,7 @@ import { type P2PManager, FILE_REFUSED_EVENT, PAIR_PEER_PRESENT_EVENT, PAIR_REFU
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
-import { ownAlIdAs, readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
+import { ownAlIdAs, readNotifSettings, resolveContactRequestName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey, healAskOutcome, lockedChildTakesPairingFrom } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
@@ -842,6 +842,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         forwardStrangerRequestToGuardians({
           fromDeviceId: p.deviceId,
           fromDisplayName: wireName(displayName),
+          ...(alId ? { fromAlId: alId } : {}),
           fromPublicKeyJwk: p.publicKeyJwk,
           kind: 'connect',
         }, Date.now(), accountKey);
@@ -893,7 +894,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
       // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
       // beim Antippen nichts).
-      const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
+      const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName, alId });
       const reqText = i18n.t('contactRequest.incomingToast', { name: reqName });
       // 3328k: with „Anfragen in der Meldung beantworten" on, the toast carries
       // Annehmen/Ablehnen (the host adds „Öffnen" for onClick, 0.1.20); off, a
@@ -4588,7 +4589,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
             let displayName = p.displayName;
-            let alId = p.al_id;
+            let alId = normalizeAlId(p.al_id) ?? undefined;
             // 1859: the proof of a redeemed code travels in the same sealed part.
             let pairingProofRaw: unknown = null;
             // 4936ax: a heal ask (`sendHealAsk`) — answered only by a side that still holds the sender.
@@ -4601,7 +4602,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown; seal_cert?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
-                if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
+                alId = normalizeAlId(parsed.al_id) ?? alId;
                 pairingProofRaw = parsed.pairing_proof;
                 healAsk = parsed.heal_ask === true;
                 if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
@@ -4698,7 +4699,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               manager.ensureFreshConnection(ridP);
               setContactsVersion((v) => v + 1);
               setChatListVersion((v) => v + 1);
-              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false, furtherId });
+              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false, furtherId, alId });
               return;
             }
             // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
@@ -4745,7 +4746,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             setChatListVersion((v) => v + 1);
 
             // 3328: once per person — see contact-added-notice.ts.
-            if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast);
+            if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { alId });
           })());
           return;
         }
@@ -4772,7 +4773,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               return;
             }
             let displayName = p.displayName;
-            let alId = p.al_id;
+            let alId = normalizeAlId(p.al_id) ?? undefined;
             const openingKey = getOpeningKey(identity);
             if (reqSealed && openingKey) {
               try {
@@ -4781,7 +4782,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 );
                 const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; seal_cert?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
-                if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
+                alId = normalizeAlId(parsed.al_id) ?? alId;
                 if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
               } catch { /* Klartext-Fallback */ }
             }
@@ -4903,10 +4904,15 @@ export function useInboxListener(args: InboxListenerArgs) {
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
 
-            setToast({ text: i18n.t('contactShare.incomingToast', { from: fromDisplayName, name: recName }), type: 'info' });
+            // 6958: neither name may stand empty — the labels the dialog uses.
+            const shareText = i18n.t('contactShare.incomingToast', {
+              from: resolvePeerLabel(from.deviceId, fromDisplayName),
+              name: resolveContactRequestName({ deviceId: recId, displayName: recName, alId: recAlId }),
+            });
+            setToast({ text: shareText, type: 'info' });
             if (readNotifSettings().push) {
               postAppNotification(i18n.t('contactShare.notificationTitle'), {
-                body: i18n.t('contactShare.incomingToast', { from: fromDisplayName, name: recName }),
+                body: shareText,
                 icon: '/favicon.ico',
                 tag: `aregoland-contact-share-${recId}`,
               }, { screen: 'contacts' });

@@ -357,6 +357,10 @@ fn build(cx: &Context, input: &Gathered, ans: &Answers) -> Result<Built, CoreErr
                 let mut o = Lit::new();
                 o.set("deviceId", req.get("deviceId").cloned());
                 o.set("displayName", req.get("displayName").cloned());
+                // 6958: a request without a name is called by the AL-ID it brought.
+                if let Some(al) = req.get("alId").filter(|a| js::truthy(Some(a))) {
+                    o.set("alId", Some(al.clone()));
+                }
                 js::lit_jv(&o).text()
             };
             let name = match ans.requests.iter().find(|(k, _)| *k == q) {

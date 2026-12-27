@@ -142,7 +142,9 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val unknown = label(R.string.menschen__unknownLabel)
-    val name = (found.payload.opt("displayName") as? String)?.trim()?.ifEmpty { null } ?: unknown
+    val name = (found.payload.opt("displayName") as? String)?.trim()?.ifEmpty { null }
+        // 6958: a code without a name is called by the AL-ID it carries.
+        ?: ShortCodeRedeem.normalizeAlId(found.payload.opt("al_id")) ?: unknown
     val alId = ShortCodeRedeem.normalizeAlId(found.payload.opt("al_id"))
     var adding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -204,7 +206,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
             }
             Column(Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
-                Text(
+                if (alId != name) Text(
                     alId ?: label(R.string.profile__alIdUnknown),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = if (alId != null) FontFamily.Monospace else null,

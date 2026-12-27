@@ -61,6 +61,8 @@ class GuardianRelay(
         /** `message`, `call` or `connect`. */
         val kind: String,
         val preview: String? = null,
+        /** The AL-ID the request brought (6958). */
+        val fromAlId: String? = null,
     )
 
     /**
@@ -132,6 +134,7 @@ class GuardianRelay(
     fun askForContact(deviceId: String, displayName: String, publicKeyJwk: JSONObject, alId: String?, now: Long = System.currentTimeMillis()): String {
         if (notes(JSONObject().put("q", "bitteFits").put("id", deviceId)) != true) return "refused"
         val req = JSONObject().put("fromDeviceId", deviceId).put("fromDisplayName", displayName).put("fromPublicKeyJwk", publicKeyJwk)
+        alId?.let { req.put("fromAlId", it) }
         val payload = JSONObject(inbox(false, JSONObject().put("q", "scan").put("req", req.toString())) as String)
         val sent = if (inbox(false, JSONObject().put("q", "gate").put("payload", payload.toString()).put("tier", tier())) != true) "silent" else queue(payload)
         if (sent == "stored") runCatching { onQueued?.invoke() }
@@ -313,6 +316,7 @@ class GuardianRelay(
         req.fromPublicKeyJwk?.let { o.put("fromPublicKeyJwk", it) }
         o.put("kind", req.kind)
         req.preview?.let { o.put("preview", it) }
+        req.fromAlId?.let { o.put("fromAlId", it) }
         return o
     }
 

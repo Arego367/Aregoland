@@ -365,7 +365,7 @@ private fun SuccessView(done: Done) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(done.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
-            Text(
+            if (done.alId != done.name) Text(
                 done.alId ?: label(R.string.profile__alIdUnknown),
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyMedium,

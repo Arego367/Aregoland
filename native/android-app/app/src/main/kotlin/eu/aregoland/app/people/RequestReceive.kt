@@ -139,7 +139,7 @@ class RequestReceive(
             if (house != null && dropRequest(from, house)) return note("dropped", from, "why=child-house")
             learnSenderSeal(core, p)
             val queued = relay?.let { r ->
-                runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect"), now, accountKey) }.getOrDefault(false)
+                runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect", fromAlId = alId), now, accountKey) }.getOrDefault(false)
             } ?: false
             return note("guardians", from, if (queued) "queued" else "not-queued")
         }
@@ -163,7 +163,7 @@ class RequestReceive(
         people("requests", JSONObject().put("op", "add").put("req", req.toString()))
         if (waiting) return note("stored", from, "again")
         note("stored", from, "new")
-        runCatching { notice(names.requestKnown(from, displayName)) }
+        runCatching { notice(names.requestKnown(from, displayName, alId)) }
     }
 
     /** 7091: whose request this is — a person held already, or one whose other device waits here ([RequestKin]). */

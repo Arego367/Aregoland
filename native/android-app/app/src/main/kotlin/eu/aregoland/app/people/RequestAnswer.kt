@@ -67,8 +67,9 @@ class RequestAnswer(
         val req = JSONTokener(text).nextValue() as? JSONObject ?: return null
         val deviceId = req.optString("deviceId")
         val shared = req.opt("displayName").orNull() as? String
-        val name = names.requestName(deviceId, shared, unknown)
-        return Shown(req, deviceId, name, PeopleRow.initials(name), req.optString("alId").ifEmpty { null })
+        val alId = req.optString("alId").ifEmpty { null }
+        val name = names.requestName(deviceId, shared, unknown, alId)
+        return Shown(req, deviceId, name, PeopleRow.initials(name), alId)
     }
 
     /** What an accept did: the name to say it with, and whether the pairing back reached the server already. */
@@ -82,10 +83,11 @@ class RequestAnswer(
     fun accept(req: JSONObject, unknown: String, now: Long = System.currentTimeMillis()): Accepted? {
         if (req.opt("identityId").orNull() != null) return null
         val id = req.optString("deviceId")
-        if (!addMutual(req, null, now)) return null
+        val alId = req.optString("alId").ifEmpty { null }
+        if (!addMutual(req, alId, now)) return null
         remove(req)
         val sent = pairBack(id, req, now)
-        return Accepted(names.requestName(id, req.opt("displayName").orNull() as? String, unknown), sent)
+        return Accepted(names.requestName(id, req.opt("displayName").orNull() as? String, unknown, alId), sent)
     }
 
     /**
@@ -99,7 +101,7 @@ class RequestAnswer(
         val id = share.optString("deviceId")
         if (!addMutual(share, alId, now)) return null
         val sent = pairBack(id, share, now)
-        return Accepted(names.requestName(id, share.opt("displayName").orNull() as? String, unknown), sent)
+        return Accepted(names.requestName(id, share.opt("displayName").orNull() as? String, unknown, alId), sent)
     }
 
     /**

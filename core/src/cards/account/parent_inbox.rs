@@ -459,6 +459,7 @@ fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
         ("childId", child.cloned()),
         ("fromDeviceId", from.cloned()),
         ("fromDisplayName", Some(cap_text(req.get("fromDisplayName")).unwrap_or(Jv::s("")))),
+        ("fromAlId", req.get("fromAlId").filter(|v| matches!(v, Jv::Str(_)) && v.truthy()).map(|v| relay_cap(Some(v), MAX_ID))),
         ("fromPublicKeyJwk", req.get("fromPublicKeyJwk").cloned()),
         ("kind", req.get("kind").cloned()),
         ("preview", cap_text(req.get("preview"))),
@@ -600,6 +601,13 @@ fn answer_in(cx: &Context, ask: &mut Ask, a: &Jv) -> Run<Value> {
     Ok(json!({ "stored": stored, "dropped": dropped }))
 }
 
+/// 6958: the AL-ID that came with the ask, for the guardian's card when the person has no name.
+fn set_al_id(o: &mut crate::js::JsObject<Jv>, req: &Jv) {
+    if let Some(v) = req.get("fromAlId").filter(|v| matches!(v, Jv::Str(_)) && v.truthy()) {
+        o.set("from_al_id", relay_cap(Some(v), MAX_ID));
+    }
+}
+
 pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     Ok(match q {
         Query::Requests => json!(Jv::Arr(list(cx, &keys::AREGOLAND_PARENT_INBOX)).text()),
@@ -632,6 +640,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             let mut full = stub.clone();
             full.set("from_display_name", relay_cap(r.get("fromDisplayName"), MAX_NAME));
             full.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
+            set_al_id(&mut full, &r);
             if r.get("kind").is_some_and(|k| k.is_str("message")) {
                 full.set("preview", relay_cap(r.get("preview"), MAX_NAME));
             }
@@ -644,6 +653,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("from_device_id", relay_cap(r.get("fromDeviceId"), MAX_ID));
             o.set("from_display_name", relay_cap(r.get("fromDisplayName"), MAX_NAME));
             o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
+            set_al_id(&mut o, &r);
             // 6660: asked from a group chat, nothing was scanned — the guardian's card must not say so.
             if r.get("fromGroup").is_some_and(Jv::truthy) {
                 o.set("from_group", Jv::Bool(true));

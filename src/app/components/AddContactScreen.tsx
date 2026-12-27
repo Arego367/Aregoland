@@ -193,14 +193,14 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           <CheckCircle2 size={48} className="text-accent" />
         </div>
         <div>
-          <h3 className="text-xl font-bold text-fg">{resolveContactRequestName({ deviceId: success.deviceId, displayName: success.displayName })}</h3>
+          <h3 className="text-xl font-bold text-fg">{resolveContactRequestName({ deviceId: success.deviceId, displayName: success.displayName, alId: success.alId })}</h3>
           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die interne
               Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID.
               1100e: `break-all` — eine AL-ID darf 32 Zeichen lang sein und hat
               keine Stelle, an der sie von selbst umbräche. */}
           {/* 0.1.60: „Wird geladen …" wäre bei einem Fremden unwahr — es lädt
               nichts nach (P16). `font-mono` gehört dem Bezeichner, nicht dem Platz. */}
-          <p className={`text-sm text-fg-muted mt-1 break-all ${success.alId ? 'font-mono' : ''}`}>{success.alId ?? t('profile.alIdUnknown')}</p>
+          {!(success.alId && success.alId === resolveContactRequestName({ deviceId: success.deviceId, displayName: success.displayName, alId: success.alId })) && <p className={`text-sm text-fg-muted mt-1 break-all ${success.alId ? 'font-mono' : ''}`}>{success.alId ?? t('profile.alIdUnknown')}</p>}
           {/* 2943 (H4): the AL-ID came with the code/link itself, nothing binds
               it to the key — same hint as on the scan screen (QRCodeScreen). */}
           {success.alId && <div className="text-xs text-fg-muted">{t('qrScreen.alIdClaimed')}</div>}

@@ -393,6 +393,7 @@ export function resolveContactAlId(deviceId: string): string | null {
 export function resolveContactRequestName(req: {
   deviceId: string;
   displayName?: string;
+  alId?: string | null;
 }): string {
   return resolveKnownContactRequestName(req) ?? unknownLabel();
 }
@@ -416,8 +417,10 @@ export function resolveContactRequestName(req: {
 export function resolveKnownContactRequestName(req: {
   deviceId: string;
   displayName?: string;
+  /** 6958: the AL-ID the request (code, link) brought — the name when nothing else names the person. */
+  alId?: string | null;
 }): string | null {
-  return namesAsk<string | null>("requestKnown", { id: req.deviceId, displayName: req.displayName }, deviceFacts(req.deviceId));
+  return namesAsk<string | null>("requestKnown", { id: req.deviceId, displayName: req.displayName, alId: normalizeAlId(req.alId) }, deviceFacts(req.deviceId));
 }
 
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */

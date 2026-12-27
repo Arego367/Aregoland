@@ -77,6 +77,8 @@ export interface PendingChildRequest {
   fromDeviceId: string;
   /** Anzeigename des Anfragenden (kann unverifiziert sein). */
   fromDisplayName: ShareableName;
+  /** The AL-ID that came with the ask (the person's own word), shown when there is no name. */
+  fromAlId?: string;
   /** Public-Key des Anfragenden — wird beim Annehmen als Kontakt am Kind gespeichert. */
   fromPublicKeyJwk?: JsonWebKey;
   /** Art der Anfrage: Nachricht, Anruf oder Kontakt-Verbindung (437). */

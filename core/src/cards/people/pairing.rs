@@ -103,11 +103,14 @@ pub enum Query {
     /// The 1:1 room of two devices (`deriveRoomId`; the delivery's pair room) —
     /// the native shell asks it for the chat row of an accepted request (4477as).
     Room { a: String, b: String },
+    /// The name I introduce myself with to somebody new ([`asked_name`]).
+    AskedName { name: String, nickname: Option<String> },
     /// The share payload I send (`createSharePayload` for the page's identity,
     /// 4477ba): `publicKeyJwk` JSON text; my name only when „personal" is open
     /// to a new contact and it is no device id (711, 2943 K2), the AL-ID only
     /// then; valid [`PAYLOAD_TTL_MS`] from `now`; `n` the caller's random hex.
-    Payload { device_id: String, name: String, public_key_jwk: String, al_id: Option<String>, personal: bool, now: f64, n: String },
+    /// `nickname`: the profile's, for a person who set no other name ([`asked_name`]).
+    Payload { device_id: String, name: String, nickname: Option<String>, public_key_jwk: String, al_id: Option<String>, personal: bool, now: f64, n: String },
 }
 
 fn flag(m: &mut Members, k: &str) -> Result<bool, String> {
@@ -163,8 +166,9 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")? },
         "online" => Query::Online { touch: flag(m, "touch")?, taken: flag(m, "taken")? },
         "room" => Query::Room { a: m.string("a")?, b: m.string("b")? },
+        "askedName" => Query::AskedName { name: m.string("name")?, nickname: opt_text(m, "nickname") },
         "payload" => Query::Payload {
-            device_id: m.string("deviceId")?, name: m.string("name")?, public_key_jwk: m.string("publicKeyJwk")?,
+            device_id: m.string("deviceId")?, name: m.string("name")?, nickname: opt_text(m, "nickname"), public_key_jwk: m.string("publicKeyJwk")?,
             al_id: opt_text(m, "alId"), personal: flag(m, "personal")?, now: m.number("now")?, n: m.string("n")?,
         },
         "redeliver" => Query::Redeliver { kind: m.string("kind")?, profile: flag(m, "profile")?, has_key: flag(m, "hasKey")?, has_recommended: flag(m, "hasRecommended")? },
@@ -271,10 +275,18 @@ pub fn seal_name(payload: &str, proof: Option<&str>) -> Result<String, CoreError
     Ok(Jv::Obj(o).text())
 }
 
+/// 6958: the name a request, a code or a link carries: the identity's (first
+/// and last name), else the profile's nickname — the same order as the shared
+/// profile (`buildMyProfileShare`, 711). A device id is no name; none: "".
+pub fn asked_name<'a>(name: &'a str, nickname: Option<&'a str>) -> &'a str {
+    let real = |n: &&str| !n.trim().is_empty() && !crate::formats::account::is_device_id(n);
+    Some(name).filter(real).or(nickname.filter(real)).unwrap_or("")
+}
+
 /// `createSharePayload` (page identity, no Signal bundle or account key —
 /// the caller has none yet): `{v, deviceId, displayName, publicKeyJwk, exp, n, al_id?}`.
-pub fn payload(device_id: &str, name: &str, public_key_jwk: &str, al_id: Option<&str>, personal: bool, now: f64, n: &str) -> Result<String, CoreError> {
-    let share_name = if !personal || crate::formats::account::is_device_id(name) { "" } else { name };
+pub fn payload(device_id: &str, name: &str, nickname: Option<&str>, public_key_jwk: &str, al_id: Option<&str>, personal: bool, now: f64, n: &str) -> Result<String, CoreError> {
+    let share_name = if personal { asked_name(name, nickname) } else { "" };
     let mut o = crate::js::JsObject::new();
     o.set("v", Jv::Num(1.0));
     o.set("deviceId", Jv::s(device_id));
@@ -390,7 +402,8 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             // An answer without the key leaves the mark for the next one.
             Some(_) => json!({ "take": learned, "drop": learned }),
         },
-        Query::Payload { device_id, name, public_key_jwk, al_id, personal, now, n } => json!(payload(&device_id, &name, &public_key_jwk, al_id.as_deref(), personal, now, &n)?),
+        Query::AskedName { name, nickname } => json!(asked_name(&name, nickname.as_deref())),
+        Query::Payload { device_id, name, nickname, public_key_jwk, al_id, personal, now, n } => json!(payload(&device_id, &name, nickname.as_deref(), &public_key_jwk, al_id.as_deref(), personal, now, &n)?),
         Query::Room { a, b } => json!(crate::transport::delivery::rule::pair_room(&a, &b)),
         Query::Redeliver { kind, has_key, has_recommended, .. } => match kind.as_str() {
             "sym-pairing" => json!({ "path": "sym", "passKey": true }),

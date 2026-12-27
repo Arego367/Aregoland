@@ -174,7 +174,8 @@ fun RequestDialog(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.semantics { heading() },
                         )
-                        Text(
+                        // 6958: without a name the title is the AL-ID; it does not stand there twice.
+                        if (shown.alId != shown.name) Text(
                             shown.alId ?: label(R.string.profile__alIdUnknown),
                             style = MaterialTheme.typography.bodyMedium,
                             color = c.textMuted,

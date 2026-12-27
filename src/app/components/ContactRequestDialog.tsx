@@ -109,8 +109,9 @@ export function ContactRequestDialog({
               <AlertDialogTitle className="text-xl font-bold text-fg">
                 {name}
               </AlertDialogTitle>
-              {/* 0.1.60: bei einem Fremden lädt nichts nach — „AL-ID unbekannt", nicht „Wird geladen …" (P16). */}
-              <p className={`text-sm text-fg-muted mt-1 break-all ${request.alId ? 'font-mono' : ''}`}>{request.alId ?? t('profile.alIdUnknown')}</p>
+              {/* 0.1.60: nothing loads for a stranger — „AL-ID unbekannt", never „Wird geladen …" (P16).
+                  6958: without a name the title is the AL-ID; it does not stand there twice. */}
+              {request.alId !== name && <p className={`text-sm text-fg-muted mt-1 break-all ${request.alId ? 'font-mono' : ''}`}>{request.alId ?? t('profile.alIdUnknown')}</p>}
             </div>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactRequest.body', { name })}
