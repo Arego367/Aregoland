@@ -139,6 +139,11 @@ export async function publishSiteToNodes(spaceId: string): Promise<number> {
 /** 7027: nodes this app start gave the page to when they took the house state (`<house>|<node>`). */
 const siteGiven = new Set<string>();
 
+/** The scenario `house.web-events`: this house's nodes count as new again. */
+export function forgetSiteGiven(spaceId: string): void {
+  for (const key of [...siteGiven]) if (key.startsWith(`${spaceId}|`)) siteGiven.delete(key);
+}
+
 /**
  * 7027: the page for nodes that just took the house state — so they are online.
  * A node asks for the page only once it had one (it knows the founder's devices

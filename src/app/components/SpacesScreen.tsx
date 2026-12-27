@@ -75,7 +75,7 @@ import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
 import CalendarFeedSection from "./spaces/CalendarFeedSection";
-import { fetchSiteBlocks, type SiteBlockPayload } from "@/app/lib/space-site-publish";
+import { fetchSiteBlocks, imprintComplete, mergedImprint, type SiteBlockPayload } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -15466,6 +15466,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <CalendarFeedSection
                       spaceId={selectedSpace.id}
                       termineAn={!!siteBlocks.termine?.enabled}
+                      impressumDa={imprintComplete(mergedImprint(siteBlocks.impressum?.payload, siteImpressum))}
                       onZuKnoten={() => toggleSection("nodes")}
                       onZuWebseite={() => toggleSection("website")}
                     />

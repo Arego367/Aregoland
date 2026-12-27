@@ -219,6 +219,28 @@ export async function publishSiteBlock(
   return out.answer;
 }
 
+/**
+ * What stands in the Impressum: the founder's own block, an empty field filled
+ * from the snapshot taken over from the old address request (1435).
+ */
+export function mergedImprint(own: SiteBlockPayload | undefined, snapshot: SiteBlockPayload | undefined): SiteBlockPayload {
+  const merged: Record<string, unknown> = { ...(own ?? {}) };
+  for (const [field, value] of Object.entries(snapshot ?? {})) {
+    if (!String(merged[field] ?? "").trim()) merged[field] = value;
+  }
+  return merged as SiteBlockPayload;
+}
+
+/**
+ * 7027c: name, postal address and contact stand in the Impressum — the same
+ * three fields without which the node takes no page (§ 5 DDG,
+ * daemon/public-page.js `cleanPage`). Until then nothing of the house is public.
+ */
+export function imprintComplete(imprint: SiteBlockPayload): boolean {
+  const fields = imprint as Record<string, unknown>;
+  return ["name", "address", "contact"].every((f) => !!String(fields[f] ?? "").trim());
+}
+
 /** Der Stand aller Bausteine, wie ihn nur der Gründer sieht. */
 export interface SiteBlockStand {
   enabled: boolean;

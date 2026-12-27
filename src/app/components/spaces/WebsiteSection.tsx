@@ -41,7 +41,7 @@ import SectionTile, { type SectionTileTone } from "../SectionTile";
 import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
   publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, siteBlockOffen, siteOffenBausteine,
-  SITE_LIMITS, sitePublishErrorText,
+  SITE_LIMITS, sitePublishErrorText, imprintComplete, mergedImprint,
   type SiteBlockId, type SiteBlockPayload, type SitePublishError,
 } from "@/app/lib/space-site-publish";
 import { pageNodeState, type PageNodeState } from "@/app/lib/space-site-node";
@@ -195,12 +195,7 @@ export default function WebsiteSection({
    */
   function standVon(def: BausteinDef): SiteBlockPayload {
     const eigen = bausteine[def.id]?.payload ?? {};
-    if (def.id !== "impressum" || !impressumSchnappschuss) return eigen;
-    const gemischt: Record<string, unknown> = { ...eigen };
-    for (const [feld, wert] of Object.entries(impressumSchnappschuss)) {
-      if (!String((eigen as Record<string, unknown>)[feld] ?? "").trim()) gemischt[feld] = wert;
-    }
-    return gemischt as SiteBlockPayload;
+    return def.id === "impressum" ? mergedImprint(eigen, impressumSchnappschuss) : eigen;
   }
 
   /**
@@ -360,6 +355,9 @@ export default function WebsiteSection({
     );
   }
 
+  const impressum = BAUSTEINE.find((b) => b.id === "impressum")!;
+  const impressumDa = imprintComplete(standVon(impressum));
+
   return (
     <div className="space-y-4">
       {kopf}
@@ -373,20 +371,31 @@ export default function WebsiteSection({
             {t("spaces.siteOnNode", { name: knoten.name })}
           </p>
           <p className="text-[11px] text-fg-muted">
-            {anzahlAn === 0
+            {!impressumDa
+              ? t("spaces.siteNothingPublic")
+              : anzahlAn === 0
               ? t("spaces.siteNonePublic")
               : t("spaces.sitePublicCount", { n: anzahlAn, total: alle.length })}
           </p>
         </div>
       </div>
-      {knoten.online ? (
+      {/* 7027c: ohne vollständiges Impressum nimmt der Knoten keine Seite — dann ist nichts erreichbar. */}
+      {!impressumDa && (
+        <NoticeBox tone="accent">
+          <p>{t("spaces.siteImprintMissing")}</p>
+          <Button variant="secondary" size="sm" className="mt-2" onClick={() => setBlatt({ def: impressum, wollteEinschalten: false })}>
+            {t("spaces.siteImprintFill")}
+          </Button>
+        </NoticeBox>
+      )}
+      {knoten.online ? impressumDa && (
         <p className="flex items-center gap-2 text-[11px] text-fg-muted">
           <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
           {t("spaces.siteNodeOnline")}
         </p>
       ) : (
         <NoticeBox tone="warning">
-          <b>{t("spaces.siteNodeOffline")}</b> {t("spaces.siteNodeOfflineText")}
+          <b>{t("spaces.siteNodeOffline")}</b> {t(impressumDa ? "spaces.siteNodeOfflineText" : "spaces.siteNodeOfflineNoPage")}
         </NoticeBox>
       )}
 

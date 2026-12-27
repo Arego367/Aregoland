@@ -53,6 +53,20 @@ export function checkSectionWords(signal: AbortSignal): Promise<void> {
     noFixedWord('ohne Knoten', draw(await section({ knotenStand: { kind: 'none' } })), FIXED);
     noFixedWord('Knoten ohne Adresse', draw(await section({ knotenStand: { kind: 'no-domain', name: NODE } })), FIXED);
     noFixedWord('Knoten online', draw(await section({ knotenStand: page(true) })), FIXED);
+    // 7027c: without a complete Impressum nothing is public — the box leads to the form.
+    for (const online of [true, false]) {
+      const state = `Impressum unvollständig, Knoten ${online ? 'online' : 'offline'}`;
+      const half = { ...BLOCKS, impressum: { enabled: true, payload: { name: 'Άλφα', address: 'Βήτα' } } };
+      const drawn = draw(await section({ knotenStand: page(online), bausteine: half }));
+      noFixedWord(state, drawn, FIXED);
+      for (const untrue of ['spaces.siteNodeOnline', 'spaces.siteNodeOfflineText']) {
+        if (drawn.textContent?.includes(i18n.t(untrue))) throw new Error(`${state}: der Bereich nennt die Seite erreichbar`);
+      }
+      const fill = [...drawn.querySelectorAll('button')].find((b) => b.textContent?.trim() === i18n.t('spaces.siteImprintFill'));
+      if (!fill) throw new Error(`${state}: der Knopf zum Impressum fehlt`);
+      flushSync(() => fill.click());
+      dialog(state);
+    }
     noFixedWord('Knoten offline, nichts an', draw(await section({ knotenStand: page(false), bausteine: {} })), FIXED);
   });
 }

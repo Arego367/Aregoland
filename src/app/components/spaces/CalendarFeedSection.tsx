@@ -7,7 +7,8 @@
  * nothing of it lies with Aregoland, and there is no token to switch on or
  * renew. The three node states are the Webseite section's (`pageNodeState`):
  * no house-wide node, a node without its own address, a node with address.
- * Only with an address AND the „Termine" block on does an address stand here.
+ * Only with an address, the „Termine" block on AND a complete Impressum (without
+ * one the node takes no page, 7027c) does an address stand here.
  *
  * Notice A: a house that had the old feed on our server learns once that its
  * old address no longer works (`calendar-feed-moved.ts`) — read from this
@@ -25,6 +26,8 @@ export interface CalendarFeedSectionProps {
   spaceId: string;
   /** Is the „Termine" block of the node page on (the founder's own state, 3400cw)? */
   termineAn: boolean;
+  /** Does the Impressum hold name, address and contact (`imprintComplete`)? */
+  impressumDa: boolean;
   /** „Zur Knoten-Sektion" — opens the section „Knoten". */
   onZuKnoten: () => void;
   /** „Zum Bereich Webseite" — opens the section „Webseite". */
@@ -36,7 +39,7 @@ function calendarFeedUrl(pageUrl: string): string {
   return pageUrl.replace(/\/+$/, "") + "/calendar.ics";
 }
 
-export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, onZuWebseite }: CalendarFeedSectionProps) {
+export default function CalendarFeedSection({ spaceId, termineAn, impressumDa, onZuKnoten, onZuWebseite }: CalendarFeedSectionProps) {
   const { t } = useTranslation();
   // `undefined`: being read. `null`: could not be read — said so, never „no node" (P16).
   const [knoten, setKnoten] = useState<PageNodeState | null | undefined>(undefined);
@@ -61,14 +64,14 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
 
   useEffect(() => { setAlterFeed(oldFeedNoticePending(spaceId)); }, [spaceId]);
 
-  const mitAdresse = knoten?.kind === "domain" && termineAn;
+  const mitAdresse = knoten?.kind === "domain" && termineAn && impressumDa;
   const hinweisA = alterFeed && knoten !== undefined && (
     <NoticeBox tone="warning">
       <p>
         {mitAdresse
           ? t("spaces.calendarSubOldGoneWithAddress")
           : knoten?.kind === "domain"
-            ? t("spaces.calendarSubOldGoneTermineOff")
+            ? t(termineAn ? "spaces.calendarSubOldGoneImprint" : "spaces.calendarSubOldGoneTermineOff")
             : t("spaces.calendarSubOldGoneNoAddress")}
       </p>
       <Button
@@ -128,14 +131,14 @@ export default function CalendarFeedSection({ spaceId, termineAn, onZuKnoten, on
       </div>
     );
   }
-  if (!termineAn) {
-    // ③ with „Termine" off: no address, no how-to — only the way to switch it on.
+  if (!termineAn || !impressumDa) {
+    // ③ with „Termine" off or the Impressum incomplete: no address, no how-to — only the way there.
     return (
       <div className="space-y-3">
         {kopf}
         {hinweisA}
         <NoticeBox tone="accent">
-          <p>{t("spaces.calendarSubTermineOff")}</p>
+          <p>{t(termineAn ? "spaces.calendarSubImprintMissing" : "spaces.calendarSubTermineOff")}</p>
           {weg(t("spaces.calendarSubToWebsite"), onZuWebseite)}
         </NoticeBox>
       </div>

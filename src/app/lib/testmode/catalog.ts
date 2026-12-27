@@ -295,7 +295,8 @@ import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
 import { calendarEventToHouseInput, houseEventToCalendarEvent, houseWebFields } from '@/app/components/house-event-post';
-import { buildSitePacket, noteSiteEvents, pageNodeState, publishSiteToNodes, siteEventsOf } from '@/app/lib/space-site-node';
+import { checkAnchorAnswerKept } from '@/app/lib/testmode/house-keep-check';
+import { buildSitePacket, forgetSiteGiven, giveSiteToNewNodes, noteSiteEvents, pageNodeState, publishSiteToNodes, siteEventsOf } from '@/app/lib/space-site-node';
 import { fetchSiteBlocks, publishSiteBlock } from '@/app/lib/space-site-publish';
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
@@ -23011,7 +23012,8 @@ const houseLineOnline = scenarioOf({
  * that one. Runs on the Testhaus' founder (edge-laptop) against the test
  * node, which serves the Testhaus page at its own address
  * (https://aregoland.de/testknoten123, `testknoten page on`, card 6.73):
- *  - `page`: the house has a page node with its own address, online
+ *  - `page`: a house keeps its AL-H-ID, the page's name (`house-keep-check.ts`,
+ *    7027), and this one has a page node with its own address, online
  *    (`pageNodeState`, as „Webseite" reads it);
  *  - `blocks`: the Impressum (§ 5 DDG — without it the node takes no page)
  *    and the block „Termine" stand switched on; what is missing is published
@@ -23022,7 +23024,8 @@ const houseLineOnline = scenarioOf({
  *    (`siteEventsOf`, `publishSiteToNodes`) beside the house's real events;
  *    fetched from the node's address: the page data and calendar.ics carry
  *    „Prüf-Web", never „Prüf-Intern";
- *  - `off`: the switch off on „Prüf-Web" → gone from both;
+ *  - `off`: the switch off on „Prüf-Web" → gone from both; handed over the way
+ *    a newly connected node gets the page (`giveSiteToNewNodes`, 7027);
  *  - `tidy`: the page gets the house's real events back (also after a red).
  * The probe appointments are never saved into the house: nothing reaches its
  * members, only the node's page shows them for the length of the run.
@@ -23055,7 +23058,17 @@ const houseWebEvents = scenarioOf({
       const n = await publishSiteToNodes(house.id);
       if (n < 1) throw new Error('die Seite ging an keinen Knoten des Testhauses (kein hausweiter Knoten mit lesbarem Schlüssel, oder er nahm sie nicht)');
     };
+    // 7027: as a node gets it that just took the house state for the first time.
+    const giveAsNew = async (events: ReturnType<typeof siteEventsOf>) => {
+      noteSiteEvents(house.id, events);
+      forgetSiteGiven(house.id);
+      const nodes = houseNodeReadersOf(house.id);
+      const n = await giveSiteToNewNodes(house.id, nodes);
+      if (n < 1) throw new Error(`ein neu verbundener Knoten bekäme die Seite nicht (${nodes.length} Knoten lesen das Haus)`);
+      if (await giveSiteToNewNodes(house.id, nodes)) throw new Error('derselbe Knoten bekam die Seite beim nächsten Hausstand noch einmal');
+    };
     const base = await ctx.step('page', async () => {
+      await checkAnchorAnswerKept(identity.deviceId);
       const st = await pageNodeState(house.id);
       if (!st) throw new Error('die Knotenliste des Testhauses war nicht lesbar');
       if (st.kind !== 'domain') throw new Error(`das Testhaus hat keinen Knoten mit eigener Adresse (${st.kind}) — testknoten page on (Karte 6.73)`);
@@ -23120,7 +23133,7 @@ const houseWebEvents = scenarioOf({
         if (r.ics.includes(internTitle)) throw new Error(`„${internTitle}" ohne Webseiten-Schalter steht in calendar.ics`);
       });
       await ctx.step('off', async () => {
-        await give([...realEvents(), ...siteEventsOf([probe(`post-w${nonce}`, webTitle, false), intern])]);
+        await giveAsNew([...realEvents(), ...siteEventsOf([probe(`post-w${nonce}`, webTitle, false), intern])]);
         await until((x) => x.page && !x.titles.includes(webTitle) && !x.ics.includes(webTitle), `„${webTitle}" blieb nach dem Ausschalten auf der Seite oder in calendar.ics`);
       });
     } finally {
