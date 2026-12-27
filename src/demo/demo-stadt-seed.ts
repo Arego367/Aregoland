@@ -108,12 +108,12 @@ export async function seedStadt(id: string): Promise<void> {
   // von `demo-kreis.ts`, Abschnitt Listen).
   const aufgaben: (Record<string, unknown> | null)[] = [];
   for (const a of STADT_AUFGABEN) {
-    aufgaben.push(task(a.titel, await ausMeinerSicht(a.mit), {
+    aufgaben.push(task(a.titel, a.mit.includes(id) ? await Promise.all(a.mit.map(mitglied)) : null, {
       done: a.erledigt, createdDaysAgo: a.vorTagen, completedDaysAgo: a.erledigt ? Math.max(0, a.vorTagen - 1) : undefined,
       description: a.notiz,
-      // 4699al: a group task carries its group and, when not mine, its maker.
+      // 4699al: a group task carries its group; a shared one its maker (7067: me too).
       ...(a.kreis && gruppe[a.kreis] ? { groupId: gruppe[a.kreis] } : {}),
-      ...(a.von !== id ? { invitedBy: (await mitglied(a.von)).deviceId } : {}),
+      invitedBy: (await mitglied(a.von)).deviceId,
     }));
   }
   const listen: Record<string, unknown>[] = [];

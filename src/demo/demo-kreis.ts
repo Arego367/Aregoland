@@ -229,7 +229,11 @@ export function event(
   };
 }
 
-/** Eine Aufgabe bzw. ein Listen-Eintrag. */
+/**
+ * A task or a list entry. `members` is EVERYBODY in it, me included: the app
+ * keeps my own row and the maker on every shared task, and without them the
+ * first plain save turned me into a maker who takes no part (7067).
+ */
 export function task(
   title: string,
   members: Member[] | null,
@@ -241,13 +245,15 @@ export function task(
     description?: string;
     /** 4698 (0.1.119): the group it belongs to — a group task carries it, never derived from its people. */
     groupId?: string | null;
-    /** 4699al: who made it, when that is not me — then it is somebody else's task here. */
+    /** Who made it — every shared task names its maker, me or somebody else. */
     invitedBy?: string;
   } = {},
 ): Record<string, unknown> | null {
   if (!members) return null;
   const created = daysAgo(opts.createdDaysAgo ?? 7);
   const status = opts.done ? "done" : "open";
+  const shared = members.length > 1;
+  if (shared && !opts.invitedBy) throw new Error(`demo_task_without_maker:${title}`);
   return {
     id: crypto.randomUUID(),
     title,
@@ -258,9 +264,9 @@ export function task(
     ...(opts.listId ? { listId: opts.listId } : {}),
     ...(opts.description ? { description: opts.description } : {}),
     ...(opts.groupId ? { groupId: opts.groupId } : {}),
-    ...(opts.invitedBy ? { invitedBy: opts.invitedBy } : {}),
-    ...(members.length
+    ...(shared
       ? {
+          invitedBy: opts.invitedBy,
           invitedMembers: members.map((m) => ({
             deviceId: m.deviceId,
             name: m.displayName,
@@ -309,13 +315,17 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
    * WER ANGELEGT HAT, ist dabei immer Max, und auch das ist abgeleitet: Das
    * Datenblatt beschreibt SEINE Welt und nennt ihn den Gründer der Gruppen.
    * Wer die Klavierstunde eingetragen hat, steht dort nirgends — eine Antwort
-   * darauf wäre erfunden, und sichtbar ist sie in keiner der vier Sichten.
+   * darauf wäre erfunden. An einer geteilten Aufgabe steht er als `invitedBy`.
    */
   const ausMeinerSicht = (weitere: Member[]): Member[] | null => {
     const alle = [max, ...weitere];
     if (!alle.some((m) => m.deviceId === ich.deviceId)) return null;
     return alle.filter((m) => m.deviceId !== ich.deviceId);
   };
+
+  /** Everybody in a task, me included (see `task`) — `null` when I am not in it. */
+  const everybodyIn = (others: Member[]): Member[] | null =>
+    ausMeinerSicht(others) ? [max, ...others] : null;
 
   /** Bin ich in dieser Gruppe? Sonst gibt es sie in meiner Sicht nicht. */
   const binDrin = (mitglieder: Member[]): boolean =>
@@ -415,11 +425,11 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   const tasks = [
     // 4698: the family's tasks are group tasks of „Familie Mustermann" (their
     // group id); Max' own one stays an own task in Alltag.
-    task("Zimmer aufräumen", ausMeinerSicht([lea]), { createdDaysAgo: 4, groupId: familyId }),
-    task("Spülmaschine ausräumen", ausMeinerSicht([lina]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0, groupId: familyId }),
-    task("Leas Schwimmsachen suchen", ausMeinerSicht([]), { createdDaysAgo: 2 }),
-    task("Geschenk für Schulfest besorgen", ausMeinerSicht([maria]), { createdDaysAgo: 6, groupId: familyId }),
-    task("Müll rausbringen", ausMeinerSicht([lea]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1, groupId: familyId }),
+    task("Zimmer aufräumen", everybodyIn([lea]), { createdDaysAgo: 4, groupId: familyId, invitedBy: max.deviceId }),
+    task("Spülmaschine ausräumen", everybodyIn([lina]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0, groupId: familyId, invitedBy: max.deviceId }),
+    task("Leas Schwimmsachen suchen", everybodyIn([]), { createdDaysAgo: 2 }),
+    task("Geschenk für Schulfest besorgen", everybodyIn([maria]), { createdDaysAgo: 6, groupId: familyId, invitedBy: max.deviceId }),
+    task("Müll rausbringen", everybodyIn([lea]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1, groupId: familyId, invitedBy: max.deviceId }),
   ];
 
   // ── Listen ────────────────────────────────────────────────────────────────
