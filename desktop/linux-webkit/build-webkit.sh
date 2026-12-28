@@ -37,7 +37,7 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCHES. Six fixes on top of Ubuntu's source, in the heredocs below.
+# OUR PATCHES. Ten fixes on top of Ubuntu's source, in the heredocs below.
 #
 # `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
@@ -151,6 +151,18 @@
 # colour stood there; the encoder drops the transparency, the others saw black. Now a shared
 # picture goes on under the format without it. Both tried with a preloaded stand-in.
 #
+# `safe-stats` (7156): reading a call's figures (getStats) now and then ended the web process,
+# and with it the call. Two causes, both caught 28.12 in the app's own library.
+# One: GStreamer's threads add an incoming stream to `m_trackProcessors` while the page's thread
+# walks that table for the figures, without a lock; the key goes in first, so the reader met an
+# entry without its object (segfault at 0x48, as on the test machine). With that gap widened by
+# 5 ms 5 of 5 pages ended within 3 lines; with a lock around both none in 121 lines, the two
+# threads met on every page. `m_inputBuffers` beside it is shared the same way (read in the
+# source) and gets a lock too. Two: a line closed while its figures were being gathered; its
+# senders have no inner object any more. With the lock alone 10 of 10 pages still ended
+# (five backtraces, all there), with both none of 13 in 176 lines.
+# Upstream has the second in 2.54, never the first; its main branch has given up this whole WebRTC part for LibWebRTC.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -167,7 +179,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose window-view'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose window-view safe-stats'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -178,7 +190,8 @@ LIB="$DEST/usr/lib/$ARCH_DIR"
 # `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
 # `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842);
 # `live-no-wait`: the fifth (7068); `one-clock`: the sixth (7127);
-# `whole-recording`: the seventh, `main-dispose`: the eighth (both 7131).
+# `whole-recording`: the seventh, `main-dispose`: the eighth (both 7131);
+# `window-view`: the ninth (6842); `safe-stats`: the tenth (7156).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -1048,6 +1061,162 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-window.log" 
  
 PATCH
 log "patched (window-view)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-stats.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-stats.log"; fail "our safe-stats patch does not apply"; }
+--- a/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.cpp
++++ b/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.cpp
+@@ -236,6 +236,7 @@
+                 return GST_PAD_PROBE_OK;
+ 
+             uint32_t ssrc = gst_rtp_buffer_get_ssrc(rtpBuffer.mappedData());
++            Locker locker { self->m_inputBuffersLock };
+             self->m_inputBuffers.add(ssrc, GRefPtr<GstBuffer>(buffer));
+             return GST_PAD_PROBE_REMOVE;
+         }, self, nullptr);
+@@ -262,7 +263,8 @@
+         // Workaround for https://gitlab.freedesktop.org/gstreamer/gst-plugins-good/-/issues/914
+         g_object_set(element, "rtx-next-seqnum", FALSE, nullptr);
+ 
+-        GST_DEBUG_OBJECT(endPoint->pipeline(), "Creating incoming track processor for SSRC %u", ssrc);
++        GST_DEBUG_OBJECT(endPoint->pipeline(), "Creating incoming track processor for SSRC %u (AREGOLAND-SAFE-STATS)", ssrc);
++        Locker locker { endPoint->m_trackProcessorsLock };
+         endPoint->m_trackProcessors.ensure(ssrc, [] {
+             return GStreamerIncomingTrackProcessor::create();
+         });
+@@ -359,7 +361,13 @@
+         peerConnectionBackend->tearDown();
+     gst_element_set_state(m_pipeline.get(), GST_STATE_NULL);
+ 
+-    m_trackProcessors.clear();
++    // Aregoland 7156: they end after the lock is let go.
++    HashMap<SSRC, RefPtr<GStreamerIncomingTrackProcessor>> endedTrackProcessors;
++    {
++        Locker locker { m_trackProcessorsLock };
++        endedTrackProcessors = std::exchange(m_trackProcessors, { });
++    }
++    endedTrackProcessors.clear();
+     m_incomingDataChannels.clear();
+     m_remoteStreamsById.clear();
+     m_webrtcBin = nullptr;
+@@ -1499,11 +1507,14 @@
+         // The incoming source bin is not linked yet, so look for a matching upstream track processor.
+         GRefPtr<GstPad> pad;
+         const auto& trackId = receiver.track().id();
+-        for (auto& processor : m_trackProcessors.values()) {
+-            if (processor->trackId() != trackId)
+-                continue;
+-            pad = processor->pad();
+-            break;
++        {
++            Locker locker { m_trackProcessorsLock };
++            for (auto& processor : m_trackProcessors.values()) {
++                if (processor->trackId() != trackId)
++                    continue;
++                pad = processor->pad();
++                break;
++            }
+         }
+         getStats(pad, WTF::move(promise));
+         return;
+@@ -1650,7 +1661,11 @@
+         return;
+     }
+ 
+-    auto trackProcessor = m_trackProcessors.get(*ssrc);
++    RefPtr<GStreamerIncomingTrackProcessor> trackProcessor;
++    {
++        Locker locker { m_trackProcessorsLock };
++        trackProcessor = m_trackProcessors.get(*ssrc);
++    }
+     trackProcessor->configure(ThreadSafeWeakPtr { *this }, GRefPtr<GstPad>(pad));
+ 
+     auto bin = trackProcessor->bin();
+@@ -2525,6 +2540,10 @@
+             return nullptr;
+ 
+         for (auto& sender : peerConnectionBackend->connection().getSenders()) {
++            // Aregoland 7156: the line was closed while its figures were being gathered (as upstream in 2.54).
++            if (sender.get().isStopped())
++                continue;
++
+             auto& backend = peerConnectionBackend->backendFromRTPSender(sender);
+             GUniquePtr<GstStructure> stats, captureStats;
+             ASCIILiteral captureStatsName;
+@@ -2560,15 +2579,18 @@
+         }
+     }
+ 
+-    for (auto& processor : m_trackProcessors.values()) {
+-        if (pad && pad != processor->pad())
+-            continue;
++    {
++        Locker locker { m_trackProcessorsLock };
++        for (auto& processor : m_trackProcessors.values()) {
++            if (pad && pad != processor->pad())
++                continue;
+ 
+-        const auto stats = processor->stats();
+-        if (!stats)
+-            continue;
++            const auto stats = processor->stats();
++            if (!stats)
++                continue;
+ 
+-        mergeStructureInAdditionalStats(stats);
++            mergeStructureInAdditionalStats(stats);
++        }
+     }
+ 
+     bool hasInboundAudioStats = false;
+@@ -2903,7 +2925,11 @@
+     if (!ssrc)
+         return;
+ 
+-    auto buffer = m_inputBuffers.take(*ssrc);
++    GRefPtr<GstBuffer> buffer;
++    {
++        Locker locker { m_inputBuffersLock };
++        buffer = m_inputBuffers.take(*ssrc);
++    }
+     if (!buffer)
+         return;
+ 
+--- a/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.h
++++ b/Source/WebCore/Modules/mediastream/gstreamer/GStreamerMediaEndpoint.h
+@@ -34,6 +34,7 @@
+ #include <gst/webrtc/webrtc.h>
+ #undef GST_USE_UNSTABLE_API
+ 
++#include <wtf/Lock.h>
+ #include <wtf/LoggerHelper.h>
+ #include <wtf/ThreadSafeRefCounted.h>
+ #include <wtf/glib/GUniquePtr.h>
+@@ -219,7 +220,11 @@
+     RefPtr<UniqueSSRCGenerator> m_ssrcGenerator;
+ 
+     using SSRC = unsigned;
+-    HashMap<SSRC, RefPtr<GStreamerIncomingTrackProcessor>> m_trackProcessors;
++    // Aregoland 7156: GStreamer's threads add to this table while the page's thread walks it for
++    // getStats(). Never call into GStreamer's streaming with the lock held: a new stream takes it
++    // with the locks of rtpbin held.
++    Lock m_trackProcessorsLock;
++    HashMap<SSRC, RefPtr<GStreamerIncomingTrackProcessor>> m_trackProcessors WTF_GUARDED_BY_LOCK(m_trackProcessorsLock);
+ 
+     Vector<String> m_pendingIncomingMediaStreamIDs;
+ 
+@@ -243,7 +248,9 @@
+     void updatePtDemuxSrcPadCaps(GstElement*, GstPad*);
+ 
+     // This stores only the first received buffer for each SSRC.
+-    HashMap<uint32_t, GRefPtr<GstBuffer>> m_inputBuffers;
++    // Aregoland 7156: every incoming stream has a thread of its own.
++    Lock m_inputBuffersLock;
++    HashMap<uint32_t, GRefPtr<GstBuffer>> m_inputBuffers WTF_GUARDED_BY_LOCK(m_inputBuffersLock);
+ 
+     RTPHeaderExtensionMapping m_rtpHeaderExtensions;
+ };
+PATCH
+log "patched (safe-stats)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
