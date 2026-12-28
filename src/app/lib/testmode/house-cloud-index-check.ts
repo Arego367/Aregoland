@@ -13,7 +13,7 @@ import {
 } from '@/app/lib/space-cloud-index-sync';
 import { createSpaceIndexWriteProof } from '@/app/lib/space-cloud-index-write-signature';
 import { createSpaceIndexDeleteProof } from '@/app/lib/space-cloud-index-delete-signature';
-import { clearTombstone } from '@/app/lib/device-sync-tombstones';
+import { clearTombstone, flushTombstones } from '@/app/lib/device-sync-tombstones';
 import { movedLocalKey, readLocalList, writeLocal } from '@/app/lib/local-store';
 import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 
@@ -33,14 +33,20 @@ const LAID: readonly [SpaceIndexKind, string, readonly string[]][] = [
 ];
 const HOUR = 3_600_000;
 
+/**
+ * The running app writes changed deletion notes two seconds later, and the
+ * index (the cards module) knows only the written ones. So what waits is
+ * written first, all records go before any note does, and the cleared notes
+ * are written at once: else the next step meets the notes of the last one.
+ */
 function tidy(): void {
+  flushTombstones();
   for (const house of [HOUSE, OTHER]) {
-    for (const [kind, pot, ids] of LAID) {
-      for (const r of readSpaceRecords(kind, house)) internalRemoveSpaceRecord(kind, house, r.id);
-      for (const id of ids) clearTombstone(pot, `${house}:${id}`);
-    }
+    for (const [kind] of LAID) for (const r of readSpaceRecords(kind, house)) internalRemoveSpaceRecord(kind, house, r.id);
     dropMadeUpHouse(house);
   }
+  for (const house of [HOUSE, OTHER]) for (const [, pot, ids] of LAID) for (const id of ids) clearTombstone(pot, `${house}:${id}`);
+  flushTombstones();
   const all = readLocalList<{ space_id?: string }>(DELETIONS);
   const rest = all.filter((d) => d?.space_id !== HOUSE && d?.space_id !== OTHER);
   if (rest.length !== all.length) writeLocal(movedLocalKey(DELETIONS), JSON.stringify(rest));
