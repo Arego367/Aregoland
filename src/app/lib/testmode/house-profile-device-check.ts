@@ -12,6 +12,7 @@
  */
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/auth/crypto';
 import { accountKeyCertPayload } from '@/app/lib/account-key-cert';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { HAUS_KIND, hausDeviceId } from '@/app/lib/identities/haus-identity';
 import {
   IDENTITY_ACCOUNT_CHANGED_EVENT, IDENTITY_SIBLING_BUNDLE_EVENT, ensureIdentityAccountKey, takeIdentityAccountHello,
@@ -20,7 +21,7 @@ import {
 import { dropIdentityKeys, writeIdentityKeys } from '@/app/lib/identities/keys';
 import { IDENTITIES_KEY, IDENTITY_BINDINGS_KEY, listBindings, listIdentities, type IdentityRecord } from '@/app/lib/identities/registry';
 import { writeLocalList } from '@/app/lib/local-store';
-import { canonicalBundleString, type LocalSignalBundle } from '@/app/lib/signal/key-manager';
+import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import { forgetLearnedBundle } from '@/app/lib/signal/peer-bundle-store';
 import { buildSyncPayload, loadSpaces, type SpaceMember } from '@/app/lib/spaces-domain';
 import { dropMadeUpHouse, layMadeUpHouse } from './made-up-house';
@@ -41,7 +42,9 @@ const signedBy = (d: Device, text: string) => signData({ keyType: 'jwk', private
 
 async function bundleOf(d: Device, identityKey: string, signer = d): Promise<LocalSignalBundle> {
   const open = { v: 2 as const, deviceId: d.deviceId, registrationId: 1, olm: { identityKey, fallbackKey: `${identityKey}-fallback` } };
-  return { ...open, accountSig: await signedBy(signer, canonicalBundleString(open)) };
+  const said = { deviceId: open.deviceId, registrationId: open.registrationId, ...open.olm };
+  const text = queryCard<string>(CoreCard.App, { olm: { q: 'bundleText', a: JSON.stringify(said) } });
+  return { ...open, accountSig: await signedBy(signer, text) };
 }
 
 /** Hidden, so that it never travels to the person's other devices. */
