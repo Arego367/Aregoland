@@ -10758,6 +10758,7 @@
             "rule": "Ab 12 geht die Anfrage direkt, darunter an die Verwalter",
             "card": "Die Karte beim Verwalter nennt den Grund und die Gruppe",
             "arrives": "Die Anfrage eines Mitglieds kommt an, auch wenn beide Schalter aus sind",
+            "guardians": "Ab 12 geht die Anfrage nicht zusätzlich an die Verwalter",
             "stranger": "Die Anfrage eines Fremden ohne gemeinsame Gruppe kommt nicht an",
             "blocked": "Die Anfrage eines blockierten Mitglieds kommt nicht an",
             "accept": "Annehmen verbindet beide Seiten",
@@ -12869,6 +12870,15 @@
             "redeem": "Ein Erwachsener löst den Code des Kindes ein",
             "asked": "Der Verwalter bekommt die Anfrage",
             "kept": "Das Kind hat den Kontakt noch nicht"
+          }
+        },
+        "child-request": {
+          "title": "Jemand schickt einem Kind eine Kontakt-Anfrage",
+          "steps": {
+            "linked": "Kind ist verknüpft und unter 12",
+            "asked": "Der Verwalter bekommt die Anfrage",
+            "once": "Fragt auch das zweite Gerät der Person, bleibt es eine Anfrage",
+            "kept": "Das Kind sieht keine Anfrage und keinen Kontakt"
           }
         },
         "timetable-subjects": {

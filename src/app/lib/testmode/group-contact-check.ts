@@ -20,6 +20,7 @@ import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CONTACT_LINK_POLICY_KEY, CONTACT_REQUEST_POLICY_KEY, internalApplyContactRequestPolicy } from '@/app/lib/contact-request-policy';
 import { isContactRequestPending, observePairingPosts } from '@/app/lib/contact-pairing';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
+import { askInbox } from '@/app/lib/core/parent-inbox-core';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { getOwnSealCert, sealCertPayload } from '@/app/lib/device-seal-key';
 import { clearTombstone } from '@/app/lib/device-sync-tombstones';
@@ -49,6 +50,8 @@ const HANDED: Record<string, string> = { true: 'zugestellt', false: 'nicht zuges
 export interface GroupContactRun {
   /** The co-member's request stands under Menschen although the switches are off. */
   arrives(): Promise<void>;
+  /** From 12 on nobody hands it to the guardians too (4.31). */
+  guardiansSilent(): Promise<void>;
   /** A stranger without a shared group, sent before it, was dropped. */
   strangerDropped(): Promise<void>;
   /** So was a blocked member of the group. */
@@ -203,6 +206,13 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
       if (!await until(() => !!getContactRequest(member.id))) throw new Error('die Anfrage eines Mitglieds kam bei ausgeschaltetem Schalter nicht an');
       await new Promise((r) => setTimeout(r, DROP_WAIT_MS));
     },
+    async guardiansSilent() {
+      // The day mark of a request handed to the guardians: free = none was handed on.
+      const mark = { from: member.id, kind: 'connect' };
+      const now = Date.now();
+      if (!askInbox<{ go: boolean }>(true, { op: 'mark', ...mark, now }).go) throw new Error('ab 12 ging die Anfrage auch an die Verwalter');
+      askInbox(true, { op: 'forget', ...mark, at: now });
+    },
     async strangerDropped() {
       if (getContactRequest(stranger.id)) throw new Error('die Anfrage eines Fremden ohne gemeinsame Gruppe steht unter Menschen, obwohl der Schalter aus ist');
     },
@@ -276,7 +286,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
  * device: `said` is the sealed part, `anchor` what the open payload carries
  * besides (the account key's proofs).
  */
-export async function askAsApp(server: VirtualServer, me: UserIdentity, acc: VirtualAccount, pastBrake: ReturnType<typeof brakeWaiter>, said: Record<string, unknown>, anchor: Partial<ContactSharePayload> = {}): Promise<void> {
+export async function askAsApp(server: VirtualServer, me: Pick<UserIdentity, 'deviceId' | 'publicKeyJwk'>, acc: VirtualAccount, pastBrake: ReturnType<typeof brakeWaiter>, said: Record<string, unknown>, anchor: Partial<ContactSharePayload> = {}): Promise<void> {
   for (const kind of ['contact-request', 'sym-pairing'] as const) {
     const r = await pastBrake(() => postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
       const timestamp = Date.now();

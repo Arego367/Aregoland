@@ -121,7 +121,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30); 6795: a member without a device proof gives its key; 6853: my own ask is no yes, a heal ask stores nobody (4.17, 4.28).
     row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older", "removed"], None),
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
-    row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
+    row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30", "4.31"], &["rule", "card", "arrives", "guardians", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
     row("connection.two-device-request", "connection", &[], &["4.28", "4.36"], &["once", "accept", "leftover", "opens", "decline"], Some(6.0 * HOUR)),
     // 6958: a request without a name is called by the AL-ID it brought — row, dialog, notice, guardian's card, after the yes (4.28, 4.9, 4.17); who set only a nickname sends it.
     row("connection.nameless-request", "connection", &[], &["4.28", "4.9", "4.17"], &["order", "row", "dialog", "notice", "guardian", "nickname", "accept"], Some(24.0 * HOUR)),
@@ -467,6 +467,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.guardian-relay", "family", &["partner"], &["4.38"], &["linked", "relay"], None),
     // 7124: somebody redeems the code of a child below 12 — its guardian is asked, the child gets no contact (4.9, 4.17); on order.
     row("family.child-code", "family", &["partner"], &["4.9", "4.17"], &["linked", "redeem", "asked", "kept"], None),
+    // 7091: a contact request to a child below 12 — one card at its guardian however many devices the asker has, nothing at the child (4.31); on order. From 12 on: connection.group-contact `arrives`, `guardians`.
+    row("family.child-request", "family", &["partner"], &["4.31", "4.9", "4.28"], &["linked", "asked", "once", "kept"], None),
     // 7099: a braked release names the wait in the contact's row — real page, the server's answer made up (2.5.8, 4.26).
     row("family.release-brake", "family", &[], &["2.5.8", "4.26"], &["linked", "open", "braked"], None),
     // 7099: the change history, guardian's and child's page with made-up entries, forged notes refused; nothing recorded (2.5.9).

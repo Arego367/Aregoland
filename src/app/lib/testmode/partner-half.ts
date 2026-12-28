@@ -53,6 +53,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
 import { CHILD_CODE_SCENARIO, childCodeShown } from '@/app/lib/testmode/child-code-partner';
+import { CHILD_REQUEST_SCENARIO, childRequestAsked } from '@/app/lib/testmode/child-request-partner';
 import { ABSENCE_ARRIVES_SCENARIO, absenceArrived } from '@/app/lib/testmode/absence-partner';
 import { PICTURE_GONE_SCENARIO, pictureGone } from '@/app/lib/testmode/media-gone-partner';
 import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
@@ -1062,6 +1063,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === CHILD_CODE_SCENARIO) {
         const nonce = t.nonce;
         void childCodeShown(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 7091: a guardian device sends this child a made-up adult's contact
+      // request. Not awaited, as the guardian relay above.
+      if (t.scenario === CHILD_REQUEST_SCENARIO) {
+        const nonce = t.nonce;
+        void childRequestAsked(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 6251q: a Testhaus member asks whether its „Krank" report stands on this

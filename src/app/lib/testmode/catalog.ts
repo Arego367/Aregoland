@@ -414,6 +414,7 @@ import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verify
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { CHILD_CODE_SCENARIO, CHILD_CODE_STEP_WAIT_MS } from '@/app/lib/testmode/child-code-partner';
+import { CHILD_REQUEST_SCENARIO, CHILD_REQUEST_STEP_WAIT_MS } from '@/app/lib/testmode/child-request-partner';
 import { GUARDIAN_RELAY_ACK_WAIT_MS, GUARDIAN_RELAY_SCENARIO } from '@/app/lib/testmode/guardian-relay-partner';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, deleteForBothWith, sendText, sendTextWithId, testFileName, testDocumentName, testText, waitFor, waitForPartner, waitForReceipt } from '@/app/lib/testmode/peer';
 import { PICTURE_GONE_SCENARIO, pictureGoneNonce } from '@/app/lib/testmode/media-gone-partner';
@@ -18105,7 +18106,7 @@ const groupContact = scenarioOf({
       await guardianCard(ctx.signal);
     });
     const { identity, manager } = getTestBridge();
-    const online = ['arrives', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent', 'again'];
+    const online = ['arrives', 'guardians', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent', 'again'];
     const why = isChildLocked() ? 'the account is locked: requests go to a real guardian device'
       : isAccountUnverified() ? 'level 0 without proof meets the wall' : null;
     if (why) { for (const s of online) ctx.skip(s, why); return; }
@@ -18117,6 +18118,7 @@ const groupContact = scenarioOf({
         await run.arrives();
       });
       const r = run!;
+      await ctx.step('guardians', () => r.guardiansSilent());
       await ctx.step('stranger', () => r.strangerDropped());
       await ctx.step('blocked', () => r.blockedDropped());
       await ctx.step('accept', () => r.accept());
@@ -26419,6 +26421,39 @@ const familyChildCode = scenarioOf({
 });
 
 /**
+ * 7091 (card 4.31): a contact request to a child below 12
+ * (child-request-partner.ts). `linked` — skript-kind is this device's child
+ * below 12; `asked` — a made-up adult's request to it, over the real server,
+ * stands at this guardian device; `once` — the adult's second device asks too,
+ * it stays one card; `kept` — the child shows neither a request nor a contact.
+ * The card is declined at the end. From 12 on the request is the child's own:
+ * `connection.group-contact`, steps `arrives` and `guardians`, on every device.
+ *
+ * Never in the round (`onOrder`) — the child's page must be online
+ * (`server-child.mjs hold`), then the tester starts it on elternteil:
+ *   kz-host action app dev-testauftrag elternteil family.child-request
+ */
+const familyChildRequest = scenarioOf({
+  id: CHILD_REQUEST_SCENARIO,
+  onOrder: true,
+  timeoutMs: 2 * CHILD_REQUEST_STEP_WAIT_MS + 5 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    await whenCards();
+    const child = await ctx.step('linked', linkedScriptChild);
+    const { childRequestRun } = await import('@/app/lib/testmode/child-request-partner');
+    const run = await childRequestRun(child, VIRTUAL_SERVER, ctx.signal);
+    try {
+      await ctx.step('asked', () => run.asked());
+      await ctx.step('once', () => run.once());
+      await ctx.step('kept', () => run.kept());
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 3964i (card 2 2.5.3a, 2.5.14; P152's child): the server child `skript-kind`
  * (scripts/devices/server-child.mjs) becomes elternteil's child below 12 —
  * the way a guardian and a child do it, with no hand on either device.
@@ -29064,6 +29099,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   familyChildSetup,
   familyGuardianRelay,
   familyChildCode,
+  familyChildRequest,
   guardianDelivery,
   childCalendarInvite,
   housePageText,

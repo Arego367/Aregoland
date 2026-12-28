@@ -46,7 +46,7 @@ export interface TwoDeviceRun {
 type Anchor = Pick<ContactSharePayload, 'accountKeyJwk' | 'accountKeyCert' | 'accountKeySignature'>;
 
 /** One person: two devices, one account key. */
-async function person(): Promise<{ devices: VirtualAccount[]; anchor: Map<string, Anchor> }> {
+export async function madeUpPerson(): Promise<{ devices: VirtualAccount[]; anchor: Map<string, Anchor> }> {
   const [devices, account] = await Promise.all([Promise.all([freshAccount(), freshAccount()]), freshAccount()]);
   const anchor = new Map<string, Anchor>();
   for (const d of devices) {
@@ -60,7 +60,7 @@ async function person(): Promise<{ devices: VirtualAccount[]; anchor: Map<string
 }
 
 export async function twoDeviceRun(me: UserIdentity, manager: P2PManager, server: VirtualServer, signal: AbortSignal): Promise<TwoDeviceRun> {
-  const [yes, no] = await Promise.all([person(), person()]);
+  const [yes, no] = await Promise.all([madeUpPerson(), madeUpPerson()]);
   const made = [...yes.devices, ...no.devices];
   const [first, second] = yes.devices;
   const groupId = `testlauf-zwei-geraete-${crypto.randomUUID()}`;
