@@ -1,6 +1,6 @@
 /**
- * 5988e (card 0 §0.134.8): what `incoming-transfers.ts`, `storage-limit.ts`
- * and `transfer-gate.ts` still decided by themselves — asked of the core
+ * 5988e (card 0 §0.134.8): what `incoming-transfers.ts` and
+ * `storage-limit.ts` still decided by themselves — asked of the core
  * (card App, START module):
  * - `incomingHead` (part `incoming`, question `head`) — a head for a file that
  *   already stands under another line of the same chat takes that bubble's
@@ -8,14 +8,11 @@
  * - `keyStoreFull` (part `storagelimit`, `full`) — only a write refused as
  *   full counts, a closed store (private window) does not;
  * - `storageToast` (part `storagelimit`, `toast`) — the two toasts' texts
- *   and how long they stay;
- * - `transferKinds` (part `transfergate`, `kinds`) — the kinds in the
- *   settings page's order.
+ *   and how long they stay.
  * What stays with the callers: the list of bubbles, the local store, the
  * toasts themselves and the words.
  */
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
-import type { TransferKind } from "@/app/lib/transfer-gate";
 
 function ask<T>(part: string, q: string, a: unknown): T {
   return queryCard<T>(CoreCard.App, { [part]: { q, a: JSON.stringify(a) } });
@@ -53,12 +50,4 @@ export function keyStoreFull(failure: string | null | undefined): boolean {
 export function storageToast(which: "warn" | "notice", cloudOff = false): { text: string; durationMs: number } {
   const t = ask<{ text: string; durationMs: string }>("storagelimit", "toast", { which, cloudOff: !!cloudOff });
   return { text: t.text, durationMs: Number(t.durationMs) };
-}
-
-let kinds: readonly TransferKind[] | null = null;
-
-/** The kinds of transfer, in the settings page's order. */
-export function transferKinds(): readonly TransferKind[] {
-  if (!kinds) kinds = Object.freeze(ask<TransferKind[]>("transfergate", "kinds", {}));
-  return kinds;
 }

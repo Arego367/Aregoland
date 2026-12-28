@@ -78,7 +78,3 @@ export function wakeOverLine(body: LineWakeBody, timeoutMs = LINE_WAKE_TIMEOUT_M
   });
 }
 
-/** Tests only: forget the line. */
-export function resetProvenLineForTests(): void {
-  provenLine = null;
-}

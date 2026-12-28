@@ -80,7 +80,7 @@ export type ChatSignalQueue = "edit" | "delete" | "clear" | "restore-ask" | "res
 const sig = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.App, { sendtable: q });
 let signalQueues: ChatSignalQueue[] | null = null;
 
-/** The six queues in their order (`listChatSignalRooms`, the receipt sweep). */
+/** The six queues in their order (the receipt sweep). */
 export function chatSignalQueues(): ChatSignalQueue[] {
   return [...(signalQueues ??= sig<ChatSignalQueue[]>({ q: "sigQueues" }))];
 }
@@ -306,11 +306,6 @@ export function listCalendarResyncRooms(): string[] {
 /** Every pair room — of this device — with a waiting yes. */
 export function listRestoreGrantRooms(): string[] {
   return circleQueueRooms("restore-grant");
-}
-
-/** Every pair room — of this device — with a waiting chat signal. */
-export function listChatSignalRooms(): string[] {
-  return Array.from(new Set(chatSignalQueues().flatMap((q) => circleQueueRooms(q))));
 }
 
 // ── The receipt operations (built on first use — the door's import cycle) ────

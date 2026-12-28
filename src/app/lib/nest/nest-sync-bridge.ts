@@ -50,7 +50,7 @@ import { readLocal, writeLocal, type LocalKey, localKey } from "@/app/lib/local-
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
 import { noteNestMailRound, noteNestMailCard } from "@/app/lib/nest/nest-mail-state";
 import { getOwnNestCard } from "@/app/lib/nest/nest-card";
-import { noteNestAttentionWake, noteNestWakeTake } from "@/app/lib/wake-marks";
+import { noteNestWakeTake } from "@/app/lib/wake-marks";
 import { checkNestAttention, settleNestWake } from "@/app/lib/nest/nest-attention-notice";
 
 /** Pro Endpunkt: bis zu welcher LOKALEN Engine-Sequenz wurde gepusht. */
@@ -724,7 +724,6 @@ export function takeNestMailOnWake(): void {
  * running bridge (the coarse notice then stays: nothing here can tell).
  */
 export function settleNestAttentionOnWake(): void {
-  noteNestAttentionWake(); // 5562: the scenario connection.nest-notice reads it
   if (!bridge) return;
   void bridge.attentionNow().catch(() => { /* next round */ });
 }

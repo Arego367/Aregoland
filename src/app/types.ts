@@ -267,17 +267,6 @@ export interface CalendarLabel {
 
 export type TimeBlockType = 'work' | 'interruptible' | 'buffer' | 'available';
 
-// Semantische Block-Typen für Verfügbarkeits-Logik (Welle B → Welle D).
-// Weiterhin als Literale in Fallback-/Migrations-Pfaden genutzt; die auswählbare
-// Typ-Liste kommt jetzt aus dem Block-Typ-Katalog (BlockTypeDef, siehe lib/block-types.ts).
-export type BlockType =
-  | 'work'           // Arbeitszeit (kontextabhängig verfügbar)
-  | 'fixed_meeting'  // Festes Meeting — nicht verfügbar, nicht verschiebbar
-  | 'interruptible'  // Legacy — nur Migration/Fallback, kein eigener Katalog-Eintrag mehr
-  | 'sport_hobby'    // Persönliche Aktivität, nicht verfügbar
-  | 'buffer'         // Bewusst freigehaltene Zeit, kontextabhängig
-  | 'available';     // Explizit freigegeben für Anfragen
-
 // Ein Block-Typ-Katalog-Eintrag — vom Nutzer erstell- und bearbeitbar.
 // Lebt lokal, synct P2P zwischen den eigenen Geräten (calendar-sync), kein Server.
 // Eingebaute Beispiele kommen aus dem Kern (`core/src/cards/day/blocks.rs`); der Katalog in
@@ -467,7 +456,7 @@ export type TaskStatus = 'open' | 'done' | 'snoozed';
  *   - `{ atMinutes: 1080 }` → 18:00 am Fälligkeitstag
  *
  * `offsetMinutes` ist Legacy (vor 485): Minuten vor dem festen 9-Uhr-Anker.
- * Wird beim Lesen via {@link reminderMinuteOfDay} zu einer Uhrzeit aufgelöst
+ * Wird beim Lesen im Kern zu einer Uhrzeit aufgelöst
  * (9·60 − offset, geklemmt auf 0–1439) und beim nächsten Speichern durch
  * `atMinutes` ersetzt.
  *
@@ -478,7 +467,7 @@ export type TaskStatus = 'open' | 'done' | 'snoozed';
 export interface TaskReminder {
   /** Uhrzeit am Fälligkeitstag in Minuten seit Mitternacht (0–1439). Vorrang vor `offsetMinutes`. */
   atMinutes?: number;
-  /** Legacy (vor 485): Minuten vor dem 9-Uhr-Anker. Siehe {@link reminderMinuteOfDay}. */
+  /** Legacy (vor 485): Minuten vor dem 9-Uhr-Anker, vom Kern umgerechnet. */
   offsetMinutes?: number;
   /**
    * 4894 (card 0.1.119): so many days before the due date (or before each
@@ -492,19 +481,6 @@ export interface TaskReminder {
    */
   onDate?: string;
   channel?: 'push';
-}
-
-/**
- * Löst die Auslöse-Uhrzeit einer Aufgaben-Erinnerung in Minuten seit Mitternacht
- * (0–1439) auf. Bevorzugt `atMinutes`; fehlt es, wird Legacy-`offsetMinutes`
- * relativ zum 9-Uhr-Anker umgerechnet (ab 485).
- */
-export function reminderMinuteOfDay(r: TaskReminder): number {
-  if (typeof r.atMinutes === 'number' && Number.isFinite(r.atMinutes)) {
-    return Math.max(0, Math.min(1439, Math.floor(r.atMinutes)));
-  }
-  const off = r.offsetMinutes ?? 0;
-  return Math.max(0, Math.min(1439, TASK_REMINDER_ANCHOR_HOUR * 60 - off));
 }
 
 /**
@@ -909,14 +885,6 @@ export interface TaskDependency {
   /** ISO-Datetime des letzten Resolve (=Erledigung der Dependent-Aufgabe). */
   lastResolvedAt?: string;
 }
-
-/**
- * Anker-Stunde (lokale Zeit) für Legacy-Task-Reminder ohne explizite Uhrzeit.
- * Vor 485 wurde `Task.reminder.offsetMinutes` relativ zu `dueDate` zu dieser
- * Stunde gerechnet; siehe {@link reminderMinuteOfDay}. Neue Reminder tragen die
- * Uhrzeit direkt in `atMinutes`.
- */
-export const TASK_REMINDER_ANCHOR_HOUR = 9;
 
 /**
  * Herkunft eines Rückzugs beim Empfänger (817b): `deleted` = der Ersteller hat

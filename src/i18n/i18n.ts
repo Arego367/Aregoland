@@ -71,9 +71,6 @@ function keepBootLanguage(code: string): void {
  */
 export const UNCHOSEN_LANGUAGE = 'boot';
 
-/** Sprachcode, in dem der Erst-Start-Wortschatz geschrieben ist (fürs Dokument). */
-const BOOT_TEXT_LANGUAGE = 'en';
-
 /**
  * The choice that was made — read through the storage door, not off the raw
  * store.

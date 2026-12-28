@@ -66,17 +66,3 @@ export function s3EndpointProblem(endpoint: string, bucket: string): string | nu
   return ask<string | null>({ q: 'endpointProblem', bucket, parts: providerUrlParts(endpoint.trim()) });
 }
 
-/**
- * Pfad-Vorsatz, der in den Anfrage-Pfad kommt: nur bei Configs mit Marke
- * `endpointPrefixSeen`, sonst '' (Bestand, wie bisher). Bereits kodiert.
- */
-export function s3PathPrefixFor(config: Record<string, unknown>): string {
-  try {
-    return ask<string>({ q: 'pathPrefix', config: JSON.stringify(config), parts: s3EndpointParts(config) });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const uri = msg.indexOf('URIError: ');
-    if (uri >= 0) throw new URIError(msg.slice(uri + 'URIError: '.length));
-    throw err;
-  }
-}

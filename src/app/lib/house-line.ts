@@ -414,9 +414,3 @@ export function houseLineStates(): { space: string; node: string; state: HouseLi
   return [...lines.values()].map((l) => ({ space: shortId(l.spaceId), node: shortId(l.nodeId), state: l.state }));
 }
 
-/** Test seam: end every line and forget the start. */
-export function stopHouseLines(): void {
-  for (const id of [...lines.keys()]) endLine(id);
-  asked.clear();
-  started = false;
-}

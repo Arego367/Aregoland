@@ -26,8 +26,6 @@ export interface DaysConfig {
   endHour: number;        // 1–24 — obere Kante (> startHour)
 }
 
-export const DEFAULT_DAYS_CONFIG: DaysConfig = { count: 3, selectedDays: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 };
-
 // Declared here for the door list (card 0.78); the core names the key itself.
 void DAYS_CONFIG_KEY;
 

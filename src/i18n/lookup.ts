@@ -383,6 +383,3 @@ function intlLocale(language: string): string {
   return INTL_LOCALE[code] ?? code;
 }
 
-export function createLookup(): Lookup {
-  return new Lookup();
-}

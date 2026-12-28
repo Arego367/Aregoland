@@ -289,8 +289,8 @@ export async function distributeFolderKey(args: {
  * The former `ensureSpaceNameKey` (418m) is gone: names live in the house cloud
  * index, which only travels end-to-end encrypted in the house sync, so no new
  * name key is minted. Existing name-key generations (`SPACE_NAME_FOLDER_ID`)
- * are still cached, redistributed to newcomers and answered on catch-up, so old
- * `enc:fn1:` names stay readable.
+ * are still cached, redistributed to newcomers and answered on catch-up; no
+ * sealed name is opened any more (6757).
  */
 
 export interface RedistributeToMemberResult {

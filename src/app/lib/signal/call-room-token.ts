@@ -27,7 +27,6 @@
  * auflösen kann). Sender-Seite: `sendFcmCall` in `signaling-server/server.js`.
  */
 
-const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -75,13 +74,6 @@ export async function resolveGroupRingToken(
     if (room && (await groupRingTag(nonce, room)) === tag) return room;
   }
   return null;
-}
-
-export async function blindCallRoom(room: string): Promise<{ rn: string; rt: string }> {
-  const raw = new Uint8Array(NONCE_BYTES);
-  crypto.getRandomValues(raw);
-  const rn = toBase64Url(raw);
-  return { rn, rt: await callRoomTag(rn, room) };
 }
 
 /**

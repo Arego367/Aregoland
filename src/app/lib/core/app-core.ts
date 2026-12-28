@@ -524,7 +524,3 @@ export function queryCardOr<T, W>(card: CoreCard, question: unknown, whileLoadin
   return queryCard<T>(card, question);
 }
 
-/** The cards the running modules carry. */
-export function coreCards(): CoreCard[] {
-  return [...the().cards(), ...(cardsCore ? cardsCore.cards() : [])] as CoreCard[];
-}

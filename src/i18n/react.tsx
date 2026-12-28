@@ -27,12 +27,7 @@ export type { TOptions };
  * Bausteine rendern (`help-link`/`formatted-text`), setzen hier ihr eigenes
  * ein — sie brauchen drei Texte, nicht eine der 27 Sprachdateien.
  */
-let i18n: Lookup = appLookup;
-
-/** NUR für Prüfläufe: das Nachschlagewerk austauschen. */
-export function setLookupForTests(lookup: Lookup): void {
-  i18n = lookup;
-}
+const i18n: Lookup = appLookup;
 
 /** Auf jede Änderung am Bestand hören — Sprachwechsel wie Nachzug. */
 function subscribe(onChange: () => void): () => void {

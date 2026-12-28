@@ -91,11 +91,6 @@ function routingRule(routing: Routing): { wakeBack: boolean; delivery: boolean; 
   return deliveryAsk({ q: 'wakeRouting', kind: typeof kind === 'string' ? kind : null, replayed: Boolean(routing?.replayed) });
 }
 
-/** Ist das der Rück-Weckruf „ich bin wach"? */
-export function isDeliveryWake(routing: Routing): boolean { // test seam (2943l)
-  return routingRule(routing).delivery;
-}
-
 /**
  * Weck-Typen, die KEINEN Rück-Weckruf auslösen:
  *
@@ -330,27 +325,3 @@ export function requestDeliveryFrom(
   else sendWakeBack(peerId, id);
 }
 
-/** Nur für Tests: Sperrzeiten, Entdopplung und Wiederhol-Schlange zurücksetzen. */
-export function resetDeliveryWakeStateForTests(): void {
-  deliveryAct({ op: 'wbReset' });
-  reachedChecks.clear();
-  if (wakeBackDrainTimer) clearTimeout(wakeBackDrainTimer);
-  wakeBackDrainTimer = null;
-}
-
-/**
- * Tests only: shorten the pace of the repetition.
- *
- * Without this a smoke test would have to sit out 12,5 s per repetition, 20,5 s
- * per counterpart, 60 s per block and 30 s per unanswered call — a test that
- * long is a test nobody runs, and then the repetition would be unmeasured. The
- * production values stand in {@link WAKE_BACK_RETRY_SPACING_MS},
- * {@link WAKE_BACK_PEER_RETRY_MS}, {@link DELIVERY_WAKE_THROTTLE_MS} and
- * {@link WAKE_BACK_ANSWER_GRACE_MS}; {@link resetDeliveryWakeStateForTests}
- * puts all four back.
- */
-export function setWakeBackPaceForTests(
-  spacing: number, perPeer: number, block?: number, answerGrace?: number,
-): void {
-  deliveryAct({ op: 'wbPace', spacing, perPeer, block: block ?? null, grace: answerGrace ?? null });
-}

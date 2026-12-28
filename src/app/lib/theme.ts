@@ -254,20 +254,6 @@ export const DEFAULT_THEME: ThemeConfig = filledOnTouch({} as ThemeConfig, (t) =
 });
 
 /**
- * Den gespeicherten Wert unter aregoland_dark_mode lesen. `public/boot-theme.js`
- * liest denselben Schlüssel mit derselben Regel — wer hier etwas ändert, ändert
- * beide.
- *
- * Die alten Werte bis 2762: "false" war immer eine Wahl (hell war nie der
- * Default) und bleibt hell. "true" dagegen schrieb saveTheme bei jeder Änderung
- * mit, solange dunkel der Default war — es heißt fast immer „nie gewählt" und
- * steht darum auf „Wie das Gerät".
- */
-export function readThemeMode(raw: string | null): ThemeMode {
-  return settingsAsk<ThemeMode>({ q: "mode", raw });
-}
-
-/**
  * The active look: light/dark from aregoland_dark_mode, the rest from
  * aregoland_theme, missing members from DEFAULT_THEME, unknown members kept.
  * Throws a TypeError where the stored look is JSON `null` (as it always did).

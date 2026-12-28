@@ -14,7 +14,7 @@
  * Helfer ein normales Mitglieder-Gerät. Die Founder/Admin-Gate sitzt im UI
  * (Toggle nur dort sichtbar); serverseitig wird die Kontrolle über die
  * Aregoland-ID per ECDSA-Signatur geprüft. 2957 B2: and the server admits only
- * founder devices plus the founder-published helper list (`computeHelperAcl`).
+ * founder devices plus the founder-published helper list (the core's `helperAcl`).
  *
  * 2945: Einen Replay-Puffer hält das Gerät NICHT mehr. Der In-Memory-Ring, der
  * hier stand, wurde nur beschrieben und nie gelesen — seit 379a spielt der
@@ -33,8 +33,7 @@ import { signalingWsUrl } from '@/app/lib/server-base';
 import { watchLine } from '@/app/lib/line-beat';
 import { isOnCellular } from '@/app/lib/network-type';
 import { localKey } from "@/app/lib/local-store";
-import { houseAct, houseAsk, houseRights, houseRoles, houseText } from "@/app/lib/core/house-core";
-import { type SpaceMember } from '@/app/lib/spaces-domain';
+import { houseAct, houseAsk, houseRoles, houseText } from "@/app/lib/core/house-core";
 
 const STORAGE_KEY = localKey("aregoland_network_helper", {
   stays: "device",
@@ -78,24 +77,6 @@ export function listEnabledHelperSpaces(): string[] {
 }
 
 // ── Helper list (2957 B2) ────────────────────────────────────────────────────
-// The server admits `helper_sub` only from founder devices and from the devices
-// on this founder-published list; everyone else gets `not_space_helper`. The
-// founder-main device publishes it with the channel ACLs (one signed
-// `/space-channel-acl` push, SpacesScreen). Must be bit-identical to the server
-// constant `HELPER_ACL_CHANNEL` (signaling-server/server.js).
-export const HELPER_ACL_CHANNEL = '__helper__';
-
-/**
- * Helper list = every device of every founder/admin member — the same set that
- * sees the helper toggle in HausSettingsTab. Devices, not member ids, so an
- * admin's second device can help too (like the channel ACLs since 1221).
- */
-export function computeHelperAcl(
-  members: Pick<SpaceMember, 'deviceId' | 'role' | 'roles' | 'memberDevices'>[],
-): { channel_id: string; reader_ids: string[] } {
-  // 4010a: on the core (`core/src/cards/house/rights.rs`).
-  return houseRights('helperAcl', { members: houseText(members) });
-}
 
 // ── Mobilfunk-Erkennung ──────────────────────────────────────────────────────
 // Liegt in `network-type.ts` — DIESELBE Erkennung nutzt das selbsttätige
