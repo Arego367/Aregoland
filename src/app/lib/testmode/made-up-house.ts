@@ -23,6 +23,7 @@ export interface MadeUpHouse {
   owner?: string;
   /** Further devices of this person, when this device is the one that joined (6575). */
   further?: string[];
+  /** The other members, never this person (`me`, `owner`). */
   others?: (string | MadeUpMember)[];
   /** One room and the folder it owns. */
   room?: { id: string; folder: string };
@@ -34,6 +35,8 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
   const founder = h.founder ?? NOBODY;
   const mine = h.owner ?? h.me;
   const others = (h.others ?? []).map((o): MadeUpMember => (typeof o === 'string' ? { deviceId: o } : o));
+  // 7107: this person's row is laid from `me`, `owner` and `further`; named here too, its devices would be dropped without a word.
+  if (others.some((o) => o.deviceId === h.me || o.deviceId === mine)) throw new Error('Prüf-Haus: dieses Gerät steht unter den anderen Mitgliedern, seine Geräte gehören in further oder owner');
   const further = (deviceId: string) => (deviceId === h.owner ? [h.me] : deviceId === h.me ? h.further ?? [] : others.find((o) => o.deviceId === deviceId)?.devices ?? []);
   const member = (deviceId: string, role: string) => ({
     deviceId, displayName: 'Testlauf', role, joinedAt,
