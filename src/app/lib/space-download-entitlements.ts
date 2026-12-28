@@ -77,7 +77,7 @@ import { houseRoles, houseRolesAct, houseRolesAsync, houseText as T, type HouseS
  * test can record what would be sent instead of sending it.
  */
 export const grantTransport = {
-  send: (to: string, msg: { space_id: string }): Promise<unknown> => sendSpaceSync(to, msg),
+  send: (to: string, msg: { space_id: string }, opts?: { still?: boolean }): Promise<unknown> => sendSpaceSync(to, msg, opts),
 };
 
 /** UI-Reaktivität: feuert, wenn eine Berechtigung eingetroffen oder weg ist. */
@@ -120,11 +120,12 @@ interface Done<R> {
   send: Array<[string, { space_id: string }]>;
 }
 
-function after<R>(done: Done<R>): R {
+/** `still` (7182): what goes out wakes nobody. */
+function after<R>(done: Done<R>, still = false): R {
   for (let i = 0; i < done.events; i++) {
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(ENTITLEMENTS_CHANGED_EVENT));
   }
-  for (const [to, msg] of done.send) grantTransport.send(to, msg).catch(() => {});
+  for (const [to, msg] of done.send) grantTransport.send(to, msg, still ? { still: true } : undefined).catch(() => {});
   return done.ret as R;
 }
 
@@ -362,10 +363,11 @@ export async function distributeDownloadEntitlements(
 
 /**
  * On opening the download area, ask for my own entitlements — of the founder
- * and the delegates. Fire-and-forget: offline ones answer next time.
+ * and the delegates. Fire-and-forget: offline ones answer next time. `still`
+ * (7182): the ask wakes nobody.
  */
-export async function requestDownloadEntitlements(spaceId: string): Promise<void> {
-  after(await houseRolesAsync<Done<undefined>>('requestDownloadEntitlements', { spaceId: T(spaceId), me: me(spaceId) }, RULES));
+export async function requestDownloadEntitlements(spaceId: string, opts: { still?: boolean } = {}): Promise<void> {
+  after(await houseRolesAsync<Done<undefined>>('requestDownloadEntitlements', { spaceId: T(spaceId), me: me(spaceId) }, RULES), opts.still);
 }
 
 // ── receiving ────────────────────────────────────────────────────────────────
@@ -380,5 +382,6 @@ export async function applyIncomingSpaceDownloadGrant(
   envelope: { spaceId: string; senderDeviceId: string },
 ): Promise<void> {
   const spaceId = typeof envelope?.spaceId === 'string' ? envelope.spaceId : '';
-  after(await houseRolesAsync<Done<undefined>>('applyIncomingSpaceDownloadGrant', { message: T(message), envelope: T(envelope), me: me(spaceId) }, RULES, true));
+  // Only an ask is answered here, and whoever asked is awake: the copies for their further devices wake none of those (7182).
+  after(await houseRolesAsync<Done<undefined>>('applyIncomingSpaceDownloadGrant', { message: T(message), envelope: T(envelope), me: me(spaceId) }, RULES, true), true);
 }

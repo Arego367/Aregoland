@@ -125,13 +125,15 @@ export async function listLibraryItems(opts?: { now?: number }): Promise<Library
  * Das ist der Griff hinter „neues Gerät, Bibliothek ist wieder da": auf einem
  * frischen Gerät liegt nichts, und erst diese Anfrage holt die Berechtigungen
  * vom Gründer bzw. den Verwalter-Geräten zurück.
+ *
+ * `still` (7182): the asks wake nobody. Opening the shelf itself may wake.
  */
-export function refreshLibrary(): number {
+export function refreshLibrary(opts: { still?: boolean } = {}): number {
   lastSweepAt = Date.now();
   let asked = 0;
   for (const space of loadSpaces()) {
-    try { requestSpaceCloudIndex(space.id); } catch { /* offline */ }
-    void requestDownloadEntitlements(space.id).catch(() => {});
+    try { requestSpaceCloudIndex(space.id, opts); } catch { /* offline */ }
+    void requestDownloadEntitlements(space.id, opts).catch(() => {});
     asked++;
   }
   return asked;
@@ -156,11 +158,16 @@ let lastSweepAt = 0;
  * dann fällt die Anfrage still aus. Ein Einmal-Merker hätte den einen Versuch
  * genau dort verbrannt.
  *
+ * 7182: it wakes nobody, the first ask of a fresh device neither. The server
+ * keeps no ask for an absent member (only the wake went out), so waking the
+ * founder brought no entitlement: their app came up without the question. Who is
+ * there answers; who is away is asked by the next sweep or a real opening.
+ *
  * Gibt zurück, ob dieser Aufruf wirklich gefragt hat (`false` = Drossel).
+ * `now` only for the scenario, to stand past the throttle.
  */
-export function refreshLibraryThrottled(): boolean {
-  const now = Date.now();
+export function refreshLibraryThrottled(now = Date.now()): boolean {
   if (!houseSync<boolean>("librarySweepDue", { now: houseText(now), last: houseText(lastSweepAt) })) return false;
-  refreshLibrary();
+  refreshLibrary({ still: true });
   return true;
 }

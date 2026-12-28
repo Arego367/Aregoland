@@ -640,9 +640,14 @@ function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage, stil
   for (const recipient of indexRecipients(spaceId, message)) sendOrHold(recipient, message, still);
 }
 
+/** The wire of this module (7182): the index changes, asks and their answers go out here, so a scenario can record them. */
+export const indexTransport = {
+  send: (to: string, message: SpaceCloudIndexMessage, opts?: Parameters<typeof sendSpaceSync>[2]): ReturnType<typeof sendSpaceSync> => sendSpaceSync(to, message, opts),
+};
+
 /** One index message to one member; a delete request is addressed device by device (7102b), a `still` one wakes nobody (6575). */
 function sendIndex(recipient: string, message: SpaceCloudIndexMessage, still = false): ReturnType<typeof sendSpaceSync> {
-  return sendSpaceSync(recipient, message, requestIn(message) ? { noFanout: true } : still ? { still: true } : undefined);
+  return indexTransport.send(recipient, message, requestIn(message) ? { noFanout: true } : still ? { still: true } : undefined);
 }
 
 // ── 3764v: a change made offline goes out once the line is back ──────────────
@@ -1434,7 +1439,8 @@ export async function applyIncomingSpaceCloudIndex(
       // haus-fremdes Gerät schicken.
       if (sender !== (hausIdentity(spaceId)?.deviceId ?? '')) {
         for (const snap of buildSpaceSnapshots(spaceId, sender)) {
-          await sendSpaceSync(sender, snap).catch(() => {});
+          // 7182: whoever asked is awake; the copies for their further devices wake none of those.
+          await indexTransport.send(sender, snap, { still: true }).catch(() => {});
         }
       }
       break;
