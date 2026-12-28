@@ -108,6 +108,7 @@ import {
   forgetDownloadEntry,
 } from "@/app/lib/space-download-entitlements";
 import { dropVaultEntry, listVaultEntryIds } from "@/app/lib/space-download-vault";
+import { flushTombstones } from "@/app/lib/device-sync-tombstones";
 
 /**
  * Der Lösch-Notiz-Topf der Download-Einträge im Wolke-Index
@@ -801,6 +802,8 @@ export async function forgetDownloadLocally(spaceId: string, entryId: string): P
 export async function sweepRemovedDownloads(spaceId: string): Promise<number> {
   if (!spaceId) return 0;
   const vaultIds = await listVaultEntryIds(spaceId).catch(() => [] as string[]);
+  // 7179: the question reads the stored notes, and a sibling's may still wait.
+  flushTombstones();
   const ids = ask<string[]>('sweepCandidates', { spaceId: T(spaceId), vaultIds: T(vaultIds) });
   for (const entryId of ids) await forgetDownloadLocally(spaceId, entryId);
   return ids.length;

@@ -178,6 +178,10 @@ pub enum Query {
     Resurrection { pot: String, id: String, ts: f64 },
     /// TS `exportTombstones(pots)`: the bundle as JSON text.
     Export { pots: Vec<String> },
+    /// 7179: the notes while a change waits, for the cards module's store door
+    /// (`app-core.ts`): `null` when nothing waits, else `{gen, text}` — without
+    /// `text` while `have` is the current number.
+    NotesWaiting { have: Option<f64> },
     /// 5985v (3301 H5b): the notes of `pots` that travel — those whose
     /// (pot, id) the platform's hidden-identity matcher named in `home` are
     /// left out, a pot left empty too; the bundle as JSON text.
@@ -337,6 +341,8 @@ pub enum Action {
     NotesLater,
     /// 4182: `flushTombstones` — a waiting change written now; `true` when written.
     NotesFlush,
+    /// 7179: the cards module stored the waiting notes with its own change.
+    NotesTaken,
     /// A new sync manager: this run's memory starts again from the store.
     Forget,
     /// The manager's `rememberSeen(id, ob, sealed)` (in memory; `flushSeen` writes).
@@ -456,6 +462,7 @@ impl Query {
             "tombstonedAt" => Query::TombstonedAt { pot: m.string("pot")?, id: m.string("id")? },
             "resurrection" => Query::Resurrection { pot: m.string("pot")?, id: m.string("id")?, ts: js_ms(m.value("ts"), "ts")? },
             "export" => Query::Export { pots: m.strings("pots")? },
+            "notesWaiting" => Query::NotesWaiting { have: m.opt_number("have")? },
             "travelling" => Query::Travelling {
                 pots: m.strings("pots")?,
                 home: m
@@ -648,6 +655,7 @@ impl Action {
             },
             "notesLater" => Action::NotesLater,
             "notesFlush" => Action::NotesFlush,
+            "notesTaken" => Action::NotesTaken,
             "forget" => Action::Forget,
             "remember" => Action::Remember { id: m.string("id")?, ob: m.opt_string("ob")?, sealed: m.bool("sealed")? },
             "flushSeen" => Action::FlushSeen,
@@ -843,6 +851,11 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
             json!(bundle_json(&sync.with_tombstones(cx, |t| t.export(&pots))))
         }
+        Query::NotesWaiting { have } => match sync.with_tombstones(cx, |t| t.waiting_text(have.map(|n| n as u64))) {
+            None => Value::Null,
+            Some((gen, None)) => json!({ "gen": gen }),
+            Some((gen, Some(text))) => json!({ "gen": gen, "text": text }),
+        },
         Query::Travelling { pots, home } => {
             let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
             json!(bundle_json(&travelling(sync.with_tombstones(cx, |t| t.export(&pots)), &home)))
@@ -1175,6 +1188,10 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             (Value::Null, false)
         }
         Action::NotesFlush => (json!(sync.with_tombstones(cx, |t| t.flush()).unwrap_or(false)), false),
+        Action::NotesTaken => {
+            sync.with_tombstones(cx, |t| t.taken_over());
+            (Value::Null, false)
+        }
         Action::Forget => {
             *sync.seen.borrow_mut() = None;
             *sync.sealed.borrow_mut() = None;

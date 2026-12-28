@@ -139,8 +139,7 @@ const due = new Set<CoreCard>();
 const stamps = new Map<string, { text: string | null; n: number }>();
 let stampCount = 0;
 
-function stampOf(name: string): number {
-  const text = readLocal(name);
+function stampOf(name: string, text: string | null = readLocal(name)): number {
   const seen = stamps.get(name);
   if (seen && seen.text === text) return seen.n;
   stampCount += 1;
@@ -151,7 +150,7 @@ function stampOf(name: string): number {
 /** The web's store door, as the core calls it. */
 const storeDoor = {
   get: (name: string): string | null => readLocal(name),
-  stamp: stampOf,
+  stamp: (name: string): number => stampOf(name),
   // What the store really holds — without the shelf of refused writes, which
   // a permission must never open on (card 2 2.5.1b).
   committed: (name: string): string | null => {
@@ -166,6 +165,60 @@ const storeDoor = {
   put: (name: string, value: string): boolean => writeLocal(movedLocalKey(name), value),
   remove: (name: string): void => dropLocal(name),
   list: (prefix: string): string[] => listLocalKeys(prefix),
+};
+
+/**
+ * 7179: the deletion notes have one keeper, the start module. It holds a
+ * changed note in memory for two seconds (4182), while the cards module keeps
+ * its own notes over the same store: it read the stored text without what
+ * waits, and its write then won over the waiting notes — a deletion of those
+ * seconds had no note, and a device that was off could bring the entry back.
+ * So the cards module's door reads the keeper's notes while a change waits,
+ * and tells the keeper once it stored them with its own change in them. A
+ * wipe or a restore writes past both and still wins (3718): the keeper sees
+ * the changed store and has nothing waiting any more.
+ */
+const NOTES_NAME = 'aregoland_sync_tombstones';
+let heldNotes: { epoch: number; gen: number; text: string } | null = null;
+
+/** The keeper's notes while a change waits; `null` = the store is current. */
+function waitingNotes(): string | null {
+  if (!core) return null;
+  try {
+    const have = heldNotes?.epoch === epoch ? heldNotes : null;
+    const now = JSON.parse(core.query(CoreCard.Account, JSON.stringify({ sync: { q: 'notesWaiting', have: have?.gen ?? null } }))) as { gen: number; text?: string } | null;
+    if (!now) heldNotes = null;
+    else if (now.text !== undefined) heldNotes = { epoch, gen: now.gen, text: now.text };
+    return heldNotes?.text ?? null;
+  } catch (err) {
+    console.warn('[core] the waiting deletion notes could not be read', err);
+    return null;
+  }
+}
+
+function readForCards(name: string): string | null {
+  return (name === NOTES_NAME ? waitingNotes() : null) ?? readLocal(name);
+}
+
+/** The store door as the cards module calls it. */
+const cardsDoor = {
+  ...storeDoor,
+  get: readForCards,
+  // A number of its own: the start module's stamp stays the stored text's.
+  stamp: (name: string): number => (name === NOTES_NAME ? stampOf(`cards:${name}`, readForCards(name)) : stampOf(name)),
+  put: (name: string, value: string): boolean => {
+    const stored = storeDoor.put(name, value);
+    // A refused text that lies nowhere took nothing over: the notes wait on.
+    if (name === NOTES_NAME && core && (stored || readLocal(name) === value)) {
+      heldNotes = null;
+      try {
+        core.act(CoreCard.Account, JSON.stringify({ sync: { op: 'notesTaken' } }));
+      } catch (err) {
+        console.warn('[core] the deletion notes could not be handed over', err);
+      }
+    }
+    return stored;
+  },
 };
 
 /**
@@ -257,7 +310,7 @@ function recoverFromTrap(handle: AppCoreHandle, card: CoreCard, err: unknown): v
     make(coreModule);
   } else if (handle === cardsCore && cardsWasmModule) {
     epoch += 1;
-    const made = new cardsWasmModule.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
+    const made = new cardsWasmModule.AppCore(isPlaygroundHost() ? 'test' : 'real', cardsDoor);
     made.subscribe(heard);
     cardsCore = made as unknown as AppCoreHandle;
   } else {
@@ -324,7 +377,7 @@ export function whenCards(): Promise<void> {
       try {
         const m = await import('@/app/lib/core/cards-core').then((x) => x.loadCardsModule());
         cardsWasmModule = m;
-        const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
+        const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', cardsDoor);
         made.subscribe(heard);
         cardsCore = made as unknown as AppCoreHandle;
         if (told) void import('@/app/lib/core/cards-notice').then((n) => n.cardsLoadNotice(false));

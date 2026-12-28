@@ -145,11 +145,14 @@ pub struct Tombstones {
     later: AtomicBool,
     /// A change waits to be written (only with `later`).
     waiting: AtomicBool,
+    /// 7179: counts the waiting changes, so [`Tombstones::waiting_text`]
+    /// writes the notes out only when they changed since it was last asked.
+    gen: AtomicU64,
 }
 
 impl Tombstones {
     pub fn new(store: Arc<dyn Store>) -> Tombstones {
-        Tombstones { store, view: Mutex::new(None), parses: AtomicU64::new(0), later: AtomicBool::new(false), waiting: AtomicBool::new(false) }
+        Tombstones { store, view: Mutex::new(None), parses: AtomicU64::new(0), later: AtomicBool::new(false), waiting: AtomicBool::new(false), gen: AtomicU64::new(0) }
     }
 
     /// 4182: from now on a change is written by [`Tombstones::flush`], not at
@@ -223,6 +226,7 @@ impl Tombstones {
         }
         if self.later.load(Ordering::Relaxed) {
             self.waiting.store(true, Ordering::Relaxed);
+            self.gen.fetch_add(1, Ordering::Relaxed);
             return Ok(out);
         }
         let next = bundle_json(&v.bundle);
@@ -232,6 +236,35 @@ impl Tombstones {
         v.text = next.into_bytes();
         v.stamp = None;
         done.map(|_| out)
+    }
+
+    /// 7179: the notes as they stand while a change waits, for the web's other
+    /// core module, which has its own notes over the same store: it read the
+    /// stored text without the waiting changes, and its write then won over
+    /// them ([`Tombstones::current`]) — they were lost. `None` = nothing
+    /// waits, the stored text is current. `have` = the number of the text the
+    /// asker still holds; the same number comes back without the text.
+    pub fn waiting_text(&self, have: Option<u64>) -> Option<(u64, Option<String>)> {
+        if !self.waiting() {
+            return None;
+        }
+        let view = self.current();
+        if !self.waiting() {
+            return None; // another hand's text won meanwhile
+        }
+        let gen = self.gen.load(Ordering::Relaxed);
+        let text = (have != Some(gen)).then(|| bundle_json(&view.as_ref().expect("set by current").bundle));
+        Some((gen, text))
+    }
+
+    /// 7179: the other module stored the notes of [`Tombstones::waiting_text`]
+    /// with its own change in them: nothing waits any more, and the stored
+    /// text is read anew. Said outright, not seen from the text: a waiting
+    /// note cleared over there leaves the very text it was waiting on.
+    pub fn taken_over(&self) {
+        let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
+        self.waiting.store(false, Ordering::Relaxed);
+        *view = None;
     }
 
     /// 4182: write a waiting change now (the timer, the page going away).
