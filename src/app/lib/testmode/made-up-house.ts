@@ -21,6 +21,8 @@ export interface MadeUpHouse {
   founder?: string;
   /** This device is a further device of this member, not the one that joined (7102e). */
   owner?: string;
+  /** Further devices of this person, when this device is the one that joined (6575). */
+  further?: string[];
   others?: (string | MadeUpMember)[];
   /** One room and the folder it owns. */
   room?: { id: string; folder: string };
@@ -32,7 +34,7 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
   const founder = h.founder ?? NOBODY;
   const mine = h.owner ?? h.me;
   const others = (h.others ?? []).map((o): MadeUpMember => (typeof o === 'string' ? { deviceId: o } : o));
-  const further = (deviceId: string) => (deviceId === h.owner ? [h.me] : others.find((o) => o.deviceId === deviceId)?.devices ?? []);
+  const further = (deviceId: string) => (deviceId === h.owner ? [h.me] : deviceId === h.me ? h.further ?? [] : others.find((o) => o.deviceId === deviceId)?.devices ?? []);
   const member = (deviceId: string, role: string) => ({
     deviceId, displayName: 'Testlauf', role, joinedAt,
     ...(further(deviceId).length > 0 ? { memberDevices: { devices: further(deviceId).map((d) => ({ deviceId: d })), issuedAt: joinedAt } } : {}),

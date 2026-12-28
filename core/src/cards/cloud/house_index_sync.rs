@@ -64,7 +64,10 @@ fn js_trim(s: &str) -> &str {
 }
 
 /// `spaceRecipients`: the members' devices and the founder, in roster order,
-/// each once, without this device and without `aregoland`. No house: no one.
+/// each once, without this device and without `aregoland`; last, one of this
+/// person's own further devices (6575: until then the device a person joined
+/// with told its own siblings nothing — the send fans out to the rest of
+/// them). No house: no one.
 pub fn recipients(space: Option<&Jv>, me: &str) -> Vec<String> {
     let Some(space) = space else { return Vec::new() };
     let mut ids: Vec<String> = Vec::new();
@@ -81,7 +84,20 @@ pub fn recipients(space: Option<&Jv>, me: &str) -> Vec<String> {
     }
     add(space.get("founderId"));
     ids.retain(|i| i != me && i != "aregoland");
+    if let Some(own) = own_sibling(space, me).filter(|d| !ids.contains(d)) {
+        ids.push(own);
+    }
     ids
+}
+
+/// The first device beside `me` on the roster entry `me` stands on.
+fn own_sibling(space: &Jv, me: &str) -> Option<String> {
+    let row = members(space).into_iter().find(|m| member_has(m, me))?;
+    let further = match row.get("memberDevices").and_then(|d| d.get("devices")) {
+        Some(Jv::Arr(a)) => a.iter().filter_map(|d| str_of(d.get("deviceId"))).collect(),
+        _ => Vec::new(),
+    };
+    str_of(row.get("deviceId")).into_iter().chain(further).find(|d| !d.is_empty() && d != me)
 }
 
 /// `isSpaceMember` (1051a): the founder or a device of a member of this

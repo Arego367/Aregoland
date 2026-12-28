@@ -446,9 +446,9 @@ export async function applyIncomingCloudFolderKey(
  *
  * `alsoAsk` (7092): devices asked besides them. Whoever uploads the first file
  * of a folder sets its key, a plain member too, and each device answers only
- * for the keys it set itself.
+ * for the keys it set itself. `still` (6575): the ask wakes nobody.
  */
-export async function requestSpaceCloudFolderKeys(spaceId: string, alsoAsk: readonly string[] = []): Promise<void> {
+export async function requestSpaceCloudFolderKeys(spaceId: string, alsoAsk: readonly string[] = [], opts: { still?: boolean } = {}): Promise<void> {
   if (!cardsReady()) await whenCards();
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
@@ -470,7 +470,7 @@ export async function requestSpaceCloudFolderKeys(spaceId: string, alsoAsk: read
     ts: new Date().toISOString(),
   };
   for (const target of targets) {
-    try { await sendSpaceSync(target, message); } catch { /* offline — nächstes Öffnen */ }
+    try { await sendSpaceSync(target, message, opts.still ? { still: true } : undefined); } catch { /* offline — nächstes Öffnen */ }
   }
   // 3510de: the house's node holds the keys too and answers under the signed
   // folder policies (node-folder-keys.ts) — founder and admins may be away.

@@ -636,13 +636,13 @@ export function indexRecipients(spaceId: string, message: SpaceCloudIndexMessage
 }
 
 /** Eine Index-Nachricht an ihre Empfänger im Haus pushen (fire-and-forget). */
-function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage): void {
-  for (const recipient of indexRecipients(spaceId, message)) sendOrHold(recipient, message);
+function broadcastToSpace(spaceId: string, message: SpaceCloudIndexMessage, still = false): void {
+  for (const recipient of indexRecipients(spaceId, message)) sendOrHold(recipient, message, still);
 }
 
-/** One index message to one member; a delete request is addressed device by device (7102b). */
-function sendIndex(recipient: string, message: SpaceCloudIndexMessage): ReturnType<typeof sendSpaceSync> {
-  return sendSpaceSync(recipient, message, requestIn(message) ? { noFanout: true } : undefined);
+/** One index message to one member; a delete request is addressed device by device (7102b), a `still` one wakes nobody (6575). */
+function sendIndex(recipient: string, message: SpaceCloudIndexMessage, still = false): ReturnType<typeof sendSpaceSync> {
+  return sendSpaceSync(recipient, message, requestIn(message) ? { noFanout: true } : still ? { still: true } : undefined);
 }
 
 // ── 3764v: a change made offline goes out once the line is back ──────────────
@@ -675,9 +675,9 @@ function lineFailed(result: { ok: boolean; reason?: string; status?: number } | 
   return ask<boolean>({ q: 'lineFailed', result: text(result) });
 }
 
-function sendOrHold(recipient: string, message: SpaceCloudIndexMessage): void {
+function sendOrHold(recipient: string, message: SpaceCloudIndexMessage, still = false): void {
   const key = heldKey(recipient, message);
-  void sendIndex(recipient, message).then(
+  void sendIndex(recipient, message, still).then(
     (r) => { if (key && lineFailed(r)) holdSend(key, recipient, message); },
     () => { if (key) holdSend(key, recipient, message); },
   );
@@ -1058,11 +1058,11 @@ function pruneTombstoned(): void {
  * (jedes online erreichbare antwortet mit seinem Schnappschuss; der Empfänger
  * merged per LWW). Ersetzt den früheren Server-Abruf. Fire-and-forget.
  */
-export function requestSpaceCloudIndex(spaceId: string): void {
+export function requestSpaceCloudIndex(spaceId: string, opts: { still?: boolean } = {}): void {
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
   // 5201c: who gets it is the core's — an opening at start waits for the cards module.
-  if (!cardsReady()) { void whenCards().then(() => requestSpaceCloudIndex(spaceId)).catch(() => {}); return; }
+  if (!cardsReady()) { void whenCards().then(() => requestSpaceCloudIndex(spaceId, opts)).catch(() => {}); return; }
   dropForeignDeleteRequests(spaceId);
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
@@ -1070,7 +1070,7 @@ export function requestSpaceCloudIndex(spaceId: string): void {
     space_id: spaceId,
     requester_id: me,
     ts: nowIso(),
-  });
+  }, opts.still);
   // 1051e: Derselbe Moment ist der richtige, um den eigenen Alt-Bestand
   // nachzuzeichnen — hier hängt der Catch-up ohnehin an EINER Stelle, so kann
   // ihn keine weitere Aufrufstelle vergessen. Portioniert und fire-and-forget:

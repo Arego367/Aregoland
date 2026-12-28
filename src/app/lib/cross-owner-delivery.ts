@@ -397,7 +397,7 @@ export function initCrossOwnerOutboxSync(): void {
       if (!i?.deliveryId || loadOutbox().some((x) => x.deliveryId === i.deliveryId)) return false;
       const done = enqueueOutbox(travellingCopy(i), removedRecipients());
       dropExpiredBlobs(done.expired);
-      if (done.ok) { houseMemberWatchChanged(); void flushCrossOwnerOutbox(i.recipientDeviceId).catch(() => {}); }
+      if (done.ok) { askForHouseFile(i); houseMemberWatchChanged(); void flushCrossOwnerOutbox(i.recipientDeviceId).catch(() => {}); }
       return done.ok;
     },
     applyRemove: (id) => {
@@ -421,20 +421,55 @@ export function initCrossOwnerOutboxSync(): void {
  * member. `null` when it cannot be rebuilt here (no folder named — an entry from
  * before 4350g —, the file gone or not readable on this device, the member's
  * key not learned): the entry stays for its author.
+ * 6575: the file's record lies here only when this device was on while the
+ * first one wrote it, so a device handed a waiting copy asks for it at once —
+ * the first one is usually still on then — and again when a rebuild fails.
  */
 export async function rebuildCopyBytes(item: CrossOwnerOutboxItem): Promise<Uint8Array | null> {
   if (!item.sourceFolderId || !item.sourceSpaceFileId || !item.spaceId) return null;
   try {
     const file = spaceFileIn(item.spaceId, item.sourceFolderId, item.sourceSpaceFileId);
-    if (!file) return null;
+    if (!file) { askForHouseFile(item); return null; }
     const plain = await (await loadSpaceFilePlain(item.spaceId, file)).arrayBuffer();
     if (plain.byteLength !== item.plaintextSize) return null;
-    const recipient = await lookupRecipientPublicKey(item.recipientDeviceId);
-    const blob = await encryptForRecipient(item.recipientDeviceId, recipient.public_key_jwk, plain);
+    const blob = await encryptForRecipient(item.recipientDeviceId, await memberKey(item), plain);
     return new Uint8Array(await blob.arrayBuffer());
   } catch (err) {
+    askForHouseFile(item);
     console.warn(`[Cross-Owner-4350g] Kopie ${item.deliveryId} lässt sich hier nicht neu bauen`, err);
     return null;
+  }
+}
+
+/** The member's identity key: learned, else the self-certifying one of the house roster (a member is often no contact, and a further device learns only its own). */
+async function memberKey(item: CrossOwnerOutboxItem): Promise<JsonWebKey> {
+  const learned = await lookupRecipientPublicKey(item.recipientDeviceId).catch(() => null);
+  if (learned) return learned.public_key_jwk;
+  const { loadSpaces } = await import('@/app/lib/spaces-domain');
+  const { rosterDeviceKey } = await import('@/app/lib/space-leave-sync');
+  const jwk = await rosterDeviceKey(loadSpaces().find((sp) => sp.id === item.spaceId) ?? null, item.recipientDeviceId);
+  if (!jwk) throw new Error('cross_owner_recipient_key_not_learned');
+  return jwk;
+}
+
+const ASK_GAP_MS = 60_000;
+const askedHouse = new Map<string, number>();
+
+/** Asks the house for the index and the folder keys a rebuild needs, at most once a minute per house; it wakes nobody. */
+function askForHouseFile(item: CrossOwnerOutboxItem): void {
+  const now = Date.now();
+  if (!item.spaceId || now - (askedHouse.get(item.spaceId) ?? 0) < ASK_GAP_MS) return;
+  askedHouse.set(item.spaceId, now);
+  void Promise.all([import('@/app/lib/space-cloud-index-sync'), import('@/app/lib/space-cloud-folder-key-sync')])
+    .then(([index, keys]) => { index.requestSpaceCloudIndex(item.spaceId, { still: true }); return keys.requestSpaceCloudFolderKeys(item.spaceId, [], { still: true }); })
+    .catch(() => {});
+}
+
+/** At the login: a waiting copy of an own device whose house file is not known here — asked while that device may still be on. */
+async function askForMissingHouseFiles(): Promise<void> {
+  if (!cardsReady()) await whenCards();
+  for (const i of loadOutbox()) {
+    if (i.sourceFolderId && i.sourceSpaceFileId && !xoHoldsBytes(i) && !spaceFileIn(i.spaceId, i.sourceFolderId, i.sourceSpaceFileId)) askForHouseFile(i);
   }
 }
 
@@ -879,6 +914,7 @@ export function startCrossOwnerResends(): void {
       }
     });
   }
+  void askForMissingHouseFiles();
   // The own Nest's part reads every copy's bytes: once per app start, not at every reconnect.
   runResend(!carriesLaid);
   carriesLaid = true;

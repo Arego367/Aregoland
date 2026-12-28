@@ -13,6 +13,10 @@
 import { crossOwnerRules, copyCarryReceipt, dropCopiesOfSpace, type CrossOwnerOutboxItem } from '@/app/lib/cross-owner-delivery';
 import { xoChunksWhole } from '@/app/lib/cross-owner-receive-rules';
 import { xoReplyVerdict, xoResendGapMs, type XoReply, type XoStage } from '@/app/lib/cross-owner-send-rules';
+import { houseRoles, houseText } from '@/app/lib/core/house-core';
+import { indexRecipients } from '@/app/lib/space-cloud-index-sync';
+import { loadSpaces } from '@/app/lib/spaces-domain';
+import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { enqueueOrder, loadOrders, removeOrders } from '@/app/lib/delivery-queue';
 
 const HOUSE = 'testlauf-haus';
@@ -129,5 +133,35 @@ export async function goesWithTheHouse(): Promise<void> {
   } finally {
     if (waits(id)) crossOwnerRules.remove(id);
     if (ordered()) removeOrders(member, [receipt]);
+  }
+}
+
+/**
+ * 6575: what this person changes in a house reaches their own further devices
+ * too, on whichever of them it was done — a second device that never heard of
+ * the file could not send the waiting copy while the first one was off. Asked
+ * for the house cloud (`indexRecipients`) and for the rooms' rights.
+ */
+export function ownDevicesHear(me: string): void {
+  const second = fresh('zweitgeraet');
+  const first = fresh('erstgeraet');
+  const member = fresh('mitglied');
+  const index = () => indexRecipients(HOUSE, { kind: 'space-cloud-index', op: 'request', space_id: HOUSE, requester_id: me, ts: new Date().toISOString() });
+  const rights = () => houseRoles<string[]>('roomRightsRecipients', { space: houseText(loadSpaces().find((s) => s.id === HOUSE)), me: houseText(me) });
+  const expect = (where: string, own: string): void => {
+    for (const [what, to] of [['der Haus-Wolke', index()], ['der Raum-Rechte', rights()]] as const) {
+      if (!to.includes(own)) throw new Error(`${where}: eine Änderung ${what} geht nicht an das andere eigene Gerät`);
+      if (!to.includes(member)) throw new Error(`${where}: eine Änderung ${what} geht nicht mehr an das Mitglied`);
+      if (to.includes(me)) throw new Error(`${where}: eine Änderung ${what} geht an dieses Gerät selbst`);
+      if (new Set(to).size !== to.length) throw new Error(`${where}: eine Änderung ${what} geht zweimal an dasselbe Gerät`);
+    }
+  };
+  try {
+    layMadeUpHouse({ id: HOUSE, me, role: 'member', others: [member], further: [second] });
+    expect('auf dem ersten Gerät', second);
+    layMadeUpHouse({ id: HOUSE, me, owner: first, role: 'member', others: [member] });
+    expect('auf dem zweiten Gerät', first);
+  } finally {
+    dropMadeUpHouse(HOUSE);
   }
 }

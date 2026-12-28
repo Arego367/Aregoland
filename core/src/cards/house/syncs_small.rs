@@ -111,7 +111,8 @@ fn auth_message(identity: Option<&Jv>, fsk_level: Option<&Jv>) -> S<Jv> {
 }
 
 /// Every member's device id and the founder, in that order, once each; never
-/// this device or `aregoland`.
+/// this device or `aregoland`. Last, one of this person's own further devices
+/// (6575): the send fans out to the rest of them.
 fn room_recipients(space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     if !truthy(space) {
         return Ok(Jv::Arr(Vec::new()));
@@ -134,6 +135,12 @@ fn room_recipients(space: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     }
     let me = me.cloned().unwrap_or(Jv::Null);
     ids.retain(|x| !x.strict_eq(&me) && !x.is_str("aregoland"));
+    if let Some(row) = members::find(dot(space, "members")?.as_ref(), Some(&me))? {
+        let own = members::device_ids(&row)?.into_iter().flatten().find(|d| truthy(Some(d)) && !d.strict_eq(&me));
+        if let Some(own) = own.filter(|d| !ids.iter().any(|x| x.strict_eq(d))) {
+            ids.push(own);
+        }
+    }
     Ok(Jv::Arr(ids))
 }
 
