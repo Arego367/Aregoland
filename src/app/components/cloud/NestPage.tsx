@@ -496,13 +496,13 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
           <div className="font-medium text-fg truncate">{name}</div>
           <div id={`${id}-lines`}>
           {until != null ? (
-            <div className="text-xs truncate text-warning font-medium" data-nest-guest-leaving="">
+            <div className="text-xs break-words text-warning font-medium" data-nest-guest-leaving="">
               {t("cloud.nestPage.guestDeleteOn", { date: leavingDate(until, i18n.language) })}
             </div>
           ) : attention.shown ? (
-            <div className="text-xs truncate text-warning font-medium">{t("cloud.nestPage.attentionTitle")}</div>
+            <div className="text-xs break-words text-warning font-medium">{t("cloud.nestPage.attentionTitle")}</div>
           ) : (
-            <div className={`text-xs truncate ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
+            <div className={`text-xs break-words ${state.kind === "ok" || state.kind === "loading" ? "text-fg-muted" : "text-warning"}`}>
               {[stateLine(state, t, !!guest), lastSeen].filter(Boolean).join(" · ")}
             </div>
           )}
@@ -1516,7 +1516,7 @@ function ContentRow({ icon: Icon, tone, title, line, onOpen }: {
       </div>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-fg truncate">{title}</div>
-        <div className="text-xs text-fg-muted truncate">{line}</div>
+        <div className="text-xs text-fg-muted break-words">{line}</div>
       </div>
       {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
     </>

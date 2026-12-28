@@ -797,7 +797,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             <SectionTile icon={device.isStorageDevice ? Server : deviceKindIcon(card?.kind)} tone={tone} />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-fg truncate">{label}</div>
-              <div id={`device-row-${device.deviceId}`} className="text-xs text-fg-muted truncate">{rowLine}</div>
+              {/* 5692h: wraps, never cut — „Dieses Gerät“ and „Hauptgerät“ stand at its end. */}
+              <div id={`device-row-${device.deviceId}`} className="text-xs text-fg-muted break-words">{rowLine}</div>
             </div>
             <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
           </button>
@@ -1584,9 +1585,9 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
       <div className="flex-1 min-w-0">
         <div className="font-medium text-fg truncate">{name}</div>
         {attention ? (
-          <div id={lineId} className="text-xs truncate text-warning font-medium" data-nest-attention-row="">{t('cloud.nestPage.attentionTitle')}</div>
+          <div id={lineId} className="text-xs break-words text-warning font-medium" data-nest-attention-row="">{t('cloud.nestPage.attentionTitle')}</div>
         ) : (
-          <div id={lineId} className="text-xs text-fg-muted truncate">{line}</div>
+          <div id={lineId} className="text-xs text-fg-muted break-words">{line}</div>
         )}
       </div>
       {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
