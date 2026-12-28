@@ -30,6 +30,13 @@
 //!   contact request it rides beside — the switch does not hold for a co-member.
 //! * **What the server sees** — the payload without name and AL-ID, valid 24
 //!   hours; the sealed own name (`displayName`, `al_id`, `pairing_proof`).
+//! * **A request that waits on the relay mailbox** (6682bj, Aras Q2046; card
+//!   4.132) — only one out of a house ([`mailed`]): its payload valid
+//!   [`MAIL_TTL_MS`], as long as the relay holds a parcel. The server attested
+//!   nothing about it, so the receiver checks more than on the line: it names
+//!   a house, the payload is its author's own, and it was laid after the
+//!   receiver last removed that contact. Whether the author stands in that
+//!   house is asked of the house card (`gate` `isSpaceMemberDevice`).
 //! * **The asked-for-key window** (3711, 60 s) and which send path a queued
 //!   job takes again.
 
@@ -42,6 +49,10 @@ use crate::viewmodel::CoreError;
 
 /// A share payload's lifetime on these paths (24 h).
 pub const PAYLOAD_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+/// The same for a request that waits on the relay mailbox (7 days, the relay's own limit).
+pub const MAIL_TTL_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// How far a sender's clock may run ahead.
+const MAIL_CLOCK_MS: f64 = 60.0 * 60.0 * 1000.0;
 /// How long the answer to a touch account's key question still belongs to its send (3711).
 pub const ASKED_FOR_KEY_MS: f64 = 60_000.0;
 /// A post's waits before its second and third try (371c).
@@ -82,6 +93,8 @@ pub enum Query {
     CodeSeal { code: String, text: String },
     /// TS `decryptStringWithCode`: the text, or `null` when the code does not open it.
     CodeOpen { code: String, stored: String },
+    /// A mailed request's packet payload, from the parcel's author; `removed_at`: when I last removed that contact (0 = never).
+    Mailed { payload: String, from: String, now: f64, removed_at: f64 },
     AskedForKey { at: Option<f64>, now: f64, learned: bool },
     Redeliver { kind: String, profile: bool, has_key: bool, has_recommended: bool },
     /// One answer of a post (`status` none = no answer), its try (0-based), the last status seen.
@@ -156,6 +169,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "strip" => Query::Strip { payload: m.string("payload")? },
         "codeSeal" => Query::CodeSeal { code: m.string("code")?, text: m.string("text")? },
         "codeOpen" => Query::CodeOpen { code: m.string("code")?, stored: m.string("stored")? },
+        "mailed" => Query::Mailed { payload: m.string("payload")?, from: m.string("from")?, now: m.number("now")?, removed_at: m.number("removedAt")? },
         "askedForKey" => Query::AskedForKey { at: m.opt_number("at")?, now: m.number("now")?, learned: flag(m, "learned")? },
         "postAnswer" => Query::PostAnswer { attempt: m.number("attempt")?, status: m.opt_number("status")?, delivered: m.value("delivered").unwrap_or(Value::Null), error: m.value("error").unwrap_or(Value::Null), last: m.number("last")? },
         "symRetry" => Query::SymRetry { delivered: m.value("delivered").unwrap_or(Value::Null), status: m.number("status")? },
@@ -231,6 +245,27 @@ pub fn heal_ask(held: bool, evidence: &str, group: bool) -> &'static str {
     } else {
         "drop"
     }
+}
+
+/// A request taken from the relay mailbox: the house it names and the frame to
+/// show, or why it never will be shown.
+pub fn mailed(payload: &str, from: &str, now: f64, removed_at: f64) -> Result<(String, Value), &'static str> {
+    let frame: Value = serde_json::from_str(payload).map_err(|_| "form")?;
+    let text = |k: &str| frame.get(k).and_then(Value::as_str).filter(|t| !t.is_empty());
+    let space = text("space_id").ok_or("no-house")?.to_string();
+    let share = crate::crypto::b64_decode(text("payload").ok_or("form")?).map_err(|_| "form")?;
+    let share: Value = serde_json::from_slice(&share).map_err(|_| "form")?;
+    if from.is_empty() || share.get("deviceId").and_then(Value::as_str) != Some(from) {
+        return Err("not-the-author");
+    }
+    let exp = share.get("exp").and_then(Value::as_f64).ok_or("form")?;
+    if exp < now || exp > now + MAIL_TTL_MS + MAIL_CLOCK_MS {
+        return Err("expired");
+    }
+    if removed_at > 0.0 && exp - MAIL_TTL_MS <= removed_at {
+        return Err("removed-since");
+    }
+    Ok((space, frame))
 }
 
 /// Which key the recommended person's card carries.
@@ -313,7 +348,7 @@ pub fn strip(payload: &str) -> Result<String, CoreError> {
 pub fn query(q: Query) -> Result<Value, CoreError> {
     Ok(match q {
         Query::Tables => json!({
-            "payloadTtl": PAYLOAD_TTL_MS, "askedForKeyMs": ASKED_FOR_KEY_MS, "backoffMs": BACKOFF_MS, "symGapsMs": SYM_GAPS_MS,
+            "payloadTtl": PAYLOAD_TTL_MS, "mailTtl": MAIL_TTL_MS, "askedForKeyMs": ASKED_FOR_KEY_MS, "backoffMs": BACKOFF_MS, "symGapsMs": SYM_GAPS_MS,
             "resentKinds": RESENT_KINDS, "offlineLookMs": OFFLINE_LOOK_MS, "timerFloorMs": TIMER_FLOOR_MS, "answerEnds": ANSWER_ENDS,
         }),
         Query::PostAnswer { attempt, status, delivered, error, last } => match status {
@@ -396,6 +431,10 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         Query::CodeSeal { code, text } => json!(crate::formats::pins::short_code_seal(&code, &text)
             .map_err(|_| CoreError::Format("pairing: the short code could not seal".into()))?),
         Query::CodeOpen { code, stored } => crate::formats::pins::short_code_open(&code, &stored).map_or(Value::Null, |t| json!(t)),
+        Query::Mailed { payload, from, now, removed_at } => match mailed(&payload, &from, now, removed_at) {
+            Ok((space, frame)) => json!({ "space": space, "frame": frame }),
+            Err(why) => json!({ "drop": why }),
+        },
         Query::AskedForKey { at, now, learned } => match at {
             None => json!({ "take": false, "drop": false }),
             Some(at) if now - at >= ASKED_FOR_KEY_MS => json!({ "take": false, "drop": true }),

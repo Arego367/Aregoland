@@ -50,6 +50,9 @@
  * again as known. Filed or not holding → deleted on the relay; not filed yet →
  * it stays for the next pickup (the relay drops it after 7 days).
  *
+ * A CONTACT REQUEST OUT OF A HOUSE waits here too (6682bj): laid and judged in
+ * `contact-request-mail.ts`, which knows whose request may be shown.
+ *
  * THE FORMATS (must match the service) are the core's, card 10 part
  * `relayMailbox` (`core/src/cards/cloud/relay_mailbox.rs`), so the native
  * app speaks to the relay alike: the box address, the parcel id, the open
@@ -59,14 +62,15 @@
  * relay with HEAD before it uploads).
  */
 
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { encryptForRecipient, decryptFromSender } from "@/app/lib/cross-owner-crypto";
 import { getSealingKey } from "@/app/lib/learned-identity-keys";
 import { getOpeningKey, getOwnSealingKey } from "@/app/lib/device-seal-key";
-import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
+import { getNestMailSink, type NestMailSink } from "@/app/lib/nest/nest-mail-sink";
 import { nestMailItemHolds, nestMailInnerPacket, type NestMailItem } from "@/app/lib/nest/nest-mail-take";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { MAILED_REQUEST_TAG, mailedRequestProfiles } from "@/app/lib/contact-request-sinks";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { dropDeposit, heldDeposits, keepDeposit, type HeldDeposit } from "@/app/lib/relay-deposit-store";
 
@@ -95,6 +99,12 @@ export async function relayParcelIdOf(mailId: string): Promise<string> {
   return ask<string>("parcelId", { mailId });
 }
 
+/** The mail id of a waiting contact request (6682bj) — the core's `requestId`. */
+export async function relayRequestIdOf(opening: JsonWebKey, target: { x?: string; y?: string }, key: string): Promise<string | null> {
+  await whenCards();
+  return ask<string | null>("requestId", { my: JSON.stringify({ d: opening.d }), target: JSON.stringify({ x: target.x, y: target.y }), key });
+}
+
 // ── Sender ────────────────────────────────────────────────────────────────────
 
 /** Parcels laid this run (box|id) — not uploaded twice while the queue retries. */
@@ -104,10 +114,13 @@ const laying = new Map<string, Promise<RelayDeposit>>();
 export type RelayDepositResult = "stored" | "again" | "full" | "too-large" | "later" | "refused" | "error";
 /** `why`: the status or the browser's own error, and whether the device says it is offline. */
 export type RelayDeposit = { result: RelayDepositResult; why: string };
-/** `receipts`: what the message's receipt clears in the queue; without them it is not kept across a restart. */
-type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; item: Omit<NestMailItem, "seq"> };
+/**
+ * `receipts`: what the message's receipt clears in the queue; without them it is not kept across a restart.
+ * `stillWaits`: for a send of another queue (a contact request, 6682bj) — asked before it is laid again this run.
+ */
+type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; stillWaits?: () => boolean; item: Omit<NestMailItem, "seq"> };
 /** One sealed parcel on its way to the relay. */
-type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed">;
+type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed"> & { stillWaits?: () => boolean };
 
 /**
  * Lays one sealed send for `peerId` on the relay. `item` is the Nest mail's
@@ -127,7 +140,7 @@ export async function depositRelayMail(args: DepositArgs): Promise<RelayDeposit>
     const plain = enc.encode(JSON.stringify(args.item));
     const sealed = waiting?.sealed
       ?? new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
-    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed };
+    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed, ...(args.stillWaits ? { stillWaits: args.stillWaits } : {}) };
     const lim = await limits();
     if (sealed.length > lim.parcelMax) return note(args.peerId, "too-large", `bytes=${sealed.length}`);
   } catch (err) {
@@ -229,6 +242,7 @@ async function retryFailed(all: boolean): Promise<void> {
     const now = Date.now();
     for (const [key, f] of [...failed]) {
       if (!(all || f.at <= now) || !failed.has(key)) continue;
+      if (f.parcel.stillWaits && !f.parcel.stillWaits()) { await forgetDeposit(key); continue; }
       // Without receipts there is nothing to look up (the scenario's own parcels).
       if (f.parcel.receipts.length && !(await depositStillWaits(f.parcel).catch(() => true))) { await forgetDeposit(key); continue; }
       await layParcel(f.parcel);
@@ -335,10 +349,36 @@ export function takeRelayMail(source: string): Promise<number> {
   return taking;
 }
 
+/**
+ * 6682bj: one more round after the one that may be running — a listener that
+ * takes contact requests stands only now, or a request was not to be shown yet.
+ */
+export function takeRelayMailAgain(source: string): void {
+  if (!getNestMailSink()) return; // the round at start is still to come
+  void (taking ?? Promise.resolve(0)).then(() => takeRelayMail(source));
+}
+
+/** A request whose author is not in my copy of the house yet: looked at again after these waits, then at the next opening. */
+const REQUEST_LOOK_MS = [30_000, 120_000, 600_000];
+let requestLooks = 0;
+let requestTimer: ReturnType<typeof setTimeout> | null = null;
+
+function lookAtRequestsAgain(): void {
+  if (requestTimer !== null || requestLooks >= REQUEST_LOOK_MS.length) return;
+  requestTimer = setTimeout(() => { requestTimer = null; takeRelayMailAgain("requests"); }, REQUEST_LOOK_MS[requestLooks++]);
+}
+
 async function takeRound(source: string): Promise<number> {
   const identity = loadIdentity();
   const sink = getNestMailSink();
   if (!identity?.deviceId || !sink || !crypto?.subtle) return 0;
+  let filed = await takeBox(source, identity, sink);
+  // A profile in a house has a box of its own; only contact requests wait there.
+  for (const own of mailedRequestProfiles()) filed += await takeBox(source, own, async () => false);
+  return filed;
+}
+
+async function takeBox(source: string, identity: UserIdentity, sink: NestMailSink): Promise<number> {
   const me = identity.deviceId;
   const opening = getOpeningKey(identity);
   const seal = await getOwnSealingKey(identity).catch(() => null);
@@ -377,7 +417,11 @@ async function takeRound(source: string): Promise<number> {
       const inner = await nestMailInnerPacket(item.inner);
       if (!inner) { await done(); continue; }
       let ok = false;
-      try { ok = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { ok = false; }
+      if (inner.tag === MAILED_REQUEST_TAG) {
+        const from = item.from;
+        ok = (await import("@/app/lib/contact-request-mail").then((m) => m.takeMailedRequest(me, from, inner.payload)).catch(() => "wait")) === "done";
+        if (!ok) lookAtRequestsAgain();
+      } else try { ok = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { ok = false; }
       if (ok) { filed++; await done(); } else left++;
     }
     logDiag("sync", "relay mailbox taken", `source=${source} filed=${filed} left=${left}`);
@@ -415,6 +459,7 @@ export function initRelayMailbox(): void {
     if (now - lastOpenTake < (limitsNow?.openGapMs ?? 0)) return;
     if (!getNestMailSink()) { setTimeout(() => onOpen(source), 5_000); return; }
     lastOpenTake = now;
+    requestLooks = 0;
     void takeRelayMail(source);
   };
   onOpen("open");

@@ -762,6 +762,11 @@ async function postContactRequest(
   if (!from && (r.ok || r.status === 403)) noteReleaseAnswer(targetDeviceId, r.ok ? "waiting" : "off");
   const handed = r.delivered !== true || !coMember || await asked;
   settleAfterSend(handed ? r : { ...r, delivered: false }, job, parkedNow);
+  // 6682bj (4.132): taken but not handed over — a request out of a house also
+  // waits sealed on the relay, for the case that this app closes first.
+  if (spaceId && answer.ok && answer.delivered !== true) {
+    void import("@/app/lib/contact-request-mail").then((m) => m.layContactRequest(identity, targetDeviceId, recipientPublicKeyJwk, spaceId)).catch(() => { /* the resends go on */ });
+  }
   // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
   // once a day per job (the outbox's claim); the answer — sent, „takes no
   // requests" (343c) or failed — is the core's (`requestAfter`).

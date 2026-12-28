@@ -2,6 +2,7 @@ import { clockStamp } from "@/app/lib/clock-format";
 // 5689: content-free lines on the iPhone shell's console for the pairing check.
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import { listenEarly } from "@/app/lib/early-events";
+import { registerMailedRequests, type MailedRequest } from "@/app/lib/contact-request-sinks";
 import { answerInboxTaken, inboxFrameAdmitted, inboxWork } from "@/app/lib/inbox-taken";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
@@ -914,6 +915,20 @@ export function useInboxListener(args: InboxListenerArgs) {
         } : {}),
       });
       if (readNotifSettings().push) void postContactRequestNotice(anfrageId, reqText);
+    };
+
+    /**
+     * 6682bj (4.132): a request that waited on the relay mailbox. Its author's
+     * signature and their place in the house are checked before
+     * (`contact-request-mail.ts`); from here on it passes the same gates as one
+     * from the line.
+     */
+    const showMailedRequest = async (r: MailedRequest): Promise<void> => {
+      const p = decodePayload(r.payload);
+      if (!p || p.exp < Date.now() || isBlocked(p.deviceId)) return;
+      if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) return;
+      if (r.seal_cert) p.sealCert = r.seal_cert as SealCert;
+      await showContactRequest(p, p.displayName, normalizeAlId(p.al_id) ?? undefined, r.space_id);
     };
 
     /**
@@ -5117,7 +5132,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         })();
       } catch { /* ignorieren */ }
     };
-    return { handleMessage, pullJoinResponses };
+    return { handleMessage, pullJoinResponses, showMailedRequest };
     };
     const pageInbox = makeIdentityInbox(identity, null);
     const handleMessage = pageInbox.handleMessage;
@@ -5141,6 +5156,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     const ownHouseAppliers: Array<() => void> = [
       registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox)),
       registerHouseSyncReceiver(identity.deviceId, houseLineSync(pageInbox)),
+      registerMailedRequests(identity, pageInbox.showMailedRequest),
     ];
 
     // 3301 (H3): the further identities of this device, each with its own
@@ -5167,7 +5183,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         );
         const unregisterOwnHouse = registerOwnHouseApplier(me.deviceId, ownHouseApplier(inbox));
         const unregisterHouseSync = registerHouseSyncReceiver(me.deviceId, houseLineSync(inbox));
-        identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); unregisterHouseSync(); });
+        const unregisterMailed = registerMailedRequests(me, inbox.showMailedRequest);
+        identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); unregisterHouseSync(); unregisterMailed(); });
       }
     };
     registerFurtherIdentities();

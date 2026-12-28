@@ -51,6 +51,10 @@ import java.util.concurrent.TimeUnit
  * a line frame). Filed, or never going to hold → DELETE; not filed → it stays
  * for the next pickup (the relay drops it after 7 days).
  *
+ * A contact request out of a house (6682bj) is no line packet: it goes to
+ * [requestSink] (`RequestReceive.takeMailed`). This app asks nobody out of a
+ * house yet, so it lays none.
+ *
  * TLS: the system's trust over HTTPS (network_security_config forbids clear
  * text to aregoland.eu). The core pins only the app server; the parcel is
  * sealed end to end and the box blinded, so the relay host learns nothing
@@ -72,6 +76,12 @@ class RelayMailbox(
 ) {
     /** The line's intake for one packet of a pair room: true = filed (set once the inbox stands). */
     @Volatile var sink: ((room: String, tag: String, payload: String) -> Boolean)? = null
+
+    /**
+     * 6682bj: a contact request out of a house, from its author: true = dealt
+     * with, false = it stays for the next pickup (set once the receiver stands).
+     */
+    @Volatile var requestSink: ((from: String, payload: String) -> Boolean)? = null
 
     /** The receipts of the orders that wait in the queue for a device; null = could not be read now (set once the outbox stands). */
     @Volatile var queued: ((peer: String) -> List<String>?)? = null
@@ -153,8 +163,10 @@ class RelayMailbox(
                 runCatching { http(url, "DELETE", auth, null) }
                 continue
             }
-            val room = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "room").put("a", mine).put("b", from)) as? String
-            val ok = room != null && runCatching { sink?.invoke(room, packet.getString("tag"), packet.getString("payload")) == true }.getOrDefault(false)
+            // 6682bj: a request comes from no contact, so it has no pair room to be filed for.
+            val request = packet.getString("tag") == REQUEST_TAG
+            val room = if (request) null else core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "room").put("a", mine).put("b", from)) as? String
+            val ok = if (request) runCatching { requestSink?.invoke(from, packet.getString("payload")) == true }.getOrDefault(false) else room != null && runCatching { sink?.invoke(room, packet.getString("tag"), packet.getString("payload")) == true }.getOrDefault(false)
             if (ok) {
                 filed++
                 runCatching { http(url, "DELETE", auth, null) }
@@ -360,6 +372,8 @@ class RelayMailbox(
     private companion object {
         const val TAG = "RelayMailbox"
         const val TIMEOUT_MS = 20_000
+        /** The web's `MAILED_REQUEST_TAG`. */
+        const val REQUEST_TAG = "contact_request"
         /** The media ids of the parcels in the media store. */
         const val PARCEL = "relay-parcel|"
 

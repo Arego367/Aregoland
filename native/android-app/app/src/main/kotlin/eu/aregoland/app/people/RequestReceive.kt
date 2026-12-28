@@ -5,13 +5,16 @@ import android.util.Log
 import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.tombstonedAt
 import eu.aregoland.app.nest.OwnNestMail
 import eu.aregoland.core.AppCore
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -90,6 +93,32 @@ class RequestReceive(
         }
     }
 
+    /**
+     * 6682bj (the web's `takeMailedRequest`): a request that waited on the relay
+     * mailbox. Only its author's signature was checked, so the core's `mailed`
+     * and my own copy of the house judge it before the usual gates. true = off
+     * the relay; false = it stays (the author is not in my copy of the house).
+     * Call off the main thread.
+     */
+    fun takeMailed(from: String, payload: String): Boolean = runner.submit(
+        Callable {
+            val now = System.currentTimeMillis()
+            val r = core.ask(
+                CARD_PEOPLE, "pairing",
+                JSONObject().put("q", "mailed").put("payload", payload).put("from", from).put("now", now).put("removedAt", core.tombstonedAt("contact", from)),
+            ) as? JSONObject ?: return@Callable false
+            val frame = r.optJSONObject("frame") ?: run { note("dropped", from, "mailed why=${r.optString("drop")}"); return@Callable true }
+            // The house card takes and gives values as JSON text.
+            val gate = JSONObject().put("q", "isSpaceMemberDevice").put("spaceId", JSONObject.quote(r.getString("space"))).put("deviceId", JSONObject.quote(from))
+            if (core.ask(CARD_HOUSE, "gate", gate)?.toString() != "true") {
+                note("waits", from, "mailed, not in my copy of the house")
+                return@Callable false
+            }
+            take(frame, now)
+            true
+        },
+    ).get()
+
     private fun take(msg: JSONObject, now: Long = System.currentTimeMillis()) {
         val p = decode(msg.getString("payload")) ?: return note("dropped", "-", "why=payload")
         val from = p.getString("deviceId")
@@ -106,6 +135,8 @@ class RequestReceive(
         (opened?.opt("displayName") as? String)?.takeIf { it.isNotEmpty() }?.let { displayName = it }
         ShortCodeRedeem.normalizeAlId(opened?.opt("al_id"))?.let { alId = it }
         opened?.opt("seal_cert")?.orNull()?.let { p.put(SENDER_SEAL, it) }
+        // 6682bj: a mailed request was sealed whole; its certificate stands beside the payload.
+        if (opened == null) msg.opt("seal_cert")?.orNull()?.let { p.put(SENDER_SEAL, it) }
         show(p, displayName, alId, now, (msg.opt("space_id") as? String)?.takeIf { it.isNotEmpty() })
     }
 

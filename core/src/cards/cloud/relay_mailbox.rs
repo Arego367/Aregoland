@@ -16,6 +16,11 @@
 //!   HKDF-SHA256(ECDH(opening key, relay key), salt 32×0, info
 //!   "aregoland/relay-mailbox/v1/proof")`, `proof = hex HMAC-SHA256(K,
 //!   "aregoland/relay-mailbox/v1/open|" + box + "|" + at)`;
+//! * `requestId` — the mail id of a contact request out of a house (6682bj):
+//!   the same for every resend of one job, so it lies there once, and secret
+//!   to the relay, which could else try out who asks whom: `hex
+//!   HMAC-SHA256(HKDF-SHA256(ECDH(my opening key, the target's sealing key),
+//!   salt 32×0, info "aregoland/relay-mailbox/v1/request"), key)`;
 //! * `verdict` — what a deposit's HTTP answer means (`stored`, `again`,
 //!   `full`, `too-large`, `later` = the service is busy, `refused`);
 //! * `parcel` (action: a fresh seal) — the Nest mail's item `{id, from, jwk,
@@ -65,6 +70,7 @@ pub const RELAY_RETRY_BYTES: f64 = 24.0 * 1024.0 * 1024.0;
 const BOX_PREFIX: &str = "aregoland/relay-mailbox/v1|";
 const PARCEL_PREFIX: &str = "aregoland/relay-mailbox/v1/parcel|";
 const PROOF_INFO: &[u8] = b"aregoland/relay-mailbox/v1/proof";
+const REQUEST_INFO: &[u8] = b"aregoland/relay-mailbox/v1/request";
 const OPEN_PREFIX: &str = "aregoland/relay-mailbox/v1/open|";
 
 fn bad(e: String) -> CoreError {
@@ -90,6 +96,13 @@ pub fn open_proof(opening: &P256Secret, relay: &P256Public, boxed: &str, at: &st
     let shared = opening.ecdh(relay);
     let k = crypto::hkdf_sha256(&shared[..], &[0u8; 32], PROOF_INFO, 32).ok()?;
     Some(crypto::hex(&crypto::hmac_sha256(&k, &[format!("{OPEN_PREFIX}{boxed}|{at}").as_bytes()])))
+}
+
+/// The mail id of a contact request: `key` names the job (target, house, when it was first asked).
+pub fn request_id(opening: &P256Secret, target: &P256Public, key: &str) -> Option<String> {
+    let shared = opening.ecdh(target);
+    let k = crypto::hkdf_sha256(&shared[..], &[0u8; 32], REQUEST_INFO, 32).ok()?;
+    Some(crypto::hex(&crypto::hmac_sha256(&k, &[key.as_bytes()])))
 }
 
 /// A deposit's HTTP status, read.
@@ -196,6 +209,15 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             let relay = key_of(&relay).and_then(|k| P256Public::from_jwk(get(&k, "x")?, get(&k, "y")?).ok());
             match (opening, relay, at) {
                 (Some(o), Some(r), Some(at)) => open_proof(&o, &r, &boxed, &at).map(Value::String).unwrap_or(Value::Null),
+                _ => Value::Null,
+            }
+        }
+        "requestId" => {
+            let (my, target, key) = (s(m, "my")?, s(m, "target")?, s(m, "key")?);
+            let opening = key_of(&my).and_then(|k| get(&k, "d").and_then(|d| P256Secret::from_jwk_d(d).ok()));
+            let target = key_of(&target).and_then(|k| P256Public::from_jwk(get(&k, "x")?, get(&k, "y")?).ok());
+            match (opening, target) {
+                (Some(o), Some(t)) => request_id(&o, &t, &key).map(Value::String).unwrap_or(Value::Null),
                 _ => Value::Null,
             }
         }

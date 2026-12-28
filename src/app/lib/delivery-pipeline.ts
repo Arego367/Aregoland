@@ -1755,7 +1755,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   "contact-request": {
     targets: {
-      why: "Before the first contact there is no pair room: the request is posted to the server (`/contact-request/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). One target, the device the person asked; the target's other devices learn the new contact over its own device sync once it answered.",
+      why: "Before the first contact there is no pair room: the request is posted to the server (`/contact-request/<target>`), which hands it live to the target's open line and keeps nothing (**S2**). A request out of a house that the server took but did not hand over live also waits on the relay mailbox, sealed for the target, for at most 7 days (4.132, `contact-request-mail.ts`). One target, the device the person asked; the target's other devices learn the new contact over its own device sync once it answered.",
     },
     ask: {
       why: "The target keeps no receipt memory to ask: a request that arrives again is passed over silently when it already waits or was declined (`showContactRequest`), so a repeat costs nothing but the post.",

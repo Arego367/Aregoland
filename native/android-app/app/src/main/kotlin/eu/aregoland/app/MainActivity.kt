@@ -283,7 +283,7 @@ class MainActivity : ComponentActivity() {
             // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
             val requestReceive = remember(core) {
                 RequestReceive(core, guardianRelay, pairing, { lineSelf.me() }, seal::openingKey, session::taken) { name -> requestNotice(name) }
-                    .also { serverFrames.listen(it::onFrame) }
+                    .also { serverFrames.listen(it::onFrame); relayMailbox.requestSink = it::takeMailed }
             }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
