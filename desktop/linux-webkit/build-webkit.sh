@@ -121,6 +121,18 @@
 # second): it is handed over before the end is known, the app puts it right
 # (src/app/lib/mp4-length.ts).
 #
+# `whole-recording` (7131): now and then a recording was empty or lacked its end. Two faults,
+# both measured 28.12 with the app's own library and a preloaded stand-in. One: upstream
+# never sets the recorder's `m_eos`, so in used memory it often starts as true; the stop then
+# does not wait for the muxer. Of 104 takes of about 1 s 37 held the header only, all with
+# the byte set; set to false none of 120. Voice messages lost their last 0.4 s that way (30 of
+# 48). Two: GStreamer's uritranscodebin (still so on its main branch) asks whether its input
+# is free and links to it without a lock. Sound and picture started in the same moment, both
+# took the same input, one stayed unlinked and the muxer waited for it: nothing written, the
+# stop takes 2.2 s (7 of 477 takes; 78 of 78 with that gap widened by 20 ms). Now the sound
+# starts once the first picture has gone through (0 of 224 widened, 0 of 236 as it is).
+# Upstream rewrote the first in 2.54; look at both when the version moves on.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -137,7 +149,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -147,7 +159,8 @@ LIB="$DEST/usr/lib/$ARCH_DIR"
 # `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
 # `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
 # `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842);
-# `live-no-wait`: the fifth (7068); `one-clock`: the sixth (7127).
+# `live-no-wait`: the fifth (7068); `one-clock`: the sixth (7127);
+# `whole-recording`: the seventh (7131).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -842,6 +855,89 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-clock.log" 2
  bool webkitMediaStreamSrcSignalEndOfStream(WebKitMediaStreamSrc*);
 PATCH
 log "patched (one-clock)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-whole.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-whole.log"; fail "our whole-recording patch does not apply"; }
+--- a/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.cpp
++++ b/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.cpp
+@@ -422,6 +422,8 @@
+     auto selectedTracks = MediaRecorderPrivate::selectTracks(stream());
+     auto* src = WEBKIT_MEDIA_STREAM_SRC(element);
+     webkitMediaStreamSrcStampByArrival(src);
++    if (selectedTracks.videoTrack)
++        webkitMediaStreamSrcHoldAudioForVideo(src);
+     if (RefPtr audioTrack = selectedTracks.audioTrack.get())
+         webkitMediaStreamSrcAddTrack(src, audioTrack.get());
+     if (RefPtr videoTrack = selectedTracks.videoTrack.get())
+--- a/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.h
++++ b/Source/WebCore/platform/mediarecorder/MediaRecorderPrivateGStreamer.h
+@@ -84,7 +84,7 @@
+     GRefPtr<GstElement> m_sink;
+     Condition m_eosCondition;
+     Lock m_eosLock;
+-    bool m_eos WTF_GUARDED_BY_LOCK(m_eosLock);
++    bool m_eos WTF_GUARDED_BY_LOCK(m_eosLock) { false }; // Aregoland 7131: upstream leaves it unset.
+ 
+     Lock m_dataLock;
+     SharedBufferBuilder m_data WTF_GUARDED_BY_LOCK(m_dataLock);
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
+@@ -900,6 +900,8 @@
+     unsigned groupId;
+     bool firstVideoSampleSeen { false };
+     bool stampByArrival { false };
++    bool holdAudioForVideo { false };
++    std::atomic<bool> firstVideoSamplePassed { false };
+     Lock firstArrivalLock;
+     std::optional<GstClockTime> firstArrival WTF_GUARDED_BY_LOCK(firstArrivalLock);
+ };
+@@ -927,6 +929,9 @@
+         return false;
+ 
+     auto src = WEBKIT_MEDIA_STREAM_SRC_CAST(parent.get());
++    if (src->priv->holdAudioForVideo)
++        return !src->priv->firstVideoSamplePassed;
++
+     if (src->priv->firstVideoSampleSeen)
+         return false;
+ 
+@@ -983,6 +988,15 @@
+     self->priv->stampByArrival = true;
+ }
+ 
++// Aregoland 7131: uritranscodebin asks whether its input is free and then links to it, without a
++// lock. Two tracks that start in the same moment both take the same input, one of them is never
++// linked, and the muxer waits for it to the end: an empty file. So a recorder's sound starts only
++// when the first picture has gone through, which is after its link was made.
++void webkitMediaStreamSrcHoldAudioForVideo(WebKitMediaStreamSrc* self)
++{
++    self->priv->holdAudioForVideo = true;
++}
++
+ void WebKitMediaStreamObserver::activeStatusChanged()
+ {
+     auto src = m_src.get();
+@@ -1291,6 +1305,9 @@
+         return GST_FLOW_EOS;
+     }
+ 
++    if (self->priv->holdAudioForVideo && (gst_stream_get_stream_type(data->stream.get()) & GST_STREAM_TYPE_VIDEO) && !self->priv->firstVideoSamplePassed.exchange(true))
++        GST_DEBUG_OBJECT(self, "AREGOLAND-WHOLE-RECORDING");
++
+     GstFlowReturn chainResult = gst_proxy_pad_chain_default(pad, GST_OBJECT_CAST(element), buffer);
+     GstFlowReturn result = gst_flow_combiner_update_pad_flow(self->priv->flowCombiner.get(), pad, chainResult);
+ 
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.h
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.h
+@@ -55,6 +55,7 @@
+ void webkitMediaStreamSrcSetStream(WebKitMediaStreamSrc*, WebCore::MediaStreamPrivate*, bool isVideoPlayer);
+ void webkitMediaStreamSrcAddTrack(WebKitMediaStreamSrc*, WebCore::MediaStreamTrackPrivate*, bool consumerIsVideoPlayer = false);
+ void webkitMediaStreamSrcStampByArrival(WebKitMediaStreamSrc*);
++void webkitMediaStreamSrcHoldAudioForVideo(WebKitMediaStreamSrc*);
+ void webkitMediaStreamSrcReplaceTrack(WebKitMediaStreamSrc*, WTF::RefPtr<WebCore::MediaStreamTrackPrivate>&&);
+ void webkitMediaStreamSrcConfigureAudioTracks(WebKitMediaStreamSrc*, float volume, bool isMuted, bool isPlaying);
+ bool webkitMediaStreamSrcSignalEndOfStream(WebKitMediaStreamSrc*);
+PATCH
+log "patched (whole-recording)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
