@@ -35,6 +35,10 @@
 //! side), [`marks`] (marked messages, muted chats), [`time`] (a received
 //! message's time and place) and [`read`] (the read marks).
 //!
+//! What was deleted or corrected (3998h): [`chat_signals`] (`signals`: what a
+//! contact's correction, deletion or cleared chat does here, and its receipt)
+//! and [`chat_removals`] (`removals`: the deletion notes and what they reach).
+//!
 //! Cover 4457 piece 2: [`history_restore`] (`historyRestore`) — a device
 //! without history asks the contact for it (4.85): the own ask, the question,
 //! the yes's seven days, the packets and taking them in.
@@ -99,6 +103,8 @@ pub mod bans;
 pub mod birthday;
 pub mod blocked;
 pub mod categories;
+pub mod chat_removals;
+pub mod chat_signals;
 pub mod chats;
 pub mod consent;
 pub mod crisis;
@@ -196,6 +202,8 @@ pub enum PeopleQuery {
     Offers(offers::OffersQuery),
     Chats(chats::ChatsQuery),
     History(history::HistoryQuery),
+    Signals(chat_signals::Query, chat_signals::Facts),
+    Removals(chat_removals::Query, chat_signals::Facts),
     HistoryRestore(history_restore::Query),
     Marks(marks::MarksQuery),
     Time(time::TimeQuery),
@@ -253,6 +261,8 @@ impl ViewModel for People {
             PeopleQuery::Offers(q) => offers::query(cx, q),
             PeopleQuery::Chats(q) => chats::query(cx, q),
             PeopleQuery::History(q) => history::query(cx, q),
+            PeopleQuery::Signals(q, f) => chat_signals::query(cx, q, &f),
+            PeopleQuery::Removals(q, f) => chat_removals::query(cx, q, &f),
             PeopleQuery::HistoryRestore(q) => history_restore::query(cx, q),
             PeopleQuery::Marks(q) => marks::query(cx, q),
             PeopleQuery::Time(q) => time::query(q),
@@ -818,6 +828,14 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("houseRows", o) => PeopleQuery::HouseRows(house_rows::query_of(o, &mut m)?),
         ("listOrder", o) => PeopleQuery::ListOrder(list_order::query_of(o, &mut m)?),
         ("purge", o) => PeopleQuery::Purge(purge::query_of(o, &mut m)?),
+        ("signals", o) => {
+            let (q, f) = chat_signals::query_of(o, &mut m)?;
+            PeopleQuery::Signals(q, f)
+        }
+        ("removals", o) => {
+            let (q, f) = chat_removals::query_of(o, &mut m)?;
+            PeopleQuery::Removals(q, f)
+        }
         ("fold", o) => PeopleQuery::Fold(fold::query_of(o, &mut m)?),
         ("small", o) => PeopleQuery::Small(small::query_of(o, &mut m)?),
         ("profileShare", o) => PeopleQuery::ProfileShare(profile_share::query_of(o, &mut m)?),

@@ -178,6 +178,17 @@ pub fn load(cx: &Context, room: &str) -> Vec<Jv> {
     })
 }
 
+/// The stored messages of a room without copying them (`[]` as [`load`]).
+pub(super) fn with_list<R>(cx: &Context, room: &str, f: impl FnOnce(&[Jv]) -> R) -> R {
+    if !storable(room) {
+        return f(&[]);
+    }
+    with_stored(cx, room, |v, _| match v {
+        Some(Jv::Arr(a)) => f(a),
+        _ => f(&[]),
+    })
+}
+
 /// Does the stored history hold this id — without copying it.
 fn stored_has(cx: &Context, room: &str, id: Option<&Jv>) -> Result<bool, CoreError> {
     with_stored(cx, room, |v, _| {
@@ -283,7 +294,7 @@ fn rooms(cx: &Context) -> Vec<String> {
 /// (own ids are `Date.now()` as text), for a call line its end (the time in its id
 /// `call-<ms>-<random>`, `call_log.rs`, and how long it lasted), else 0 — a message without a moment is
 /// older than every mark.
-fn moment(m: &Jv) -> f64 {
+pub(super) fn moment(m: &Jv) -> f64 {
     if let Some(at) = js::num_of(m.get("at")).filter(|n| n.is_finite()) {
         return at;
     }
@@ -296,7 +307,7 @@ fn moment(m: &Jv) -> f64 {
 }
 
 /// `editedAt` in ms, 0 without one.
-fn edited_at(m: &Jv) -> f64 {
+pub(super) fn edited_at(m: &Jv) -> f64 {
     js::num_of(m.get("editedAt")).filter(|n| n.is_finite()).unwrap_or(0.0)
 }
 

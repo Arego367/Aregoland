@@ -17,7 +17,7 @@
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 /** The parts of card 4 in the core. */
-export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep" | "requests" | "policy" | "resend" | "outbox" | "offers" | "chats" | "history" | "historyRestore" | "marks" | "time" | "read" | "persons" | "menschen" | "list" | "family" | "wire" | "reject" | "audience" | "birthday" | "search" | "consent" | "ownName" | "absence" | "added" | "crisis" | "visibility" | "link" | "pairing" | "houseRows" | "listOrder" | "purge" | "fold" | "small" | "profileShare" | "sharedProfiles";
+export type PeoplePart = "contacts" | "blocked" | "categories" | "notes" | "shares" | "bans" | "sweep" | "requests" | "policy" | "resend" | "outbox" | "offers" | "chats" | "history" | "signals" | "removals" | "historyRestore" | "marks" | "time" | "read" | "persons" | "menschen" | "list" | "family" | "wire" | "reject" | "audience" | "birthday" | "search" | "consent" | "ownName" | "absence" | "added" | "crisis" | "visibility" | "link" | "pairing" | "houseRows" | "listOrder" | "purge" | "fold" | "small" | "profileShare" | "sharedProfiles";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {
@@ -40,6 +40,22 @@ export function peopleAct<T>(part: PeoplePart, action: Record<string, unknown>):
   } catch (err) {
     throw rethrown(err);
   }
+}
+
+/** What a chat rule may ask while it runs (`core/src/cards/people/chat_signals.rs`): a fact by name and its arguments. */
+export type ChatFact = "deleted" | "groupRemoved" | "groupSince" | "members" | "proven";
+type ChatFacts = Partial<Record<ChatFact, (...args: string[]) => unknown>>;
+const CHAT_MAX_ROUNDS = 1000;
+
+/** Ask a chat rule; a fact it still needs is read here and the question goes again. */
+export function chatRule<T>(part: "signals" | "removals", question: Record<string, unknown>, facts: ChatFacts = {}): T {
+  const f: Record<string, unknown> = {};
+  for (let round = 0; round < CHAT_MAX_ROUNDS; round++) {
+    const out = peopleAsk<{ v?: T; need?: [ChatFact, ...string[]][] }>(part, { ...question, f });
+    if (!out.need) return out.v as T;
+    for (const entry of out.need) f[JSON.stringify(entry)] = facts[entry[0]]?.(...(entry.slice(1) as string[])) ?? null;
+  }
+  throw new Error(`${part}: ${String(question.q)} asked for facts without end`);
 }
 
 /** A number JSON cannot carry (NaN, ±Infinity) crosses as its text. */
