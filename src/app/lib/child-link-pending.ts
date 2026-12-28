@@ -251,20 +251,10 @@ let mirroredLinks: Record<string, string> = {};
 let linkPotWired = false;
 let adoptingLink = false;
 
-/** The pot id of one request. */
-export function childLinkPotId(e: Pick<PendingChildLink, "parentId" | "timestamp">): string {
-  return childLinkPotIdOf(e as PendingChildLink);
-}
-
 // 4456as: the travelling shape, the pot id, the last change, the mirror's
 // diff, which copy wins and the request a pot id names are the core's too.
 function travellingLinks(): PendingChildLink[] {
   return JSON.parse(pendingAsk<string>({ q: "travelling" })) as PendingChildLink[];
-}
-
-/** The requests in the travelling shape (a guardian and a signed moment). */
-export function travellingChildLinks(): PendingChildLink[] {
-  return travellingLinks();
 }
 
 /**

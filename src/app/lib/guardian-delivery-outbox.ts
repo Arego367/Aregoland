@@ -246,11 +246,6 @@ export interface GuardianDeliveryItem {
   refusedAt?: number;
 }
 
-/** 3356b: Is the outbox still trying this one? A refused package waits for a person, not for the child. */
-export function isTrying(item: GuardianDeliveryItem): boolean {
-  return outboxAsk<boolean>({ q: "trying", item: item ?? null });
-}
-
 export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
   return JSON.parse(outboxAsk<string>({ q: "items" })) as GuardianDeliveryItem[];
 }
@@ -334,21 +329,6 @@ export function waitingDeliveryKeys(
  */
 export function refusedDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
   return new Set(outboxAsk<string[]>({ q: "refused", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix) }));
-}
-
-/**
- * 1979e: Dieselbe Frage OHNE die Unterwegs-Spanne — welche Sendungen liegen
- * hier überhaupt noch?
- *
- * Die Spanne gibt es, damit nach jedem Speichern nicht kurz eine Marke
- * aufblitzt, die gleich wieder verschwindet (**P13**). An einer beantworteten
- * BITTE gibt es nichts zu blitzen: die Karte wechselt einmal ihre Form und geht
- * dann — und ob sie noch dasteht, hängt daran, ob das Ja noch hier liegt. Mit
- * Spanne gelesen wäre eine frisch beantwortete Bitte 15 Sekunden lang
- * „nicht mehr gehalten" und flöge sofort weg.
- */
-export function heldDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
-  return new Set(outboxAsk<string[]>({ q: "held", devices: [...childDeviceIds].map(String), prefix: String(keyPrefix) }));
 }
 
 /** Is anything still being tried? The backoff driver's question — a refused package is not (3356b). */
@@ -470,11 +450,6 @@ export function deliverToChild(childId: string, message: Record<string, unknown>
   logGuardianAnswerOut(deliveryKind(message), "handed_to_relay");
 }
 
-export function sendChildProfileSyncViaServer(childId: string, message: Record<string, unknown>): boolean {
-  // 2943 D11: the package stamp travels along in the frame (the core's).
-  return sendOverOwnLine(outboxAsk<string | null>({ q: "profileFrame", child: String(childId ?? ""), message: JSON.stringify(message ?? null) }));
-}
-
 /** This device's own proven connection: `false` when it is not open now. */
 function sendOverOwnLine(frame: string | null): boolean {
   if (frame === null || typeof window === "undefined") return false;
@@ -542,21 +517,6 @@ export function stampDelivery(item: GuardianDeliveryItem): Record<string, unknow
 }
 
 /**
- * 3356b: What the guardian signed for this package — the one place per kind,
- * read by the self-check below and by the re-signing of „Erneut senden".
- * `null` = a kind that carries no signature.
- *
- * Die Kind-ID im signierten String ist die Zustell-Ziel-ID (`item.childId`, beim
- * Einreihen gesetzt = die ID, über die der Verwalter signiert hat) — NICHT das
- * Wire-Feld `msg.child_id`. Sonst hinge der Check daran, dass das Paketformat die
- * Kind-ID mitschickt; fiele sie je weg, würde der String abweichen und gültige
- * Pakete false-prunen.
- */
-export function deliverySignedData(childId: string, msg: Record<string, unknown>): string | null {
-  return outboxAsk<string | null>({ q: "signed", child: String(childId), message: JSON.stringify(msg ?? null) });
-}
-
-/**
  * 836 — Selbst-Check des Verwalters: Ist eine gehaltene Zustellung nach einer
  * Format-Änderung veraltet? ENTSCHEIDER über das Löschen ist allein der
  * Verwalter (nie eine — evtl. server-untergeschobene — Kind-Ablehnung, 836b/c):
@@ -607,18 +567,9 @@ export function deliveryStaleness(item: GuardianDeliveryItem): "drop" | "resend"
  */
 // 4456bs: the pull resend's gaps (1 min, doubling to 15 min) are the core's; the web copies are gone.
 
-export function pullResendGapMs(n: number): number {
-  return outboxAsk<number>({ q: "gap", n });
-}
-
 /** 3536g: may a pull send this package again now? Counts it when yes. */
 function takePullResend(item: GuardianDeliveryItem): boolean {
   return outboxAct<boolean>({ op: "takePull", child: String(item.childId), key: String(item.key), createdAt: item.createdAt ?? null });
-}
-
-/** 3536g: test seam — the pull count starts over (an app start does the same). */
-export function resetPullResendsForTests(): void {
-  outboxAct({ op: "resetPull" });
 }
 
 /** 3435b: the child device spoke (pull, ack) or got a new package — timed resends may go again. */

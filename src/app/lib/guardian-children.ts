@@ -95,17 +95,6 @@ export interface CachedLinkedChild {
   groupId?: string | null;
 }
 
-interface RawLinkedChild {
-  child_id?: string;
-  firstName?: string;
-  lastName?: string;
-  nickname?: string;
-  displayName?: string;
-  al_id?: string | null;
-  fsk_stufe?: number;
-  group_id?: string | null;
-}
-
 /** My device id, as the contacts the rules read need it. */
 function me(): string | null {
   return loadIdentity()?.deviceId ?? null;

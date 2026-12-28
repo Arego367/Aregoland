@@ -43,12 +43,6 @@ export const GUARDIAN_DROP_NOTE_KEY = localKey("aregoland_guardian_drop_note", {
 /** App-weites Signal: der Vermerk hat sich geändert. */
 export const GUARDIAN_DROP_NOTE_EVENT = "aregoland-guardian-drop-note-changed";
 
-/** Die verworfenen Verwalter-IDs — leer, wenn nichts vermerkt ist. */
-export function loadDroppedGuardians(): string[] {
-  // 3900t: the note's store and its rules are the core's (card 2, part `guardianNotes`).
-  return queryCard<string[]>(CoreCard.Account, { guardianNotes: { q: "dropped" } });
-}
-
 function changed(did: boolean | "clear"): void {
   if (!did) return;
   if (did === "clear") {

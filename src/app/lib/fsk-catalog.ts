@@ -11,7 +11,7 @@
  *    `signaling-server/server.js` (`contact:*`, `space:create`,
  *    `space:publish`, `account:*`). Name and number must match the server; the
  *    server refuses the call below the level.
- *  - **Client-only** ({@link FSK_CLIENT_ONLY}): every `tile:*`,
+ *  - **Client-only** (the core's `clientOnly`): every `tile:*`,
  *    `security:lock-escalation` and the house's Wünsche area. The server knows none of them, because it
  *    brokers nothing for them (a tile is a door, the escalated day lock is a
  *    setting of this device). For these the hiding here is ALL there is — a
@@ -63,23 +63,6 @@ export const FSK_REQUIRED: Readonly<Record<string, number>> = new Proxy({} as Re
       ? { value: theCatalogue().required[k], enumerable: true, configurable: true, writable: false }
       : undefined,
 });
-
-/**
- * Features of {@link FSK_REQUIRED} the server does NOT know (2942j): all tiles,
- * the day-lock escalation (a device setting, 2941bd) and the house's Wünsche
- * area (2702). For them hiding is
- * the only thing that happens. Everything else in the table must equal the server table
- * `FSK_REQUIRED` (checked by `tests/tile-gate.smoke.mjs`).
- */
-export const FSK_CLIENT_ONLY: ReadonlySet<string> = {
-  get size() { return theCatalogue().clientOnly.length; },
-  has: (f: string) => theCatalogue().clientOnly.includes(f),
-  forEach: (fn, self) => new Set(theCatalogue().clientOnly).forEach(fn, self),
-  entries: () => new Set(theCatalogue().clientOnly).entries(),
-  keys: () => theCatalogue().clientOnly.values(),
-  values: () => theCatalogue().clientOnly.values(),
-  [Symbol.iterator]: () => theCatalogue().clientOnly.values(),
-} as ReadonlySet<string>;
 
 /**
  * Reicht die Stufe dieses Kontos für dieses Merkmal?

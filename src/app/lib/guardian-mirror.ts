@@ -97,20 +97,6 @@ const POT_SPACES = definePot<SpacesItem>("child_visible_spaces");
 
 
 
-/** The categories the guardian side mirrors. */
-export function guardianMirrorKeys(): string[] {
-  return mirrorAsk<string[]>({ q: "keys" });
-}
-
-/** Is this a category the mirror holds? */
-export function isGuardianMirrorKey(key: string): boolean {
-  return isMirrorKey(key);
-}
-
-function isMirrorKey(key: string): key is MirrorSettingKey {
-  return mirrorAsk<boolean>({ q: "isKey", key: String(key) });
-}
-
 
 /**
  * 2949 (J F12): Der Stempel eines übernommenen Werts stammt vom Absender (eigenes

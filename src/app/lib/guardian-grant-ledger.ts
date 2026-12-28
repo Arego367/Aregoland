@@ -88,19 +88,6 @@ export function groupCreateGrantSubject(requestId: string): string {
   return subject("groupcreate", requestId);
 }
 
-/**
- * Merker-Subjekt einer vom Verwalter gesetzten Kind-EINSTELLUNG (1301i).
- *
- * Je Kategorie ein eigenes Subjekt, nicht eines für alle: der Verwalter setzt
- * „Links öffnen" und „Anrufe" unabhängig voneinander, und ein gemeinsamer
- * High-Water-Merker liesse die zweite Einstellung an der ersten abprallen,
- * sobald sie einen älteren Zeitstempel trägt — genau der Fall bei einer
- * gehaltenen Zustellung, die das Kind erst später abholt (483h).
- */
-export function settingGrantSubject(kategorie: string): string {
-  return subject("setting", kategorie);
-}
-
 /** The subject names are the ledger's record keys — the core's (3882z). */
 function subject(kind: string, id: string): string {
   return peopleAsk<string>("family", { q: "subject", kind, id });

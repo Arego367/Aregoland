@@ -24,7 +24,7 @@
  */
 
 import { registerSyncPot, syncUpsert, definePot, shouldAnnounceOwn } from "@/app/lib/sync-engine";
-import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
+import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { ensureSealCert, getOwnSealCert, type SealCert } from "@/app/lib/device-seal-key";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
@@ -208,11 +208,6 @@ function notifyRosterChanged(): void {
 }
 
 // ── Steckbrief dieses Geräts (941) ────────────────────────────────────────────
-
-/** Der gespeicherte eigene Steckbrief (leer, solange noch keiner festgestellt wurde). */
-export function getOwnDeviceProfile(): DeviceProfile {
-  return JSON.parse(rosterAsk<string>({ q: "ownProfile" })) as DeviceProfile;
-}
 
 /**
  * 941: Steckbrief DIESES Geräts feststellen und ablegen — Art, App-Version und,

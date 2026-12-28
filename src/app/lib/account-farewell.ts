@@ -70,11 +70,6 @@ export function registerFarewellChannel(channel: FarewellChannel): void {
   if (idx >= 0) channels[idx] = channel; else channels.push(channel);
 }
 
-/** Nur für Tests/Diagnose: die angemeldeten Kanäle in Anmelde-Reihenfolge. */
-export function farewellChannelNames(): string[] {
-  return channels.map(c => c.name);
-}
-
 /**
  * Verabschiedet sich bei allem, was angemeldet ist. Wirft nie — der Bericht
  * sagt, was geklappt hat.

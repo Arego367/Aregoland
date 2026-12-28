@@ -157,11 +157,6 @@ export function serverAccountState(): Readonly<ServerAccountState> {
   return fskAsk<ServerAccountState>({ q: "serverAccount" });
 }
 
-/** Test hook: forget the server-confirmed state. */
-export function resetServerAccountState(): void {
-  actCard(CoreCard.App, { fsk: { op: "resetServerAccount" } });
-}
-
 /** The child flag as stored on this device — no server state mixed in. */
 export function localIsChildAccount(): boolean {
   // 2942: a child status the store refused keeps the lock (fail closed).
@@ -200,10 +195,6 @@ export function childMaxCallParticipants(): number {
  */
 let childStatusUnsaved = false;
 
-export function isChildStatusUnsaved(): boolean {
-  return childStatusUnsaved;
-}
-
 export function setChildStatusUnsaved(value: boolean): void {
   childStatusUnsaved = value;
 }
@@ -238,11 +229,6 @@ export function loadFskLevel(): number {
  * eigenständig — der Verwalter kann an KEINER Einstellung mehr etwas tun.
  */
 // 4456bw: the level itself (12) is the core's (`guardianLock` q `selfLevel`); the web copy is gone.
-
-/** The level from which an account decides itself. */
-export function selfDeterminationLevel(): number {
-  return lockAsk<number>({ q: "selfLevel" });
-}
 
 /** Does an account at this level decide itself (987)? */
 export function isSelfDeterminedLevel(level: number): boolean {
@@ -386,7 +372,7 @@ export function isInPersonContactOnly(): boolean {
  * direkt beim Kind aufzuschlagen. Gilt für Kind-Konten unter FSK 12.
  *
  * 2943 (Aras 2943ai): dieselbe Grenze wie Kontaktanfragen (`isContactFrameGuarded`
- * am Server, {@link selfDeterminationLevel}). Ab 12 wird das Kind selbstständig:
+ * am Server). Ab 12 wird das Kind selbstständig:
  * ein Fremder, der schreibt oder anruft, landet beim Kind wie bei einem
  * Erwachsenen (mit „Unbekannt"-Markierung, 4.12), und der Verwalter erfährt
  * nicht, wer es war. Bis 2943 galt hier < 16 (437i).

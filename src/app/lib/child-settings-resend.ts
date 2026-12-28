@@ -248,16 +248,6 @@ export function devicesAwaitingResend(childDeviceIds: readonly string[]): Set<st
 }
 
 /**
- * 1979c: The devices the guardian's „not arrived yet" counts for settings —
- * a held `setting:` package past its grace, or a re-delivery marker. The one
- * place that number is made; the family tab only renders it.
- */
-export function settingDevicesWaiting(childDeviceIds: readonly string[], now: number = Date.now()): Set<string> {
-  // 4456aq: the union is the core's.
-  return new Set(deliveryAsk<string[]>({ q: "devicesWaiting", devices: [...childDeviceIds].map(String), now }));
-}
-
-/**
  * 1979e: WHICH settings are on their way — the categories, not a device count
  * (0.1.88). The one place the guardian's row mark is decided; the family tab
  * only renders it.

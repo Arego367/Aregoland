@@ -98,7 +98,6 @@ export interface ChildGuardianState {
 
 /** Der Wire-Typ der Rückmeldung und der der Nachfrage. */
 export const CHILD_GUARDIAN_STATE_TYPE = "child_guardian_state";
-export const GUARDIAN_PULL_CHILD_STATE_TYPE = "guardian_pull_child_state";
 
 // ── Kind-Seite: festhalten ───────────────────────────────────────────────────
 

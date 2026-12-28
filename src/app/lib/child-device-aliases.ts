@@ -102,12 +102,6 @@ export interface ChildAliasHint {
   alId?: string | null;
 }
 
-/** Kennung dieses Geräts (leer, solange keine Identität liegt). */
-export function ownDeviceId(): string {
-  const id = queryCard<string | null>(CoreCard.Account, { identity: { q: "deviceIdRaw" } });
-  return typeof id === "string" ? id.trim() : "";
-}
-
 // ── Gedächtnis: einmal gesehene Kind-Geräte-Zeilen (1347h) ───────────────────
 
 /**

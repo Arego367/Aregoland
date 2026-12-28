@@ -59,10 +59,3 @@ export function retryAfterUnlock(key: string, job: () => unknown): void {
   }
 }
 
-/** Tests only: what waits, and run it as the unlock would. */
-export function waitingForUnlockForTests(): string[] {
-  return [...waiting.keys()];
-}
-export function runUnlockForTests(): void {
-  runWaiting();
-}

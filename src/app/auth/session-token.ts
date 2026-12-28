@@ -116,13 +116,6 @@ export function getSessionToken(): string | null {
   return cached;
 }
 
-/** Verwirft den Token (Konto-Reset/Abmeldung). */
-export function clearSessionToken(): void {
-  cached = null;
-  cachedEndsAt = null;
-  dropRetiredCopy();
-}
-
 /**
  * 3359: A call that carried `token` and nothing else came back 401 — the server
  * no longer knows it. It stops counting (only if it is still the current one: a

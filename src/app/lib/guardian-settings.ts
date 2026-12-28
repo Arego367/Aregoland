@@ -359,11 +359,6 @@ export function defaultChildNotif(): ChildNotifSettings {
   return JSON.parse(lists().childNotif) as ChildNotifSettings;
 }
 
-/** The categories a guardian may set. */
-export function guardianSettingCategories(): string[] {
-  return lists().categories;
-}
-
 function lists(): { startScreens: StartScreen[]; childNotif: string; categories: string[] } {
   return applyAsk({ q: "lists" });
 }

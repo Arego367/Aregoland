@@ -40,11 +40,6 @@ const stampOf = (iso: string | undefined): number => {
   return Number.isNaN(n) ? 0 : n;
 };
 
-/** The name a card carries — never a bare device id (711). */
-export function cardName(profile: IdentityCardShare['profile']): string {
-  return JSON.parse(peopleAsk<string>('profileShare', { q: 'cardName', profile: profile === undefined ? undefined : JSON.stringify(profile) })) as string;
-}
-
 /**
  * Apply a card to the identity's contact and conversation of that peer.
  * `true` when something here changed (the lists draw again).

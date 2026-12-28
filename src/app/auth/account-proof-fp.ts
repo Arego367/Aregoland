@@ -35,7 +35,7 @@
  * - A device that invents its own proof while another device holds the
  *   account's (two proofs in one account) cannot replace the fingerprint. Its
  *   suspensions would be refused, so the issuing screen does not offer them
- *   (`ownProofMatchesAccount`).
+ *   (the core's question `matches`).
  */
 
 import { normalizeEudiProofValue, type EudiProof } from "@/app/auth/eudi-recovery";
@@ -202,11 +202,3 @@ export function suspensionFingerprintVerdict(fp: string): "match" | "differs" | 
   return ask<"match" | "differs" | "missing">({ q: "verdict", fp: wire(fp) });
 }
 
-/**
- * Would a suspension with this proof be taken by devices that hold the
- * account's fingerprint? `true` without a stored record (nothing to differ
- * from). The issuing screen offers the suspension only then.
- */
-export async function ownProofMatchesAccount(proof: EudiProof | null): Promise<boolean> {
-  return ask<boolean>({ q: "matches", proof: wire(proof ? normalized(proof) : undefined) });
-}

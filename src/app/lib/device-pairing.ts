@@ -655,11 +655,6 @@ async function openReceivedAccountAnchor(sealed: string): Promise<{ read: ReadAn
 
 type ReadAnchor = { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
 
-/** Opens a received anchor and reads it (the core's `readAnchor`). */
-export async function decodeReceivedAccountAnchor(sealed: string): Promise<ReadAnchor> {
-  return (await openReceivedAccountAnchor(sealed)).read;
-}
-
 /**
  * 5713: the same, plus the sender's voucher for this device's link
  * (`link_proof`, additive; null from older senders). Read here beside the

@@ -30,22 +30,6 @@ export interface ChildSwitchValues {
 }
 
 /**
- * Kanonische, mitsignierte Form der Schalter. Ein nicht gesetztes Feld
- * (`undefined`) zählt als `-` (= dieser Aufruf rührt den Schalter nicht an) —
- * genau wie der Server, der nur definierte Felder schreibt.
- *
- * Die Werte hängen mit in der Signatur, damit ein abgefangener Aufruf nicht
- * innerhalb des 5-Minuten-Fensters auf einen anderen Schalter ummünzbar ist
- * (Deckel 8 → 2). Spiegelbild von `childSwitchesSignedValues` in
- * `signaling-server/server.js` — beide Seiten müssen zeichengleich bleiben,
- * sonst scheitert jede Anfrage mit `invalid_signature`.
- */
-export function childSwitchesSignedValues(values: ChildSwitchValues): string {
-  // 3900g: the string is the core's (card 2, part `guardianAdmission`).
-  return queryCard<string>(CoreCard.Account, { guardianAdmission: { q: "switchValues", values: { ...values } } });
-}
-
-/**
  * Setzt die übergebenen Schalter signiert am Server. Wirft nur bei Netz-/
  * Signatur-Fehlern; die Server-Antwort gibt der Aufrufer selbst aus (`resp.ok`).
  */

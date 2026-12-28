@@ -98,11 +98,6 @@ export function guardianBitteId(b: Pick<ContactBitte, "kind" | "deviceId">): str
 
 // (3900t: `parse` runs in the core.)
 
-/** Every Bitte this device holds, withdrawn ones included. Read through the door. */
-export function loadGuardianBitten(): GuardianBitte[] {
-  return JSON.parse(notesAsk<string>({ q: "bitten", norm: bittenAlIdNorm() })) as GuardianBitte[];
-}
-
 /** `false` = it lies nowhere, and the old state still stands (**P16**). */
 // (3900t: `save` runs in the core; {@link bittenSaved} sends the event.)
 
@@ -131,12 +126,6 @@ export function noteGuardianBitteReached(relayId: string): void {
  */
 export function withdrawGuardianBitte(id: string): boolean {
   return bittenSaved(notesAct<SaveAnswer>({ op: "withdraw", id: String(id), norm: bittenAlIdNorm() }));
-}
-
-/** Drops records outright — answered, or withdrawn and gone from the queue. */
-export function dropGuardianBitten(ids: readonly string[]): void {
-  if (!ids.length) return;
-  bittenSaved(notesAct<SaveAnswer>({ op: "dropBitten", ids: [...ids].map(String), norm: bittenAlIdNorm() }));
 }
 
 /**

@@ -1102,7 +1102,7 @@ export async function redeemAlIdVoucherOnServer(
 
 // 2943: `isChildAccount` has ONE home, `lib/child-lock.ts` (it was defined here,
 // there and twice inline in settings tabs). 2942's fail-closed flag for a
-// refused child status (`isChildStatusUnsaved`) lives there as well.
+// refused child status lives there as well.
 
 // 3642: the child fields below are read and written in the core, through the
 // store door that sees a write the full store refused but the shelf caught —
@@ -1204,7 +1204,7 @@ export function wasEverVerwalter(deviceId: string): boolean {
  *
  * 2942: `true` = stored. Without an identity nothing is written (no stub). If
  * the store refuses the write, the child status still holds for this session
- * (see `isChildStatusUnsaved` in child-lock.ts) and `false` comes back.
+ * (the flag in child-lock.ts) and `false` comes back.
  */
 export function setKindStatus(parentId: string): boolean {
   // 3642: the record's rules (two guardians at most, `guardian_confirmed`
@@ -1250,11 +1250,6 @@ export function removeVerwalter(parentId: string): void {
 
 function askChildLink<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { childLink: question });
-}
-
-/** Hat dieser Wert die Form eines Einmal-Teils (12 Kleinbuchstaben-Hex, 48 Bit)? */
-export function isChildLinkTicket(value: unknown): value is string {
-  return askChildLink<boolean>({ q: "isTicket", value: typeof value === "string" ? value : null });
 }
 
 /** Was in einem Kind-Code steht: an wen er bindet, und der Einmal-Teil dazu. */

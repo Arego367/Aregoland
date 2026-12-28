@@ -93,7 +93,7 @@ export const CHILD_AUDIT_UPDATED_EVENT = "aregoland-child-guardian-audit-updated
  */
 export interface ChildGuardianAuditEntry {
   /**
-   * Kennung des Vorgangs, aus ihm selbst gerechnet ({@link childAuditEntryId})
+   * Kennung des Vorgangs, aus ihm selbst gerechnet (vom Kern)
    * und damit Dedupe-Schlüssel: dieselbe Handlung kommt über Live-Relay,
    * Outbox-Nachlauf und Geräte-Sync mehrfach an und steht trotzdem einmal da.
    */
@@ -143,21 +143,6 @@ function spread(out: { inserted: boolean; entry?: string }): void {
   if (!out.inserted || !out.entry) return;
   changed();
   syncUpsert(POT_CHILD_AUDIT, JSON.parse(out.entry) as ChildGuardianAuditEntry);
-}
-
-/**
- * Die Kennung eines Vorgangs im Verlauf des Kindes — aus dem Vorgang selbst
- * gerechnet, nicht mitgeschickt: von der Unterschrift der Handlung gedeckt,
- * dieselbe bei jedem Eintreffen derselben Notiz (siehe Kopf).
- */
-export function childAuditEntryId(
-  guardianId: string,
-  kategorie: string,
-  aktion: string,
-  timestamp: string,
-): string {
-  // 4456bu: the id form, the guard, who may write and the pot are the core's (part `guardianAudit`).
-  return auditAsk<string>({ q: "entryId", guardian: String(guardianId), kategorie: String(kategorie), aktion: String(aktion), timestamp: String(timestamp) });
 }
 
 // ── Schreibseite ────────────────────────────────────────────────────────────
@@ -290,7 +275,7 @@ const REBIND_WARNINGS: Record<string, string> = {
  * 1375r — Neu gebundene Notizen annehmen: Handlungen, die an ein VERLORENES
  * Gerät dieses Kindes gingen, weitergereicht an dieses (Ersatz-)Gerät, mit EINER
  * Unterschrift des Verwalters über die ganze Liste (Domäne
- * `guardian_audit_rebind`, siehe `guardianAuditRebindSignedData`).
+ * `guardian_audit_rebind`).
  *
  * Dieselben vier Riegel wie bei einer frischen Notiz. ALLES ODER NICHTS: Die
  * Unterschrift deckt die ganze Liste. Stimmt sie nicht, kommt kein einziger

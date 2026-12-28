@@ -138,18 +138,6 @@ export function deviceArtLabel(profile: DeviceProfile | null | undefined): strin
 }
 
 /**
- * Vorschlags-Name für ein neues Gerät: die Art als Wort, bei mehreren gleichen
- * durchnummeriert („Android-Handy", „Android-Handy 2", …). `taken` sind die
- * bereits vergebenen Namen der bekannten Konto-Geräte. 3906c: the numbering
- * rule runs in the core (`roster.rs`); the word for the kind is the locale's.
- */
-export function suggestDeviceName(kind: DeviceKind, taken: Iterable<string>): string {
-  return queryCard<string>(CoreCard.Account, {
-    roster: { q: "suggest", base: deviceKindLabel(kind), taken: Array.from(taken, (t) => t ?? "") },
-  });
-}
-
-/**
  * Art, Hüllen-Form und App-Version DIESES Geräts feststellen. Den Namen legt der
  * Aufrufer dazu ({@link account-devices}) — er kennt die schon vergebenen Namen
  * der anderen Konto-Geräte und kann darum sauber durchnummerieren. `profileAt`
@@ -164,25 +152,6 @@ export async function detectOwnDeviceFacts(): Promise<Omit<DeviceProfile, "name"
 }
 
 // ── Fremde Angaben säubern ───────────────────────────────────────────────────
-
-/**
- * Steckbrief-Felder aus einem empfangenen Geräte-Eintrag übernehmen — gekürzt,
- * auf bekannte Werte begrenzt, ohne Steuerzeichen. Liefert ein leeres Objekt,
- * wenn nichts Brauchbares dabei ist (dann bleibt das Gerät ohne Steckbrief und
- * die Liste zeigt die neutrale Bezeichnung).
- */
-export const FUTURE_STAMP_SLACK_MS = 10 * 60 * 1000;
-
-export function sanitizeDeviceProfile(raw: unknown): DeviceProfile {
-  // 3906c: the rule runs in the core's account card (part `roster`,
-  // `core/src/cards/account/roster.rs`): known members in their known shapes,
-  // names and versions cut (60/40) without control characters, and nothing at
-  // all without a readable `profileAt` that is not far ahead (2943: it would
-  // win every later round and freeze the profile). Values cross as JSON text.
-  const text = JSON.stringify(raw);
-  if (text === undefined) return {};
-  return JSON.parse(queryCard<string>(CoreCard.Account, { roster: { q: "sanitize", raw: text } })) as DeviceProfile;
-}
 
 /** True, wenn der Steckbrief überhaupt etwas Anzeigbares enthält (5461: the rule is the core's). */
 export function hasDeviceProfile(profile: DeviceProfile | null | undefined): boolean {

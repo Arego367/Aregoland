@@ -35,7 +35,3 @@ export async function fetchAccountStatus(deviceId: string): Promise<number | nul
   }
 }
 
-/** Ist das Konto eindeutig gelöscht (HTTP 410)? 200/404/Netzfehler → `false`. */
-export async function isDeletedAccount(deviceId: string): Promise<boolean> {
-  return (await fetchAccountStatus(deviceId)) === 410;
-}

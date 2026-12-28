@@ -38,28 +38,6 @@ export const GUARDIAN_SETTING_UNREADABLE_KEY = localKey("aregoland_guardian_sett
 /** Fires when the kept packages change — the child's view listens to it. */
 export const GUARDIAN_SETTING_UNREADABLE_EVENT = "aregoland-guardian-setting-unreadable-changed";
 
-export interface UnreadableGuardianSetting {
-  kategorie: string;
-  guardianId: string;
-  /** The guardian's setting time (the signed one). */
-  timestamp: string;
-  /** Unix ms of the last arrival — the deadline runs from here. */
-  receivedAt: number;
-  /** The frame exactly as it arrived. */
-  frame: Record<string, unknown>;
-  /**
-   * 1979ar: THIS APP wrote the strict end for this category, because it could
-   * not read the package (`applyGuardianSafeState` really applied). Recorded,
-   * not inferred: „kept + the category has a strict end" would also be true
-   * when the write was refused (full storage) — and then the child would read
-   * that the safest setting stands here while the old one does. A sentence
-   * about a protective setting has to be true (**P16**).
-   *
-   * It dies with the entry, so it cannot outlive what it describes (**R6**).
-   */
-  safeStateApplied?: boolean;
-}
-
 // 3900a: the kept packages and their rules (one per category and guardian,
 // a newer one wins, the deadline, the strict-end mark) live in the core's
 // account card (card 2, part `guardianLock`, start module). Every read clears
@@ -156,8 +134,3 @@ export function unreadableCategoryKey(): string {
   return act<string>({ op: "unreadable", ask: "categories" });
 }
 
-/** The categories of {@link unreadableCategoryKey}, as a list. */
-export function unreadableCategories(): string[] { // test seam (2943l)
-  const key = unreadableCategoryKey();
-  return key ? key.split("\u0000") : [];
-}

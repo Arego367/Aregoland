@@ -138,11 +138,6 @@ export function normalizeFskLevels(value: unknown): SpaceFskLevel[] | null {
   return fskAsk<SpaceFskLevel[] | null>({ q: "levels", value: value ?? null });
 }
 
-/** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
-export function fskLevelsFromFloor(level: SpaceFskLevel): SpaceFskLevel[] {
-  return fskAsk<SpaceFskLevel[]>({ q: "levelsFromFloor", level });
-}
-
 /** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
 export function fskLevelsFloor(levels: SpaceFskLevel[] | null | undefined): SpaceFskLevel {
   return fskAsk<SpaceFskLevel>({ q: "levelsFloor", levels: Array.isArray(levels) ? levels : null });
@@ -336,31 +331,6 @@ export function applyAccountFsk(
 }
 
 /**
- * Stale-Auftrag-Schutz (Aufgabe 694). Ein vom Verwalter gehaltener FSK-Auftrag
- * wird über die Hold-und-Pull-Outbox notfalls erst viel später zugestellt.
- * Ein SOLCHER veralteter Auftrag darf einen inzwischen erreichten NEUEREN Zustand
- * — vor allem einen EUDI-verbürgten Wert (12/16/18) — NICHT wieder herunterstufen.
- * Konflikt nach jüngstem Änderungs-Zeitstempel (analog Geräte-Abgleich): der
- * Auftrag ist stale, wenn er (a) die Stufe SENKEN würde UND (b) sein Setz-
- * Zeitstempel VOR dem des aktuellen FSK-Zustands (verifiedAt) liegt. Fehlt ein
- * Zeitstempel (alt/in-flight-Auftrag) oder senkt der Auftrag nicht, gilt er nie
- * als stale — Rückfall auf das bisherige Verhalten.
- *
- * Ordnet nur INNERHALB des 0↔6-Bereichs (ein alter „0"-Auftrag darf einen
- * neueren „6"-Auftrag nicht mehr überkippen). Der Schutz gegen ein Downgrade
- * eines 12+-Kindes läuft härter über {@link isGuardianFskLocked}: ab FSK 12
- * greift GAR kein Verwalter-Auftrag mehr, egal ob alt oder frisch (Aras-Grundsatz
- * 694 — ab 12 kein Verwalter-Eingriff).
- */
-export function isStaleGuardianFsk(
-  current: FskStatus | null,
-  orderLevel: number,
-  orderTs: string | null | undefined,
-): boolean {
-  return fskAsk<boolean>({ q: "stale", current: current ?? null, orderLevel, orderTs: orderTs ?? null });
-}
-
-/**
  * Verwalter-FSK-Sperre ab FSK 12 (Aufgabe 694, Aras-Grundsatz). Die App schützt
  * Kinder, sie ist KEIN Kontroll-Werkzeug für Eltern: das (später EUDI-verbürgte)
  * Alter des Kindes bestimmt die FSK. Der Verwalter hält NUR den kleinen Bereich
@@ -368,7 +338,7 @@ export function isStaleGuardianFsk(
  * schaltet das Kind selbst frei (2990).
  * Steht das Kind schon auf 12/16/18, ist jeder eingehende Auftrag ein
  * Downgrade-Versuch — er greift NIE mehr, weder
- * alt noch frisch. Härter als der reine Zeit-Vergleich {@link isStaleGuardianFsk}:
+ * alt noch frisch. Härter als der reine Zeit-Vergleich:
  * blockt auch einen FRISCHEN Auftrag gegen ein 12+-Kind (die früher offene
  * Produktfrage, von Aras entschieden: ab 12 kein Verwalter-Eingriff).
  */
@@ -434,7 +404,6 @@ export const PROVEN_AGE_KEY = localKey("aregoland_proven_age", {
   travels: "server",
   how: "Das von der EU-Wallet bestätigte Alter hält der Server (user_auth.age_proven); jedes Gerät bekommt es über /whoami mit Eigentümer-Nachweis.",
 });
-export const PROVEN_AGES = [12, 14, 16, 18, 21] as const;
 
 /** The wallet-confirmed age on this device's mirror (0 = none). */
 export function loadProvenAge(): number {

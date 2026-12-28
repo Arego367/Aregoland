@@ -162,14 +162,6 @@ export interface FamilyRewardBalance {
   awards: FamilyRewardAward[];
 }
 
-/**
- * Tages-Serie: Länge der lückenlosen Kette, die bis heute oder gestern reicht
- * (ein Tag Karenz), Zukunftstage ignoriert — wie `deriveStreak` im Haus (6.34f).
- */
-export function deriveRewardStreak(days: Iterable<string>, today: string): number {
-  return rewardsAsk<number>({ q: "streak", days: [...days].map(String), today });
-}
-
 export function familyRewardBalance(childDeviceId: string, today: string): FamilyRewardBalance {
   // 1347a: ein Kind, mehrere Geräte-Kennungen.
   const aliases = [...childAliasSet(childDeviceId)];

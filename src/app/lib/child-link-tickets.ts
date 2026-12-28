@@ -33,7 +33,7 @@
  * Der Server sieht den Wert nur als Teil des unterschriebenen Strings; er prüft
  * damit die Unterschrift und legt ihn nirgends ab.
  *
- * **Verworfen wird stumm.** {@link claimChildLinkTicket} liefert nur `false`;
+ * **Verworfen wird stumm.** Das Einlösen im Kern (`claim`) liefert nur `false`;
  * der Aufrufer ({@link acceptIncomingChildLinkRequest}) zeigt nichts an und
  * schickt nichts zurück — auch keine Absage. Eine Antwort wäre ein
  * Auskunfts-Schalter darüber, welche Kennung gerade ein Blatt offen hat.
@@ -42,7 +42,6 @@
  * (`child-link-pending.ts` auf dem Kind-Gerät, `child-link-requests.ts` hier).
  */
 
-import { isChildLinkTicket } from "@/app/auth/identity";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, CoreCard } from "@/app/lib/core/app-core";
 
@@ -53,7 +52,7 @@ export const CHILD_LINK_TICKETS_KEY = localKey("aregoland_child_link_tickets", {
 
 /**
  * 6 Bytes = 48 Bit, geschrieben als 12 Kleinbuchstaben-Hex — genau die Form, die
- * `isChildLinkTicket` (`identity.ts`; die Regel steht im Core, `child_link.rs`)
+ * die Regel im Kern (`child_link.rs`)
  * verlangt. Über der Untergrenze von 40 Bit (1357f) und auf einer Byte-Grenze,
  * ohne den Code unnötig zu verlängern.
  *
@@ -92,24 +91,6 @@ export interface IssuedChildLinkTicket {
   stored: boolean;
 }
 
-export interface IssuedTicket {
-  /** Der ausgestellte Wert (Form: `isChildLinkTicket`, 12 Hex-Zeichen). */
-  ticket: string;
-  /** Wann ausgestellt (Unix-ms) — gegen der Frist der Bitte (24 h, im Kern) gemessen. */
-  issuedAt: number;
-  /**
-   * Kind-Kennung, die ihn eingelöst hat. Gesetzt heißt verbraucht.
-   *
-   * Der Eintrag bleibt trotzdem bis zum Ablauf stehen, und zwar aus zwei
-   * Gründen: Das Kind stellt seine Bitte absichtlich mehrfach zu, bis sie
-   * ankommt (`startChildLinkRequestFlusher`, alle 60 s) — jede Wiederholung
-   * muss durchkommen, sonst verschwände die Bitte beim ersten erfolgreichen
-   * Empfang aus der Liste des Verwalters. Und ein ANDERES Kind mit demselben
-   * abfotografierten Teil muss abprallen; dafür muss dastehen, wem er gehört.
-   */
-  usedBy?: string;
-}
-
 /**
  * Lesen — ueber {@link readLocal}, nicht am Speicher vorbei (1589).
  *
@@ -117,9 +98,9 @@ export interface IssuedTicket {
  * aufs Nachhol-Brett (`local-store.ts`), damit er die Sitzung und den Neustart
  * uebersteht. Ein `localStorage.getItem` findet das Brett nicht. Der
  * ausgestellte Teil lag damit nirgends, wo ihn jemand wiederfindet — der
- * Verwalter zeigte einen QR, und JEDE Bitte darauf fiel stumm bei
- * {@link claimChildLinkTicket} durch. Gemessen in 1589: Speicher lehnt ab →
- * ausstellen liefert einen Teil, `claimChildLinkTicket` sagt `false`.
+ * Verwalter zeigte einen QR, und JEDE Bitte darauf fiel stumm beim
+ * Einlösen durch. Gemessen in 1589: Speicher lehnt ab →
+ * ausstellen liefert einen Teil, das Einlösen sagt `false`.
  */
 
 /**
@@ -156,8 +137,8 @@ export interface IssuedTicket {
  *
  * **`stored: false` heisst: den Code NICHT zeigen** (1589). Nahm der Speicher den
  * Teil nicht an — auch nicht aufs Nachhol-Brett —, kann dieses Geraet ihn spaeter
- * nicht wiedererkennen: die Bitte des Kindes prallt stumm ab
- * ({@link claimChildLinkTicket}), und zwar fuer immer und ohne dass irgendwo
+ * nicht wiedererkennen: die Bitte des Kindes prallt stumm ab,
+ * und zwar fuer immer und ohne dass irgendwo
  * etwas dazu steht. Genau das ist „ich scanne und es passiert nichts". Der
  * Aufrufer sagt dann, was fehlt und wer es aufloesen kann (**P14**), statt einen
  * QR hinzustellen, den er nicht einloesen wird (**P16**).
@@ -168,23 +149,5 @@ export function issueChildLinkTicket(): IssuedChildLinkTicket {
   const ticket = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   const out = actCard<{ stored?: boolean }>(CoreCard.Account, { childConsent: { op: "issue", ticket } });
   return { ticket, stored: out.stored === true };
-}
-
-/**
- * Einen eingetroffenen Einmal-Teil einlösen. Liefert `true`, wenn DIESES Gerät
- * ihn ausgestellt hat, er nicht abgelaufen ist und ihn entweder noch niemand
- * verbraucht hat oder genau dieses Kind (Wiederholung derselben Bitte).
- *
- * Der Aufrufer prüft die Unterschrift des Kindes **vorher** — sonst verbrennt
- * ein gefälschter Rahmen mit einem abfotografierten Teil den Platz des echten
- * Kindes.
- */
-export function claimChildLinkTicket(ticket: string, childId: string): boolean {
-  const valid = isChildLinkTicket(ticket);
-  const out = actCard<{ claimed: boolean; write?: boolean; stored?: boolean }>(CoreCard.Account, {
-    childConsent: { op: "claim", ticket: String(ticket ?? ""), child: String(childId ?? ""), valid },
-  });
-  if (!out.claimed) return false;
-  return out.write ? out.stored === true : true;
 }
 

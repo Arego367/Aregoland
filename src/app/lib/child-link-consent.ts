@@ -260,13 +260,6 @@ export async function verifyChildLinkConsent(
   return ok ? consent : null;
 }
 
-/** Die vier Zustimmungs-Felder aus einer Relay-/Bitten-Nachricht herausziehen. */
-export function readConsentFields(msg: Record<string, unknown>): ChildLinkConsent | null {
-  const ok = consentAsk<ChildLinkConsent | null>({ q: "readConsent", message: msg ?? {} });
-  // The key object as it came, not the core's copy with its keys sorted.
-  return ok ? { ...ok, publicKeyJwk: msg.existing_guardian_public_key_jwk as JsonWebKey } : null;
-}
-
 /**
  * Auf dem KIND-Gerät: eine eingetroffene Zustimmung prüfen und an die wartende
  * Bitte hängen. Danach geht die Bitte sofort noch einmal raus — der neue

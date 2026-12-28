@@ -47,11 +47,6 @@ export const PIN_ITERATIONS = 200_000;
 const PIN_MIN_LENGTH = 6;
 const PIN_LEGACY_MIN_LENGTH = 4;
 
-export interface AppLockState {
-  pin?: { saltB64: string; hashB64: string; iters: number };
-  biometric?: { credentialIdB64: string };
-}
-
 /** What an app-lock action of the core answers (card 0.134). */
 interface AppLockDone {
   ret: unknown;
@@ -260,19 +255,6 @@ async function derivePinHash(pin: string, salt: Uint8Array, iters: number): Prom
     256,
   );
   return new Uint8Array(bits);
-}
-
-/**
- * Hebt die App-Sperre vollständig auf (Aufgabe 316b: Wiederherstellungs-Pfad).
- *
- * Entfernt PIN und Biometrie gleichzeitig — der Nutzer kann danach in den
- * Einstellungen neu einrichten. Wird vom Recovery-Flow aufgerufen, sobald der
- * Eigentümer-Nachweis erbracht ist (`app-lock-recovery.ts`). Die App-Sperre ist
- * eine reine Geräte-Hürde, kein Identitäts-Faktor — das Zurücksetzen verändert
- * weder Konto noch Schlüssel.
- */
-export function resetAppLock(): void {
-  appLockAct({ op: "reset" });
 }
 
 // ── Biometrie-Setup / -Prüfung ──────────────────────────────────────────────

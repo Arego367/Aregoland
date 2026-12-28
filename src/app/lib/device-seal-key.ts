@@ -10,7 +10,7 @@
  * Hülle meldet `hardwareKeystore: true`). Ein Keystore-Schlüssel verlässt die
  * Hardware nie: es gibt kein `privateKeyJwk`, und die WebView-WebCrypto kann mit
  * ihm kein ECDH rechnen (ein nativer Schlüssel-Einigungs-Weg existiert nicht).
- * `decodeReceivedAccountAnchor` brach darum mit `device_pairing_no_software_key`
+ * Das Lesen des Ankers brach darum mit `device_pairing_no_software_key`
  * ab — das neue Gerät koppelte sich nie und schickte auch keine Quittung, und
  * das scannende Gerät zeigte nach 20 s „beide Geräte müssen online sein"
  * (Aras' Befund, Deckblatt 876). Betroffen war JEDE Kopplung auf ein
@@ -135,11 +135,6 @@ function wire(v: unknown): string | undefined {
 }
 function parsed<T>(text: string | null): T | null {
   return text === null ? null : JSON.parse(text) as T;
-}
-
-/** Kanonische Form eines öffentlichen P-256-Schlüssels (feste Felder, feste Reihenfolge). */
-export function canonicalSealJwk(jwk: JsonWebKey | null | undefined): string {
-  return sealAsk<string>({ q: "canon", jwk: wire(jwk ?? null) });
 }
 
 /** What an identity key signs to vouch for a seal key (identity form). */

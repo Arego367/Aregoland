@@ -7,14 +7,9 @@
  * `gdpr-export.ts` builds the archive around it.
  */
 import { appStateLabel } from "@/app/lib/app-state";
-import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
+import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
 import type { GdprExportGap, GdprExportResult, GdprPartSource } from "@/app/lib/gdpr-export";
-
-/** Resolves once the export's rules are there (the cards module, card 0.134.5). */
-export function exportReady(): Promise<void> {
-  return whenCards();
-}
 
 /**
  * Which keys of the device belong to which category of the export (the chat
@@ -28,14 +23,6 @@ export const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[
 
 export function exportAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { dataExport: question });
-}
-
-/**
- * Entfernt rekursiv jedes private Schlüsselmaterial (286) — the core's
- * `strip`, also for the server part and the moment archive.
- */
-export function stripPrivateJwksDeep(value: unknown): unknown {
-  return JSON.parse(exportAsk<string>({ q: "strip", input: JSON.stringify({ value: value ?? null }) }));
 }
 
 /**

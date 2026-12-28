@@ -29,7 +29,6 @@ import {
   bittenAlIdNorm,
   bittenSaved,
   guardianBitteId,
-  loadGuardianBitten,
   withdrawGuardianBitte,
   type ContactBitte,
 } from "@/app/lib/guardian-bitten";

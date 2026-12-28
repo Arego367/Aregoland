@@ -30,15 +30,6 @@ export const CO_GUARDIAN_CONSENTS_KEY = localKey("aregoland_co_guardian_consents
   why: "Was dieses Gerät beim Zustimmen selbst gesehen hat; ein anderes eigenes Gerät hat es nie bezeugt.",
 });
 
-export interface CoGuardianConsent {
-  /** Das Kind-Gerät, das um Zustimmung gebeten hat. */
-  childId: string;
-  /** Der Mit-Verwalter, dem dieses Gerät zugestimmt hat. */
-  guardianId: string;
-  /** Zeitpunkt der Zustimmung (ISO). */
-  at: string;
-}
-
 /**
  * Eine gegebene Zustimmung merken. `false` = sie liegt NICHT so da (1409m) — die
  * Zustimmung selbst gilt trotzdem; es fehlt dann nur später dieses Zeugnis.

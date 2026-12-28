@@ -45,7 +45,7 @@
  *  • **Nach Herkunft getrennt.** Jede Aussage wird unter der BELEGTEN Herkunft
  *    abgelegt, über die sie kam — die Leitung, der Haus-Absender, das Gerät,
  *    das einen Beleg unterschrieben hat. Jede Herkunft hat ihren eigenen
- *    kleinen Teil ({@link EDGES_PER_ORIGIN}); wer flutet, verdrängt nur, was er
+ *    kleinen Teil (die Grenze hält der Kern); wer flutet, verdrängt nur, was er
  *    selbst geliefert hat. Über ein Konto, mit dem er nichts zu tun hat, kann er
  *    nichts vergessen machen.
  *  • **Abgelegt wird der Schluss „K1 hat einen Nachfolger K2", nicht die
@@ -98,24 +98,6 @@ export interface AccountKeySuccession {
  */
 export const MAX_CARRIED_SUCCESSIONS = 16;
 
-/**
- * So viele Nachfolge-Schlüsse hält EINE Herkunft. Ein ehrliches Gerät bringt
- * seine eigene Kette mit ({@link MAX_CARRIED_SUCCESSIONS}); das Doppelte lässt
- * Luft. Ist der Teil voll, weicht nur ein Schluss, dessen Ablösung anderswo
- * gehalten wird — sonst wird der neue nicht abgelegt. Eine Herkunft, die mehr
- * liefert, sperrt damit nur ihren eigenen Teil.
- */
-export const EDGES_PER_ORIGIN = 32;
-
-/**
- * So viele Herkünfte werden auf der Platte gehalten. Jede ist ein Gerät, das
- * mit diesem hier eine Beziehung hat (Kontakt, Haus-Mitglied, Gruppe) UND
- * schon einmal eine Nachfolge geliefert hat — im Alltag eine Handvoll. Eine
- * NEUE Herkunft über dem Deckel wird nur für diese Sitzung gehalten, nie wird
- * eine vorhandene verdrängt: sonst wäre der Deckel wieder ein Schalter.
- */
-export const MAX_ORIGINS = 1024;
-
 localKey("aregoland_account_key_lineage", {
   stays: "device",
   why: "Welche Konto-Schlüssel dieses Gerät als abgelöst gesehen hat, samt den Unterschriften, die das belegen.",
@@ -139,10 +121,6 @@ function wire(v: unknown): string | undefined {
 
 function publicOnly(jwk: JsonWebKey): JsonWebKey {
   return { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
-}
-
-export function wellFormedSuccession(r: unknown): r is AccountKeySuccession {
-  return ask<boolean>({ q: "wellFormed", r: wire(r) });
 }
 
 /**
@@ -238,7 +216,7 @@ export async function isAccountKeyRetired(
  *                   Aussage, die ihre Kette mitbringt.
  *
  * Angenommen werden darf nur `same`, `successor` und `unrelated`
- * ({@link pinVerdictAccepts}).
+ * (die Frage `accepts` im Kern).
  */
 export type PinVerdict = "same" | "successor" | "unrelated" | "retired" | "ambiguous" | "unproven";
 
@@ -249,45 +227,6 @@ export async function judgeAccountKeyAgainstPin(
 ): Promise<PinVerdict> {
   if (typeof pinFingerprint !== "string") return "retired";
   return ask<PinVerdict>({ q: "judge", pin: pinFingerprint, candidate: wire(candidate), extra: wire(extra) });
-}
-
-export function pinVerdictAccepts(v: PinVerdict): boolean {
-  return typeof v === "string" && ask<boolean>({ q: "accepts", verdict: v });
-}
-
-/**
- * 1622: Die Schlüssel, in die `current` durch ZUSAMMENLAUFEN übergegangen ist —
- * die Vorgänger, über die eine alt-gebundene Beglaubigung noch für `current`
- * sprechen darf.
- *
- * Die Kette, die das trägt:
- *
- *     Gerät --alte Beglaubigung--> Vorgänger --merge-Aussage--> current
- *
- * Die `merge`-Aussage hat `current` SELBST unterschrieben (`nextSig`): „dieser
- * Schlüssel war meiner". Fälschen hieße, den privaten Teil von `current` zu
- * halten — die Gegenrichtung (nur der Vorgänger spricht über `current`) wäre
- * wertlos, jeder kann über einen fremden öffentlichen Schlüssel unterschreiben.
- *
- * Ein Vorgänger zählt nur, wenn BEIDES gilt:
- *  • Der Weg zu `current` besteht AUSSCHLIESSLICH aus mitgereisten,
- *    nachgerechneten `merge`-Aussagen. Eine `rotate`-Aussage auf dem Weg heißt:
- *    ein entferntes Gerät hält den Vorgänger — dessen Wort zählt dann nicht
- *    mehr, und genau dafür wurde gewechselt.
- *  • {@link judgeAccountKeyAgainstPin} sagt `successor`: `current` ist das
- *    EINZIGE Ende der Nachfolge ab dem Vorgänger, mit allem, was dieses Gerät
- *    sonst weiß. Hat der Vorgänger ein zweites Ende, zählt keines (**P16**).
- *
- * Die Länge ist doppelt begrenzt: mitgereist wird höchstens
- * {@link MAX_CARRIED_SUCCESSIONS}, und über den Topf läuft ein Gerät nur
- * zusammen, solange es selbst noch keine Kette führt. Was darüber hinausgeht,
- * fällt in den sicheren Zustand — keine Beglaubigung, der Hinweis bleibt.
- */
-export async function convergedPredecessors(
-  current: JsonWebKey | null | undefined,
-  carried: readonly unknown[] | null | undefined,
-): Promise<JsonWebKey[]> {
-  return JSON.parse(ask<string>({ q: "converged", current: wire(current), carried: wire(carried) })) as JsonWebKey[];
 }
 
 /**
@@ -349,7 +288,3 @@ export function carriedSuccessions(chain: readonly unknown[] | null | undefined)
   return JSON.parse(ask<string>({ q: "carried", chain: wire(chain) })) as AccountKeySuccession[];
 }
 
-/** Nur für Tests: Sitzungs-Stand vergessen (die Platte bleibt). */
-export function resetAccountKeyLineageForTests(): void {
-  act({ op: "reset" });
-}

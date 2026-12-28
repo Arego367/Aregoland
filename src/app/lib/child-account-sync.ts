@@ -124,8 +124,3 @@ export function initAccountTruthWatch(): void {
 
 initAccountTruthWatch();
 
-/** Test hook: forget the throttle. */
-export function resetAccountSyncThrottle(): void {
-  actCard(CoreCard.Account, { childAccount: { op: "syncReset" } });
-  inFlight = null;
-}
