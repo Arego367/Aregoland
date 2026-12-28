@@ -1,11 +1,14 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { whenCards } from '@/app/lib/core/app-core';
+import { actDay } from '@/app/lib/day-core';
 import { loadDaysConfig, saveDaysConfig } from '@/app/lib/days-config';
 import { computeRollingDates, computeRollingDatesBefore, toDateStr } from '@/app/lib/calendar-grid';
 
 /**
  * 5006 (card 5 5.2, 5.71): „Woche" shows 1 to 7 days side by side. `count` —
  * 6 and 7 are kept as set, more than 7 comes back as 7 and less than 1 as 1.
+ * `weekdays` — one weekday in or out leaves the rest, the last one stays;
+ * `hours` — an hour that would pass the other takes it along (4477ahd).
  * `rolling` — with 7 every day the view starts on the chosen day (not on
  * Monday) and shows 7 days in a row; with only Mo–Fr picked the seven are
  * workdays. `paging` — „Weiter" goes on behind the last shown day and
@@ -26,6 +29,29 @@ export default scenarioOf({
           const got = loadDaysConfig().count;
           if (got !== read) throw new Error(`eingestellt ${set} Tage, gelesen ${got} statt ${read}`);
         }
+      });
+      const change = (set: Record<string, unknown>) => {
+        actDay('days', 'set', { set });
+        return loadDaysConfig();
+      };
+      await ctx.step('weekdays', async () => {
+        saveDaysConfig({ count: 4, selectedDays: [1, 3], startHour: 6, endHour: 20 });
+        const more = change({ toggleDay: 0 });
+        if (more.selectedDays.join() !== '0,1,3') throw new Error(`Montag dazu: ${more.selectedDays.join()} statt 0,1,3`);
+        if (more.count !== 4 || more.startHour !== 6 || more.endHour !== 20) throw new Error(`ein Wochentag ändert anderes mit: ${JSON.stringify(more)}`);
+        change({ toggleDay: 1 });
+        change({ toggleDay: 3 });
+        const last = change({ toggleDay: 0 });
+        if (last.selectedDays.join() !== '0') throw new Error(`der letzte Wochentag lässt sich abwählen: ${JSON.stringify(last.selectedDays)}`);
+      });
+      await ctx.step('hours', async () => {
+        saveDaysConfig({ startHour: 8, endHour: 18 });
+        const later = change({ startHour: 20 });
+        if (later.startHour !== 20 || later.endHour !== 21) throw new Error(`Von 20 bei Bis 18: ${later.startHour}–${later.endHour} statt 20–21`);
+        const earlier = change({ endHour: 5 });
+        if (earlier.startHour !== 4 || earlier.endHour !== 5) throw new Error(`Bis 5 bei Von 20: ${earlier.startHour}–${earlier.endHour} statt 4–5`);
+        const whole = change({ startHour: 0, endHour: 24 });
+        if (whole.startHour !== 0 || whole.endHour !== 24) throw new Error(`Ganzer Tag: ${whole.startHour}–${whole.endHour}`);
       });
       // A Wednesday, so a start on Monday would show.
       const wed = new Date(2026, 10, 18);
