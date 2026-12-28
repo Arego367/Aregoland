@@ -1,5 +1,5 @@
 import { formatClock, formatDate } from "@/app/lib/clock-format";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
@@ -731,6 +731,7 @@ export default function MenschenScreen({
                         onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
                         aria-current={openEntryId === entry.id ? "true" : undefined}
                         aria-label={isBitte || isRequest || isShare || isPendingShare ? undefined : t("menschen.openChat", { name: entry.name })}
+                        aria-describedby={isBitte || isRequest || isShare || isPendingShare ? undefined : `${nameId}-mark ${nameId}-lines`}
                         className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <div className="flex items-center gap-2">
@@ -746,7 +747,7 @@ export default function MenschenScreen({
                             <Badge tone="green" className="shrink-0">{t("menschen.pendingShareLabel")}</Badge>
                           )}
                           {isUnknown && (
-                            <Badge tone="warning" className="shrink-0">{t("menschen.unknownLabel")}</Badge>
+                            <span id={`${nameId}-mark`} className="contents"><Badge tone="warning" className="shrink-0">{t("menschen.unknownLabel")}</Badge></span>
                           )}
                           {/* 2758: „Verwalter gefragt" statt „Angefragt" —
                               gefragt wurde nicht der Mensch, sondern der
@@ -756,6 +757,7 @@ export default function MenschenScreen({
                             <Badge tone="neutral" className="shrink-0">{t("spaces.joinWaitingGuardian")}</Badge>
                           )}
                         </div>
+                        <div id={`${nameId}-lines`}>
                         {/* 3301 (U4): a conversation under a Haus profile carries
                             „über Haus X" — never while the profile is hidden. */}
                         {(() => {
@@ -771,6 +773,7 @@ export default function MenschenScreen({
                             : entry.kind === "person" && !isUndelivered(entry.id) && (callbackLines.has(entry.id) || absences.has(entry.id))
                               ? <PersonStateLine callback={callbackLines.get(entry.id) ?? null} absence={absences.get(entry.id) ?? null} t={t} />
                               : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
+                        </div>
                         </div>
                       </button>
 
@@ -1040,13 +1043,14 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
   );
 }
 
-function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }: {
+export function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }: {
   hit: MessageHit;
   query: string;
   t: (k: string, p?: Record<string, unknown>) => string;
   onOpenChatAtMessage?: (entryId: string, messageId: string) => void;
   onOpenRoomMessage?: (spaceId: string, channelId: string, messageId: string) => void;
 }) {
+  const id = useId();
   const initials = getInitials(hit.chatName);
   const isRoom = hit.kind === "room";
   const avatarSurface = avatarSurfaceFor(isRoom);
@@ -1064,23 +1068,24 @@ function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }
       onClick={tap}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(); } }}
       aria-label={t("menschen.openChat", { name: hit.chatName })}
+      aria-describedby={`${id}-text ${id}-time`}
       className="flex items-start gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className={`shrink-0 w-10 h-10 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center`}>
         {hit.chatAvatar ? (
           <ImageWithFallback src={hit.chatAvatar} alt={hit.chatName} className="w-full h-full object-cover" />
         ) : (
-          <span className="text-xs font-bold select-none">{initials}</span>
+          <span aria-hidden="true" className="text-xs font-bold select-none">{initials}</span>
         )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm font-semibold text-fg truncate">{hit.chatName}</p>
           {hit.timestamp > 0 && (
-            <span className="text-[10px] text-fg-muted shrink-0">{formatRelativeTime(hit.timestamp, t)}</span>
+            <span id={`${id}-time`} className="text-[10px] text-fg-muted shrink-0">{formatRelativeTime(hit.timestamp, t)}</span>
           )}
         </div>
-        <p className="text-xs text-fg-muted truncate">
+        <p id={`${id}-text`} className="text-xs text-fg-muted truncate">
           <span className="text-fg-muted">{senderLabel}: </span>
           {highlight(hit.text, query)}
         </p>
@@ -1089,12 +1094,13 @@ function MessageHitRow({ hit, query, t, onOpenChatAtMessage, onOpenRoomMessage }
   );
 }
 
-function CallHitRow({ hit, query, t, onOpenCallContact }: {
+export function CallHitRow({ hit, query, t, onOpenCallContact }: {
   hit: CallHit;
   query: string;
   t: (k: string, p?: Record<string, unknown>) => string;
   onOpenCallContact?: (contactId: string, name: string, avatar: string) => void;
 }) {
+  const id = useId();
   const c = hit.call;
   const initials = getInitials(c.contactName);
   const Icon = c.direction === "missed" ? PhoneMissed : c.callType === "video" ? Video : Phone;
@@ -1115,20 +1121,21 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
       onClick={() => onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar ?? "")}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenCallContact?.(c.contactId, c.contactName, c.contactAvatar ?? ""); } }}
       aria-label={t("menschen.openProfile", { name: c.contactName })}
+      aria-describedby={id}
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
         {c.contactAvatar ? (
           <ImageWithFallback src={c.contactAvatar} alt={c.contactName} className="w-full h-full object-cover" />
         ) : (
-          <span className="text-xs font-bold select-none">{initials}</span>
+          <span aria-hidden="true" className="text-xs font-bold select-none">{initials}</span>
         )}
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-fg truncate">{highlight(c.contactName, query)}</p>
         <div className="flex items-center gap-1.5 text-xs text-fg-muted truncate">
           <Icon size={12} className={`shrink-0 ${iconColor}`} aria-hidden="true" />
-          <span className="truncate">
+          <span id={id} className="truncate">
             {directionLabel} · {typeLabel} · {dateStr}, {timeStr}{dur ? ` · ${dur}` : ""}
           </span>
         </div>

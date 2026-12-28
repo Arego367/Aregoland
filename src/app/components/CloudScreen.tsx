@@ -232,14 +232,14 @@ function isDeletableNow(iso: string | null | undefined): boolean {
  * row's button has a name of its own, so a screen reader hears this through
  * `aria-describedby`.
  */
-function DeleteAnswerLine({ id, request }: { id: string; request: SpaceCloudFileDeleteRequest }) {
+function DeleteAnswerLine({ request }: { request: SpaceCloudFileDeleteRequest }) {
   const { t } = useTranslation();
   const [words, tone] = request.status === 'accepted'
     ? ['cloud.deleteRequestAccepted', 'text-safe']
     : request.status === 'rejected' ? ['cloud.deleteRequestDeclined', 'text-warning'] : ['cloud.deleteRequestOpen', 'text-fg-muted'];
   const open = request.status === 'pending';
   return (
-    <div id={id} data-delete-answer={request.status}>
+    <div data-delete-answer={request.status}>
       <div className={tone}>{t(words, { date: formatDateDe(open ? request.created_at : request.decided_at) })}</div>
       {!open && request.decided_reason && (
         <div className="whitespace-pre-wrap break-words">{t('spaceCloud.deleteRequestReason', { reason: request.decided_reason })}</div>
@@ -1915,12 +1915,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   onClick={() => openSub(() => setPhoneView(true))}
                   aria-current={subOpen === "phone" ? "true" : undefined}
                   aria-label={t('cloud.phoneGallery.openAria')}
+                  aria-describedby="cloud-row-phoneGallery"
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
                   <Smartphone size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-fg">{t('cloud.phoneGallery.title')}</div>
-                    <div className="truncate text-xs text-fg-muted">{t('cloud.phoneGallery.rootSubtitle')}</div>
+                    <div id="cloud-row-phoneGallery" className="truncate text-xs text-fg-muted">{t('cloud.phoneGallery.rootSubtitle')}</div>
                   </div>
                   <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
@@ -1938,12 +1939,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   onClick={() => openSub(() => setNestView('home'))}
                   aria-current={subOpen === "devices" ? "true" : undefined}
                   aria-label={t('cloud.nest.openAria')}
+                  aria-describedby="cloud-row-nest"
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                 >
                   <MonitorSmartphone size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-fg">{t('cloud.nest.title')}</div>
-                    <div className="truncate text-xs text-fg-muted">{t('cloud.nest.rootSubtitle')}</div>
+                    <div id="cloud-row-nest" className="truncate text-xs text-fg-muted">{t('cloud.nest.rootSubtitle')}</div>
                   </div>
                   <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
                 </button>
@@ -1987,7 +1989,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   }}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('cloud.openFolder', { name: entry.name }) : t('cloud.downloadFile', { name: entry.name })}
-                  aria-describedby={entry.deleteRequest ? `cloud-delete-answer-${entry.id}` : undefined}
+                  // The label replaces the row's content for a screen reader (7088).
+                  aria-describedby={entry.kind === 'file' ? `cloud-entry-${entry.id}` : undefined}
                 >
                   {entry.kind === 'folder' ? (
                     <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
@@ -1999,7 +2002,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       <span className="truncate">{entry.name}</span>
                     </div>
                     {entry.kind === 'file' && (
-                      <div className="text-xs text-fg-muted space-y-0.5">
+                      <div id={`cloud-entry-${entry.id}`} className="text-xs text-fg-muted space-y-0.5">
                         <div>
                           {formatBytes(
                             entry.sourceSpaceId
@@ -2020,7 +2023,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                             })}
                           </div>
                         )}
-                        {entry.deleteRequest && <DeleteAnswerLine id={`cloud-delete-answer-${entry.id}`} request={entry.deleteRequest} />}
+                        {entry.deleteRequest && <DeleteAnswerLine request={entry.deleteRequest} />}
                         {/* Lösch-Kennzeichen — reif vs. künftig farbig differenzieren. */}
                         {entry.deletableAfter && (
                           <div className={isDeletableNow(entry.deletableAfter) ? 'text-warning' : 'text-fg-muted'}>

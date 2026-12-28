@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   BookOpen,
@@ -1571,7 +1571,7 @@ function MoodWeekChart({
 }
 
 /** Ein Rückblick-Eintrag „vor N Jahren". */
-function MemoryRow({
+export function MemoryRow({
   yearsAgo,
   entry,
   dateLabel,
@@ -1583,6 +1583,7 @@ function MemoryRow({
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
+  const id = useId();
   const label = t("diary.memoryYearsAgo", { count: yearsAgo });
   // Gemerkt statt bei jedem Neuzeichnen erneut zerlegt — die Liste zeichnet
   // sich bei jeder Änderung neu, der Eintragstext ändert sich dabei nicht.
@@ -1591,7 +1592,9 @@ function MemoryRow({
     <button
       type="button"
       onClick={onOpen}
+      // The label replaces the row's content for a screen reader (7088).
       aria-label={t("diary.openEntryAria", { when: label })}
+      aria-describedby={`${id}-date ${id}-mood ${id}-text`}
       className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
@@ -1600,22 +1603,34 @@ function MemoryRow({
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-2">
           <Badge tone="violet" className="shrink-0">{label}</Badge>
-          <span className="text-[11px] text-fg-muted">{dateLabel}</span>
+          <span id={`${id}-date`} className="text-[11px] text-fg-muted">{dateLabel}</span>
+          <span id={`${id}-mood`} hidden>{moodWord(entry.mood, t)}</span>
         </span>
+        <span id={`${id}-text`} className="contents">
         {entry.title && <span className="block text-sm font-semibold text-fg mt-1">{entry.title}</span>}
         <span className={`block text-sm text-fg line-clamp-2 ${entry.title ? "" : "mt-1"}`}>
           {preview || (entry.title ? "" : t("diary.noText"))}
+        </span>
         </span>
       </span>
     </button>
   );
 }
 
+/** The mood of an entry in a word; none = nothing. */
+function moodWord(mood: DiaryMood | null | undefined, t: (k: string) => string): string {
+  const key = MOODS.find((m) => m.level === mood)?.labelKey;
+  return key ? t(key) : "";
+}
+
 /** Ein Tagebuch-Eintrag in der Liste: Stimmung, Datum, Text, Anhang-Symbole. */
-function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: string; onOpen: () => void }) {
+export function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: string; onOpen: () => void }) {
   const { t } = useTranslation();
+  const id = useId();
   const hasPhoto = (entry.photos?.length ?? 0) > 0;
   const hasVoice = (entry.voices?.length ?? 0) > 0;
+  // What the mood and the small signs say, in words for a screen reader (7088).
+  const signs = [moodWord(entry.mood, t), hasPhoto && t("kreis.composeCapturePhoto"), hasVoice && t("kreis.composeCaptureVoice"), entry.place?.name].filter(Boolean).join(", ");
   // Siehe MemoryRow: gemerkt, damit die Liste nicht bei jedem Neuzeichnen jeden
   // Eintrag erneut zerlegt.
   const preview = useMemo(() => plainText(entry.text), [entry.text]);
@@ -1624,6 +1639,7 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
       type="button"
       onClick={onOpen}
       aria-label={t("diary.openEntryAria", { when: dateLabel })}
+      aria-describedby={signs ? `${id}-text ${id}-signs` : `${id}-text`}
       className="w-full flex items-start gap-3 px-2 py-2.5 min-h-[44px] text-start rounded-lg hover:bg-fg/5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <span className="w-9 h-9 rounded-full flex items-center justify-center bg-surface-2 text-lg shrink-0" aria-hidden="true">
@@ -1640,8 +1656,9 @@ function EntryRow({ entry, dateLabel, onOpen }: { entry: DiaryEntry; dateLabel: 
             </span>
           )}
         </span>
+        {signs && <span id={`${id}-signs`} hidden>{signs}</span>}
         {/* Hat der Tag einen Titel, steht er statt der Text-Vorschau. */}
-        <span className="block text-sm text-fg line-clamp-2">
+        <span id={`${id}-text`} className="block text-sm text-fg line-clamp-2">
           {entry.title ? (
             <span className="font-semibold">{entry.title}</span>
           ) : (

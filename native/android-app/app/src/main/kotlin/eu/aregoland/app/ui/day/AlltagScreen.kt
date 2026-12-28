@@ -1139,7 +1139,7 @@ private fun DayCell(
             if (overflow > 0) {
                 Text(
                     label(R.string.calendar__moreEvents, overflow.toString()),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
                     style = TextStyle(fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
                     color = colors.textMuted,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1169,8 +1169,9 @@ internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.opt
     val contact = (bd.member("contactId") as? String)?.takeIf { it.isNotEmpty() && bd.optString("id").startsWith(CONTACT_BIRTHDAY) }
     val open = LocalOpenContact.current
     val tap = if (contact != null && open != null) Modifier.clickable(role = Role.Button) { open(contact) } else Modifier
+    // A node of its own: the spoken date of the month's cell replaces every text merged into it (7088).
     Box(
-        tap.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        tap.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(text, style = pillStyle(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1217,7 +1218,7 @@ internal fun EntryPill(
     val time = ev.optString("startTime")
     if (shape != null && (shape.lines > 1 || shape.time != TimePlace.NONE)) {
         val nameLines = if (shape.time == TimePlace.ABOVE) shape.lines - 1 else shape.lines
-        Column(tap.fillMaxWidth().background(ground, corner).padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Column(tap.semantics(mergeDescendants = true) {}.fillMaxWidth().background(ground, corner).padding(horizontal = 4.dp, vertical = 2.dp)) {
             if (shape.time == TimePlace.ABOVE) {
                 Text(time, style = pillStyle(), color = ink.copy(alpha = 0.8f), maxLines = 1)
             }

@@ -1560,7 +1560,8 @@ export default function TaskEditorModal({
                         type="button"
                         onClick={() => onOpenSubtask?.(sub)}
                         disabled={!onOpenSubtask}
-                        aria-label={`${t("day.editorSubtaskOpen")}: ${sub.title}`}
+                        // Done stands only in the look: said here (7088).
+                        aria-label={`${t("day.editorSubtaskOpen")}: ${sub.title}${done ? `, ${t("day.memberStatusDone")}` : ""}`}
                         className={`flex-1 text-start text-sm truncate ${
                           done ? 'line-through text-fg-muted' : 'text-fg-muted'
                         } ${onOpenSubtask ? 'hover:text-accent' : 'cursor-default'}`}

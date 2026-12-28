@@ -23,7 +23,7 @@
  * NICHT entschlüsseln.
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useId, useCallback, useMemo, useRef } from "react";
 import { Trash2, Edit2, Check, X, Loader2, RefreshCw, Star, HardDrive, MonitorSmartphone, CloudOff, AlertTriangle, UserX, PowerOff, Gauge, Plus, ChevronRight, Server, SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -791,12 +791,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             type="button"
             onClick={() => setDeviceView(device.deviceId)}
             aria-label={t('settings.deviceOpenAria', { device: label })}
+            aria-describedby={`device-row-${device.deviceId}`}
             className="w-full flex items-center gap-3 p-3 text-start min-h-[56px] hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
           >
             <SectionTile icon={device.isStorageDevice ? Server : deviceKindIcon(card?.kind)} tone={tone} />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-fg truncate">{label}</div>
-              <div className="text-xs text-fg-muted truncate">{rowLine}</div>
+              <div id={`device-row-${device.deviceId}`} className="text-xs text-fg-muted truncate">{rowLine}</div>
             </div>
             <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
           </button>
@@ -1576,15 +1577,16 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
         : [stateText, nestSeenText(seen, t)].filter(Boolean).join(' · ');
   // 6590 (Aras Q1811): while the Nest's box has a reason not hidden here — „Braucht deine Aufmerksamkeit", like its Wolke card.
   const attention = useNestAttentionShown(endpoint, state);
+  const lineId = useId();
   const inner = (
     <>
       <SectionTile icon={Server} tone="blue" />
       <div className="flex-1 min-w-0">
         <div className="font-medium text-fg truncate">{name}</div>
         {attention ? (
-          <div className="text-xs truncate text-warning font-medium" data-nest-attention-row="">{t('cloud.nestPage.attentionTitle')}</div>
+          <div id={lineId} className="text-xs truncate text-warning font-medium" data-nest-attention-row="">{t('cloud.nestPage.attentionTitle')}</div>
         ) : (
-          <div className="text-xs text-fg-muted truncate">{line}</div>
+          <div id={lineId} className="text-xs text-fg-muted truncate">{line}</div>
         )}
       </div>
       {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
@@ -1597,6 +1599,7 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
           type="button"
           onClick={onOpen}
           aria-label={t('cloud.nestPage.openAria', { name })}
+          aria-describedby={lineId}
           className="w-full flex items-center gap-3 p-3 text-start min-h-[56px] hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
         >
           {inner}

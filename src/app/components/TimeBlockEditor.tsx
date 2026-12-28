@@ -4,7 +4,7 @@
  * types. Moved out of `CalendarScreen` (3300e): it opens from Settings →
  * Alltag → Wochenansicht as well as from the task editor („+ Zeitblock").
  */
-import { useState, useMemo, useEffect, useCallback, useRef, type CSSProperties } from "react";
+import { useState, useMemo, useEffect, useId, useCallback, useRef, type CSSProperties } from "react";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -207,6 +207,7 @@ export function DndSettingsForm({
   const labelFor = (id: string) => entries.find(e => e.id === id)?.label ?? resolvePeerLabel(id);
   const kindFor = (id: string) => (id.startsWith(LIST_PREFIX) ? 'list' : 'contact');
 
+  const chosenId = useId();
   const filtered = entries.filter(e =>
     !pickerSearch || e.label.toLowerCase().includes(pickerSearch.toLowerCase())
   );
@@ -227,10 +228,13 @@ export function DndSettingsForm({
           // No aria-haspopup: it would make this a popup button, and Android
           // drops the aria-label there (3636). aria-expanded says it opens.
           aria-label={t('calendar.dndAllowedContacts')}
+          aria-describedby={chosenId}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
           className={`min-h-[44px] flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${pickerOpen ? 'border-accent' : ''}`}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
+          {/* The label hides who is chosen from a screen reader; the pills themselves carry remove buttons (7088). */}
+          <span id={chosenId} hidden>{selected.length ? selected.map(labelFor).join(", ") : t('calendar.dndContactsPlaceholder')}</span>
           {selected.length === 0 && (
             <span className="text-xs text-fg-muted px-1 py-1">{t('calendar.dndContactsPlaceholder')}</span>
           )}
@@ -666,6 +670,7 @@ function SortableBlockItem({
   };
 
   const tbc = tbColor(block.color);
+  const headId = useId();
 
   return (
     <div ref={setNodeRef} style={{ ...style, ...tbc.style }} className={`rounded-xl border ${tbc.bg} ${tbc.border} overflow-hidden`}>
@@ -675,6 +680,8 @@ function SortableBlockItem({
         tabIndex={0}
         aria-expanded={expanded}
         aria-label={expanded ? t('common.close') : t('common.edit')}
+        // The label alone would not say which block this is (7088).
+        aria-describedby={headId}
         className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         onClick={toggleExpanded}
         onKeyDown={(e) => {
@@ -698,7 +705,7 @@ function SortableBlockItem({
           <GripVertical size={14} aria-hidden="true" />
         </button>
         <div className="text-sm font-bold text-fg-muted w-5 text-center">{index + 1}.</div>
-        <div className="flex-1 min-w-0">
+        <div id={headId} className="flex-1 min-w-0">
           <div className="text-sm font-medium flex items-center gap-1.5">
             <span className="text-fg-muted shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
               <BlockTypeGlyph typeId={effectiveBlockType(block)} defs={blockTypeDefs} size={12} />

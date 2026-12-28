@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Calendar, Globe, Users, MapPin, Clock, MessageSquare, Download, SquareArrowRight, Link2, ArrowUpRight, Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText, ArrowLeft, Home, Star, Newspaper, Package, Mail, type LucideIcon } from "lucide-react";
 import { MediaLabel, MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
@@ -586,6 +586,7 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
   const [dauer, setDauer] = useState<number | null>(null);
   const [starten, setStarten] = useState(false);
   const spieler = useRef<HTMLVideoElement>(null);
+  const groesseId = useId();
 
   useEffect(() => {
     if (geladen && starten) spieler.current?.play().catch(() => { /* der Spieler bleibt mit Bedienung stehen */ });
@@ -597,12 +598,13 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
         type="button"
         onClick={() => { setStarten(true); onLaden(); }}
         aria-label={pageWord("loadAndPlay", { title: datei.title })}
+        aria-describedby={groesseId}
         className="relative block w-full aspect-video overflow-hidden rounded-xl bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <span className="absolute inset-x-0 top-0 flex p-2">
           <MediaLabel className="min-w-0 text-xs font-semibold text-start">
             <Play size={12} className="shrink-0" aria-hidden="true" />
-            <span className="min-w-0 break-words"><HouseText>{datei.title}</HouseText> · {formatBytes(datei.size_bytes)}</span>
+            <span className="min-w-0 break-words"><HouseText>{datei.title}</HouseText> · <span id={groesseId}>{formatBytes(datei.size_bytes)}</span></span>
           </MediaLabel>
         </span>
         <span className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-white/10 text-white flex items-center justify-center">

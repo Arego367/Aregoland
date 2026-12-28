@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
 import { cn } from "./ui/utils";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
@@ -75,6 +75,7 @@ export default function EntityCard({
   className,
   current = false,
 }: EntityCardProps) {
+  const subtitleId = useId();
   // Karten-Chrome aus den Rollen. Die Icon-Kachel trägt einen voll-deckenden
   // Palette-Ton mit weißer Aufschrift (die dokumentierte Paarung, 0.1.2) —
   // dasselbe Bild wie `SectionTile` (0.1.11); ohne Ton eine neutrale Fläche.
@@ -98,6 +99,7 @@ export default function EntityCard({
         type="button"
         onClick={onClick}
         aria-label={ariaLabel ?? title}
+        aria-describedby={subtitle ? subtitleId : undefined}
         aria-current={current ? "true" : undefined}
         className={cn(
           "flex-1 min-w-0 flex items-center gap-3 p-3 text-start",
@@ -118,7 +120,7 @@ export default function EntityCard({
         <div className="min-w-0">
           <div className="font-semibold text-fg truncate">{title}</div>
           {subtitle && (
-            <div className="text-xs text-fg-muted truncate mt-0.5">{subtitle}</div>
+            <div id={subtitleId} className="text-xs text-fg-muted truncate mt-0.5">{subtitle}</div>
           )}
         </div>
       </button>

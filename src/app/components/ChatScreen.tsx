@@ -2771,6 +2771,8 @@ export default function ChatScreen({
             // Hintergrundbild tragen (0.1.1) — eine opake Tönung würde es zudecken.
             className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] cursor-pointer hover:bg-fg/5 p-1 -mx-1 rounded-lg transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={isGroup ? t('chat.openGroupProfile') : t('chat.openContactDetail')}
+            // The label alone would not say whose chat this is (7088).
+            aria-describedby="chat-head-lines"
             onClick={() => {
               if (isGroup && onOpenGroupProfile) onOpenGroupProfile(chatId);
               else {
@@ -2802,7 +2804,7 @@ export default function ChatScreen({
                 <span className="text-xs font-bold select-none" aria-hidden="true">{getInitials(displayName)}</span>
               )}
             </div>
-            <div className="min-w-0">
+            <div id="chat-head-lines" className="min-w-0">
               {/* Der Kontakt-Name IST der Titel des Kopfs — darum das <h1> hier
                   (leadingContent ersetzt den Titel-Bereich des AppHeader). */}
               <h1 className="text-lg font-bold text-fg leading-tight truncate">{displayName}</h1>

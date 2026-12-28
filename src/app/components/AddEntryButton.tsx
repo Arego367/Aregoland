@@ -139,6 +139,7 @@ const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
         ref={ref}
         type={type ?? "button"}
         aria-label={ariaLabel ?? label}
+        aria-describedby={drop && hint ? hintId : undefined}
         className={cn(
           "flex items-center justify-center",
           "border border-dashed border-line font-semibold text-accent",
@@ -152,7 +153,7 @@ const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
         {...rest}
       >
         <Icon size={drop ? DROP_ICON : ICON_SIZE[size]} aria-hidden="true" /> {label}
-        {drop && hint && <span className="text-xs font-normal text-fg-muted">{hint}</span>}
+        {drop && hint && <span id={hintId} className="text-xs font-normal text-fg-muted">{hint}</span>}
       </button>
     );
   },

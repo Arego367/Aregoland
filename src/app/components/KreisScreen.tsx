@@ -8270,17 +8270,32 @@ function MomentCoverImage({ moment }: { moment: Moment }) {
   );
 }
 
+/** What a moment's tile shows, in words: its name there says only whose it is (7088). */
+function momentReadOut(moment: Moment, t: ReturnType<typeof useTranslation>["t"], counts?: { hearts: number; comments: number }): string {
+  if (isMomentRemoved(moment)) {
+    return moment.removedBy?.name ? t("kreis.momentRemovedBy", { name: moment.removedBy.name }) : t("kreis.momentRemovedByUnknown");
+  }
+  const kind = momentMediaKind(moment) ?? moment.mediaWaiting?.kind;
+  return [
+    kind && t(kind === "video" ? "kreis.composeCaptureVideo" : kind === "audio" ? "kreis.composeCaptureVoice" : "kreis.composeCapturePhoto"),
+    moment.text,
+    counts && counts.hearts > 0 && `${t("kreis.momentLikeAria")}: ${counts.hearts}`,
+    counts && counts.comments > 0 && t("kreis.commentsHeading", { count: counts.comments }),
+  ].filter(Boolean).join(" · ");
+}
+
 /**
  * Die dichte Kachel des Fensters (0.1.105, Q211): nur das Bild, quadratisch —
  * kein Name, keine Zähler; die Worte stehen in der Vollansicht.
  */
-function MomentSquareTile({ moment, onOpen, selected }: {
+export function MomentSquareTile({ moment, onOpen, selected }: {
   moment: Moment;
   onOpen: () => void;
   /** 1490bg: set while choosing („Auswählen") — the tile then chooses instead of opening. */
   selected?: boolean;
 }) {
   const { t } = useTranslation();
+  const saidId = useId();
   const kind = momentMediaKind(moment);
   // 4433d (0.1.117): the bytes are read only once the tile is near the view;
   // until then it is „still read", never „not here" (0.1.69).
@@ -8325,6 +8340,7 @@ function MomentSquareTile({ moment, onOpen, selected }: {
       type="button"
       onClick={onOpen}
       aria-label={selected === undefined ? t("kreis.openPostAria", { author }) : t("kreis.selectPostAria", { author })}
+      aria-describedby={saidId}
       // Selecting is a checkbox, not a pressed toggle: Android drops an
       // aria-label on a toggle button, a checkbox keeps it (3636).
       role={selected === undefined ? undefined : "checkbox"}
@@ -8332,6 +8348,7 @@ function MomentSquareTile({ moment, onOpen, selected }: {
       className={`relative aspect-square overflow-hidden bg-surface-2 flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected ? "ring-2 ring-inset ring-accent" : ""}`}
     >
       {inner}
+      <span id={saidId} hidden>{momentReadOut(moment, t)}</span>
       {selected !== undefined && (
         <span aria-hidden="true" className={`absolute top-1 end-1 w-6 h-6 rounded-full flex items-center justify-center ${selected ? "bg-accent text-accent-fg" : MEDIA_SURFACE}`}>
           {selected && <Check size={14} />}
@@ -8342,8 +8359,9 @@ function MomentSquareTile({ moment, onOpen, selected }: {
 }
 
 /** Echter Moment als Raster-Kachel: Foto/Video bzw. Text, darunter Autor + Zähler. */
-function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: () => void; likesBlocked: boolean }) {
+export function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: () => void; likesBlocked: boolean }) {
   const { t } = useTranslation();
+  const saidId = useId();
   const hearts = activeHearts(moment).length;
   const comments = (moment.comments ?? []).length;
   // Vom Gründer entfernt (1323): die Kachel bleibt an ihrer Stelle, trägt aber
@@ -8374,8 +8392,10 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
       type="button"
       onClick={onOpen}
       aria-label={t("kreis.openPostAria", { author: momentAuthorLabel(moment.authorDeviceId, moment.authorName) })}
+      aria-describedby={saidId}
       className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
+      <span id={saidId} hidden>{momentReadOut(moment, t, { hearts: likesBlocked ? 0 : hearts, comments })}</span>
       {momentHasMedia(moment) ? (
         <MomentTileMedia moment={moment} />
       ) : moment.mediaWaiting ? (

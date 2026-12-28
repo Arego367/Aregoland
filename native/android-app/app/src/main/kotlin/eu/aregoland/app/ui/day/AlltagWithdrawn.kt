@@ -44,7 +44,8 @@ internal fun WithdrawnEventRow(entry: DayEntry) {
     val ev = entry.event
     val title = ev.optString("title")
     val state = ev.member("withdrawal") as? String ?: return
-    val spoken = label(if (state == NOT_DELIVERED) R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery, title)
+    val time = if (ev.optString("duration") == "allday") label(R.string.day__allDay) else ev.optString("startTime")
+    val spoken = label(if (state == NOT_DELIVERED) R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery, title) + ", $time"
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).then(openTap(entry))
@@ -59,7 +60,7 @@ internal fun WithdrawnEventRow(entry: DayEntry) {
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            if (ev.optString("duration") == "allday") label(R.string.day__allDay) else ev.optString("startTime"),
+            time,
             style = MaterialTheme.typography.bodySmall,
             color = colors.textMuted,
         )

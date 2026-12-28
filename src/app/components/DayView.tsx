@@ -25,7 +25,7 @@ import { appLocale, clockStamp, formatClockStamp } from "@/app/lib/clock-format"
 import { loadCalendarEvents, inMyCalendar } from "@/app/lib/calendar-events-store";
 import { dayTasksShownText, logShownOnce } from "@/app/lib/day-shown-diag";
 import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
-import { Fragment, createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { Fragment, createContext, useContext, useState, useEffect, useId, useMemo, useRef, useCallback } from "react";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
@@ -2007,9 +2007,10 @@ function FromSpacesSection({
                 onClick={() => onOpenSpaceTasks?.(space.id)}
                 className="w-full flex items-center gap-3 px-4 py-3 text-start hover:bg-surface-2 transition-colors"
                 aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
+                aria-describedby={`space-task-${task.id}`}
               >
                 <SpaceMarker space={space} />
-                <div className="flex-1 min-w-0">
+                <div id={`space-task-${task.id}`} className="flex-1 min-w-0">
                   <div className={`text-sm font-semibold truncate flex items-center gap-1.5 ${finished ? "text-fg-muted line-through" : "text-fg"}`}>
                     <span className="truncate">{task.title}</span>
                     {task.recurrence && (
@@ -2195,9 +2196,10 @@ export function ChildFromSpacesSection({
               onClick={() => onOpenSpaceTasks?.(space.id)}
               className="w-full flex items-center gap-3 px-4 py-3 text-start bg-surface border border-line rounded-2xl hover:bg-surface-2 transition-colors"
               aria-label={t("day.fromSpacesOpenInSpace", { space: space.name })}
+              aria-describedby={`child-space-task-${task.id}`}
             >
               <SpaceMarker space={space} />
-              <div className="flex-1 min-w-0">
+              <div id={`child-space-task-${task.id}`} className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-fg truncate flex items-center gap-1.5">
                   <span className="truncate">{task.title}</span>
                   {task.recurrence && (
@@ -3449,6 +3451,7 @@ function ItemRow({
   nested?: boolean;
 }) {
   const openTaskId = useContext(OpenTaskContext);
+  const rowId = useId();
   const { t } = useTranslation();
 
   const occ = parseTaskOccurrenceId(item.id);
@@ -3593,7 +3596,9 @@ function ItemRow({
         <button
           type="button"
           onClick={() => onOpenItem(item)}
-          aria-label={t("day.taskOpenEditor")}
+          // The label alone would not say which task this is (7088).
+          aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
+          aria-describedby={`${rowId}-marks ${rowId}-lines`}
           aria-current={openTaskId === item.id ? "true" : undefined}
           /* 1172g: `min-h-[44px]` ist das EAA-Tap-Ziel (R5). Die Hoehe kam
              vorher allein vom Text — die Zeile mass 300 × 20 px. */
@@ -3603,11 +3608,12 @@ function ItemRow({
             isDone ? "line-through text-fg-muted" : nested ? "text-fg-muted" : "text-fg"
           }`}>
             <span className="truncate">{item.title}</span>
+            <span id={`${rowId}-marks`} className="contents">
             {isRecurrenceInstance && (
-              <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
+              <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")} role="img" aria-label={t("day.taskRecurring")}>↻</span>
             )}
             {hasReminder && (
-              <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
+              <AlarmClock size={11} className="text-warning shrink-0" role="img" aria-label={t("day.taskHasReminder")} />
             )}
             {assignedBlock && (
               <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />
@@ -3628,11 +3634,13 @@ function ItemRow({
             )}
             {isNew && (
               <span className="inline-flex items-center gap-1 h-4 px-1.5 rounded-full text-[10px] font-semibold bg-icon-cyan-soft border border-icon-cyan/30 text-icon-cyan shrink-0">
-                <Sparkles size={9} />
+                <Sparkles size={9} aria-hidden="true" />
                 {t("day.newForYou")}
               </span>
             )}
+            </span>
           </div>
+          <div id={`${rowId}-lines`} className="contents">
           {isSnoozed && (item.snoozedUntil || master.snoozedUntil) && (
             <div className="text-xs text-warning flex items-center gap-1 mt-0.5">
               <AlarmClock size={12} />
@@ -3648,6 +3656,7 @@ function ItemRow({
               date={occDate}
             />
           )}
+          </div>
         </button>
       </div>
       </AppContextMenu>
@@ -4021,6 +4030,7 @@ export function TaskCard({
   waitingHint?: string;
 }) {
   const openTaskId = useContext(OpenTaskContext);
+  const rowId = useId();
   const { t } = useTranslation();
   const cardRef = useRef<HTMLDivElement>(null);
   // 5812ar (0.1.124): „Verschieben" opens a page of its own, no menu.
@@ -4060,13 +4070,16 @@ export function TaskCard({
     <>
       <span className="text-sm font-semibold text-fg flex items-center gap-1.5 flex-wrap">
         <span className="truncate">{item.title}</span>
+        <span id={`${rowId}-marks`} className="contents">
         {occ && (
-          <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")}>↻</span>
+          <span className="text-[10px] text-accent shrink-0" title={t("day.taskRecurring")} role="img" aria-label={t("day.taskRecurring")}>↻</span>
         )}
         {!!master.reminder && (
-          <AlarmClock size={11} className="text-warning shrink-0" aria-label={t("day.taskHasReminder")} />
+          <AlarmClock size={11} className="text-warning shrink-0" role="img" aria-label={t("day.taskHasReminder")} />
         )}
+        </span>
       </span>
+      <span id={`${rowId}-lines`} className="contents">
       <TaskPersonLine task={master} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={occ ? (showOccurrenceDay ? occ.date : undefined) : master.dueDate} />
       <TaskDoneByLine item={item} myDeviceId={myDeviceId} ownIds={ownIds} />
       <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap empty:hidden">
@@ -4097,6 +4110,7 @@ export function TaskCard({
       {canEdit && master.dueTime && taskDeadlinePassed(master) && (
         <span className="text-xs font-semibold text-warning">{t("day.taskDeadlineMissed", { time: formatClockStamp(master.dueTime) })}</span>
       )}
+      </span>
     </>
   );
 
@@ -4115,7 +4129,9 @@ export function TaskCard({
           <button
             type="button"
             onClick={() => onOpenItem(item)}
+            // The label replaces the head's content for a screen reader (7088).
             aria-label={t("day.taskOpenEditorNamed", { title: item.title })}
+            aria-describedby={`${rowId}-marks ${rowId}-lines`}
             aria-current={openTaskId === item.id ? "true" : undefined}
             // No rounding: a rounded corner is no hit area, and the pill beside it
             // must not lose those points to the row (multi-tap-counter.spec).
@@ -4462,7 +4478,7 @@ function InlineMemberStatus({
     const displayName = invitedMemberName(m, myDeviceId).split(" ")[0];
     return (
       <span
-        title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
+        title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`} role="img" aria-label={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
         className={`inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full text-[10px] font-semibold border shrink-0 ${
           status === "done"
             ? "bg-accent-soft border-accent/30 text-accent"
@@ -4485,7 +4501,7 @@ function InlineMemberStatus({
         return (
           <span
             key={m.deviceId}
-            title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
+            title={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`} role="img" aria-label={`${invitedMemberName(m, myDeviceId)}: ${statusLabel(status)}`}
             className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full text-[9px] font-bold border-2 border-line ${
               status === "done" ? "bg-accent text-accent-fg" : "bg-warning text-warning-fg"
             }`}
@@ -4547,7 +4563,7 @@ function MemberRow({
           return (
             <div
               key={m.deviceId}
-              title={tooltip}
+              title={tooltip} role="img" aria-label={tooltip}
               className={`relative w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center border-2 ${
                 isMe
                   ? "bg-accent border-accent-fg text-accent-fg"

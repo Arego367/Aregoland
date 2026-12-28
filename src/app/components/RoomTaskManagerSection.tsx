@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   FileText,
@@ -577,7 +577,7 @@ const samePersonById = (a: string, b: string) => a === b;
  * Verschieben · Ablehnen", once taken „Erledigt · Verschieben · Ablehnen",
  * once done „Wieder öffnen". Only its creator taps it open to edit.
  */
-function HouseTaskCard({
+export function HouseTaskCard({
   task,
   comments,
   memberMap,
@@ -609,6 +609,7 @@ function HouseTaskCard({
   onReport: (reported: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const id = useId();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -640,8 +641,9 @@ function HouseTaskCard({
     <>
       <span className={`text-sm font-semibold flex items-center gap-1.5 min-w-0 ${finished ? "line-through text-fg-muted" : "text-fg"}`}>
         <span className="truncate">{task.title}</span>
-        {task.recurrence && <Repeat size={12} className="text-icon-teal shrink-0" aria-label={t("spaces.roomTasks.recurringBadge")} />}
+        {task.recurrence && <span id={`${id}-series`} className="contents"><Repeat size={12} className="text-icon-teal shrink-0" role="img" aria-label={t("spaces.roomTasks.recurringBadge")} /></span>}
       </span>
+      <span id={`${id}-lines`} className="contents">
       <PersonDueLine names={names} dueDate={task.dueDate} tag={stateLabel[task.status]} />
       {(childNames.length > 0 && !isAssignee) || (rewardActive && (task.rewardPoints ?? 0) > 0) ? (
         <span className="flex items-center gap-2 mt-1 text-[11px] text-fg-muted flex-wrap">
@@ -655,6 +657,7 @@ function HouseTaskCard({
           )}
         </span>
       ) : null}
+      </span>
     </>
   );
 
@@ -672,7 +675,9 @@ function HouseTaskCard({
           <button
             type="button"
             onClick={onOpen}
+            // The label replaces the head's content for a screen reader (7088).
             aria-label={t("day.taskOpenEditorNamed", { title: task.title })}
+            aria-describedby={`${id}-series ${id}-lines`}
             className="w-full min-h-[44px] flex flex-col justify-center text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
           >
             {head}

@@ -2092,6 +2092,8 @@ export default function SpaceCloudTab({
                   }}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('spaceCloud.openFolder', { name: entry.name }) : t('spaceCloud.downloadFile', { name: entry.name })}
+                  // The label replaces the row's content for a screen reader (7088).
+                  aria-describedby={`house-cloud-entry-${entry.id}`}
                 >
                   {entry.kind === 'folder' ? (
                     <Folder size={20} className="text-icon-teal shrink-0" aria-hidden="true" />
@@ -2106,12 +2108,15 @@ export default function SpaceCloudTab({
                         <Lock
                           size={13}
                           className="text-warning shrink-0"
+                          id={`house-cloud-entry-${entry.id}`}
+                          role="img"
+                          aria-hidden={false}
                           aria-label={t('spaceCloud.share.restrictedMarker')}
                         />
                       )}
                     </div>
                     {entry.kind === 'file' && (
-                      <div className="text-[11px] text-fg-muted space-y-0.5">
+                      <div id={`house-cloud-entry-${entry.id}`} className="text-[11px] text-fg-muted space-y-0.5">
                         <div>{formatBytes(entry.size ?? 0)} · {entry.mime || 'application/octet-stream'}</div>
                         {/* 1226b: Erstellungs-Datum als Standard-Info-Zeile. */}
                         {entry.createdAt && (

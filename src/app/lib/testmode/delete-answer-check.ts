@@ -28,6 +28,7 @@ import {
   type SpaceIndexFileDeleteRequestRecord, type SpaceIndexFileRecord,
 } from '@/app/lib/space-cloud-index-sync';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { mustReadOut } from '@/app/lib/testmode/row-read-out-check';
 
 const HOUSE = 'testlauf-loeschantwort-haus';
 const HOUSE_NAME = 'Testlauf Haus';
@@ -125,12 +126,14 @@ export async function deleteAnswerScreen(signal: AbortSignal, o: DeleteAnswer, f
   try {
     await until(signal, 'die Wolke öffnet den Ordner der Datei nicht', () => row('eins') && row('zwei'));
     if (!host.textContent?.includes('Testlauf oben')) throw new Error('der Weg zum Ordner fehlt über der Liste');
+    // 7088: size, date and answer of a file reach a screen reader too.
+    mustReadOut(host, 'Datei in der Wolke');
   } catch (e) { done(); throw e; }
   return {
     done,
     line: (w) => {
       const about = row(w)?.getAttribute('aria-describedby');
-      return about ? document.getElementById(about) : null;
+      return about ? document.getElementById(about)?.querySelector<HTMLElement>('[data-delete-answer]') ?? null : null;
     },
     ask: async (w) => {
       const dots = await until(signal, 'das Menü der Datei fehlt', () => button(host, t('cloud.entryMenu', { name: nameOf(w) })));

@@ -11,7 +11,7 @@
  * A file of its own so the area and the page share them without importing
  * each other at run time.
  */
-import { useMemo, useState } from "react";
+import { useMemo, useId, useState } from "react";
 import { Image as ImageIcon, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -56,6 +56,7 @@ export function BildTage({ plan, heute, onTag }: {
   onTag?: (weekday: number) => void;
 }) {
   const { t } = useTranslation();
+  const id = useId();
   return (
     <ul className="divide-y divide-line">
       {[0, 1, 2, 3, 4].map((i) => {
@@ -65,9 +66,9 @@ export function BildTage({ plan, heute, onTag }: {
           <>
             <span className="shrink-0 w-24 text-start text-sm text-fg">
               {name}
-              {i === heute && <span className="sr-only"> · {t("kreis.timetableTodayWord")}</span>}
+              {i === heute && <span id={`${id}-today`} className="sr-only"> · {t("kreis.timetableTodayWord")}</span>}
             </span>
-            <span className="min-w-0 flex-1 text-start text-[11px] text-fg-muted">
+            <span id={`${id}-${i}`} className="min-w-0 flex-1 text-start text-[11px] text-fg-muted">
               {tag?.endTime ? t("kreis.timetableEndsAt", { time: tag.endTime }) : t("kreis.timetableNoEndTime")}
               {tag?.bring?.length ? ` · ${t("kreis.timetableBringWith", { items: tag.bring.join(", ") })}` : ""}
             </span>
@@ -81,6 +82,7 @@ export function BildTage({ plan, heute, onTag }: {
               type="button"
               onClick={() => onTag(i)}
               aria-label={t("kreis.timetableEditDayAria", { day: name })}
+              aria-describedby={i === heute ? `${id}-today ${id}-${i}` : `${id}-${i}`}
               className={`w-full min-h-[44px] flex items-center gap-2 py-1.5 px-1 rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${markiert}`}
             >
               {zeile}

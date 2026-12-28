@@ -612,11 +612,14 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
             is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb) to (if (p.whiteInk) Color.White else Color.Black)
         }
     }
-    val spoken = if (withdrawal != null) {
-        label(if (withdrawal == "not-delivered") R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery, title)
+    // The spoken text replaces what the pill shows: time and place belong in it (7088).
+    val named = if (withdrawal != null) {
+        val word = label(if (withdrawal == "not-delivered") R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery, title)
+        "$word, ${ev.optString("startTime")}"
     } else {
         "${ev.optString("startTime")} $title"
     }
+    val spoken = if (place.isEmpty()) named else "$named, $place"
     val style = shape.style
     Column(
         modifier

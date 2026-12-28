@@ -10,6 +10,7 @@
  * person (**P9**).
  */
 
+import { useId } from "react";
 import { ListChecks } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { WithdrawalLine } from "./SendingLine";
@@ -19,16 +20,18 @@ import type { EventEcho, ShownEcho, TaskEcho, TaskListEcho } from "@/app/lib/wit
 /** The cancelled appointment in the day's appointment list. Tapped, it opens its Nachklang card. */
 export function WithdrawnEventRow({ echo, onOpen }: { echo: ShownEcho<EventEcho>; onOpen: () => void }) {
   const { t } = useTranslation();
+  const timeId = useId();
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-describedby={timeId}
       className="w-full flex items-center gap-3 px-4 py-3 bg-surface hover:bg-surface-2 border border-line rounded-2xl text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t(echo.state === "not-delivered" ? "calendar.withdrawnPillNotDelivered" : "calendar.withdrawnPillInDelivery", { title: echo.title })}
     >
       <div className="flex-1 min-w-0">
         <div className="text-sm font-semibold text-fg truncate line-through">{echo.title}</div>
-        <div className="text-xs text-fg-muted">
+        <div id={timeId} className="text-xs text-fg-muted">
           {echo.duration === "allday" ? t("day.allDay") : echo.startTime}
         </div>
         <div className="mt-1">

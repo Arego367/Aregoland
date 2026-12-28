@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "./ui/utils";
 
@@ -43,12 +43,17 @@ export default function ListRow({
   className,
   current = false,
 }: ListRowProps) {
+  // The label replaces everything inside the button for a screen reader: what
+  // else the row says is named here (7088).
+  const id = useId();
+  const described = ariaLabel ? [sublabel && `${id}-sub`, right && `${id}-right`].filter(Boolean).join(" ") : "";
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
+      aria-describedby={described || undefined}
       aria-current={current ? "true" : undefined}
       className={cn(
         "w-full flex items-center justify-between p-4 text-start",
@@ -65,11 +70,11 @@ export default function ListRow({
         {icon && <div className="shrink-0">{icon}</div>}
         <div className="min-w-0">
           <span className="font-medium block truncate">{label}</span>
-          {sublabel && <span className="block text-xs text-fg-muted mt-0.5">{sublabel}</span>}
+          {sublabel && <span id={`${id}-sub`} className="block text-xs text-fg-muted mt-0.5">{sublabel}</span>}
         </div>
       </div>
       {right !== null && (
-        <div className="shrink-0 ms-2">
+        <div id={`${id}-right`} className="shrink-0 ms-2">
           {right ?? <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />}
         </div>
       )}

@@ -276,7 +276,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                       onOpen={() => setInFolder({ ...inFolder, sub: [...inFolder.sub, d.name] })}
                     />
                   ))}
-                  {level.files.map((e) => {
+                  {level.files.map((e, i) => {
                     const name = e.path.split("/").pop() || e.path;
                     return (
                       <li key={e.path} className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
@@ -285,12 +285,13 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                           onClick={() => openFolderFile(inFolder.url, e)}
                           disabled={opening === e.path}
                           aria-label={t("cloud.downloadFile", { name })}
+                          aria-describedby={`nest-file-${i}`}
                           className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                         >
                           <FileText size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-fg">{name}</div>
-                            <div className="truncate text-xs text-fg-muted">{[formatSize(e.size), e.mtime > 0 ? dateText(new Date(e.mtime).toISOString()) : ""].filter(Boolean).join(" · ")}</div>
+                            <div id={`nest-file-${i}`} className="truncate text-xs text-fg-muted">{[formatSize(e.size), e.mtime > 0 ? dateText(new Date(e.mtime).toISOString()) : ""].filter(Boolean).join(" · ")}</div>
                           </div>
                           {opening === e.path
                             ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />
@@ -353,12 +354,13 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                     onClick={() => openDocument(o)}
                     disabled={opening === o.hash}
                     aria-label={t("cloud.downloadFile", { name: o.name || o.hash.slice(0, 12) })}
+                    aria-describedby={`nest-document-${o.hash}`}
                     className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   >
                     <FileText size={22} className="text-icon-blue shrink-0" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-fg">{o.name || o.hash.slice(0, 12)}</div>
-                      <div className="truncate text-xs text-fg-muted">{[formatSize(o.sizeBytes), dateText(o.storedAt)].filter(Boolean).join(" · ")}</div>
+                      <div id={`nest-document-${o.hash}`} className="truncate text-xs text-fg-muted">{[formatSize(o.sizeBytes), dateText(o.storedAt)].filter(Boolean).join(" · ")}</div>
                     </div>
                     {opening === o.hash
                       ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />

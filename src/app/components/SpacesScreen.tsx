@@ -11990,17 +11990,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               Der Verwalter schaltet sie über die Verwalter-Einstellungen
                               frei. Kommentare/Zusagen bleiben unberührt. */}
                           {!childLikesBlocked && (
-                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-pressed={hasUpvoted} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
+                          <Button onClick={() => handleUpvote(post.id)} disabled={!canReact} aria-pressed={hasUpvoted} aria-describedby={`post-likes-${post.id}`} variant={hasUpvoted ? "soft" : "ghost"} tone="accent" size="sm" className="text-xs font-medium">
                             <span className="sr-only">{t('spaces.likeAria')}</span>
-                            <ThumbsUp size={14} aria-hidden="true" /> <span aria-hidden="true">{post.upvotes.length || ""}</span>
+                            <ThumbsUp size={14} aria-hidden="true" /> <span id={`post-likes-${post.id}`} aria-hidden="true">{post.upvotes.length || ""}</span>
                           </Button>
                           )}
                           <Button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             aria-label={t('spaces.commentsAria')}
+                            aria-describedby={`post-comments-${post.id}`}
                             variant="ghost"
                             size="sm"
                             className="text-xs font-medium">
-                            <MessageSquare size={14} aria-hidden="true" /> {post.comments.length || ""}
+                            <MessageSquare size={14} aria-hidden="true" /> <span id={`post-comments-${post.id}`}>{post.comments.length || ""}</span>
                           </Button>
                           {canManagePost && (
                             <>
@@ -16843,11 +16844,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           role={canManage ? "button" : undefined}
                           tabIndex={canManage ? 0 : undefined}
                           aria-label={canManage ? t("common.edit") : undefined}
+                          aria-describedby={canManage ? `timetable-entry-${entry.id}` : undefined}
                           onKeyDown={canManage ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openForm(entry); } } : undefined}
                           className={`rounded-xl border p-3 ${statusColor(entry.status)} ${canManage ? "cursor-pointer hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent" : ""}`}
                           onClick={canManage ? () => openForm(entry) : undefined}
                         >
-                          <div className="flex items-start gap-3">
+                          <div id={`timetable-entry-${entry.id}`} className="flex items-start gap-3">
                             {/* Time column */}
                             <div className="text-center shrink-0 w-14">
                               <div className="text-sm font-bold text-fg">{entry.startTime}</div>

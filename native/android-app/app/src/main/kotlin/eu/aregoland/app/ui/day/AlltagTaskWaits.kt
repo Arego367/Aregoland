@@ -312,7 +312,7 @@ internal fun TaskSubsGroup(day: DayView, id: String, title: String, onTitle: (St
         val rows = subs
         if (rows != null && rows.isEmpty()) Small(label(R.string.day__editorSubtasksEmpty))
         rows?.forEach { sub ->
-            val name = label(R.string.day__editorSubtaskOpen) + ": " + sub.title
+            val name = label(R.string.day__editorSubtaskOpen) + ": " + sub.title + if (sub.done) ", " + label(R.string.day__memberStatusDone) else ""
             Row(
                 Modifier
                     .fillMaxWidth()

@@ -259,6 +259,7 @@ export default function CollapsibleSection({
   // Der Baustein besitzt die Verbindung Kopf ↔ Inhalt (0.1.36): eine
   // Sprachausgabe soll am Kopf erfahren, WAS sich da auf- und zuklappt.
   const contentId = useId();
+  const headId = useId();
   if (!visible) return null;
 
   const chevronClass =
@@ -284,8 +285,11 @@ export default function CollapsibleSection({
           aria-expanded={isOpen}
           aria-controls={contentId}
           aria-label={ariaLabel}
+          // A label of its own replaces the head's content for a screen reader (7088).
+          aria-describedby={ariaLabel ? headId : undefined}
           className={HEADER[variant]}
         >
+          <span id={headId} className="contents">
           <SectionRowContent
             variant={variant}
             leading={leading}
@@ -299,6 +303,7 @@ export default function CollapsibleSection({
           {summary && variant === "inline" && (
             <span className="flex-1 min-w-0 text-xs text-fg-muted truncate text-end">{summary}</span>
           )}
+          </span>
           <ChevronDown size={CHEVRON_SIZE[variant]} className={chevronClass} aria-hidden="true" />
         </button>
       }

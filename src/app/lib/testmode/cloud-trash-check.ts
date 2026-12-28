@@ -25,6 +25,7 @@ import {
 } from '@/app/lib/space-cloud-index-sync';
 import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { mustReadOut } from '@/app/lib/testmode/row-read-out-check';
 
 export const OWN_FOLDER = 'Testlauf Papierkorb';
 const HOUSE = 'testlauf-papierkorb-haus';
@@ -246,6 +247,8 @@ async function dateOn(
     (await until(`${where}: der Ordner steht nicht da`, () => button(host, t(`${words}.openFolder`, { name: folder })))).click();
     await press(t('common.save'));
     if (await stored() !== DATE) throw new Error(`${where}: nach dem Speichern steht „${await stored()}" statt „${DATE}"`);
+    // 7088: the file's size and dates reach a screen reader too.
+    mustReadOut(host, where);
     await press(t(`${words}.setDeletableAfterClear`));
     if (await stored() !== null) throw new Error(`${where}: „${t(`${words}.setDeletableAfterClear`)}" ließ das Datum „${await stored()}" stehen`);
   } finally {

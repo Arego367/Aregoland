@@ -298,8 +298,13 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     })
                 : t('dashboard.weatherAriaSetup')
             }
+            // The label says place and temperature only: the next hours follow as description (7088).
+            aria-describedby="dashboard-weather-hours"
             className="flex items-center gap-3 px-2 py-1 -ms-2 rounded-2xl text-start hover:bg-fg/5 transition-colors min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-w-full min-w-0"
           >
+            <span id="dashboard-weather-hours" hidden>
+              {weatherLoc && weatherSnap ? headerForecast.map((h) => `${formatHeaderHour(h.iso)}: ${Math.round(h.temperature)}°`).join(", ") : ""}
+            </span>
             {weatherLoc && weatherSnap ? (
               <>
                 <span className={`text-2xl shrink-0 ${weatherStale ? "opacity-50" : ""}`} aria-hidden="true">

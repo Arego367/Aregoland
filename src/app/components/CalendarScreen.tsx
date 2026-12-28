@@ -697,7 +697,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
       ref={enableDrag ? setNodeRef : undefined}
       {...(enableDrag ? handleProps : {})}
       onClick={() => onSelectEvent(event)}
-      aria-label={withdrawal ? withdrawnPillLabel(t, { title: event.title, withdrawal }) : undefined}
+      aria-label={withdrawal ? [withdrawnPillLabel(t, { title: event.title, withdrawal }), event.startTime, event.address?.trim()].filter(Boolean).join(", ") : undefined}
       className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start ${withdrawal ? `text-fg ${WITHDRAWN_PILL_BG}` : eventColorPaint(event.color).className} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
@@ -3791,13 +3791,15 @@ function MonthView({
                   type="button"
                   onClick={() => onSelectDate(cell)}
                   aria-label={cell.toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long' })}
+                  // What stands in the cell lies beside the button, not in it (7088).
+                  aria-describedby={`month-cell-${ds}`}
                   aria-current={isToday ? "date" : undefined}
                   className="absolute inset-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 />
                 <span aria-hidden="true" className={`pointer-events-none text-sm font-bold text-start ps-1 mb-0.5 ${isToday ? "text-accent" : hasBirthday ? "text-icon-pink" : "text-fg-muted"}`}>
                   {cell.getDate()}
                 </span>
-                <div className="pointer-events-none flex flex-col gap-0.5 flex-1 min-w-0">
+                <div id={`month-cell-${ds}`} className="pointer-events-none flex flex-col gap-0.5 flex-1 min-w-0">
                   {visibleBirthdays.map((bd) => {
                     const pill = birthdayPill(bd.color);
                     const pillClass = pill.className;
@@ -4079,7 +4081,7 @@ function WeekView({
                         className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold truncate ${eventColorPaint(ev.color).className} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
                         style={eventColorPaint(ev.color).style}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
-                        aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
+                        aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : ev.title }) : undefined}
                       >
                         {(isRoomTask || childParsed) && (
                           <ClipboardCheck

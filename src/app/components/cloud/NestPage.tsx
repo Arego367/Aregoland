@@ -51,7 +51,7 @@
  * gelöscht" on the card) and leaves the list by itself once wiped
  * (`noteGuestPlace`). It never offers „Schlüssel übergeben".
  */
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { NEST_SEEN_EVENT, nestLastRoute, nestLastSeen, type NestAnswerRoute, type NestSeenState } from "@/app/lib/nest/nest-seen";
 import {
@@ -470,6 +470,7 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
   const { state } = useNestDevice(endpoint.url, false, endpoint);
   const seen = useNestSeen(nestIdOf(endpoint, state));
   const guest = guestPlaceOf(endpoint);
+  const id = useId();
   const name = useNestName(state, endpoint, t);
   const u = state.kind === "ok" ? usage(state.settings, t, !!guest) : null;
   // 5740: a guest place its owner ended — „Wird am 1. Januar gelöscht".
@@ -484,13 +485,16 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
       type="button"
       onClick={onOpen}
       aria-current={current ? "true" : undefined}
+      // The label replaces the card's content for a screen reader (7088).
       aria-label={t("cloud.nestPage.openAria", { name })}
+      aria-describedby={`${id}-lines ${id}-usage`}
       className={`w-full text-start rounded-2xl border p-4 space-y-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${current ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
     >
       <div className="flex items-center gap-3">
         <SectionTile icon={Server} tone="teal" />
         <div className="flex-1 min-w-0">
           <div className="font-medium text-fg truncate">{name}</div>
+          <div id={`${id}-lines`}>
           {until != null ? (
             <div className="text-xs truncate text-warning font-medium" data-nest-guest-leaving="">
               {t("cloud.nestPage.guestDeleteOn", { date: leavingDate(until, i18n.language) })}
@@ -506,7 +510,9 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
           {resealLeft(state) > 0 && (
             <div className="text-xs text-fg-muted">{t("cloud.nestPage.resealLeft", { count: resealLeft(state) })}</div>
           )}
+          </div>
         </div>
+        <span id={`${id}-usage`} hidden>{u && u.cap ? u.label : ""}</span>
         <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
       </div>
       {u && u.cap ? <ProgressBar value={u.used} max={u.cap} label={u.label} warnAt={90} /> : null}
