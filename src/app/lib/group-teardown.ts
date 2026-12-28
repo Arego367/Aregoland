@@ -71,7 +71,7 @@ function storeSteps(): Record<string, (groupId: string) => unknown> {
     settings: removeGroupSettings,
     // The bytes behind pinboard photos and cost receipts live in IndexedDB —
     // deliberately not awaited: the rest must not hang on IndexedDB.
-    attachments: (id) => { void deleteAttachmentsForGroup(id); },
+    attachments: (id) => { void deleteAttachmentsForGroup(id, "group"); },
     clearChat: clearChatLocal,
     removeChat: removePersistedChat,
     unmute: (id) => setChatMuted(id, false),

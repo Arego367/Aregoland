@@ -6,7 +6,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.TaskPhotos
-import eu.aregoland.app.day.askDay
+import eu.aregoland.app.day.TaskStore
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,10 +23,13 @@ internal object HeldShares {
     private const val CAP = 100
     private val behind = HashMap<String, LinkedHashMap<String, () -> Unit>>()
 
-    /** The photos the waiting shares name, or only those of the share [id]. */
-    fun photos(core: AppCore, id: String? = null): List<String> {
+    /** The photos the waiting shares name. */
+    fun photos(core: AppCore): List<String> = named(core).map { it.optString("photo") }
+
+    /** `{share, task, photo}` of each photo the waiting shares name, or only of the share [id]. */
+    private fun named(core: AppCore, id: String? = null): List<JSONObject> {
         val list = JSONArray(core.ask(CARD_PEOPLE, "consent", JSONObject().put("q", "photos")) as String)
-        return (0 until list.length()).map { list.getJSONObject(it) }.filter { id == null || it.optString("share") == id }.map { it.optString("photo") }
+        return (0 until list.length()).map { list.getJSONObject(it) }.filter { id == null || it.optString("share") == id }
     }
 
     /** Keeps [take] for right after the yes; a newer one of the same [key] replaces it. True when a waiting share carries the task: no receipt then. */
@@ -53,25 +56,27 @@ internal object HeldShares {
 
     /** Runs what ends the waiting share [id] without a yes; the photos only it named go with it. */
     fun <T> ending(core: AppCore, id: String, end: () -> T): T {
-        val had = photos(core, id)
+        val had = named(core, id)
         val r = end()
         if (core.ask(CARD_PEOPLE, "consent", JSONObject().put("q", "get").put("id", id)).let { it.orNull() != null && it != "null" }) return r
         synchronized(behind) { behind.remove(id) }
-        if (had.isNotEmpty()) runCatching { drop(core, had - photos(core).toSet()) }.onFailure { Log.w("HeldShares", "the photos of the share stay for the orphan run", it) }
+        if (had.isNotEmpty()) runCatching { drop(core, had.associate { it.optString("photo") to it.optString("task") } - photos(core).toSet()) }.onFailure { Log.w("HeldShares", "the photos of the share stay for the orphan run", it) }
         return r
     }
 
-    /** Deletes those of [ids] no stored task carries, and what waits to be sent of them. */
-    private fun drop(core: AppCore, ids: List<String>) {
-        if (ids.isEmpty()) return
-        val said = core.askDay("tasks", "loosePhotos", JSONObject().put("ids", JSONArray(ids))) as? JSONArray ?: return
-        // The share names its photos itself: only what lies here as a task's photo may go, never a chat's picture.
-        val loose = (0 until said.length()).mapNotNull { said.opt(it) as? String }.filter { isTaskPhoto(core, it) }
+    /** Deletes those of [taskOf] (photo to task) no stored task carries, and what waits to be sent of them. */
+    private fun drop(core: AppCore, taskOf: Map<String, String>) {
+        if (taskOf.isEmpty()) return
+        val said = TaskStore(core).ask("loosePhotos", JSONObject().put("ids", JSONArray(taskOf.keys))) as? JSONArray ?: return
+        // The share names its photos itself: only what came here as a photo of exactly that task may go.
+        val loose = (0 until said.length()).mapNotNull { said.opt(it) as? String }.filter { cameFor(core, it, taskOf[it]) }
         if (loose.isEmpty()) return
         loose.forEach { runCatching { core.mediaDrop(it) } }
         core.act(CARD_CIRCLE, JSONObject().put("attachments", JSONObject().put("op", "drop").put("ids", JSONArray(loose).toString())).toString())
     }
 
-    private fun isTaskPhoto(core: AppCore, id: String): Boolean =
-        core.mediaMeta(id)?.let { runCatching { JSONObject(it).optString("scope") }.getOrNull() } == TaskPhotos.SCOPE
+    private fun cameFor(core: AppCore, id: String, task: String?): Boolean {
+        val meta = core.mediaMeta(id)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        return !task.isNullOrEmpty() && meta.optString("scope") == TaskPhotos.SCOPE && meta.optString("container") == task
+    }
 }

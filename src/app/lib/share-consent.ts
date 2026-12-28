@@ -156,20 +156,20 @@ export function heldPhotos(): { share: string; task: string; photo: string }[] {
   return JSON.parse(ask<string>("photos")) as { share: string; task: string; photo: string }[];
 }
 
-let dropPhotos: ((tasks: string[]) => void) | null = null;
+let dropPhotos: ((named: { task: string; photo: string }[]) => void) | null = null;
 
-/** 7128: how the photos of a declined or withdrawn share's tasks are deleted (the attachment store is not this file's). */
-export function onHeldPhotosGone(fn: (tasks: string[]) => void): void {
+/** 7128: how the photos a declined or withdrawn share named are deleted (the attachment store is not this file's). */
+export function onHeldPhotosGone(fn: (named: { task: string; photo: string }[]) => void): void {
   dropPhotos = fn;
 }
 
-/** Runs what ends a waiting share without a yes; the photos of its tasks go with it. */
+/** Runs what ends a waiting share without a yes; the photos it named go with it. */
 function endingShare<T>(id: string, end: () => T): T {
-  const had = heldPhotos().filter((p) => p.share === id).map((p) => p.task);
+  const had = heldPhotos().filter((p) => p.share === id);
   const r = end();
   if (getPendingShare(id)) return r;
   behind.delete(id);
-  if (had.length > 0) dropPhotos?.([...new Set(had)]);
+  if (had.length > 0) dropPhotos?.(had);
   return r;
 }
 

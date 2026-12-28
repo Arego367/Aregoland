@@ -108,7 +108,7 @@ import {
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import i18n from "@/i18n/i18n";
-import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
+import { deleteTaskAttachments } from "@/app/lib/group-attachments";
 import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // The proof that two ids are one person. `task-invitations.ts` imports from
 // here in turn — the cycle is not new (this file already reaches it over
@@ -218,7 +218,7 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
       case "remove": broadcastTaskRemove(e.id); break;
       case "schedule": reconcileTaskScheduling(e.task, e.task.id); break;
       case "unschedule": reconcileTaskScheduling(null, e.id); break;
-      case "photos": void deleteAttachmentsForGroup(e.id).catch(() => {}); break;
+      case "photos": void deleteTaskAttachments(e.id).catch(() => {}); break;
       case "inviteRemoval": dispatchInviteRemovalMessages(e.task); break;
       case "listUpsert": broadcastTaskListUpsert(e.list, e.mode); break;
       case "listRemove": broadcastTaskListRemove(e.id); break;

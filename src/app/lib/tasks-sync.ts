@@ -27,7 +27,7 @@ import {
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { afterCards, askDay, callSync, removeAfterCards } from "@/app/lib/day-core";
 import { cardsReady } from "@/app/lib/core/app-core";
-import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
+import { deleteTaskAttachments } from "@/app/lib/group-attachments";
 import { readLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 
 /** TaskList ohne `items`-View-Feld auf der Wire (Wahrheit ist die flache Tasks-Liste). */
@@ -226,7 +226,7 @@ export function initTasksSync(): void {
         cancelTaskReminder(id).catch(() => {});
         // Approval proof photos of the task (group = task id) go with it on
         // this device too (2944 e12; the deleting device does it in tasks.ts).
-        void deleteAttachmentsForGroup(id).catch(() => {});
+        void deleteTaskAttachments(id).catch(() => {});
       }
     },
   });

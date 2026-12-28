@@ -98,8 +98,9 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
 
         internal fun came() = came.update { it + 1 }
 
-        /** What the media store keeps beside a task's picture. */
-        internal fun meta(mime: String): JSONObject = JSONObject().put("kind", "photo").put("mime", mime).put("scope", SCOPE)
+        /** What the media store keeps beside a task's picture; [container] names the task a received one came for (7128). */
+        internal fun meta(mime: String, container: String? = null): JSONObject =
+            JSONObject().put("kind", "photo").put("mime", mime).put("scope", SCOPE).put("container", container)
 
         /** `compressPhotoToDataUrl`: the longest edge and the quality, a smaller step while the picture is too large to travel. */
         private val STEPS = listOf(1280 to 80, 960 to 70, 720 to 60)

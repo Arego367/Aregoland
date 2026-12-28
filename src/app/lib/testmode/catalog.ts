@@ -6192,8 +6192,10 @@ const taskShare = scenarioOf({
  * for „Annehmen" (held-photo-check.ts). `photo` — its photo is taken in and
  * stands on the task right after the yes, no other photo is; `list` — the same
  * on an entry of a waiting list; `answers` — another member's „done" counts
- * right after the yes; `declined` — with a no the photo goes; `full` — the
- * eleventh waiting share of one person is kept by its sender, not lost.
+ * right after the yes; `declined` — with a no the photo goes; `foreign` — a
+ * share under the id of a group or of a house task's photos takes none of
+ * theirs with it, withdrawn or declined; `full` — the eleventh waiting share of
+ * one person is kept by its sender, not lost.
  * Made-up people, nothing is sent, all of it goes again.
  */
 const heldPhoto = scenarioOf({
@@ -6208,6 +6210,7 @@ const heldPhoto = scenarioOf({
       await step('list', () => check.list());
       await step('answers', () => check.answers());
       await step('declined', () => check.declined());
+      await step('foreign', () => check.foreign());
       await step('full', () => check.full());
     } finally {
       await check.clean();

@@ -24,6 +24,7 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { ATTACHMENT_NOT_STORED_WHY, FILED, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { circleAct, circleAsk, circleRead, jsonOrNull } from "@/app/lib/core/circle-core";
+import { parseRoomTaskPhotoContainer } from "@/app/lib/room-tasks";
 
 /**
  * Card 11 (4006): the records run in the core — the queue of every line and
@@ -398,9 +399,40 @@ export function isAttachmentSenderAdmitted(
  * eine Waise, die niemand mehr findet — genau das, was liegen bleiben würde.
  * Liefert die Ids der gelöschten Blobs, damit der Aufrufer sie auch aus den
  * wartenden Outboxen nehmen kann.
+ *
+ * 7128: only blobs of the named `scope`. Who shares a task chooses its id, so a
+ * task may carry the id of a group: its end must not take the group's photos.
  */
-export async function deleteAttachmentsForGroup(groupId: string): Promise<string[]> {
+export async function deleteAttachmentsForGroup(groupId: string, scope: 'group' | 'task'): Promise<string[]> {
   if (!groupId) return [];
+  return deleteBlobs((_id, blob) => blob.groupId === groupId && (blob.scope ?? 'group') === scope);
+}
+
+/**
+ * The photos of a day task that is gone (its id is their container). A shared
+ * task's id comes from its sharer: one that reads as a house task's photo
+ * container takes nothing — those go only with the house task itself.
+ */
+export async function deleteTaskAttachments(taskId: string): Promise<string[]> {
+  if (!taskId) return [];
+  await whenCards();
+  return parseRoomTaskPhotoContainer(taskId) ? [] : deleteAttachmentsForGroup(taskId, 'task');
+}
+
+/**
+ * 7128: the photos an ended share named, each only where it lies as a photo of
+ * exactly that share's task — ids and task come from the sharer, so neither
+ * alone may delete anything.
+ */
+export async function deleteNamedTaskPhotos(named: readonly { task: string; photo: string }[]): Promise<string[]> {
+  await whenCards();
+  const task = new Map(named.filter((p) => !parseRoomTaskPhotoContainer(p.task)).map((p) => [p.photo, p.task]));
+  if (task.size === 0) return [];
+  return deleteBlobs((id, blob) => blob.scope === 'task' && task.get(id) === blob.groupId);
+}
+
+/** Deletes every blob `goes` says yes to, and what still waits to be sent of it. */
+async function deleteBlobs(goes: (id: string, blob: AttachmentBlob) => boolean): Promise<string[]> {
   await whenCards();
   const removed: string[] = [];
   try {
@@ -413,7 +445,7 @@ export async function deleteAttachmentsForGroup(groupId: string): Promise<string
         const cursor = req.result;
         if (!cursor) return;
         const blob = cursor.value as AttachmentBlob | undefined;
-        if (blob?.groupId === groupId) {
+        if (blob && goes(String(cursor.key), blob)) {
           removed.push(String(cursor.key));
           cursor.delete();
         }

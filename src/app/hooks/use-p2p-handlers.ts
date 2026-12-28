@@ -188,7 +188,7 @@ import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueA
 import { createResendWaker, resendSpentLocalStore } from "@/app/lib/resend-wake";
 import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 import { firePushTrigger } from "@/app/lib/push-triggers";
-import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, askInTaskSession } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentInFeed, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
 import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, momentMediaNumbers, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
@@ -238,7 +238,7 @@ import { decideCalendarInviteGate } from "@/app/lib/calendar-invite-gate";
 // 1988: the calendar handler of the share gate lives in its own module, so a gate
 // run can drive the real one without loading this hook.
 import "@/app/lib/calendar-share";
-import { deleteAttachmentsForGroup, fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
+import { deleteNamedTaskPhotos, fileReceivedAttachment, getAttachment, isAttachmentSenderAdmitted, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { applyIncomingFamilyRound, getFamilyRound, flushFamilyRoundPendingQueue, removeFamilyRoundByAckIds } from "@/app/lib/family-round";
@@ -363,12 +363,14 @@ function accumulateByKey(keyOf: (x: unknown) => string) {
   };
 }
 // 7128: the photos of a waiting task lie here before its yes; with a no or a
-// withdrawal they go, unless the task is here or still waits in another share.
-onHeldPhotosGone((tasks) => {
+// withdrawal those it named go, unless a stored task carries them or another
+// share still waits with them.
+onHeldPhotosGone((named) => {
   void whenCards().then(() => {
-    const kept = new Set([...loadTasks().map((t) => t.id), ...heldPhotos().map((p) => p.task)]);
-    for (const id of tasks) if (!kept.has(id)) void deleteAttachmentsForGroup(id).catch(() => {});
-  }).catch(() => { /* the orphan run takes them */ });
+    const waiting = new Set(heldPhotos().map((p) => p.photo));
+    const loose = new Set(askInTaskSession<string[]>("tasks", "loosePhotos", { ids: named.map((p) => p.photo) }));
+    return deleteNamedTaskPhotos(named.filter((p) => loose.has(p.photo) && !waiting.has(p.photo)));
+  }).catch((err: unknown) => { console.warn("[share] the photos of an ended share stay for the orphan run", err); });
 });
 /** 7128: an answer to a task that is not here but waits for „Annehmen" — before, a „done" was acknowledged and lost. */
 function waitsForItsTask(taskId: string, listId: string | undefined, key: string, take: () => void): boolean {

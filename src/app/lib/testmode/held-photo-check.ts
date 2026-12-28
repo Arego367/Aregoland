@@ -9,10 +9,10 @@
  */
 import '@/app/hooks/use-p2p-handlers';
 import { whenCards } from '@/app/lib/core/app-core';
-import { deleteAttachmentsForGroup, fileReceivedAttachment, hasAttachment, isAttachmentSenderAdmitted, newAttachmentId } from '@/app/lib/group-attachments';
+import { deleteAttachmentsForGroup, deleteTaskAttachments, fileReceivedAttachment, hasAttachment, isAttachmentSenderAdmitted, newAttachmentId, putAttachment } from '@/app/lib/group-attachments';
 import { dropLocal, readLocal, writeLocal } from '@/app/lib/local-store';
 import { NO_NAME } from '@/app/lib/shareable-name';
-import { acceptPendingShareResult, DECLINED_SHARES_KEY, declinePendingShare, gateIncomingShare, keepBehindShare, removePendingShare, shareIdOf, type GateResult, type ShareKind } from '@/app/lib/share-consent';
+import { acceptPendingShareResult, DECLINED_SHARES_KEY, declinePendingShare, gateIncomingShare, keepBehindShare, removePendingShare, shareIdOf, withdrawHeldShare, type GateResult, type ShareKind } from '@/app/lib/share-consent';
 import { handleTaskStatusUpdate } from '@/app/lib/task-invitations';
 import { loadTaskLists, loadTasks, removeTask, removeTaskList, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { loadIdentity } from '@/app/auth/identity';
@@ -27,14 +27,14 @@ export class HeldPhotoCheck {
   private readonly tasks: string[] = [];
   private readonly lists: string[] = [];
   private readonly shares: string[] = [];
+  private readonly containers: { id: string; scope: 'group' | 'task' }[] = [];
 
   constructor(private readonly nonce: string) {
     this.from = `tm-held-from-${nonce}`;
     this.other = `tm-held-other-${nonce}`;
   }
 
-  private task(name: string, photo?: string, listId?: string): Task {
-    const id = `tm-held-${name}-${this.nonce}`;
+  private task(name: string, photo?: string, listId?: string, id = `tm-held-${name}-${this.nonce}`): Task {
     this.tasks.push(id);
     const me = loadIdentity()?.deviceId ?? 'tm-held-me';
     return {
@@ -125,9 +125,42 @@ export class HeldPhotoCheck {
     this.share(task);
     await this.bring(task.id, photo);
     if (!declinePendingShare(shareIdOf('task', task.id))) throw new Error('the share could not be declined');
-    for (let i = 0; i < 40 && (await hasAttachment(photo)); i++) await new Promise((r) => setTimeout(r, 50));
-    if (await hasAttachment(photo)) throw new Error('the photo of the declined task stays');
+    if (!(await this.gone(photo))) throw new Error('the photo of the declined task stays');
     if (this.admitted(task.id, photo)) throw new Error('the photo of the declined task is taken again');
+  }
+
+  private async gone(photo: string): Promise<boolean> {
+    for (let i = 0; i < 40 && (await hasAttachment(photo)); i++) await new Promise((r) => setTimeout(r, 50));
+    return !(await hasAttachment(photo));
+  }
+
+  /**
+   * The sharer chooses the task's id and the photo ids it names: a share under
+   * the id of a group, or of a house task's photos, takes nothing of theirs
+   * with it, neither withdrawn nor declined — and its own photo still goes.
+   */
+  async foreign(): Promise<void> {
+    for (const end of ['withdrawn', 'declined'] as const) {
+      for (const scope of ['group', 'task'] as const) {
+        const id = scope === 'group' ? `tm-held-group-${end}-${this.nonce}` : `room~tm-held-house-${end}-${this.nonce}~t1`;
+        const what = scope === 'group' ? "the group's" : "the house task's";
+        this.containers.push({ id, scope });
+        const [theirs, unnamed, own] = [newAttachmentId(), newAttachmentId(), newAttachmentId()];
+        for (const a of [theirs, unnamed]) {
+          if (!(await putAttachment(a, { dataUrl: PIXEL, mime: 'image/gif', groupId: id, scope }))) throw new Error('the photo to keep was not stored');
+        }
+        const task = this.task('foreign', theirs, undefined, id);
+        task.photos?.push({ attachmentId: own, mime: 'image/gif' });
+        this.share(task);
+        if (scope === 'group') await this.bring(id, own);
+        const ended = end === 'declined' ? declinePendingShare(shareIdOf('task', id)) : withdrawHeldShare('task', id, this.from);
+        if (!ended) throw new Error(`the share could not be ${end}`);
+        // The own photo of the share going says the deletion ran; a house's container takes no run at all.
+        if (scope === 'group' && !(await this.gone(own))) throw new Error(`the photo of the ${end} task stays`);
+        if (scope === 'task') await new Promise((r) => setTimeout(r, 300));
+        if (!(await hasAttachment(theirs)) || !(await hasAttachment(unnamed))) throw new Error(`${what} photo went with a ${end} share`);
+      }
+    }
   }
 
   /** The eleventh share of one person is not lost: its sender keeps it, and it comes in once there is room. */
@@ -155,8 +188,9 @@ export class HeldPhotoCheck {
         updateTask(id, { invitedMembers: undefined, invitedBy: undefined });
         removeTask(id);
       }
-      await deleteAttachmentsForGroup(id);
+      await deleteTaskAttachments(id);
     }
+    for (const c of this.containers) await deleteAttachmentsForGroup(c.id, c.scope);
     const notes = JSON.parse(readLocal(DECLINED_SHARES_KEY) ?? '[]') as unknown[];
     const kept = notes.filter((n) => !(typeof n === 'string' && n.includes(this.nonce)));
     if (kept.length === 0) dropLocal(DECLINED_SHARES_KEY);

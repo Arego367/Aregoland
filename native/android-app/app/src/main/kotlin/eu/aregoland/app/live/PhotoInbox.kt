@@ -5,7 +5,7 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.day.TaskPhotos
-import eu.aregoland.app.day.askDay
+import eu.aregoland.app.day.TaskStore
 import eu.aregoland.app.day.sameAccountAnswer
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -86,7 +86,7 @@ internal class PhotoInbox(
         val comma = url.indexOf(',')
         if (!url.startsWith("data:") || comma < 0 || !url.substring(0, comma).endsWith(";base64")) return "never"
         val bytes = runCatching { Base64.decode(url.substring(comma + 1), Base64.DEFAULT) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return "never"
-        if (!runCatching { media.put(id, bytes, TaskPhotos.meta(head.getString("mime"))) }.getOrDefault(false)) {
+        if (!runCatching { media.put(id, bytes, TaskPhotos.meta(head.getString("mime"), head.optString("groupId"))) }.getOrDefault(false)) {
             runCatching { core.mediaDrop(id) }
             return "not-yet"
         }
@@ -107,7 +107,7 @@ internal class PhotoInbox(
                 val arg = { j: Int -> (args.opt(j) as? String)?.let { JSONTokener(it).nextValue() as? String }.orEmpty() }
                 answers.put(n.getString("key"), when (n.getString("fn")) {
                     "accountProven" -> same(JSONObject().put("k", "same").put("t", JSONArray().put(arg(0)).put(arg(1))))
-                    "taskAllowed" -> core.askDay("tasks", "photoSenders", JSONObject().put("id", arg(0))) ?: JSONObject.NULL
+                    "taskAllowed" -> TaskStore(core).ask("photoSenders", JSONObject().put("id", arg(0))) ?: JSONObject.NULL
                     else -> JSONObject.NULL
                 })
             }

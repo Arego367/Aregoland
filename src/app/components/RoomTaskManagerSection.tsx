@@ -401,7 +401,7 @@ export default function RoomTaskManagerSection({
           taskId: id,
           removedAt: new Date().toISOString(),
         });
-        void deleteAttachmentsForGroup(roomTaskPhotoContainer(spaceId, id)).catch(() => {});
+        void deleteAttachmentsForGroup(roomTaskPhotoContainer(spaceId, id), "task").catch(() => {});
         setRoomTaskOwn(spaceId, id, {});
       }
       setEditor(null);
