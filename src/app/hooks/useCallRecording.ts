@@ -12,12 +12,15 @@
  *
  * 7126: the side that agreed shows the running recording too and can end it. If the
  * recorder cannot start or breaks off, its side says 'record-stop', so the sign goes.
+ *
+ * 7139: what became of the file is kept in `call-recording-file.ts`, for the side that recorded.
  */
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import type { CallType } from '@/app/lib/call-manager';
 import { livePicture, recordCall, RECORDING_EXTENSION, type CallRecorder } from '@/app/lib/call-recorder';
+import { callRecordingBegins, callRecordingChatLeft, keepCallRecording } from '@/app/lib/call-recording-file';
 
 export type RecordingConsent = 'idle' | 'requesting' | 'pending' | 'accepted' | 'rejected';
 
@@ -56,6 +59,7 @@ export function useCallRecording(
   localStream: MediaStream | null,
   remoteStream: MediaStream | null,
   contactName: string,
+  chatId: string,
 ): [CallRecordingState, CallRecordingActions] {
   const [consent, setConsent] = useState<RecordingConsent>('idle');
   const [isRecording, setIsRecording] = useState(false);
@@ -84,7 +88,9 @@ export function useCallRecording(
   /** Whether the recording runs now. */
   const startMediaRecorder = useCallback((): boolean => {
     if (recorderRef.current) return true;
-    if (!localStream && !remoteStream) return false;
+    callRecordingBegins(chatId);
+    const nothing = () => { void keepCallRecording(chatId, '', Promise.resolve(null)); return false; };
+    if (!localStream && !remoteStream) return nothing();
 
     // A voice call that shows no picture when both agree stays a voice recording.
     try {
@@ -93,30 +99,22 @@ export function useCallRecording(
       );
     } catch (e) {
       console.warn('[call] recording did not start', e);
-      return false;
+      return nothing();
     }
     const ts = new Date().toISOString().replace(/[:.]/g, '-');
     fileNameRef.current = `call-${contactName.replace(/\s+/g, '_')}-${ts}.${RECORDING_EXTENSION}`;
 
     showRunning();
     return true;
-  }, [localStream, remoteStream, callType, contactName, showRunning]);
+  }, [localStream, remoteStream, callType, contactName, chatId, showRunning]);
 
   /** Ends the own recorder, if one runs, and saves its file. */
   const saveRecording = useCallback(() => {
     const recorder = recorderRef.current;
     const fileName = fileNameRef.current;
     recorderRef.current = null;
-    void recorder?.stop().then((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    }).catch((e) => console.warn('[call] recording failed', e));
-  }, []);
+    if (recorder) void keepCallRecording(chatId, fileName, recorder.stop());
+  }, [chatId]);
 
   /** Nobody records any more, as far as this side knows. */
   const clearRecording = useCallback(() => {
@@ -227,7 +225,7 @@ export function useCallRecording(
     clearRecording();
   }, [dropStopSend, clearRecording]);
   // Without the call window nobody could see or end it.
-  useEffect(() => cleanup, [cleanup]);
+  useEffect(() => () => { cleanup(); callRecordingChatLeft(chatId); }, [cleanup, chatId]);
 
   // Stabile Identität für das Actions-Objekt — alle Funktionen sind bereits per
   // useCallback stabil. Sonst bekäme der ChatScreen bei JEDEM Render ein neues

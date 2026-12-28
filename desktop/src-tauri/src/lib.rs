@@ -81,6 +81,8 @@ macro_rules! app_commands {
             desktop_set_language,
             desktop_present_window,
             regal_stream::regal_answer,
+            download_ended,
+            download_folder_open,
             folder_sync::folder_roots,
             folder_sync::folder_pick,
             folder_sync::folder_forget,
@@ -920,6 +922,31 @@ fn desktop_set_language(app: tauri::AppHandle, language: String) -> Result<(), S
 #[tauri::command]
 fn desktop_present_window(app: tauri::AppHandle) -> bool {
     background::present_window(&app)
+}
+
+/// 7139: how a save of the page ended: the name of its folder, or null when it
+/// could not be saved. An error: this shell does not know it (only Linux does).
+#[tauri::command]
+async fn download_ended(url: String) -> Result<Option<String>, String> {
+    #[cfg(target_os = "linux")]
+    return Ok(linux_downloads::ended(url).await);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = url;
+        Err("unsupported: only the Linux app".into())
+    }
+}
+
+/// 7139: opens the folder the save of this address went to.
+#[tauri::command]
+async fn download_folder_open(url: String) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return tauri::async_runtime::spawn_blocking(move || linux_downloads::open_folder(&url)).await.map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = url;
+        Err("unsupported: only the Linux app".into())
+    }
 }
 
 /// Aufgabe 493: the shell updater. 3424: a seat's check build never takes an

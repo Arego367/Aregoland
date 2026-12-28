@@ -32,11 +32,13 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import CallSound from './CallSound';
+import { CallRecordingResultInCall } from '@/app/components/CallRecordingResult';
 import { CallProblems } from '@/app/components/CallProblems';
 import type { CameraProblem } from '@/app/lib/camera-problem';
 import type { MicLoss } from '@/app/lib/call-mic';
 import type { ScreenProblem } from '@/app/lib/screen-problem';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
+import type { CallRecordingResult } from '@/app/lib/call-recording-file';
 import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
 import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
@@ -81,6 +83,8 @@ interface CallOverlayProps {
   /** Aufnahme-State und Actions */
   recording?: CallRecordingState;
   recordingActions?: CallRecordingActions;
+  /** 7139: what became of this call's recordings; only the side that recorded has any. */
+  recordingResults?: readonly CallRecordingResult[];
   /**
    * Ob der eingehende Klingelton hoerbar sein darf (Ruhe-Regeln).
    * Gilt nur fuer den 'incoming'-Zustand; der Rufton beim Anrufen ist immer hoerbar.
@@ -290,11 +294,13 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
   );
 }
 
+const NO_RECORDINGS: readonly CallRecordingResult[] = [];
+
 export default function CallOverlay({
   callState, activeSince, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
   cameraProblem = null, micLoss = null, onMicRetry, screenProblem = null, onSetCamera, onAddParticipant,
-  recording, recordingActions, soundEnabled = true,
+  recording, recordingActions, recordingResults = NO_RECORDINGS, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
   locked = false,
@@ -741,18 +747,29 @@ export default function CallOverlay({
           video view — on a surface of its own like the group call's refusal.
           In the video view it stays clear of the own picture's start place; on
           a low window it stands in the corner beside picture, name and time. */}
-      <CallProblems
-        mic={isMuted ? null : micGone}
-        camera={cameraProblem}
-        screen={screenProblem}
-        callState={callState}
-        controlsShown={controlsVisible || !videoView}
+      {/* 7139: what became of a recording stands over them, never on them. */}
+      <div
         className={cn(
-          'absolute top-[calc(7rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:top-[calc(1rem_+_env(safe-area-inset-top))] z-20 [@media(max-height:500px)]:justify-start',
+          'absolute inset-x-0 top-[calc(7rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:top-[calc(1rem_+_env(safe-area-inset-top))] z-20 flex flex-col pointer-events-none',
           isVideoCallActive && 'pe-36',
         )}
-        boxClassName="max-w-md [@media(max-height:500px)]:max-w-[calc(50vw_-_6rem)]"
-      />
+      >
+        <CallRecordingResultInCall
+          results={recordingResults}
+          callState={callState}
+          controlsShown={controlsVisible || !videoView}
+          className="[@media(max-height:500px)]:items-start [@media(max-height:500px)]:[&>*]:max-w-[calc(50vw_-_6rem)]"
+        />
+        <CallProblems
+          mic={isMuted ? null : micGone}
+          camera={cameraProblem}
+          screen={screenProblem}
+          callState={callState}
+          controlsShown={controlsVisible || !videoView}
+          className="[@media(max-height:500px)]:justify-start"
+          boxClassName="max-w-md [@media(max-height:500px)]:max-w-[calc(50vw_-_6rem)]"
+        />
+      </div>
 
       {/* 6753: the shared screen and the control bar share one column, so the
           screen ends above the bar however many rows its buttons wrap into —

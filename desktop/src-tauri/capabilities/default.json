@@ -40,6 +40,8 @@
     "allow-desktop-set-language",
     "allow-desktop-present-window",
     "allow-regal-answer",
+    "allow-download-ended",
+    "allow-download-folder-open",
     "allow-folder-roots",
     "allow-folder-pick",
     "allow-folder-forget",

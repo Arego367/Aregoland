@@ -138,6 +138,9 @@ fn main() {
         "desktop_set_language",
         "desktop_present_window",
         "regal_answer",
+        // 7139: how a save of the page ended (src/linux_downloads.rs).
+        "download_ended",
+        "download_folder_open",
         // 4237: folder sync (src/folder_sync.rs).
         "folder_roots",
         "folder_pick",

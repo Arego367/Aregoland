@@ -76,6 +76,8 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { resolveCanonicalRoomId, getPeerIdFromRoomId, resolveGroupSenderName, localContactNickname, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 import Button from "./Button";
+import { CallRecordingResult } from "./CallRecordingResult";
+import { callRecordingsInRow, useCallRecordingResults } from "@/app/lib/call-recording-file";
 import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -1464,8 +1466,9 @@ export default function ChatScreen({
     [cm, roomId],
   );
   const [recordingState, recordingActions] = useCallRecording(
-    sendRecordSignal, callType, localStream, remoteStream, chatName,
+    sendRecordSignal, callType, localStream, remoteStream, chatName, chatId,
   );
+  const recordingResults = useCallRecordingResults(chatId);
 
   // Klingelton beim eingehenden Anruf nur, wenn keine Ruhezeit ihn stummt.
   // (Gruppen-Calls: kein 1:1-Ruhe-Kontext → Ton an.)
@@ -1489,7 +1492,10 @@ export default function ChatScreen({
   const logEndedCall = useCallback(() => {
     const meta = callMetaRef.current;
     callMetaRef.current = null;
-    if (!meta || isGroup) return;
+    if (!meta || isGroup) {
+      callRecordingsInRow(chatId, '');
+      return;
+    }
     const direction: CallDirection =
       meta.direction === 'outgoing' ? 'outgoing' : meta.wasActive ? 'incoming' : 'missed';
     // 2958kl: Brach die Leitung vor dem Ende ab (Auflegen der Gegenseite kam
@@ -1501,6 +1507,7 @@ export default function ChatScreen({
       : meta.answered ? 0 : null;
     const ts = meta.startedAt || Date.now();
     const callMsg = buildCallChatMessage({ callType, direction, durationSeconds, timestamp: ts });
+    callRecordingsInRow(chatId, callMsg.id);
     appendOwnMessage(callMsg); // 896: sofort persistent, nicht erst im Effekt
     saveCallLogEntry({
       id: callMsg.id,
@@ -2223,6 +2230,11 @@ export default function ChatScreen({
   const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   // 4433e (0.1.118): a long chat draws its newest messages, older ones as the person scrolls up.
   const tail = useTailWindow(messages, roomId, scrollAreaRef);
+  const recordingsOfThisCall = useMemo(() => recordingResults.filter((r) => r.callId === null), [recordingResults]);
+  const recordingsWithoutRow = useMemo(
+    () => (recordingResults.length ? recordingResults.filter((r) => r.callId !== null && !messages.some((m) => m.id === r.callId)) : recordingResults),
+    [recordingResults, messages],
+  );
   // 6261 (4.124): a day bar before the first shown message of each local day —
   // „Heute", „Gestern", older days as their date. `today` is live, so the words
   // move on at midnight while the chat stays open. A message without a moment
@@ -3282,6 +3294,10 @@ export default function ChatScreen({
                     {t('absence.callAskBack')}
                   </Button>
                 )}
+                {/* 7139: what became of this call's recording, for who recorded it. */}
+                {recordingResults.some((r) => r.callId === msg.id) && (
+                  <CallRecordingResult results={recordingResults.filter((r) => r.callId === msg.id)} />
+                )}
               </div>
             );
           }
@@ -3557,6 +3573,12 @@ export default function ChatScreen({
         })}
         {/* 3522 (0.1.111): files on their way here, until they stand above as messages. */}
         <IncomingTransferBubbles roomId={roomId} isGroup={isGroup} shownIds={shownMessageIds} onAppear={() => scrollToBottom()} />
+        {/* 7139: a recording whose call left no row here (chat left in mid-call, row deleted). */}
+        {callState === 'idle' && recordingsWithoutRow.length > 0 && (
+          <div className="flex flex-col items-center gap-1 px-2">
+            <CallRecordingResult results={recordingsWithoutRow} />
+          </div>
+        )}
         <div ref={messagesEndRef} />
         {/* 4220u (Aras): scrolled up, one tap back to the newest message. */}
         {awayFromLatest && (
@@ -3803,6 +3825,7 @@ export default function ChatScreen({
             }}
             recording={recordingState}
             recordingActions={recordingActions}
+            recordingResults={recordingsOfThisCall}
             soundEnabled={callSoundEnabled}
             remoteAcceptPending={remoteAcceptPending}
           />

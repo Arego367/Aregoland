@@ -7,17 +7,34 @@
  * The real call window with the real recording hook, voice and video; the other
  * side is played by the check, which hands over its signals and takes ours. This
  * side's recording gets no sound and no picture, so it can never start: that is
- * the case of a recording that did not begin, and no file is ever saved.
+ * the case of a recording that did not begin.
+ *
+ * 7139: then this side reads that nothing was recorded. A saved recording says
+ * where it lies, but only where the app learns it (the Linux app); a few bytes
+ * stand in for the recording there and stay in the download folder.
  */
 import { createElement } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { CallRecordingActions } from '@/app/hooks/useCallRecording';
+import { callRecordingChatLeft, keepCallRecording, useCallRecordingResults } from '@/app/lib/call-recording-file';
+import { isDesktopShell } from '@/app/lib/desktop-updater';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import { drawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { breathe, probeRoot } from '@/app/lib/testmode/probe-root';
 
 const WAIT_MS = 5000;
+const CHAT = 'testlauf-aufnahme';
+
+/** Whether this app's shell says how a save ended: one that cannot refuses at once. */
+async function shellTellsEnds(): Promise<boolean> {
+  if (!isDesktopShell()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return Promise.race([
+    invoke('download_ended', { url: 'testlauf:' }).then(() => true, () => false),
+    new Promise<boolean>((r) => setTimeout(() => r(true), 1000)),
+  ]);
+}
 
 export async function checkRecordingSign(signal: AbortSignal): Promise<void> {
   const [{ default: CallOverlay }, { useCallRecording }] = await Promise.all([
@@ -35,14 +52,16 @@ export async function checkRecordingSign(signal: AbortSignal): Promise<void> {
   const camera = drawnPicture();
   let actions: CallRecordingActions | null = null;
   const Window = ({ callType }: { callType: 'audio' | 'video' }) => {
-    const [recording, recordingActions] = useCallRecording(send, callType, null, null, 'Testlauf');
+    const [recording, recordingActions] = useCallRecording(send, callType, null, null, 'Testlauf', CHAT);
+    const recordingResults = useCallRecordingResults(CHAT);
     actions = recordingActions;
     return createElement(CallOverlay, {
       callState: 'active', activeSince, callType, contactName: 'Testlauf', contactAvatar: '',
       onAccept: nothing, onReject: nothing, onHangup: nothing, localStream: callType === 'video' ? camera.stream : null, remoteStream: null, soundEnabled: false,
-      recording, recordingActions,
+      recording, recordingActions, recordingResults,
     });
   };
+  const tells = await shellTellsEnds();
   const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const { root, done } = probeRoot(signal);
   try {
@@ -120,9 +139,22 @@ export async function checkRecordingSign(signal: AbortSignal): Promise<void> {
       await until(() => sent.includes('record-request'), 'die Bitte um die Aufnahme ging nicht hinaus');
       arrives('record-accept');
       await until(() => idle() && sent.includes('record-stop'), 'die Aufnahme begann nicht, und die Gegenseite erfährt es nicht');
+      const says = (text: string) => {
+        const box = call.querySelector('[data-call-recording-result]');
+        return !!box && Number(getComputedStyle(box).opacity) > 0.9 && (box.textContent ?? '').includes(text);
+      };
+      const empty = i18n.t('call.recordingEmptyInCall');
+      await until(() => says(empty), 'die Aufnahme ist leer, und wer aufnehmen wollte, liest es nicht');
+
+      if (tells) {
+        void keepCallRecording(CHAT, 'call-Testlauf.txt', Promise.resolve(new Blob(['Testlauf'], { type: 'text/plain' })));
+        const [head] = i18n.t('call.recordingSaved', { folder: '\n' }).split('\n');
+        await until(() => says(head) && !!button('call.recordingOpenFolder'), 'die Datei ist gespeichert, und es steht nicht da, wo sie liegt', 2 * WAIT_MS);
+      }
       flushSync(() => root.render(null));
     }
   } finally {
+    callRecordingChatLeft(CHAT);
     done();
     camera.stop();
     before?.focus({ preventScroll: true });
