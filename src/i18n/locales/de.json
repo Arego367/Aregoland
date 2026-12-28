@@ -11524,7 +11524,8 @@
             "again": "Eine wartende Datei wird immer wieder angeboten",
             "chunks": "Die Datei kommt ganz an",
             "full": "Ein voller Ausgang verliert keine wartende Datei",
-            "house": "Mit dem Haus geht auch die wartende Datei"
+            "house": "Mit dem Haus geht auch die wartende Datei",
+            "own-devices": "Die eigenen Geräte erfahren von jeder Datei im Haus"
           }
         },
         "picture": {
