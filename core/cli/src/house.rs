@@ -62,7 +62,7 @@ fn text(v: &Value) -> Value {
 impl Host {
     pub fn new(line: &Line) -> Host {
         let store = Arc::new(MemoryStore::new());
-        let model = AppModel::new(Context { store: store.clone(), world: World::Test, changes: Changes::new(), clock: Clock::from_fn(|| now_ms() as i64) });
+        let model = AppModel::new(Context::new(store.clone(), World::Test, Changes::new(), Clock::from_fn(|| now_ms() as i64)));
         Host { model, store, token: line.session_token().map(String::from), keys: BTreeMap::new(), pending_payload: None, http: reqwest::Client::new() }
     }
 

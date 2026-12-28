@@ -146,7 +146,8 @@ impl AppCore {
         match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(&mut *m))) {
             Ok(done) => done.map_err(CoreFault::from),
             Err(payload) => {
-                let cx = m.cx.clone();
+                // Notes of its own: the panic may have left the old ones half-changed.
+                let cx = Context::new(m.cx.store.clone(), m.cx.world, m.cx.changes.clone(), m.cx.clock.clone());
                 *m = AppModel::new(cx);
                 let all = m.cards();
                 drop(m);
@@ -203,7 +204,7 @@ impl AppCore {
         let pending: Arc<Mutex<Vec<Card>>> = Arc::default();
         let into = pending.clone();
         changes.subscribe(move |card| into.lock().unwrap_or_else(|p| p.into_inner()).push(card));
-        let model = AppModel::new(Context { store: Arc::new(store), world, changes, clock: Clock::system() });
+        let model = AppModel::new(Context::new(Arc::new(store), world, changes, Clock::system()));
         Ok(Arc::new(AppCore { model: Mutex::new(model), pending, listeners: Mutex::default(), next: Mutex::new(0), media }))
     }
 

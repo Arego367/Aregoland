@@ -32,7 +32,6 @@ use crate::cards::dashboard::{read_local, write_local};
 use crate::cards::world::rec::js_string;
 use crate::doors::keys;
 use crate::jsv::jv::{lossy, Jv};
-use crate::store::Store;
 use crate::transport::sync::json::{iso, parse_iso};
 use crate::transport::sync::tombstones::Tombstones;
 use crate::viewmodel::{Context, CoreError};
@@ -174,14 +173,13 @@ fn clamp_iso(ms: f64, now: f64) -> String {
 
 pub struct Secrets<'a> {
     cx: &'a Context,
-    notes: Tombstones,
+    notes: std::sync::Arc<Tombstones>,
     pub events: Vec<&'static str>,
 }
 
 impl<'a> Secrets<'a> {
     pub fn new(cx: &'a Context) -> Secrets<'a> {
-        let store: std::sync::Arc<dyn Store> = cx.store.clone();
-        Secrets { cx, notes: Tombstones::new(store), events: Vec::new() }
+        Secrets { cx, notes: cx.notes.clone(), events: Vec::new() }
     }
 
     /// `readLocalList`.

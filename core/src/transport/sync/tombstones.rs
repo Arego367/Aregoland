@@ -44,7 +44,8 @@ pub fn travelling(mut bundle: TombstoneBundle, home: &[(String, String)]) -> Tom
     let pots: Vec<String> = bundle.keys().map(str::to_string).collect();
     for pot in pots {
         let Some(set) = bundle.get_mut(&pot) else { continue };
-        set.retain(|id, _| !home.iter().any(|(p, i)| *p == pot && i == id));
+        let stay: std::collections::HashSet<&str> = home.iter().filter(|(p, _)| *p == pot).map(|(_, i)| i.as_str()).collect();
+        set.retain(|id, _| !stay.contains(id));
         if set.is_empty() {
             bundle.remove(&pot);
         }
@@ -235,6 +236,8 @@ impl Tombstones {
         // texts once (a refused write leaves the old text, and that wins).
         v.text = next.into_bytes();
         v.stamp = None;
+        // Nothing waits behind this write any more: it carried all of it.
+        self.waiting.store(false, Ordering::Relaxed);
         done.map(|_| out)
     }
 

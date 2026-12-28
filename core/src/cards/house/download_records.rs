@@ -487,7 +487,7 @@ fn sweep(r: &mut Run, space_id: Option<&Jv>, vault: Option<&Jv>) -> S<Jv> {
             }
         }
     }
-    let notes = crate::transport::sync::tombstones::Tombstones::new(r.cx.store.clone());
+    let notes = r.cx.notes.clone();
     let mut out = Vec::new();
     for id in ids {
         if record(r, Some(&id)).is_some() {

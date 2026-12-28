@@ -118,7 +118,6 @@ const CLAMP_DEPTH: usize = 6;
 /// This run's memory of the sync records (one manager per page).
 #[derive(Default)]
 pub struct Sync {
-    tombstones: RefCell<Option<Tombstones>>,
     seen: RefCell<Option<SeenMemory>>,
     sealed: RefCell<Option<SealedPeers>>,
     fail_counts: HashMap<String, u32>,
@@ -758,8 +757,7 @@ impl Action {
 
 impl Sync {
     fn with_tombstones<R>(&self, cx: &Context, f: impl FnOnce(&Tombstones) -> R) -> R {
-        let mut t = self.tombstones.borrow_mut();
-        f(t.get_or_insert_with(|| Tombstones::new(cx.store.clone())))
+        f(&cx.notes)
     }
 
     fn with_seen<R>(&self, cx: &Context, f: impl FnOnce(&mut SeenMemory) -> R) -> R {

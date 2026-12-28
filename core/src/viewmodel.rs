@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::store::{Store, StoreError};
+use crate::transport::sync::tombstones::Tombstones;
 use crate::world::World;
 
 /// The module cards of `Doku/` (card 1 is the table of contents and has no
@@ -140,12 +141,20 @@ impl Changes {
 #[derive(Clone)]
 pub struct Context {
     pub store: Arc<dyn Store>,
+    /// The deletion notes of `store`, one for every module of this core
+    /// (7181): the parsed notes stay from one question to the next. A module
+    /// that made its own read the whole stored text anew each time.
+    pub notes: Arc<Tombstones>,
     pub world: World,
     pub changes: Changes,
     pub clock: Clock,
 }
 
 impl Context {
+    pub fn new(store: Arc<dyn Store>, world: World, changes: Changes, clock: Clock) -> Context {
+        Context { notes: Arc::new(Tombstones::new(store.clone())), store, world, changes, clock }
+    }
+
     /// `v` when the store refused nothing on this thread since `before`
     /// ([`Store::refusals`] taken before the work): an action whose write was
     /// refused fails instead of answering as if it were done (4477aeq). On

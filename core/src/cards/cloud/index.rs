@@ -33,7 +33,6 @@ use std::sync::Arc;
 
 use crate::doors::{keys, LocalKey};
 use crate::jsv::jv::{lossy, type_error, Jv};
-use crate::store::Store;
 use crate::transport::sync::json::{iso, js_num, parse_iso};
 use crate::transport::sync::tombstones::Tombstones;
 use crate::viewmodel::{Context, CoreError};
@@ -112,14 +111,13 @@ fn id_of(r: &Jv) -> Result<Option<&Jv>, CoreError> {
 /// The pots of the index on one store.
 pub struct Pots<'a> {
     cx: &'a Context,
-    notes: Tombstones,
+    notes: Arc<Tombstones>,
     pub events: Vec<&'static str>,
 }
 
 impl<'a> Pots<'a> {
     pub fn new(cx: &'a Context) -> Pots<'a> {
-        let store: Arc<dyn Store> = cx.store.clone();
-        Pots { cx, notes: Tombstones::new(store), events: Vec::new() }
+        Pots { cx, notes: cx.notes.clone(), events: Vec::new() }
     }
 
     /// `safeRead`: the stored value; nothing stored, an empty text or no JSON

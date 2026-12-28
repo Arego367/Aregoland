@@ -134,7 +134,7 @@ impl AppCore {
             list: JsFn::from(&store, "list")?,
             stamp: JsFn::from(&store, "stamp").ok(),
         };
-        Ok(AppCore(AppModel::new(Context { store: Arc::new(store), world, changes: Changes::new(), clock: Clock::system() })))
+        Ok(AppCore(AppModel::new(Context::new(Arc::new(store), world, Changes::new(), Clock::system()))))
     }
 
     /// The card numbers the core carries.

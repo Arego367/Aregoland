@@ -23,7 +23,6 @@ use std::sync::Arc;
 
 use crate::doors::keys;
 use crate::jsv::jv::{type_error, Jv};
-use crate::store::Store;
 use crate::transport::sync::json::iso;
 use crate::transport::sync::tombstones::Tombstones;
 use crate::viewmodel::{Context, CoreError};
@@ -81,14 +80,13 @@ pub fn slot_id(folder_id: &Jv, position: &Jv) -> String {
 /// The store on one context.
 pub struct Secrets<'a> {
     cx: &'a Context,
-    notes: Tombstones,
+    notes: Arc<Tombstones>,
     pub events: Vec<&'static str>,
 }
 
 impl<'a> Secrets<'a> {
     pub fn new(cx: &'a Context) -> Secrets<'a> {
-        let store: Arc<dyn Store> = cx.store.clone();
-        Secrets { cx, notes: Tombstones::new(store), events: Vec::new() }
+        Secrets { cx, notes: cx.notes.clone(), events: Vec::new() }
     }
 
     /// `safeRead`: nothing or no JSON = an empty list; any other JSON value

@@ -27,7 +27,6 @@ use crate::doors::keys;
 use crate::doors::LocalKey;
 use crate::js::{iso, JsObject};
 use crate::jsv::jv::{lossy, u16s, Jv, U16};
-use crate::store::Store;
 use crate::transport::sync::tombstones::Tombstones;
 use crate::viewmodel::{Context, CoreError};
 
@@ -365,7 +364,7 @@ pub fn example_filters() -> Vec<Rec> {
 pub struct Pots<'a> {
     cx: &'a Context,
     palette: &'a Palette,
-    notes: Tombstones,
+    notes: Arc<Tombstones>,
     pub out: Outcome,
 }
 
@@ -403,8 +402,7 @@ fn stamp_after(prev: f64, now: i64) -> Jv {
 
 impl<'a> Pots<'a> {
     pub fn new(cx: &'a Context, palette: &'a Palette) -> Pots<'a> {
-        let store: Arc<dyn Store> = cx.store.clone();
-        Pots { cx, palette, notes: Tombstones::new(store), out: Outcome::new() }
+        Pots { cx, palette, notes: cx.notes.clone(), out: Outcome::new() }
     }
 
     fn now(&self) -> i64 {

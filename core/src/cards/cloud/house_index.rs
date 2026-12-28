@@ -31,7 +31,6 @@ use super::index::{js_string, same, ts};
 use crate::doors::{keys, LocalKey};
 use crate::jsv::canon::MARKED_ON;
 use crate::jsv::jv::{lossy, Jv};
-use crate::store::Store;
 use crate::transport::sync::json::{iso, parse_iso};
 use crate::transport::sync::tombstones::{bundle_json, Tombstones, TombstoneBundle, TombstoneSet};
 use crate::viewmodel::{Context, CoreError};
@@ -99,14 +98,13 @@ fn parse_or_0(v: Option<&Jv>) -> f64 {
 /// The house index on one store, with the events its writes fire.
 pub struct HouseIndex<'a> {
     cx: &'a Context,
-    notes: Tombstones,
+    notes: Arc<Tombstones>,
     pub events: Vec<&'static str>,
 }
 
 impl<'a> HouseIndex<'a> {
     pub fn new(cx: &'a Context) -> HouseIndex<'a> {
-        let store: Arc<dyn Store> = cx.store.clone();
-        HouseIndex { cx, notes: Tombstones::new(store), events: Vec::new() }
+        HouseIndex { cx, notes: cx.notes.clone(), events: Vec::new() }
     }
 
     fn now(&self) -> f64 {
