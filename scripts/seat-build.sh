@@ -300,10 +300,19 @@ kind_msix() {
 	rm -rf "$tmp"
 }
 
+# 7125: the plugins the AppImage takes, with our PulseAudio plugin (as in desktop/release.sh).
+# A work folder from before it has no build-pulse.sh and takes the system's.
+gst_plugins() {
+	[ -x "$REPO_ROOT/desktop/linux-pulse/build-pulse.sh" ] || return 0
+	export GSTREAMER_PLUGINS_DIR="$TAURI_DIR/target/gst-plugins"
+	"$REPO_ROOT/desktop/linux-pulse/build-pulse.sh" "$GSTREAMER_PLUGINS_DIR"
+}
+
 kind_linux() {
 	cd "$TAURI_DIR" || return 1
 	cargo tauri icon icons/icon.png || return 1
 	rm -f target/release/bundle/appimage/*.AppImage
+	gst_plugins || return 1
 	cargo tauri build --bundles appimage --config "$ohne_updater" || return 1
 	local f
 	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
@@ -317,6 +326,7 @@ kind_linux_test() {
 	export AREGOLAND_TEST_APP=1
 	cargo tauri icon icons/icon.png || return 1
 	rm -f target/release/bundle/appimage/*.AppImage
+	gst_plugins || return 1
 	cargo tauri build --bundles appimage --config tauri.test.conf.json || return 1
 	local f
 	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
@@ -326,7 +336,7 @@ kind_linux_test() {
 }
 
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
+export -f log ablegen gst_plugins kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()

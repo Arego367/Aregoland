@@ -221,6 +221,9 @@ set_config_version() {
 if [[ "${build_linux}" == true ]]; then
   set_config_version "${LINUX_VERSION}"
   log "Linux-Bundle (AppImage)…"
+  # 7125: the plugins the bundler takes, with our PulseAudio plugin instead of Ubuntu's.
+  export GSTREAMER_PLUGINS_DIR="${DESKTOP_DIR}/target/gst-plugins"
+  "${REPO_ROOT}/desktop/linux-pulse/build-pulse.sh" "${GSTREAMER_PLUGINS_DIR}" || fail "PulseAudio-Baustein"
   if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
     # Ohne Schlüssel baut Tauri die Updater-Signaturen nicht — sie kommen danach
     # vom Signier-Konto, Datei für Datei (2650w).
@@ -265,6 +268,10 @@ if [[ "${build_linux}" == true ]]; then
     # call closes a line — the patch's own trace text is in the library.
     strings -n 6 "${wk}" | grep AREGOLAND-LIVE-NO-WAIT >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch live-no-wait nicht (ohne ihn kann die Seite einfrieren, wenn ein Anruf eine Leitung schließt; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    # 7125: with Ubuntu's own PulseAudio plugin a sound that ends while it starts
+    # can end the page; ours carries this name (desktop/linux-pulse/build-pulse.sh).
+    strings -n 6 "${root}/usr/lib/gstreamer-1.0/libgstpulseaudio.so" | grep AREGOLAND-PULSE-RACES >/dev/null \
+      || fail "$(basename "$img"): der PulseAudio-Baustein im AppImage ist nicht unserer (ohne ihn kann ein endender Ton die Seite mitten im Anruf beenden)"
     for plugin in webrtc nice dtls srtp sctp pipewire; do
       [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
         || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
