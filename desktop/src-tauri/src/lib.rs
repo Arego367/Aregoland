@@ -39,6 +39,8 @@ mod background;
 mod folder_sync;
 mod nest_home;
 #[cfg(target_os = "linux")]
+mod linux_downloads;
+#[cfg(target_os = "linux")]
 mod linux_webrtc;
 #[cfg(target_os = "windows")]
 mod windows_media;
@@ -1033,6 +1035,9 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     let embedded_assets = context.set_assets(Box::new(ota_assets::EmptyAssets));
     context.set_assets(Box::new(ota_assets::OtaAssets::new(embedded_assets)));
+    // 7139: the window is built in the setup, with a place for its downloads (linux_downloads.rs).
+    #[cfg(target_os = "linux")]
+    linux_downloads::hold_windows(&mut context);
 
     // 907f: X schiebt in den Hintergrund, statt zu beenden — solange der Nutzer
     // das so eingestellt hat (Vorgabe: ja). Die versteckte App bleibt am Leben
@@ -1053,6 +1058,9 @@ pub fn run() {
 
     let builder = builder
         .setup(move |app| {
+            // 7139: first of all, what follows asks for the window (linux_downloads.rs).
+            #[cfg(target_os = "linux")]
+            linux_downloads::open_window(app)?;
             // 3653d: the store app clears what the switch once left; the test app
             // lets dev's page call its commands (src/test_app.rs).
             #[cfg(not(test_app))]
