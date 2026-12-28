@@ -625,7 +625,8 @@
       "name": "aregoland_booking_requests",
       "family": false,
       "reach": {
-        "stays": "unserved"
+        "travels": "pot",
+        "pot": "house_booking"
       },
       "declaredIn": "src/app/lib/booking.ts"
     },
@@ -633,7 +634,8 @@
       "name": "aregoland_booking_templates",
       "family": false,
       "reach": {
-        "stays": "unserved"
+        "travels": "pot",
+        "pot": "house_booking"
       },
       "declaredIn": "src/app/lib/booking.ts"
     },

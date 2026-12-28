@@ -35,6 +35,7 @@ use crate::jsv::jv::{type_error, Jv};
 use crate::viewmodel::{Context, CoreError};
 
 use super::js::{self, def, get, ge, lt, num_string, same, same_value_zero, split, to_num, to_str, truthy, R};
+use super::booking_devices::{stamp, stamp_slot};
 use super::{arg, span, store};
 
 /// At most this many slots in one template (a day of one-minute slots).
@@ -221,6 +222,8 @@ fn add_template(cx: &Context, tmpl: Option<&Jv>, id: Option<&Jv>, slots: Option<
         out.push(Jv::Obj(o));
     }
     rec.set("slots", Jv::Arr(out));
+    // 7170: the stamp marks the maker's whole copy; a member's view has none.
+    rec.set("at", stamp(cx));
     let rec = Jv::Obj(rec);
     list_mut(&mut all, "push")?.push(rec.clone());
     save(cx, &keys::AREGOLAND_BOOKING_TEMPLATES, &all);
@@ -228,10 +231,12 @@ fn add_template(cx: &Context, tmpl: Option<&Jv>, id: Option<&Jv>, slots: Option<
 }
 
 fn update_template(cx: &Context, id: Option<&Jv>, patch: Option<&Jv>) -> R<()> {
+    let at = stamp(cx);
     let mut all = templates(cx);
     let a = list_mut(&mut all, "findIndex")?;
     if let Some(i) = position(a, |t| is(t, "id", id))? {
         a[i] = Jv::Obj(spread(Some(&a[i]), patch));
+        set(&mut a[i], "at", at)?;
         save(cx, &keys::AREGOLAND_BOOKING_TEMPLATES, &all);
     }
     Ok(())
@@ -264,6 +269,7 @@ fn slot_mut<'a>(t: &'a mut Jv, i: usize) -> &'a mut Jv {
 }
 
 fn update_slot(cx: &Context, template_id: Option<&Jv>, slot_id: Option<&Jv>, status: Option<&Jv>, booked_by: Option<&Jv>) -> R<()> {
+    let at = stamp(cx);
     let mut all = templates(cx);
     let a = list_mut(&mut all, "findIndex")?;
     let Some(ti) = position(a, |t| is(t, "id", template_id))? else { return Ok(()) };
@@ -277,16 +283,19 @@ fn update_slot(cx: &Context, template_id: Option<&Jv>, slot_id: Option<&Jv>, sta
         remove(slot, "bookedBy");
         remove(slot, "bookedAt");
     }
+    stamp_slot(slot, at)?;
     save(cx, &keys::AREGOLAND_BOOKING_TEMPLATES, &all);
     Ok(())
 }
 
 fn add_request(cx: &Context, req: Option<&Jv>, id: Option<&Jv>) -> R<Jv> {
+    let at = stamp(cx);
     let mut all = requests(cx);
     let mut rec = def(req).map(Jv::spread).unwrap_or_default();
     rec.set("id", js::or_undef(id.cloned()));
     rec.set("status", Jv::s("pending"));
     rec.set("createdAt", now(cx));
+    rec.set("at", at);
     let rec = Jv::Obj(rec);
     list_mut(&mut all, "push")?.push(rec.clone());
     save(cx, &keys::AREGOLAND_BOOKING_REQUESTS, &all);
@@ -294,6 +303,7 @@ fn add_request(cx: &Context, req: Option<&Jv>, id: Option<&Jv>) -> R<Jv> {
 }
 
 fn update_request(cx: &Context, id: Option<&Jv>, status: Option<&Jv>, counter: Option<&Jv>) -> R<()> {
+    let at = stamp(cx);
     let mut all = requests(cx);
     let a = list_mut(&mut all, "findIndex")?;
     if let Some(i) = position(a, |r| is(r, "id", id))? {
@@ -301,6 +311,7 @@ fn update_request(cx: &Context, id: Option<&Jv>, status: Option<&Jv>, counter: O
         if truthy(counter) {
             set(&mut a[i], "counterSlotId", counter.unwrap().clone())?;
         }
+        set(&mut a[i], "at", at)?;
         save(cx, &keys::AREGOLAND_BOOKING_REQUESTS, &all);
     }
     Ok(())
@@ -347,7 +358,9 @@ pub fn member_slots(slots: Option<&Jv>) -> R<Vec<Jv>> {
     Ok(out)
 }
 
-/// `filterTemplateForMember`: another member's booking anonymous.
+/// `filterTemplateForMember`: another member's booking anonymous. What only
+/// the maker's own devices need to agree (7170: the stamps, the count of
+/// changes, whose actions a slot has seen) never goes to a member.
 pub fn member_view(tmpl: Option<&Jv>, member: Option<&Jv>) -> R<Jv> {
     let mut out = def(tmpl).map(Jv::spread).unwrap_or_default();
     let slots = get(tmpl, "slots")?;
@@ -355,8 +368,14 @@ pub fn member_view(tmpl: Option<&Jv>, member: Option<&Jv>) -> R<Jv> {
         Some(s) => list(s, "map")?.clone(),
         None => return Err(type_error("Cannot read properties of undefined (reading 'map')")),
     };
+    for k in ["at", "mergedAt"] {
+        out.remove(k);
+    }
     let mut view = Vec::new();
-    for s in slots {
+    for mut s in slots {
+        for k in ["at", "rev", "acts"] {
+            remove(&mut s, k);
+        }
         let booked = get(Some(&s), "status")?.is_some_and(|x| x.is_str("booked"));
         if booked && !same(get(Some(&s), "bookedBy")?, member) {
             let mut rest = s.spread();
@@ -372,19 +391,22 @@ pub fn member_view(tmpl: Option<&Jv>, member: Option<&Jv>) -> R<Jv> {
     Ok(Jv::Obj(out))
 }
 
-fn sync_message(space_id: Option<&Jv>, sender: Option<&Jv>, templates: Vec<Jv>, requests: Vec<Jv>) -> Jv {
+fn sync_message(space_id: Option<&Jv>, sender: Option<&Jv>, templates: Vec<Jv>, requests: Vec<Jv>, at: &Jv) -> Jv {
     let mut m = JsObject::new();
     m.set("kind", Jv::s("sync"));
     m.set("spaceId", js::or_undef(space_id.cloned()));
     m.set("senderId", js::or_undef(sender.cloned()));
     m.set("templates", Jv::Arr(templates));
     m.set("requests", Jv::Arr(requests));
+    m.set("at", at.clone());
     Jv::Obj(m)
 }
 
-/// My templates of a Haus (`createdBy` = me) and their ids.
+/// My templates of a Haus (`createdBy` = me) and their ids — only whole
+/// copies (`at`): a view of my own template that another of my devices sent
+/// before 7170 is none, its anonymous bookings must not go out as the truth.
 fn mine(cx: &Context, space_id: Option<&Jv>, me: Option<&Jv>) -> R<(Vec<Jv>, Vec<Jv>)> {
-    let mine = filter(&by_space(cx, space_id)?, |t| is(t, "createdBy", me))?;
+    let mine = filter(&by_space(cx, space_id)?, |t| Ok(is(t, "createdBy", me)? && whole(t)?))?;
     let mut ids = Vec::new();
     for t in &mine {
         ids.push(js::or_undef(get(Some(t), "id")?.cloned()));
@@ -400,21 +422,33 @@ fn their_requests(all: &Jv, ids: &[Jv], member: Option<&Jv>) -> R<Vec<Jv>> {
     })
 }
 
-/// `distributeBookingState`'s messages: `[{to, message}]` per member.
+/// The maker's whole copy of a template (7170)?
+fn whole(t: &Jv) -> R<bool> {
+    Ok(truthy(get(Some(t), "at")?))
+}
+
+/// `distributeBookingState`'s messages: `[{to, message}]` per member. A
+/// member is an id, or `{to, who}`: the device it goes to and the member
+/// whose view it is (7170: every device of a member gets the member's view).
 fn distribute(cx: &Context, space_id: Option<&Jv>, moderator: Option<&Jv>, members: Option<&Jv>) -> R<Vec<Jv>> {
     let (mine, ids) = mine(cx, space_id, moderator)?;
     let all = requests(cx);
+    let at = stamp(cx);
     let mut out = Vec::new();
-    for member in js::iterate(members)? {
-        let member = Some(&member).filter(|x| !js::is_undef(x));
+    for entry in js::iterate(members)? {
+        let (to, member) = match &entry {
+            Jv::Obj(o) => (o.get("to").cloned(), o.get("who").cloned()),
+            _ => (Some(entry.clone()), Some(entry.clone())),
+        };
+        let member = member.as_ref().filter(|x| !js::is_undef(x));
         let mut templates = Vec::new();
         for t in &mine {
             templates.push(member_view(Some(t), member)?);
         }
         let reqs = their_requests(&all, &ids, member)?;
         let mut o = JsObject::new();
-        o.set("to", js::or_undef(member.cloned()));
-        o.set("message", sync_message(space_id, moderator, templates, reqs));
+        o.set("to", js::or_undef(to));
+        o.set("message", sync_message(space_id, moderator, templates, reqs, &at));
         out.push(Jv::Obj(o));
     }
     Ok(out)
@@ -431,7 +465,7 @@ fn answer_sync(cx: &Context, space_id: Option<&Jv>, requester: Option<&Jv>, me: 
         templates.push(member_view(Some(t), requester)?);
     }
     let reqs = their_requests(&requests(cx), &ids, requester)?;
-    Ok(Some(sync_message(space_id, me, templates, reqs)))
+    Ok(Some(sync_message(space_id, me, templates, reqs, &stamp(cx))))
 }
 
 // ── the moderator's half ───────────────────────────────────────────────────
@@ -445,8 +479,11 @@ fn result(reason: Option<&str>) -> Jv {
     Jv::Obj(o)
 }
 
-/// `applyBookSlot` / `applyCancelSlot`.
-fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv>, member: Option<&Jv>) -> R<Jv> {
+/// `applyBookSlot` / `applyCancelSlot`. `sent` is when the member acted, by
+/// their clock: an action the slot has already seen (on another own device of
+/// the maker, 7170) is not done a second time — `known`.
+fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv>, member: Option<&Jv>, sent: Option<&Jv>) -> R<Jv> {
+    let at = stamp(cx);
     let mut all = templates(cx);
     let a = list_mut(&mut all, "find")?;
     let Some(ti) = position(a, |t| is(t, "id", template_id))? else { return Ok(result(Some("no_template"))) };
@@ -457,6 +494,9 @@ fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv
     let slot = slot_mut(&mut a[ti], si).clone();
     if !slot.truthy() {
         return Ok(result(Some("no_slot")));
+    }
+    if super::booking_devices::seen(&slot, member, sent)? {
+        return Ok(result(Some("known")));
     }
     if book {
         if !get(Some(&slot), "status")?.is_some_and(|s| s.is_str("free")) {
@@ -475,6 +515,8 @@ fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv
         set(s, "status", Jv::s("booked"))?;
         set(s, "bookedBy", js::or_undef(member.cloned()))?;
         set(s, "bookedAt", now(cx))?;
+        stamp_slot(s, at)?;
+        super::booking_devices::note_seen(s, member, sent)?;
     } else {
         // Only the own booking may be cancelled.
         if !same(get(Some(&slot), "bookedBy")?, member) {
@@ -484,6 +526,8 @@ fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv
         set(s, "status", Jv::s("free"))?;
         remove(s, "bookedBy");
         remove(s, "bookedAt");
+        stamp_slot(s, at)?;
+        super::booking_devices::note_seen(s, member, sent)?;
     }
     save(cx, &keys::AREGOLAND_BOOKING_TEMPLATES, &all);
     Ok(result(None))
@@ -491,6 +535,7 @@ fn apply(cx: &Context, book: bool, template_id: Option<&Jv>, slot_id: Option<&Jv
 
 /// `upsertRequest`: `true` when the request was new and is stored.
 fn upsert_request(cx: &Context, request: Option<&Jv>) -> R<bool> {
+    let at = stamp(cx);
     let mut all = requests(cx);
     let a = list_mut(&mut all, "some")?;
     for r in a.iter() {
@@ -498,29 +543,64 @@ fn upsert_request(cx: &Context, request: Option<&Jv>) -> R<bool> {
             return Ok(false);
         }
     }
-    a.push(js::or_undef(request.cloned()));
+    let mut request = js::or_undef(request.cloned());
+    if let Jv::Obj(o) = &mut request {
+        o.set("at", at);
+    }
+    a.push(request);
     save(cx, &keys::AREGOLAND_BOOKING_REQUESTS, &all);
     Ok(true)
 }
 
 /// `applyIncomingSync`: a moderator's view of one Haus on the member's side.
-fn incoming(cx: &Context, space_id: Option<&Jv>, sender: Option<&Jv>, tmpls: Option<&Jv>, reqs: Option<&Jv>, me: Option<&Jv>) -> R<()> {
+/// 7170: `at` is the moderator's stamp — a view older than the one held (from
+/// another of their devices) is dropped. `partial`: a device of theirs that
+/// still speaks for itself alone sends only its own templates; the others
+/// stay. A whole copy (I am the maker, on another device) is never replaced.
+#[allow(clippy::too_many_arguments)]
+fn incoming(cx: &Context, space_id: Option<&Jv>, sender: Option<&Jv>, tmpls: Option<&Jv>, reqs: Option<&Jv>, me: Option<&Jv>, at: Option<&Jv>, partial: bool) -> R<()> {
+    let held = templates(cx);
+    let held = list(&held, "filter")?;
+    let from = |t: &Jv| -> R<bool> { Ok(is(t, "createdBy", sender)? && is(t, "spaceId", space_id)?) };
+    if truthy(at) && position(held, |t| Ok(from(t)? && lt(at, get(Some(t), "viewAt")?)))?.is_some() {
+        return Ok(());
+    }
     let tmpls = def(tmpls).ok_or_else(|| type_error("Cannot read properties of undefined (reading 'filter')"))?;
-    let theirs = filter(list(tmpls, "filter")?, |t| Ok(is(t, "createdBy", sender)? && is(t, "spaceId", space_id)?))?;
+    let mut theirs = filter(list(tmpls, "filter")?, |t| from(t))?;
     let mut ids = Vec::new();
-    for t in &theirs {
+    for t in &mut theirs {
         ids.push(js::or_undef(get(Some(t), "id")?.cloned()));
+        // Only the maker's own devices hand out a whole copy, by another road.
+        remove(t, "at");
+        if truthy(at) {
+            set(t, "viewAt", at.unwrap().clone())?;
+        }
     }
     let reqs = def(reqs).ok_or_else(|| type_error("Cannot read properties of undefined (reading 'filter')"))?;
     let echo = their_requests(reqs, &ids, me)?;
-    let mut kept = filter(list(&templates(cx), "filter")?, |t| Ok(!is(t, "createdBy", sender)? || !is(t, "spaceId", space_id)?))?;
-    kept.extend(theirs);
+    let mut own = Vec::new();
+    let mut kept = Vec::new();
+    for t in held {
+        let id = js::or_undef(get(Some(t), "id")?.cloned());
+        let named = ids.iter().any(|x| same_value_zero(x, &id));
+        if whole(t)? {
+            own.push(id);
+        } else if from(t)? && (named || !partial) {
+            continue;
+        }
+        kept.push(t.clone());
+    }
+    let mine = |v: &Jv, k: &str| -> R<bool> {
+        let id = js::or_undef(get(Some(v), k)?.cloned());
+        Ok(own.iter().any(|x| same_value_zero(x, &id)))
+    };
+    kept.extend(filter(&theirs, |t| Ok(!mine(t, "id")?))?);
     save(cx, &keys::AREGOLAND_BOOKING_TEMPLATES, &Jv::Arr(kept));
     let mut kept = filter(list(&requests(cx), "filter")?, |r| {
         let tid = js::or_undef(get(Some(r), "templateId")?.cloned());
-        Ok(!ids.iter().any(|x| same_value_zero(x, &tid)) || !is(r, "requestedBy", me)?)
+        Ok(!ids.iter().any(|x| same_value_zero(x, &tid)) || !is(r, "requestedBy", me)? || mine(r, "templateId")?)
     })?;
-    kept.extend(echo);
+    kept.extend(filter(&echo, |r| Ok(!mine(r, "templateId")?))?);
     save(cx, &keys::AREGOLAND_BOOKING_REQUESTS, &Jv::Arr(kept));
     Ok(())
 }
@@ -534,31 +614,36 @@ fn is_kind(msg: Option<&Jv>, k: &str) -> bool {
 }
 
 /// `applyRelayAction`: a member's action applied when I moderate its
-/// template; `false` = not mine, nothing applied, nothing to distribute.
-fn relay(cx: &Context, msg: Option<&Jv>, me: Option<&Jv>) -> R<bool> {
+/// template; `false` = not mine, nothing applied, nothing to distribute;
+/// `"changed"` = everyone's view is due; `"same"` = refused or already known
+/// (7170), only the sender needs the view back.
+fn relay(cx: &Context, msg: Option<&Jv>, me: Option<&Jv>) -> R<Jv> {
     let k = get(msg, "kind")?;
     if k.is_some_and(|k| k.is_str("sync") || k.is_str("request_sync")) {
-        return Ok(false);
+        return Ok(Jv::Bool(false));
     }
     let template_id = if is_kind(msg, "submit_request") { get(get(msg, "request")?, "templateId")? } else { get(msg, "templateId")? };
     let space = get(msg, "spaceId")?;
     let owned = by_space(cx, space)?;
     let mut found = false;
     for t in &owned {
-        if is(t, "id", template_id)? && is(t, "createdBy", me)? {
-            found = t.truthy();
+        if is(t, "id", template_id)? && is(t, "createdBy", me)? && whole(t)? {
+            found = true;
             break;
         }
     }
     if !found {
-        return Ok(false);
+        return Ok(Jv::Bool(false));
     }
-    if is_kind(msg, "book_slot") || is_kind(msg, "cancel_slot") {
-        apply(cx, is_kind(msg, "book_slot"), get(msg, "templateId")?, get(msg, "slotId")?, get(msg, "memberId")?)?;
+    let changed = if is_kind(msg, "book_slot") || is_kind(msg, "cancel_slot") {
+        let r = apply(cx, is_kind(msg, "book_slot"), get(msg, "templateId")?, get(msg, "slotId")?, get(msg, "memberId")?, get(msg, "at")?)?;
+        truthy(get(Some(&r), "ok")?)
     } else if is_kind(msg, "submit_request") {
-        upsert_request(cx, get(msg, "request")?)?;
-    }
-    Ok(true)
+        upsert_request(cx, get(msg, "request")?)?
+    } else {
+        false
+    };
+    Ok(Jv::s(if changed { "changed" } else { "same" }))
 }
 
 // ── who speaks, the outbox key ─────────────────────────────────────────────
@@ -639,7 +724,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "emptyView" => Some(super::booking_flow::empty_view(g("spaceId"), g("moderatorId"))),
         "forViewers" => Some(super::booking_flow::for_viewers(a)?),
         "relayTo" => Some(Jv::Bool(super::booking_flow::relay_to(g("target")))),
-        "moderates" => Some(Jv::Bool(super::booking_flow::moderates(g("template"), g("memberId"))?)),
+        "renamed" => Some(super::booking_devices::renamed(g("value"), g("ids"))),
         "relayPlan" => Some(super::booking_flow::relay_plan(a)?),
         other => return Err(unknown(other)),
     })
@@ -675,14 +760,17 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             None
         }
         "purge" => Some(Jv::Num(purge(cx, g("retentionDays"), g("today"))?)),
-        "book" => Some(apply(cx, true, g("templateId"), g("slotId"), g("memberId"))?),
-        "cancel" => Some(apply(cx, false, g("templateId"), g("slotId"), g("memberId"))?),
+        "book" => Some(apply(cx, true, g("templateId"), g("slotId"), g("memberId"), None)?),
+        "cancel" => Some(apply(cx, false, g("templateId"), g("slotId"), g("memberId"), None)?),
         "upsertRequest" => Some(Jv::Bool(upsert_request(cx, g("request"))?)),
         "incoming" => {
-            incoming(cx, g("spaceId"), g("senderId"), g("templates"), g("requests"), g("myId"))?;
+            incoming(cx, g("spaceId"), g("senderId"), g("templates"), g("requests"), g("myId"), g("at"), truthy(g("partial")))?;
             None
         }
-        "relay" => Some(Jv::Bool(relay(cx, g("msg"), g("myId"))?)),
+        "relay" => Some(relay(cx, g("msg"), g("myId"))?),
+        "stampOwn" => Some(super::booking_devices::stamp_own(cx, g("device"))?),
+        "onePerson" => Some(Jv::Bool(super::booking_devices::one_person(cx, g("spaceId"), g("ids"))?)),
+        "mergeOwn" => Some(super::booking_devices::merge_own(cx, g("item"))?),
         "settleCounter" => Some(Jv::Bool(super::booking_flow::settle_counter(cx, g("templateId"), g("slotId"), g("memberId"))?)),
         "cancelRequestOfSlot" => Some(Jv::Bool(super::booking_flow::cancel_request_of_slot(cx, g("templateId"), g("slotId"), g("memberId"))?)),
         other => return Err(unknown(other)),

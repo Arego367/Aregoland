@@ -6,6 +6,8 @@
  * Modell:
  *  - Der Vorlagen-Ersteller (`BookingTemplate.createdBy`) ist der Moderator und
  *    hält die Wahrheit: volle Slots (inkl. aller `bookedBy`) + alle Anfragen.
+ *    7170: auf JEDEM seiner eigenen Geräte (`booking-devices.ts`); jedes
+ *    antwortet im Namen des Mitglieds, nicht des einen Geräts.
  *  - Mitglieder erhalten und speichern NUR eine pro Empfänger gefilterte Sicht:
  *    frei/belegt-anonym + eigene Buchungen + eigene Anfragen. Der Schutz greift
  *    auf VERTEILUNGS-Ebene — der volle `bookedBy`-Datensatz verlässt nie den
@@ -24,7 +26,10 @@
  */
 
 import type { BookingTemplate, BookingRequest, BookingRelayMessage } from "@/app/types";
-import { hausIdentity } from "@/app/lib/identities/haus-identity";
+import {
+  actsForOwnDevices, asMembers, devicesOf, houseSide, leadsTemplate, registerBookingPot, removeOwnBooking, sendOwnBooking, tidyHouseBookings,
+  type HouseSide,
+} from "@/app/lib/booking-devices";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { canSeeContent, findSpaceMember, isSpaceMemberDevice, memberRoleList, type MemberDeviceRef, type SpaceMember } from "@/app/lib/spaces-domain";
@@ -104,18 +109,62 @@ function loadSpaceMembers(spaceId: string): MemberDeviceRef[] {
   }
 }
 
-function getSpaceMemberIds(spaceId: string): string[] {
-  return loadSpaceMembers(spaceId).map((m) => m.deviceId);
+/** A device a view goes to, and the member whose view it is. */
+export interface BookingViewer { to: string; who: string }
+
+/** Every device of the given members (all without `only`) but mine — 7170: each device of a member gets the member's view. */
+export function bookingViewers(side: HouseSide, only?: readonly string[]): BookingViewer[] {
+  return side.members
+    .filter((m) => m.deviceId !== side.me && (!only || only.includes(m.deviceId)))
+    .flatMap((m) => devicesOf(side, m.deviceId).map((to) => ({ to, who: m.deviceId })));
+}
+
+function sendViews(side: HouseSide, viewers: BookingViewer[]): void {
+  if (viewers.length === 0) return;
+  // A template of mine whose whole copy is not here yet: my list is not the full one.
+  const partial = getTemplatesBySpace(side.spaceId).some((x) => x.createdBy === side.me && !x.at);
+  for (const { to, message } of forViewers(side.spaceId, side.me, distributionMessages(side.spaceId, side.me, viewers))) {
+    relayBooking(side.device, to, partial ? { ...message, partial } as BookingRelayMessage : message);
+  }
 }
 
 // ── Verteilung (Moderator → alle Mitglieder) ──
-// Schickt jedem Mitglied (außer mir) die für ihn gefilterte Sicht meiner
-// Vorlagen in diesem Space. Wird nach jeder autoritativen Änderung gerufen.
-export async function distributeBookingState(spaceId: string, moderatorId: string): Promise<void> {
-  const memberIds = getSpaceMemberIds(spaceId).filter((id) => id !== moderatorId);
-  for (const { to, message } of forViewers(spaceId, moderatorId, distributionMessages(spaceId, moderatorId, memberIds))) {
-    relayBooking(moderatorId, to, message);
-  }
+// Schickt jedem Gerät jedes Mitglieds (außer meinen) die für es gefilterte
+// Sicht meiner Vorlagen in diesem Space. Wird nach jeder autoritativen
+// Änderung gerufen; `templateId` ist die geänderte Vorlage — ihr voller Stand
+// geht an meine anderen Geräte (7170).
+export async function distributeBookingState(spaceId: string, templateId?: string): Promise<void> {
+  const side = houseSide(spaceId);
+  if (!side) return;
+  tidyHouseBookings(side);
+  if (templateId) sendOwnBooking(templateId);
+  sendViews(side, bookingViewers(side));
+}
+
+/** I delete a template of mine: on every own device, and from every member's view. */
+export async function deleteBookingTemplate(spaceId: string, templateId: string): Promise<void> {
+  removeOwnBooking(templateId);
+  notifyBookingChanged();
+  await distributeBookingState(spaceId);
+}
+
+let wired = false;
+/** Once, at start: the pot between my own devices. */
+export function initBookingDevices(): void {
+  if (wired) return;
+  wired = true;
+  const due = new Map<string, ReturnType<typeof setTimeout>>();
+  registerBookingPot({
+    changed: notifyBookingChanged,
+    // Two devices changed the same template: members may hold either half.
+    again: (spaceId, templateId) => {
+      clearTimeout(due.get(templateId));
+      due.set(templateId, setTimeout(() => {
+        due.delete(templateId);
+        void distributeBookingState(spaceId, templateId).catch((err) => console.warn("[booking] joined copy not sent", err));
+      }, 1_000));
+    },
+  });
 }
 
 // ── 4913e: ein Gast sieht keine Buchungs-Vorlagen ──
@@ -153,32 +202,30 @@ export function forViewers(
 export function distributionMessages(
   spaceId: string,
   moderatorId: string,
-  memberIds: string[],
+  memberIds: readonly (string | BookingViewer)[],
 ): { to: string; message: BookingRelayMessage }[] {
   return askDay("bookings", "distribute", { spaceId, moderatorId, memberIds });
-}
-
-/** Whether I am the template's moderator (4460av: the core's). */
-function moderates(template: BookingTemplate, memberId: string): boolean {
-  return askDay<boolean>("bookings", "moderates", { template, memberId });
 }
 
 // ── Pull (Mitglied bittet einen Moderator um den aktuellen Stand) ──
 // Beim Öffnen eines Hauses gerufen, damit ein neu beigetretenes Mitglied auch
 // ohne frische Moderator-Änderung die bestehenden Vorlagen erhält.
-export async function requestBookingSyncFrom(
-  targetModeratorId: string | undefined,
-  spaceId: string,
-  requesterId: string,
-): Promise<void> {
-  if (!targetModeratorId || targetModeratorId === requesterId) return;
-  relayBooking(requesterId, targetModeratorId, { kind: "request_sync", spaceId, requesterId });
+// 7170: an jedes Gerät des Gründers — das, das an ist, antwortet.
+export async function requestBookingSync(spaceId: string, founderId: string | undefined): Promise<void> {
+  await whenCards();
+  const side = houseSide(spaceId);
+  if (!side || !founderId) return;
+  if (tidyHouseBookings(side)) notifyBookingChanged();
+  if ((side.memberOf[founderId] ?? founderId) === side.me) return;
+  for (const target of devicesOf(side, founderId)) {
+    relayBooking(side.device, target, { kind: "request_sync", spaceId, requesterId: side.device });
+  }
 }
 
 // ── Autoritative Schreib-Operationen (laufen beim Moderator; beim Mitglied als
 // optimistische lokale Vorschau, die der nächste Sync ggf. korrigiert) ──
 
-export type ApplyResult = { ok: boolean; reason?: "no_template" | "no_slot" | "taken" | "quota" };
+export type ApplyResult = { ok: boolean; reason?: "no_template" | "no_slot" | "taken" | "quota" | "known" };
 
 export function applyBookSlot(templateId: string, slotId: string, memberId: string): ApplyResult {
   const r = actDay<ApplyResult>("bookings", "book", { templateId, slotId, memberId });
@@ -208,10 +255,11 @@ export function applyIncomingSync(
   incomingTemplates: BookingTemplate[],
   incomingRequests: BookingRequest[],
   myId: string,
+  sent: { at?: number; partial?: boolean } = {},
 ): void {
   // 4025: only what the sender may speak for — its own templates in THIS Haus
   // and my own requests for them; its templates in other Häuser stay.
-  actDay("bookings", "incoming", { spaceId, senderId, templates: incomingTemplates, requests: incomingRequests, myId });
+  actDay("bookings", "incoming", { spaceId, senderId, templates: incomingTemplates, requests: incomingRequests, myId, ...sent });
   notifyBookingChanged();
 }
 
@@ -223,24 +271,22 @@ export async function bookSlotAsMember(
   spaceId: string,
   template: BookingTemplate,
   slotId: string,
-  memberId: string,
 ): Promise<ApplyResult> {
-  if (moderates(template, memberId)) {
-    const r = applyBookSlot(template.id, slotId, memberId);
-    if (r.ok) await distributeBookingState(spaceId, memberId);
-    return r;
-  }
-  const r = applyBookSlot(template.id, slotId, memberId);
-  if (r.ok) {
-    relayBooking(memberId, template.createdBy, {
-      kind: "book_slot",
-      spaceId,
-      templateId: template.id,
-      slotId,
-      memberId,
-    });
-  }
+  const side = houseSide(spaceId);
+  if (!side) return { ok: false, reason: "no_template" };
+  tidyHouseBookings(side);
+  const r = applyBookSlot(template.id, slotId, side.me);
+  if (!r.ok) return r;
+  if (leadsTemplate(side, template)) await distributeBookingState(spaceId, template.id);
+  else tellMaker(side, template, { kind: "book_slot", spaceId, templateId: template.id, slotId, memberId: side.me, at: Date.now() });
   return r;
+}
+
+/** 7170: a member's action goes to every device of the maker — the one that is on answers. */
+function tellMaker(side: HouseSide, template: BookingTemplate, message: BookingRelayMessage): void {
+  for (const to of devicesOf(side, template.createdBy)) {
+    if (to !== side.device) relayBooking(side.device, to, message);
+  }
 }
 
 // 4882f: Sage eine eigene Buchung ab (gibt den Slot frei). Wie beim Buchen:
@@ -249,23 +295,16 @@ export async function cancelSlotAsMember(
   spaceId: string,
   template: BookingTemplate,
   slotId: string,
-  memberId: string,
 ): Promise<ApplyResult> {
-  const r = applyCancelSlot(template.id, slotId, memberId);
+  const side = houseSide(spaceId);
+  if (!side) return { ok: false, reason: "no_template" };
+  tidyHouseBookings(side);
+  const r = applyCancelSlot(template.id, slotId, side.me);
   if (!r.ok) return r;
   // 4913e: lokal schon so, wie der Moderator es gleich setzt.
-  cancelRequestOfSlot(template.id, slotId, memberId);
-  if (moderates(template, memberId)) {
-    await distributeBookingState(spaceId, memberId);
-    return r;
-  }
-  relayBooking(memberId, template.createdBy, {
-    kind: "cancel_slot",
-    spaceId,
-    templateId: template.id,
-    slotId,
-    memberId,
-  });
+  cancelRequestOfSlot(template.id, slotId, side.me);
+  if (leadsTemplate(side, template)) await distributeBookingState(spaceId, template.id);
+  else tellMaker(side, template, { kind: "cancel_slot", spaceId, templateId: template.id, slotId, memberId: side.me, at: Date.now() });
   return r;
 }
 
@@ -279,13 +318,13 @@ export async function takeCounterProposal(
   spaceId: string,
   template: BookingTemplate,
   request: BookingRequest,
-  memberId: string,
 ): Promise<ApplyResult> {
   const counterSlotId = askDay<string | null>("bookings", "counterSlot", { request });
   if (counterSlotId === null) return { ok: false, reason: "no_slot" };
-  const r = await bookSlotAsMember(spaceId, template, counterSlotId, memberId);
+  const r = await bookSlotAsMember(spaceId, template, counterSlotId);
   if (r.ok) {
     updateRequestStatus(request.id, "accepted");
+    sendOwnBooking(template.id);
     notifyBookingChanged();
   }
   return r;
@@ -352,19 +391,20 @@ export function distributeOnMemberChange(): void {
   if (!Array.isArray(spaces)) return;
   for (const sp of spaces) {
     if (typeof sp?.id !== "string") continue;
-    // 4460av: each member's role signature is the core's.
-    const now = new Map<string, string>(askDay<[string, string][]>("bookings", "memberSigs", { members: sp.members }));
+    const side = houseSide(sp.id);
+    if (!side) continue;
+    const held = getTemplatesBySpace(sp.id);
+    if (held.length > 0 && tidyHouseBookings(side)) notifyBookingChanged();
+    // 4460av: each member's role signature is the core's. 7170: per device —
+    // a member's new device is due like a new member.
+    const now = new Map<string, string>(askDay<[string, string][]>("bookings", "memberSigs", {
+      members: side.members.flatMap((m) => devicesOf(side, m.deviceId).map((deviceId) => ({ ...m, deviceId }))),
+    }));
     const before = seenMembers.get(sp.id);
     seenMembers.set(sp.id, now);
-    const identity = hausIdentity(sp.id);
-    if (!identity) continue;
-    const myId = identity.deviceId;
-    const due = changedMembers(before, now, myId);
-    if (due.length === 0) continue;
-    if (!getTemplatesBySpace(sp.id).some((t) => t.createdBy === myId)) continue;
-    for (const { to, message } of forViewers(sp.id, myId, distributionMessages(sp.id, myId, due))) {
-      relayBooking(myId, to, message);
-    }
+    const due = changedMembers(before, now, side.device).filter((id) => side.memberOf[id] !== side.me);
+    if (due.length === 0 || !held.some((x) => leadsTemplate(side, x)) || !actsForOwnDevices(side.device)) continue;
+    sendViews(side, bookingViewers(side).filter((v) => due.includes(v.to)));
   }
 }
 
@@ -373,13 +413,11 @@ export async function submitRequestAsMember(
   spaceId: string,
   template: BookingTemplate,
   request: BookingRequest,
-  memberId: string,
 ): Promise<void> {
-  if (moderates(template, memberId)) {
-    await distributeBookingState(spaceId, memberId);
-    return;
-  }
-  relayBooking(memberId, template.createdBy, { kind: "submit_request", spaceId, request });
+  const side = houseSide(spaceId);
+  if (!side) return;
+  if (leadsTemplate(side, template)) await distributeBookingState(spaceId, template.id);
+  else tellMaker(side, template, { kind: "submit_request", spaceId, request: asMembers(side, request) });
 }
 
 /**
@@ -410,13 +448,16 @@ export function bookingRelayFromPeer(msg: BookingRelayMessage, peerId: string | 
 // and the device answered as the profile over the main account's line — the
 // contact learned profile = main account. `null` (nobody of mine on that line)
 // answers nothing.
-export async function handleBookingRelay(msg: BookingRelayMessage, receivingIdentity?: string | null): Promise<ReceiptVerdict> {
-  const identity = hausIdentity(msg.spaceId); // 3301 (H5c): answered as the identity this Haus knows
-  if (!identity) return notYetFiled(NO_IDENTITY_WHY);
-  if (receivingIdentity !== undefined && receivingIdentity !== identity.deviceId) return neverFiled(BOOKING_OTHER_LINE_WHY);
-  const myId = identity.deviceId;
+export async function handleBookingRelay(raw: BookingRelayMessage, receivingIdentity?: string | null): Promise<ReceiptVerdict> {
+  const side = houseSide(raw.spaceId); // 3301 (H5c): answered as the identity this Haus knows
+  if (!side) return notYetFiled(NO_IDENTITY_WHY);
+  if (receivingIdentity !== undefined && receivingIdentity !== side.device) return neverFiled(BOOKING_OTHER_LINE_WHY);
   // 4025: the decisions run in the core's cards module.
   await whenCards();
+  // 7170: in a house a device speaks for its member, and so do I.
+  tidyHouseBookings(side);
+  const msg = asMembers(side, raw);
+  const myId = side.me;
 
   // 4460av: what the message does is the core's (`booking_flow.rs`); whether
   // its sender is a member and may see templates is card 6's, asked here.
@@ -430,7 +471,7 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
     // still on its way) is no refusal: the message waits for the roster and
     // the sender keeps it — before, it was receipted and lost.
     if (facts.member === false) {
-      waitForHouseMember(`booking:${msg.spaceId}:${JSON.stringify(msg)}`, msg.spaceId, id, () => handleBookingRelay(msg, receivingIdentity));
+      waitForHouseMember(`booking:${msg.spaceId}:${JSON.stringify(raw)}`, msg.spaceId, id, () => handleBookingRelay(raw, receivingIdentity));
       return notYetFiled(MEMBER_NOT_YET_WHY);
     }
     if (plan.facts?.includes("visible")) facts.visible = bookingVisibleTo(msg.spaceId, id);
@@ -439,7 +480,11 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
   switch (plan.do) {
     case "incoming": {
       const m = msg as Extract<BookingRelayMessage, { kind: "sync" }>;
-      applyIncomingSync(m.spaceId, m.senderId, m.templates ?? [], m.requests ?? [], myId);
+      applyIncomingSync(m.spaceId, m.senderId, m.templates ?? [], m.requests ?? [], myId, {
+        at: m.at,
+        // A device that still speaks for itself alone (before 7170) names only its own templates.
+        partial: m.partial || (m.at === undefined && m.senderId !== bookingRelayActor(raw)),
+      });
       return FILED;
     }
     case "none":
@@ -448,23 +493,33 @@ export async function handleBookingRelay(msg: BookingRelayMessage, receivingIden
       const m = msg as Extract<BookingRelayMessage, { kind: "request_sync" }>;
       const reply = answerRequestSync(m.spaceId, m.requesterId, myId);
       // 4913e: a Gast's pull is answered empty.
-      if (reply) relayBooking(myId, m.requesterId, plan.empty ? emptyView(m.spaceId, myId) : reply);
+      if (reply) relayBooking(side.device, bookingRelayActor(raw), plan.empty ? emptyView(m.spaceId, myId) : reply);
       return FILED;
     }
     case "distribute":
       // 4913e: a Gast books and asks nothing; he gets the (empty) view.
-      await distributeBookingState(msg.spaceId, myId);
+      sendViews(side, bookingViewers(side, [bookingRelayActor(msg)]));
       return FILED;
   }
-  if (!applyRelayAction(msg, myId)) return neverFiled(BOOKING_NOTHING_TO_DO_WHY);
-  const act = msg as unknown as { templateId: string; slotId: string; memberId: string };
+  // The action reaches several of my devices: the first one answers, the
+  // others leave it a moment and then find it done (or do it, if it is off).
+  if (!actsForOwnDevices(side.device)) await new Promise((done) => setTimeout(done, OTHER_DEVICE_FIRST_MS));
+  const did = applyRelayAction(msg, myId);
+  if (!did) return neverFiled(BOOKING_NOTHING_TO_DO_WHY);
+  if (did === "same") {
+    // Refused, or done before: only the sender needs the authoritative view.
+    sendViews(side, bookingViewers(side, [bookingRelayActor(msg)]));
+    return FILED;
+  }
+  const act = msg as unknown as { templateId: string; slotId: string; memberId: string; request?: BookingRequest };
   if (plan.follow === "settle") settleCounterRequest(act.templateId, act.slotId, act.memberId);
   if (plan.follow === "cancelRequest") cancelRequestOfSlot(act.templateId, act.slotId, act.memberId);
-  // Always distribute again — a refusal too, so the sender gets the
-  // corrected (authoritative) view.
-  await distributeBookingState(msg.spaceId, myId);
+  await distributeBookingState(msg.spaceId, act.request?.templateId ?? act.templateId);
   return FILED;
 }
+
+/** How long an own device that is not the first one leaves a member's action to it. */
+const OTHER_DEVICE_FIRST_MS = 3_000;
 
 /** 5932: why a message over another identity's line is receipted all the same. */
 const BOOKING_OTHER_LINE_WHY =
@@ -485,10 +540,10 @@ export function answerRequestSync(spaceId: string, requesterId: string, myId: st
 /**
  * A member's action (book, cancel, request) applied — only when I am the
  * template's moderator. `false` = not mine, nothing applied, nothing to
- * distribute.
+ * distribute; `"same"` = refused or done before (7170).
  */
-export function applyRelayAction(msg: BookingRelayMessage, myId: string): boolean {
-  const owned = actDay<boolean>("bookings", "relay", { msg, myId });
+export function applyRelayAction(msg: BookingRelayMessage, myId: string): false | "changed" | "same" {
+  const owned = actDay<false | "changed" | "same">("bookings", "relay", { msg, myId });
   // The store may have changed; the distribution that follows sends the view.
   if (owned) notifyBookingChanged();
   return owned;

@@ -969,13 +969,13 @@ const RESTORE_MIRROR_WHY =
 
 /** 4350a: whom a Haus booking or absence goes to. */
 const HOUSE_RELAY_ANCHOR_WHY =
-  "One device: the one the Haus sync names. A member's action (book, cancel, ask, report, withdraw, the ask for the current view) goes to the moderator's or founder's device; their view goes to each member device they list (`distributeBookingState`, `distributeAbsenceState`). No sibling devices are resolved here — the authority side already answers every listed device with its own view.";
+  "One device: the one the Haus sync names. A member's action (book, cancel, ask, report, withdraw, the ask for the current view) goes to every device of the moderator or founder the roster names; their view goes to every device of each member (`distributeBookingState`, `distributeAbsenceState`, 7170). No sibling devices are resolved here — the authority side already answers every listed device with its own view.";
 /** 4350a: why a booking or absence clears by the receipt only where the other side acknowledges it. */
 const HOUSE_RELAY_ACK_WHY =
   "An app version before 4350a does not acknowledge a booking or an absence (`houseRelayAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the Haus handler took the message in.";
 /** 4350a: what of a booking or absence reaches my own devices. */
 const HOUSE_RELAY_MIRROR_WHY =
-  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The moderator's templates and the full booking list stay on the device that moderates (`aregoland_booking_templates`, `stays: \"unserved\"`), the founder's absence list on the founder's devices; a member's own view comes to each of its devices from the moderator or founder.";
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The moderator's templates with the full bookings reach their other devices through their own pot (`house_booking`, 7170), the founder's absence list on the founder's devices; a member's own view comes to each of its devices from the moderator or founder.";
 
 /** 4350b: whom a Haus room task goes to. */
 const ROOM_TASK_ANCHOR_WHY =

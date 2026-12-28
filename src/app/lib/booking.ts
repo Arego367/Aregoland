@@ -23,12 +23,11 @@ import { actDay, askDay } from "@/app/lib/day-core";
 // The keys are declared here (the doors read them from these calls); the
 // core reads and writes them.
 export const BOOKING_TEMPLATES_KEY = localKey("aregoland_booking_templates", {
-  stays: "unserved",
-  why: "Die Buchungs-Vorlagen des Moderators liegen nur auf seinem Ersteller-Gerät.",
+  // 7170: the maker's whole templates; a member's view comes to each device from the maker.
+  travels: "pot", pot: "house_booking",
 });
 export const BOOKING_REQUESTS_KEY = localKey("aregoland_booking_requests", {
-  stays: "unserved",
-  why: "Die volle Buchungs-Übersicht des Moderators liegt nur auf dem Gerät, auf dem er moderiert; Mitglieder bekommen ihre Sicht je Gerät zugestellt.",
+  travels: "pot", pot: "house_booking",
 });
 
 // ── Templates CRUD ──

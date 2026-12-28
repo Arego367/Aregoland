@@ -116,6 +116,7 @@ pub mod block_dnd;
 pub mod block_list;
 pub mod blocks;
 pub mod booking_flow;
+mod booking_devices;
 pub mod choices;
 pub mod bookings;
 pub mod day_rows;

@@ -18,6 +18,8 @@
  */
 
 import { houseAsk, houseText } from "@/app/lib/core/house-core";
+import { readLocal } from "@/app/lib/local-store";
+import { isSameSpacePerson, type MemberDeviceRef } from "@/app/lib/spaces-domain";
 
 /** The rule runs in the core (`coMember` in `core/src/cards/house/store.rs`). */
 export function isHouseCoMember(peerId: string | null | undefined, myId: string | null | undefined): boolean {
@@ -25,6 +27,22 @@ export function isHouseCoMember(peerId: string | null | undefined, myId: string 
     return houseAsk<boolean>("store", { q: "coMember", peer: houseText(peerId ?? null), me: houseText(myId ?? null) });
   } catch {
     // The core not up yet: no exception — the filter stays as it was.
+    return false;
+  }
+}
+
+/**
+ * 7170: are both devices of ONE member of this house? The roster lists a
+ * member's devices only with their own proof (card 6.100). So a member's or
+ * the maker's second device may speak for the member, also to somebody who has
+ * them in no contact list.
+ */
+export function isSameHouseMember(spaceId: string, a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  try {
+    const all = JSON.parse(readLocal("aregoland_spaces") ?? "[]") as { id?: string; members?: MemberDeviceRef[] }[];
+    return isSameSpacePerson(all.find((s) => s.id === spaceId)?.members ?? [], a, b);
+  } catch {
     return false;
   }
 }

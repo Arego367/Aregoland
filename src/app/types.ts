@@ -55,6 +55,10 @@ export interface BookingSlot {
   bookedBy?: string;        // deviceId — null = frei
   bookedAt?: string;        // ISO datetime
   status: SlotStatus;
+  /** 7170, only on the maker's own devices: stamp and count of the slot's changes, and when each member last acted on it. */
+  at?: number;
+  rev?: number;
+  acts?: Record<string, number>;
 }
 
 export interface BookingTemplate {
@@ -71,6 +75,12 @@ export interface BookingTemplate {
   maxBookingsPerMember: number;
   slots: BookingSlot[];
   createdAt: string;
+  /** 7170: stamp of the maker's whole copy — only on the maker's own devices; a member's view has none. */
+  at?: number;
+  /** 7170: when two own devices' changes were joined. */
+  mergedAt?: number;
+  /** 7170: the maker's stamp of the view a member holds. */
+  viewAt?: number;
 }
 
 export interface BookingRequest {
@@ -82,6 +92,8 @@ export interface BookingRequest {
   status: BookingRequestStatus;
   counterSlotId?: string;
   createdAt: string;
+  /** 7170: stamp of the last change. */
+  at?: number;
 }
 
 // ── Booking-Sync Wire-Format (Aufgabe 190b, Modul 6.12) ──
@@ -91,10 +103,13 @@ export interface BookingRequest {
 // `sync` geht Moderator → Mitglied und trägt eine BEREITS pro Empfänger
 // gefilterte Sicht (fremde Buchungen anonymisiert, nur eigene Anfragen).
 // Die übrigen `kind`s sind Mitglied → Moderator (Aktionen) bzw. ein Pull.
+// 7170: `at` — bei `sync` der Stempel des Moderators (eine ältere Sicht wird
+// verworfen), bei Buchen/Absagen die Uhr des Mitglieds (dieselbe Aktion wirkt
+// nur einmal, auch wenn sie auf mehreren Geräten des Moderators ankommt).
 export type BookingRelayMessage =
-  | { kind: "sync"; spaceId: string; senderId: string; templates: BookingTemplate[]; requests: BookingRequest[] }
-  | { kind: "book_slot"; spaceId: string; templateId: string; slotId: string; memberId: string }
-  | { kind: "cancel_slot"; spaceId: string; templateId: string; slotId: string; memberId: string }
+  | { kind: "sync"; spaceId: string; senderId: string; templates: BookingTemplate[]; requests: BookingRequest[]; at?: number; partial?: boolean }
+  | { kind: "book_slot"; spaceId: string; templateId: string; slotId: string; memberId: string; at?: number }
+  | { kind: "cancel_slot"; spaceId: string; templateId: string; slotId: string; memberId: string; at?: number }
   | { kind: "submit_request"; spaceId: string; request: BookingRequest }
   | { kind: "request_sync"; spaceId: string; requesterId: string };
 

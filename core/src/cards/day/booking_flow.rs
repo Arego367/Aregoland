@@ -13,7 +13,6 @@
 //!   due (new members and changed roles, never me; nothing at the first look);
 //! * `emptyView` / `forViewers` — a Gast gets the empty view, not nothing;
 //! * `relayTo` — never to the house's placeholder member;
-//! * `moderates` — whether I am the template's moderator;
 //! * `relayPlan` — what an incoming relay message does: a sync is taken in,
 //!   a pull is answered only to a member of the Haus (empty to a Gast), a
 //!   Gast's booking or request only gets the (empty) view back, the rest is
@@ -73,11 +72,15 @@ pub fn settle_counter(cx: &Context, tid: Option<&Jv>, sid: Option<&Jv>, mid: Opt
 
 /// `updateRequestStatus(id, status)`: the first request of that id.
 fn set_status(cx: &Context, id: Option<&Jv>, status: &str) -> R<()> {
+    let at = super::booking_devices::stamp(cx);
     let mut all = requests(cx);
     if let Jv::Arr(a) = &mut all {
         if let Some(i) = position(a, |r| is(r, "id", id))? {
             match &mut a[i] {
-                Jv::Obj(o) => o.set("status", Jv::s(status)),
+                Jv::Obj(o) => {
+                    o.set("status", Jv::s(status));
+                    o.set("at", at);
+                }
                 _ => return Err(type_error("Cannot create property 'status' on a primitive")),
             }
             super::bookings::save(cx, &keys::AREGOLAND_BOOKING_REQUESTS, &all);
@@ -111,11 +114,13 @@ pub fn cancel_request_of_slot(cx: &Context, tid: Option<&Jv>, sid: Option<&Jv>, 
     }
     let Some(target) = target else { return Ok(false) };
     let id = get(Some(&target), "id")?.cloned();
+    let at = super::booking_devices::stamp(cx);
     let mut out = Vec::new();
     for r in list(&all, "map")? {
         if is(r, "id", id.as_ref())? {
             let mut o = r.spread();
             o.set("status", Jv::s("cancelled"));
+            o.set("at", at.clone());
             out.push(Jv::Obj(o));
         } else {
             out.push(r.clone());
@@ -272,11 +277,6 @@ pub fn for_viewers(a: &Jv) -> R<Jv> {
 /// Whether a relay may go to `target`: never the house's placeholder member.
 pub fn relay_to(target: Option<&Jv>) -> bool {
     !lit(target, "aregoland")
-}
-
-/// `template.createdBy === memberId`.
-pub fn moderates(template: Option<&Jv>, member: Option<&Jv>) -> R<bool> {
-    Ok(same(get(template, "createdBy")?, member))
 }
 
 /// What an incoming relay message does (`msg`, card 6's `member` and `visible`).

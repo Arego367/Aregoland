@@ -100,6 +100,8 @@ pub const GROUPS: &[Group] = &[
             // 4350f/g: a parked house leave and a parked house file copy — any own device posts them.
             "space_leave_pending", "cross_owner_outbox",
             "house_site",
+            // 7170: the maker's booking templates of a house, whole on each own device.
+            "house_booking",
             // 5737a/b: a Nest invite offered to me (shows on each own device, any answers
             // for all) and the owner's note of an offer made (any own device tells a real
             // answer from a made-up one) — like the Nest's placement above.

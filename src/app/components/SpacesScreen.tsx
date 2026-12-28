@@ -61,8 +61,9 @@ import SpaceEventManagerSection, { HouseEventWindow, type SpaceEventInput } from
 import { houseWebFields } from "./house-event-post";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, DayPlanEntryType } from "@/app/types";
-import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
-import { bookingVisibleTo, bookSlotAsMember, cancelSlotAsMember, takeCounterProposal, submitRequestAsMember, distributeBookingState, requestBookingSyncFrom, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
+import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, loadRequests, updateRequestStatus, updateSlotStatus, updateTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
+import { houseSide, leadsTemplate } from "@/app/lib/booking-devices";
+import { bookingVisibleTo, bookSlotAsMember, cancelSlotAsMember, takeCounterProposal, submitRequestAsMember, deleteBookingTemplate, distributeBookingState, requestBookingSync, subscribeBookingChanged, notifyBookingChanged } from "@/app/lib/booking-sync";
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
@@ -2021,10 +2022,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const submitBookingTemplate = useCallback(() => {
     if (!selectedSpace || !identity || !bookingTitle.trim()) return;
-    addTemplate({
+    const made = addTemplate({
       spaceId: selectedSpace.id,
       title: bookingTitle.trim(),
-      createdBy: identity.deviceId,
+      createdBy: houseMemberId(selectedSpace, identity.deviceId),
       date: bookingDate,
       startTime: bookingStartTime,
       endTime: bookingEndTime,
@@ -2034,7 +2035,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       maxBookingsPerMember: bookingMaxPerMember,
     });
     // Aufgabe 190b: neue Vorlage gefiltert an alle Mitglieder verteilen.
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    distributeBookingState(selectedSpace.id, made.id).catch(() => {});
     // Kein Erfolgs-Toast: die neue Vorlage steht in der Liste.
     setShowBookingWizard(false);
   }, [selectedSpace, identity, bookingTitle, bookingDate, bookingStartTime, bookingEndTime, bookingSlotDuration, bookingSlotFlex, bookingBreakMin, bookingMaxPerMember]);
@@ -2065,14 +2066,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 4882f: auch, wenn ich hier erst Mitglied werde oder eine andere Rolle
   // bekomme — bis dahin kam der Pull nur einmal je Öffnen.
   const myBookingRoleSig = useMemo(() => {
-    const me = identity ? selectedSpace?.members.find(m => m.deviceId === identity.deviceId) : undefined;
+    const me = identity ? selectedSpace?.members.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
     return me ? `${me.role}|${(me.roles ?? []).join(",")}` : "";
   }, [selectedSpace?.members, identity?.deviceId]);
   useEffect(() => {
     if (!selectedSpace || !identity) return;
-    if (selectedSpace.founderId && selectedSpace.founderId !== identity.deviceId) {
-      requestBookingSyncFrom(selectedSpace.founderId, selectedSpace.id, identity.deviceId).catch(() => {});
-    }
+    requestBookingSync(selectedSpace.id, selectedSpace.founderId).catch(() => {});
   }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId, myBookingRoleSig]);
 
   // Aufgabe 189f: beim Öffnen eines Hauses den aktuellen Abwesenheits-Stand beim
@@ -2121,7 +2120,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return subscribeAbsenceChanged(() => {
       const todayStr = todayLocal();
       setMyAbsenceReports(
-        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => houseMyIds(selectedSpace, identity.deviceId).has(a.reportedBy)),
       );
     });
   }, [selectedSpace?.id, identity?.deviceId]);
@@ -2140,7 +2139,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // selbst der Moderator, wird lokal fortgeschrieben + verteilt; sonst
     // optimistisch lokal + Aktion an den Moderator. Quota/Verfügbarkeit prüft
     // bookSlotAsMember; bei Ablehnung korrigiert der nächste Moderator-Sync.
-    bookSlotAsMember(selectedSpace.id, slotPickerTemplate, slotPickerConfirm, identity.deviceId)
+    bookSlotAsMember(selectedSpace.id, slotPickerTemplate, slotPickerConfirm)
       .then((r) => {
         if (r.ok) {
           // Kein Erfolgs-Toast: der Termin steht danach als deiner in der Liste.
@@ -2174,11 +2173,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // und es entsteht kein Duplikat (Aufgabe 190b).
     const rec = addRequest({
       templateId: bookingReqTemplateId,
-      requestedBy: identity.deviceId,
+      requestedBy: houseMemberId(selectedSpace, identity.deviceId),
       preferredTimes: times.length > 0 ? times : undefined,
       message: bookingReqMessage.trim() || undefined,
     });
-    submitRequestAsMember(selectedSpace.id, tmpl, rec, identity.deviceId).catch(() => {});
+    submitRequestAsMember(selectedSpace.id, tmpl, rec).catch(() => {});
     setBookingRequestDone(true);
   }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, selectedSpace]);
 
@@ -2197,14 +2196,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const myTemplateRequests = useMemo(() => {
     const map: Record<string, BookingRequest[]> = {};
     if (!identity) return map;
+    const side = selectedSpace ? houseSide(selectedSpace.id) : null;
     spaceBookingTemplates.forEach(tmpl => {
-      if (tmpl.createdBy === identity.deviceId) {
+      if (leadsTemplate(side, tmpl)) {
         map[tmpl.id] = getRequestsByTemplate(tmpl.id);
       }
     });
     return map;
     // bookingVersion: re-derive nach eingehendem Sync (submit_request → upsertRequest).
-  }, [spaceBookingTemplates, identity, bookingVersion]);
+  }, [spaceBookingTemplates, selectedSpace, identity, bookingVersion]);
 
   const openRequestInbox = useCallback((templateId: string) => {
     setInboxTemplateId(templateId);
@@ -2221,7 +2221,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // genau diese Anfrage abgesagt (`cancelRequestOfSlot`).
     updateRequestStatus(req.id, "accepted", slotId);
     notifyBookingChanged();
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    distributeBookingState(selectedSpace.id, req.templateId).catch(() => {});
     // Kein Erfolgs-Toast: die Anfrage steht in der Inbox jetzt auf „angenommen".
     setAssignState(null);
   }, [selectedSpace, identity]);
@@ -2231,7 +2231,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     updateRequestStatus(req.id, "declined");
     notifyBookingChanged();
     // Kein Erfolgs-Toast: die Anfrage steht jetzt auf „abgelehnt".
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    distributeBookingState(selectedSpace.id, req.templateId).catch(() => {});
   }, [selectedSpace, identity]);
 
   // Gegenvorschlag: Anfrage auf 'counter' mit vorgeschlagenem Slot setzen. Der
@@ -2240,7 +2240,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     updateRequestStatus(req.id, "counter", slotId);
     notifyBookingChanged();
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    distributeBookingState(selectedSpace.id, req.templateId).catch(() => {});
     // Kein Erfolgs-Toast: die Anfrage trägt jetzt den Gegenvorschlag.
     setAssignState(null);
   }, [selectedSpace, identity]);
@@ -2253,7 +2253,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setCancelBooking(null);
     if (!tmpl) return;
     setBookingCardError(null);
-    cancelSlotAsMember(selectedSpace.id, tmpl, target.slotId, identity.deviceId)
+    cancelSlotAsMember(selectedSpace.id, tmpl, target.slotId)
       .then((r) => { if (!r.ok) setBookingCardError({ id: tmpl.id, text: t("spaces.bookingCancelFailed") }); })
       .catch(() => setBookingCardError({ id: tmpl.id, text: t("spaces.bookingCancelFailed") }));
     // Kein Erfolgs-Toast: der Termin ist aus „Deine Buchungen" weg, der Slot wieder frei.
@@ -2262,7 +2262,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const acceptCounterProposal = useCallback((tmpl: BookingTemplate, req: BookingRequest) => {
     if (!selectedSpace || !identity) return;
     setBookingCardError(null);
-    takeCounterProposal(selectedSpace.id, tmpl, req, identity.deviceId)
+    takeCounterProposal(selectedSpace.id, tmpl, req)
       .then((r) => {
         if (r.ok) return;
         setBookingCardError({ id: req.id, text: r.reason === "quota" ? t("spaces.bookingMaxReached") : t("spaces.bookingCounterTakeFailed") });
@@ -2274,13 +2274,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Eigene Anfragen je Vorlage (Mitglied-Sicht), neu abgeleitet nach Sync.
   const myOwnRequests = useMemo(() => {
     const map: Record<string, BookingRequest[]> = {};
-    if (!identity) return map;
+    if (!identity || !selectedSpace) return map;
+    const myIds = houseMyIds(selectedSpace, identity.deviceId);
     for (const r of loadRequests()) {
-      if (r.requestedBy !== identity.deviceId) continue;
+      if (!myIds.has(r.requestedBy)) continue;
       (map[r.templateId] ??= []).push(r);
     }
     return map;
-  }, [identity, bookingVersion, spaceBookingTemplates]);
+  }, [identity, selectedSpace, bookingVersion, spaceBookingTemplates]);
 
   // Wer einen Slot gebucht hat — der Moderator hält die vollen Buchungen.
   const bookerName = useCallback((deviceId: string) => {
@@ -2307,7 +2308,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     notifyBookingChanged();
     // Aufgabe 190b: aktualisierte (gefilterte) Sicht an alle Mitglieder verteilen.
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    distributeBookingState(selectedSpace.id, editTemplateId).catch(() => {});
     setShowEditTemplate(false);
     // Kein Erfolgs-Toast: die Vorlage zeigt die neuen Werte.
     setEditTemplateId(null);
@@ -2315,12 +2316,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const confirmDeleteTemplate = useCallback(() => {
     if (!selectedSpace || !identity || !deleteTemplateId) return;
-    removeTemplate(deleteTemplateId);
-    notifyBookingChanged();
     // Aufgabe 190b: die Löschung propagiert über den Sync — applyIncomingSync
     // ersetzt das Vorlagen-Set des Moderators komplett, so verschwindet die
     // entfernte Vorlage auch in der Sicht aller Mitglieder.
-    distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    // 7170: auf meinen anderen Geräten geht sie mit.
+    deleteBookingTemplate(selectedSpace.id, deleteTemplateId).catch(() => {});
     // Kein Erfolgs-Toast: die Vorlage ist aus der Liste weg.
     setDeleteTemplateId(null);
   }, [selectedSpace, identity, deleteTemplateId]);
@@ -2374,7 +2374,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (selectedSpace && identity) {
       const todayStr = todayLocal();
       setMyAbsenceReports(
-        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => houseMyIds(selectedSpace, identity.deviceId).has(a.reportedBy)),
       );
     } else {
       setMyAbsenceReports([]);
@@ -2416,14 +2416,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ? resolvePeerName(childForReport, absenceLinkedChildren.find(c => c.child_id === childForReport)?.displayName)
       : (ownKnownDisplayName() ?? undefined);
     const record = {
-      memberId: childForReport ?? identity.deviceId,
+      memberId: childForReport ?? houseMemberId(selectedSpace, identity.deviceId),
       spaceId: selectedSpace.id,
       type: absenceType,
       label: absenceType === "other" ? absenceLabel : undefined,
       startDate,
       endDate,
       note: absenceNote || undefined,
-      reportedBy: identity.deviceId,
+      reportedBy: houseMemberId(selectedSpace, identity.deviceId),
       childId: childForReport,
       displayName,
       sickConsentAt: absenceType === "sick" ? new Date().toISOString() : undefined,
@@ -2440,7 +2440,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setAbsenceDone(true);
       const todayStr = todayLocal();
       setMyAbsenceReports(
-        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => houseMyIds(selectedSpace, identity.deviceId).has(a.reportedBy)),
       );
     }).catch(() => {
       setAbsenceError(t("spaces.absenceSaveError"));
@@ -11246,6 +11246,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const myHouseIds = houseMyIds(selectedSpace, identity?.deviceId);
+              const bookingSide = spaceBookingTemplates.length > 0 ? houseSide(selectedSpace.id) : null;
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
               // 187j: Rechte zählen aus JEDER Rolle des Mitglieds (multi-role),
               // nicht nur der Primär-Rolle.
@@ -11520,11 +11521,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <h4 className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingAvailableTitle")}</h4>
                       {spaceBookingTemplates.map(tmpl => {
                         const freeCount = tmpl.slots.filter(s => s.status === "free").length;
-                        const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy === identity.deviceId).length : 0;
+                        const myBookings = identity ? tmpl.slots.filter(s => s.bookedBy && myHouseIds.has(s.bookedBy)).length : 0;
                         const maxPerMember = tmpl.maxBookingsPerMember ?? 1;
                         const quotaReached = myBookings >= maxPerMember;
                         // Moderator-Sicht: eigene Vorlage zeigt die Anfragen-Inbox.
-                        const isModerator = !!identity && tmpl.createdBy === identity.deviceId;
+                        const isModerator = leadsTemplate(bookingSide, tmpl);
                         const tmplRequests = isModerator ? (myTemplateRequests[tmpl.id] ?? []) : [];
                         const pendingReqCount = tmplRequests.filter(r => r.status === "pending").length;
                         return (
@@ -11589,7 +11590,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {!isModerator && myBookings > 0 && (
                               <div className="mt-2 pt-2 border-t border-line space-y-1">
                                 <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t("spaces.bookingMySlotsTitle")}</p>
-                                {tmpl.slots.filter(s => s.bookedBy === identity?.deviceId).map(slot => (
+                                {tmpl.slots.filter(s => s.bookedBy && myHouseIds.has(s.bookedBy)).map(slot => (
                                   <div key={slot.id} className="flex items-center gap-2 text-xs text-fg">
                                     <Check size={12} className="text-accent shrink-0" aria-hidden="true" />
                                     <span className="flex-1">{slot.startTime} – {slot.endTime}</span>
@@ -18217,7 +18218,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <p className="text-xs text-fg-muted mb-2">{t("spaces.bookingSelectSlot")}</p>
                 <div className="max-h-60 overflow-y-auto space-y-1">
                   {/* 4882f: der Moderator sieht, wer gebucht hat; jedes andere Mitglied nur „Gebucht". */}
-                  {(slotPickerTemplate.createdBy === identity?.deviceId ? slotPickerTemplate.slots : filterSlotsForMember(slotPickerTemplate.slots)).map(slot => {
+                  {(leadsTemplate(selectedSpace ? houseSide(selectedSpace.id) : null, slotPickerTemplate) ? slotPickerTemplate.slots : filterSlotsForMember(slotPickerTemplate.slots)).map(slot => {
                     const bookedBy = "bookedBy" in slot && typeof slot.bookedBy === "string" ? slot.bookedBy : undefined;
                     const isFree = slot.status === "free";
                     const isSelected = slotPickerConfirm === slot.id;

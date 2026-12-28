@@ -171,6 +171,7 @@ import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/a
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { sendAllOfOne } from "@/app/lib/line-ready";
 import { handleAbsenceRelay, absenceRelayActor, absenceRelayFromPeer } from "@/app/lib/absence-sync";
+import { isSameHouseMember } from "@/app/lib/house-co-member";
 import { houseRelaySpeaksFor, removeHouseRelaysByAckIds } from "@/app/lib/house-relay-pending";
 import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
 import {
@@ -4326,7 +4327,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onBookingRelay(async (roomId, msg) => {
       if (!cardsReady()) await whenCards();
       const peer = roomTaskSender(roomId);
-      if (!bookingRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(bookingRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!bookingRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(bookingRelayActor(msg), peer) && !isSameHouseMember(msg.spaceId, bookingRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
       // 5932: the handler's verdict — a sender not yet in the member list waits (`not-yet`).
       return handleBookingRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
     });
@@ -4340,7 +4341,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onAbsenceRelay(async (roomId, msg) => {
       if (!cardsReady()) await whenCards();
       const peer = roomTaskSender(roomId);
-      if (!absenceRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(absenceRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!absenceRelayFromPeer(msg, peer) && !houseRelaySpeaksFor(absenceRelayActor(msg), peer) && !isSameHouseMember(msg.spaceId, absenceRelayActor(msg), peer)) return notYetFiled(SENDER_UNPROVEN_WHY);
       // 5932: the handler's verdict — a fresh member's first report waits for the roster (`not-yet`), never a receipt for a refusal.
       return handleAbsenceRelay(msg, ownIdentityForRoom(roomId)?.deviceId ?? null);
     });

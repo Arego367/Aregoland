@@ -229,7 +229,9 @@ fn view(space: Option<&Jv>, all: Option<&Jv>, member_id: Option<&Jv>) -> R<Jv> {
         return Ok(js::or_undef(all.cloned()));
     }
     let all = def(all).ok_or_else(|| type_error("Cannot read properties of undefined (reading 'filter')"))?;
-    Ok(Jv::Arr(filter(list(all, "filter")?, |a| Ok(is(a, "memberId", member_id)? || is(a, "reportedBy", member_id)?))?))
+    // 7170: „mine" is the member's, reported on whichever of their devices.
+    let own = |id: Option<&Jv>| -> R<bool> { Ok(same(id, member_id) || member.map_or(Ok(false), |m| has_device(m, id))?) };
+    Ok(Jv::Arr(filter(list(all, "filter")?, |a| Ok(own(get(Some(a), "memberId")?)? || own(get(Some(a), "reportedBy")?)?))?))
 }
 
 /// `{kind: "sync", spaceId, senderId, absences}`.
@@ -243,14 +245,27 @@ fn sync_message(space_id: Option<&Jv>, sender: Option<&Jv>, absences: Jv) -> Jv 
 }
 
 /// `absenceDistribution(spaceId, space, senderId, today)`: one view per
-/// member with a device id, in member order — `{to, message}`.
+/// device of each member with a device id, in member order (7170: until then
+/// only the device that joined) — `{to, message}`.
 fn distribute(cx: &Context, space_id: Option<&Jv>, space: Option<&Jv>, sender: Option<&Jv>, today: Option<&Jv>) -> R<Vec<Jv>> {
     let all = Jv::Arr(relevant(cx, space_id, today)?);
-    let mut ids = Vec::new();
+    let mut ids: Vec<Jv> = Vec::new();
+    let mut add = |id: Option<&Jv>| {
+        if let Some(Jv::Str(s)) = id {
+            if !s.is_empty() && !ids.iter().any(|x| same(Some(x), id)) {
+                ids.push(Jv::Str(s.clone()));
+            }
+        }
+    };
     for m in members(space)? {
-        if let Some(Jv::Str(id)) = get(Some(&m), "deviceId")? {
-            if !id.is_empty() {
-                ids.push(Jv::Str(id.clone()));
+        let first = get(Some(&m), "deviceId")?;
+        add(first);
+        if !truthy(first) {
+            continue;
+        }
+        if let Some(Jv::Arr(devices)) = opt(get(Some(&m), "memberDevices")?, "devices")? {
+            for d in devices {
+                add(opt(Some(d), "deviceId")?);
             }
         }
     }
