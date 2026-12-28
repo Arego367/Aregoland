@@ -35,27 +35,25 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { dropRefusedSessionToken, getSessionToken } from '@/app/auth/session-token';
+import { CoreCard, actCard, queryCard } from '@/app/lib/core/app-core';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { PUSH_SIG_V2, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
-/**
- * In-Memory-Override: bekannte Kontakt-Geräte-ID → server-aufgelöste lebende
- * Geräte des Verbunds. Flüchtig (nur Laufzeit), bewusst KEIN persistenter Speicher
- * — diese Auflösung ist Presence, kein Kontakt-/Geräte-Verzeichnis.
+/*
+ * 3998g: what is asked how, which status is an answer, what an answer changes
+ * and the memory of it (this session's only, no store) are the core's —
+ * `core/src/cards/app/guardian_targets.rs`, card App part `guardiantargets`,
+ * card 0 0.134.8 „The guardian targets". Here stay the request, the token, the
+ * signature and the event that has lists of people built again.
  */
-const guardianTargetOverrides = new Map<string, string[]>();
-
-/**
- * 726: Familien-Verbund-Gruppen — kanonischer Gruppen-Schlüssel → Geräte-IDs.
- * Dieselbe Server-Antwort wie oben, nur in der Form, die der Personen-Index
- * braucht: „diese Kennungen gehören EINEM Menschen".
- *
- * Ebenfalls FLÜCHTIG. Abgeleitetes Beziehungs-Wissen, kein persistiertes
- * Verzeichnis — dieselbe Entscheidung wie bei der Override-Map.
- */
-const serverVerbuende = new Map<string, string[]>();
+function targetsAsk<T>(q: string, a: Record<string, unknown> = {}): T {
+  return queryCard<T>(CoreCard.App, { guardiantargets: { q, ...a } });
+}
+function targetsAct<T = null>(op: string, a: Record<string, unknown>): T {
+  return actCard<T>(CoreCard.App, { guardiantargets: { op, ...a } });
+}
 
 /**
  * Die zuletzt server-aufgelösten lebenden Verwalter-/Kind-Geräte zu einer bekannten
@@ -64,8 +62,7 @@ const serverVerbuende = new Map<string, string[]>();
  * Verwalter-Kontakt → der Server liefert nie etwas).
  */
 export function getGuardianTargetDeviceIds(contactDeviceId: string): string[] {
-  if (!contactDeviceId) return [];
-  return guardianTargetOverrides.get(contactDeviceId) ?? [];
+  return targetsAsk('of', { contact: contactDeviceId || '' });
 }
 
 /**
@@ -76,11 +73,7 @@ export function getGuardianTargetDeviceIds(contactDeviceId: string): string[] {
  * before every call, it stood as an error in the diagnosis (#21).
  */
 export function mayHaveGuardianTargets(contactDeviceId: string, familyDeviceIds: Iterable<string>): boolean {
-  if (!contactDeviceId) return false;
-  for (const id of familyDeviceIds) if (id === contactDeviceId) return true;
-  if (guardianTargetOverrides.has(contactDeviceId)) return true;
-  for (const group of serverVerbuende.values()) if (group.includes(contactDeviceId)) return true;
-  return false;
+  return targetsAsk('may', { contact: contactDeviceId || '', family: [...familyDeviceIds] });
 }
 
 /**
@@ -88,23 +81,7 @@ export function mayHaveGuardianTargets(contactDeviceId: string, familyDeviceIds:
  * lesend; es gibt keinen Gegenpart, der von außen eine Gruppe hineinlegt.
  */
 export function serverVerbundGroups(): string[][] {
-  return [...serverVerbuende.values()];
-}
-
-/**
- * Eine Server-Antwort als Verbund-Gruppe verbuchen. MODUL-PRIVAT und mit Absicht:
- * das ist die einzige Zeile, die den Beweis-Index füttert, und sie wird nur von
- * {@link resolveGuardianTargets} aus dem Antwort-Körper heraus gerufen. Liefert
- * true, wenn eine NEUE Gruppe dazukam — dann sollten Personen-Listen neu gebaut
- * werden (Event `aregoland-contacts-changed`).
- */
-function noteServerVerbund(ids: readonly string[]): boolean {
-  const clean = [...new Set(ids.filter((id) => typeof id === 'string' && id.length > 0))];
-  if (clean.length < 2) return false; // Einzelgerät → nichts zu falten
-  const key = [...clean].sort().join('\n');
-  if (serverVerbuende.has(key)) return false;
-  serverVerbuende.set(key, clean);
-  return true;
+  return targetsAsk('groups');
 }
 
 /**
@@ -152,56 +129,22 @@ async function resolveOnce(
   publicKeyJwk: JsonWebKey,
 ): Promise<{ answered: boolean; targets: string[] }> {
   const nichts = { answered: false, targets: [] as string[] };
-  if (!deviceId || !contactDeviceId || deviceId === contactDeviceId) return nichts;
   try {
-    // ERST FRAGEN, DANN UNTERSCHREIBEN — und die Reihenfolge ist der Punkt.
-    //
-    // Der Probe-Aufruf geht mit Token hinaus, wenn einer da ist, und sonst ohne.
-    // Unterschrieben wird nur, wenn der Server WIRKLICH geantwortet hat, dass er
-    // den Aufrufer nicht erkennt. Das kostet ohne Token einen Umlauf mehr — und
-    // spart dafür den Fingerabdruck-Touch in genau der Lage, in der er nichts
-    // brächte: kein Netz.
-    //
-    // ⚠️ HIER STAND BIS 1606e `token &&`, UND DAS WAR DER FEHLER (gemessen vom
-    // Tester): ohne Token ging die erste und EINZIGE Anfrage unsigniert hinaus,
-    // der Server antwortete 401, und die Bedingung verhinderte das Nachfassen
-    // genau dann, wenn es gebraucht wurde. Die Auflösung fiel still aus —
-    // gemessen 0 Anruf-Ziele, 0 Verbund-Gruppen —, während der Kommentar darüber
-    // das Gegenteil versprach. Betroffen war jeder Aufruf VOR dem ersten
-    // `auth_ok`: der Start-Effekt und der Anruf-Weg auf einem frisch gekoppelten
-    // Gerät. Vor 1606 wurde immer unterschrieben; die Ersparnis darf den
-    // ehrlichen Weg nicht kosten (**P16**).
-    //
-    // 3359: … and without a token, a key that signs for free (no touch) signs
-    // at once: the unsigned probe could only come back 401, and that 401 stood
-    // as an error in every cold start's diagnose (#15/#20/#21). The probe stays
-    // for a touch key, where it spares the touch when there is no network.
+    // The order is the core's: the token when there is one, a key that signs
+    // for free at once, a passkey first unsigned (no network then costs no
+    // touch) — and one signed follow-up when the server does not know the
+    // caller (401: expired token or restarted server; 400: a server without the
+    // token way). Never after a 403: that is the answer.
     const token = getSessionToken();
-    // 3536j: the Android hardware key signs without a prompt too
-    // (`setUserAuthenticationRequired(false)`, HardwareKeyStore.kt) — counted as
-    // a touch key, every Android start sent the unsigned probe first and got the
-    // 401 before the signed ask (#100, #105, #107, #108). Only a passkey touches.
-    // A locked phone cannot sign at all; the probe would not have helped there
-    // either (its 401 asks for the same signature).
-    const signsFree = !!signingKey && signingKey.keyType !== 'webauthn';
-    let resp = token || !signsFree
-      ? await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null)
-      : null;
-    // 3359: a token-only ask that came back 401 — the server no longer knows it.
-    if (token && resp?.status === 401) dropRefusedSessionToken(token);
-    if ((!token && signsFree) || resp?.status === 401 || resp?.status === 400) {
-      // Der Nachweis trug nicht — genau EINMAL unterschrieben nachfassen. Drei
-      // Lagen, und alle drei sind echt:
-      //   kein Token — das Gerät hatte noch keinen `auth_ok` (frisch gekoppelt,
-      //     nach einem Wipe, Anruf vor dem Handshake).
-      //   401 `caller_unproven` — der Token ist abgelaufen oder der Server hat
-      //     neu gestartet (er hält sie im Speicher), während er hier noch liegt.
-      //   400 — ein Server, der den Token-Weg noch gar nicht kennt. Das ist das
-      //     Zeitfenster eines Ausrollens: die Oberfläche ist schon neu, der
-      //     Signaling-Teil noch nicht.
-      // Ein 403 („diese Beziehung gibt es nicht") kommt hier bewusst NICHT an:
-      // sonst kostete jeder normale Kontakt im Chat einen Fingerabdruck-Touch
-      // für eine Antwort, die ohnehin nein lautet.
+    // 3536j: only a passkey touches; the Android hardware key signs without a prompt.
+    const touch = !signingKey || signingKey.keyType === 'webauthn';
+    const first = targetsAsk<'none' | 'token' | 'probe' | 'sign'>(
+      'first', { me: deviceId || '', contact: contactDeviceId || '', token: !!token, touch });
+    if (first === 'none') return nichts;
+    let resp = first === 'sign' ? null : await askServer(deviceId, contactDeviceId, publicKeyJwk, token, null);
+    const next = targetsAsk<{ refused: boolean; sign: boolean }>('after', { sent: first, status: resp?.status ?? null });
+    if (token && next.refused) dropRefusedSessionToken(token);
+    if (first === 'sign' || next.sign) {
       const timestamp = new Date().toISOString();
       // 2955 (C): the v2 string names this route (see push-wakeup.ts).
       const signature = await signData(signingKey,
@@ -209,41 +152,15 @@ async function resolveOnce(
       resp = await askServer(deviceId, contactDeviceId, publicKeyJwk, null, { signature, timestamp, sig_v: PUSH_SIG_V2 });
     }
     if (!resp) return nichts;                       // kein Umlauf zustande gekommen
-    // 2943 (G MED 3): only a real "no" is an answer (400/401/403/404/410 —
-    // relation unknown, caller refused). 429 and 5xx are a server that did not
-    // decide; counting them as answered pinned the family fold and the
-    // guardian override for the whole session.
-    if (!resp.ok) {
-      if (!isAnswerStatus(resp.status)) return nichts;
-      // 2943 D14: the server said „no such relation" — an override learnt
-      // earlier is stale now and must not keep routing calls.
-      guardianTargetOverrides.delete(contactDeviceId);
-      return { answered: true, targets: [] };
-    }
-    const data = (await resp.json().catch(() => null)) as { targets?: unknown } | null;
-    const targets = Array.isArray(data?.targets)
-      ? data!.targets.filter((id): id is string => typeof id === 'string' && id.length > 0)
-      : [];
-    // 2943 D14: an empty answer drops a stale override as well.
-    if (!targets.length) guardianTargetOverrides.delete(contactDeviceId);
-    if (targets.length) {
-      guardianTargetOverrides.set(contactDeviceId, targets);
-      // 726: die Auflösung ist zugleich der server-autoritative Beweis, dass diese
-      // Geräte-IDs EINE Person sind — als Familien-Verbund-Anker in den Personen-
-      // Index speisen, damit doppelte Verwalter-/Kind-Einträge zu EINER Zeile falten.
-      if (noteServerVerbund([contactDeviceId, ...targets])) {
-        window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
-      }
-    }
-    return { answered: true, targets };
+    const data = resp.ok ? (await resp.json().catch(() => null)) as { targets?: unknown } | null : null;
+    const said = targetsAct<{ answered: boolean; targets: string[]; grouped: boolean }>(
+      'answer', { contact: contactDeviceId, status: resp.status, targets: data?.targets ?? null });
+    // 726: a new family group folds double guardian/child entries into ONE row.
+    if (said.grouped) window.dispatchEvent(new CustomEvent('aregoland-contacts-changed'));
+    return { answered: said.answered, targets: said.targets };
   } catch {
     return nichts;
   }
-}
-
-/** 2943: a status that is the server's decision, not its failure (429/5xx). */
-export function isAnswerStatus(status: number): boolean {
-  return status === 400 || status === 401 || status === 403 || status === 404 || status === 410;
 }
 
 /** Der eine Aufruf — einmal mit Token, im Rückfall einmal unterschrieben. */
@@ -304,33 +221,20 @@ async function askServer(
  * Bewusst NICHT in {@link resolveGuardianTargets} eingebaut: der Anruf-Weg will
  * jedes Mal den frischen Stand, das ist der Sinn der ganzen Schicht.
  */
-const verbundResolvedThisSession = new Set<string>();
-
 export async function resolveFamilyVerbuende(
   deviceId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
   familyDeviceIds: readonly string[],
 ): Promise<void> {
-  if (!deviceId) return;
   for (const id of familyDeviceIds) {
-    if (!id || id === deviceId || verbundResolvedThisSession.has(id)) continue;
+    if (!targetsAsk<boolean>('due', { me: deviceId || '', member: id || '' })) continue;
     const { answered } = await resolveOnce(deviceId, signingKey, id, publicKeyJwk);
-    if (answered) verbundResolvedThisSession.add(id);
+    if (answered) targetsAct('asked', { member: id });
   }
 }
 
 /** Override-Eintrag EINES Kontakts vergessen (Kontakt entfernt). */
 export function clearGuardianTarget(contactDeviceId: string): void {
-  if (contactDeviceId) guardianTargetOverrides.delete(contactDeviceId);
-}
-
-/**
- * Familien-Verbund-Gruppen vergessen. Der Sitzungs-Merker fällt mit. In der App
- * ruft es niemand mehr (2943: das Konto-Reset lädt die App neu, der Merker lebt
- * nur im Speicher) — test seam (2943l).
- */
-export function clearServerVerbuende(): void {
-  serverVerbuende.clear();
-  verbundResolvedThisSession.clear();
+  if (contactDeviceId) targetsAct('forget', { contact: contactDeviceId });
 }

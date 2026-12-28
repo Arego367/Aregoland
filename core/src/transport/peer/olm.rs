@@ -33,13 +33,10 @@ use zeroize::Zeroizing;
 use crate::cards::app::olm_rules::{self as rules, OlmRules};
 use crate::crypto;
 use crate::doors::{families, keys, LocalKey};
-use crate::formats::account;
+use crate::formats::{account, olm_bundle as bundle};
 use crate::jsv::jv::Jv;
 use crate::olm::{Account, Session};
 use crate::store::Store;
-
-/// `FALLBACK_KEY_ROTATION_MS`: a fallback key older than a week is turned over.
-pub const FALLBACK_KEY_ROTATION_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// Why a message did not seal or open (the web's error classes).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,27 +101,12 @@ fn opt(text: Option<&str>) -> Jv {
     text.map_or(Jv::Null, Jv::s)
 }
 
-/// The text `accountSig` signs.
-pub fn canonical_bundle(device_id: &str, registration_id: u32, identity_key: &str, fallback_key: &str) -> String {
-    [device_id, "olm-bundle:v2", &registration_id.to_string(), identity_key, fallback_key].join(":")
-}
-
-/// `verifyPeerBundle`: a v2 bundle of the expected id, with Olm keys, signed
-/// by the identity key that self-certifies the id. Returns its Olm keys.
-pub fn verify_bundle(expected: &str, public_key_jwk: &Value, bundle: &Value) -> Option<(String, String)> {
-    if bundle.get("v") != Some(&json!(2)) || bundle.get("deviceId").and_then(Value::as_str) != Some(expected) {
-        return None;
-    }
-    let sig = bundle.get("accountSig").and_then(Value::as_str)?;
-    let reg = bundle.get("registrationId").and_then(Value::as_u64).filter(|r| *r <= u32::MAX as u64)? as u32;
-    let olm = bundle.get("olm")?;
-    let ik = olm.get("identityKey").and_then(Value::as_str)?;
-    let fk = olm.get("fallbackKey").and_then(Value::as_str)?;
-    let key = account::public_from_jwk(public_key_jwk)?;
-    if !account::key_self_certifies(expected, &key) {
-        return None;
-    }
-    account::verify_any_identity_signature(&key, sig, &canonical_bundle(expected, reg, ik, fk)).then(|| (ik.to_string(), fk.to_string()))
+/// `verifyPeerBundle`: a v2 bundle of the expected id, signed by the identity
+/// key that self-certifies the id (the form: `formats::olm_bundle`).
+fn bundle_proves(expected: &str, public_key_jwk: &Value, b: &Jv) -> bool {
+    let Some(f) = bundle::received(expected, b) else { return false };
+    account::public_from_jwk(public_key_jwk)
+        .is_some_and(|key| account::key_self_certifies(expected, &key) && account::verify_any_identity_signature(&key, &f.account_sig, &f.signed_text()))
 }
 
 impl OlmBook {
@@ -187,7 +169,7 @@ impl OlmBook {
     /// The keys the bundle carries; a fallback key older than a week is turned over first.
     fn public_keys(&mut self, now: f64) -> Result<(String, String, u32)> {
         let l = self.account(now)?;
-        if now - l.fallback_created_at > FALLBACK_KEY_ROTATION_MS {
+        if bundle::fallback_due(l.fallback_created_at, now) {
             l.account.generate_fallback_key();
             l.fallback_created_at = now;
             self.save_account()?;
@@ -203,25 +185,22 @@ impl OlmBook {
     pub fn own_bundle(&mut self, device_id: &str, now: f64, sign: &dyn Fn(&str) -> Option<String>) -> Result<Option<String>> {
         let (ik, fk, reg) = self.public_keys(now)?;
         if let Some(text) = self.read(&keys::AREGOLAND_OLM_BUNDLE)? {
-            if let Ok(b) = serde_json::from_str::<Value>(&text) {
-                let same = b["v"] == 2 && b["deviceId"] == device_id && b["registrationId"] == reg && b["olm"]["identityKey"] == ik.as_str() && b["olm"]["fallbackKey"] == fk.as_str();
-                if same {
-                    return Ok(Some(text));
-                }
+            if Jv::parse(&text).is_some_and(|b| bundle::still_holds(&b, device_id, reg.into(), &ik, &fk)) {
+                return Ok(Some(text));
             }
         }
-        let Some(sig) = sign(&canonical_bundle(device_id, reg, &ik, &fk)) else { return Ok(None) };
-        let bundle = json!({ "v": 2, "deviceId": device_id, "registrationId": reg, "olm": { "identityKey": ik, "fallbackKey": fk }, "accountSig": sig }).to_string();
-        self.write(&keys::AREGOLAND_OLM_BUNDLE, &bundle)?;
-        Ok(Some(bundle))
+        let Some(sig) = sign(&bundle::signed_text(device_id, reg.into(), &ik, &fk)) else { return Ok(None) };
+        let made = json!({ "v": 2, "deviceId": device_id, "registrationId": reg, "olm": { "identityKey": ik, "fallbackKey": fk }, "accountSig": sig }).to_string();
+        self.write(&keys::AREGOLAND_OLM_BUNDLE, &made)?;
+        Ok(Some(made))
     }
 
     /// `verifyAndStoreLearnedBundle`: a peer's bundle checked and kept.
     /// Returns whether it carries Olm keys (it always does once checked).
-    pub fn learn_bundle(&mut self, peer: &str, public_key_jwk: &str, bundle: &str) -> Result<bool> {
+    pub fn learn_bundle(&mut self, peer: &str, public_key_jwk: &str, received: &str) -> Result<bool> {
         let jwk: Value = serde_json::from_str(public_key_jwk).map_err(other)?;
-        let b: Value = serde_json::from_str(bundle).map_err(other)?;
-        if verify_bundle(peer, &jwk, &b).is_none() {
+        let b: Value = serde_json::from_str(received).map_err(other)?;
+        if !bundle_proves(peer, &jwk, &Jv::from_value(&b)) {
             return Ok(false);
         }
         self.write(&families::AREGOLAND_PEER_BUNDLE_.key(peer), &b.to_string())?;

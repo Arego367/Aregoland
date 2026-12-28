@@ -119,8 +119,8 @@ const NOT_LEARNED: PeerBundleLearned = { ok: false, learned: false };
  * against exactly that key, so whoever carries the offer can substitute nothing
  * — the server included.
  *
- * Loads the bundle module lazily, like `space-sync-crypto`: the check needs
- * `canonicalBundleString`, and pulling that chunk for every house that is opened
+ * Loads the bundle store lazily, like `space-sync-crypto`: pulling that chunk
+ * for every house that is opened
  * would pay for a case that mostly does not occur (**P10**).
  */
 export async function learnPeerBundleOffer(
@@ -130,7 +130,6 @@ export async function learnPeerBundleOffer(
   if (!expectedDeviceId || !isPeerBundleOffer(offer)) return NOT_LEARNED;
   try {
     const store = await import("@/app/lib/signal/peer-bundle-store");
-    const { canonicalBundleString } = await import("@/app/lib/signal/key-manager");
     const known = await store.getLearnedBundle(expectedDeviceId);
     const verified = await store.verifyAndStoreLearnedBundle(
       expectedDeviceId, offer.publicKeyJwk, offer.bundle,
@@ -140,10 +139,8 @@ export async function learnPeerBundleOffer(
     // the part the account signature covers, so two offers that compare equal
     // here cannot build different sessions. 3534g: a known bundle from before
     // (v1) is always news against a v2 one.
-    // 5202az: the rule is the core's (`bundleIsNew`, rigged_rules.rs); it asks the signed form when it comes to it.
-    const isNew = houseRoles<boolean>("bundleIsNew", { known: T(known), verified: T(verified) }, {
-      canon: (b: Parameters<typeof canonicalBundleString>[0]) => canonicalBundleString(b),
-    });
+    // 5202az: the rule is the core's (`bundleIsNew`, rigged_rules.rs).
+    const isNew = houseRoles<boolean>("bundleIsNew", { known: T(known), verified: T(verified) });
     return { ok: true, learned: isNew };
   } catch (err) {
     console.warn("[space-bundle] incoming bundle not usable", err);
@@ -218,8 +215,8 @@ export interface SpaceBundleAccepted {
  * Verifies an incoming announcement and stores it. Everything that decides
  * belongs to the frame itself, never to the line it came in on.
  *
- * Loads the bundle module lazily, like `space-sync-crypto` — the check needs
- * `canonicalBundleString`, and pulling that chunk on every house that is opened
+ * Loads the bundle store lazily, like `space-sync-crypto` — pulling that chunk
+ * on every house that is opened
  * would pay for a case that mostly does not occur (**P10**).
  */
 export async function acceptSpaceBundleFrame(

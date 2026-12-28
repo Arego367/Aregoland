@@ -25,15 +25,13 @@ import type { SignalStore } from './signal-store';
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { SIGNAL_META_DB, signalDbName } from './identity-scope';
 import { identityFor } from '@/app/lib/identities/resolver';
-
-/** How often the Olm fallback key — and with it the signed bundle — is renewed. */
-export const FALLBACK_KEY_ROTATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 Tage
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 
 /**
  * The publishable bundle (379e, v2 since 3534g). `accountSig` binds every
  * other field to the device id: the receiver checks (a)
  * fingerprint(publicKeyJwk) === deviceId and (b) accountSig against
- * publicKeyJwk over `canonicalBundleString(...)`.
+ * publicKeyJwk over the text the core names (`bundleText`).
  */
 export interface LocalSignalBundle {
   v: 2;
@@ -43,7 +41,7 @@ export interface LocalSignalBundle {
   registrationId: number;
   /** The Olm keys of this identity (vodozemac, `src/app/lib/olm`). */
   olm: OlmBundlePart;
-  /** Konto-Signatur (signData) über `canonicalBundleString(...)`. */
+  /** Konto-Signatur (signData) über den Text des Kerns (`bundleText`). */
   accountSig: string;
 }
 
@@ -54,15 +52,13 @@ export interface OlmBundlePart {
   fallbackKey: string;
 }
 
-/** What `accountSig` signs: every other field of the bundle. */
-export function canonicalBundleString(b: Omit<LocalSignalBundle, 'accountSig'>): string {
-  return [
-    b.deviceId,
-    'olm-bundle:v2',
-    String(b.registrationId),
-    b.olm.identityKey,
-    b.olm.fallbackKey,
-  ].join(':');
+/**
+ * 3998g: what the bundle's signature covers, whether a stored one still holds
+ * and when the fallback key is renewed are the core's rules, one set for web
+ * and native (`core/src/formats/olm_bundle.rs`, card App part `olm`).
+ */
+function bundleAsk<T>(q: string, a: Record<string, unknown>): T {
+  return queryCard<T>(CoreCard.App, { olm: { q, a: JSON.stringify(a) } });
 }
 
 /** Metadata im IndexedDB: das gecachte, signierte Bundle (über Neustarts hinweg, bis zur Erneuerung). */
@@ -171,7 +167,7 @@ export async function initializeKeyManager(
     // vodozemac keeps the previous fallback key, so a peer on last week's
     // bundle still gets through; one older than that needs a fresh bundle
     // (OlmStaleKeyError).
-    if (now - olmKeys.fallbackCreatedAt > FALLBACK_KEY_ROTATION_MS) {
+    if (bundleAsk<boolean>('fallbackDue', { createdAt: olmKeys.fallbackCreatedAt, now })) {
       try {
         olmKeys = { ...olmKeys, fallbackKey: await olm.rotateOlmFallbackKey(identityId), fallbackCreatedAt: now };
       } catch (err) {
@@ -188,14 +184,9 @@ export async function initializeKeyManager(
   // existing account (`addThisDeviceToEudi`) gives it a NEW device id after
   // the identity store already exists; a bundle cached under the onboarding
   // id (and signed by that id's key) fails every peer's `verifyPeerBundle`.
+  const said = { deviceId, registrationId, identityKey: olmKeys.identityKey, fallbackKey: olmKeys.fallbackKey };
   const cached = meta.bundle;
-  if (
-    cached && !isNewIdentity &&
-    cached.deviceId === deviceId &&
-    cached.registrationId === registrationId &&
-    cached.olm.identityKey === olmKeys.identityKey &&
-    cached.olm.fallbackKey === olmKeys.fallbackKey
-  ) {
+  if (cached && !isNewIdentity && bundleAsk<boolean>('bundleHolds', { stored: cached, ...said })) {
     return { store, registrationId, isNewIdentity, bundle: cached };
   }
 
@@ -210,7 +201,7 @@ export async function initializeKeyManager(
   // der nächste App-Start versucht es erneut.
   let bundle: LocalSignalBundle | null = null;
   try {
-    bundle = { ...unsigned, accountSig: await signData(signingKey, canonicalBundleString(unsigned)) };
+    bundle = { ...unsigned, accountSig: await signData(signingKey, bundleAsk<string>('bundleText', said)) };
   } catch (err) {
     console.warn('[Signal] Bundle-Signatur fehlgeschlagen (kein Live-Bundle):', err);
   }

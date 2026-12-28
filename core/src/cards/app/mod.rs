@@ -126,6 +126,8 @@ pub mod call_log;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod call_targets;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+pub mod guardian_targets;
+#[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod ring_gate;
 #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
 pub mod fan_out;
@@ -205,6 +207,9 @@ pub struct App {
     /// 4930f: the sender-key ask's pacers and limiters (`sender_key_ask.rs`), by instance.
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     pub skask: sender_key_ask::AskGates,
+    /// 3998g: the living devices of guardians and linked children (`guardian_targets.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    pub guardian_targets: guardian_targets::Targets,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -261,6 +266,9 @@ pub enum AppAction {
     /// 4930f: the sender-key ask (`sender_key_ask.rs`).
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Skask(Value),
+    /// 3998g: the living devices of guardians and linked children (`guardian_targets.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Guardiantargets(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -302,6 +310,9 @@ pub enum AppQuery {
     Kp(Value),
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Skask(Value),
+    /// 3998g: the living devices of guardians and linked children (`guardian_targets.rs`).
+    #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+    Guardiantargets(Value),
     /// 4930g: the sender-key stores (`sender_key_store.rs`), questions on the stored texts.
     #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
     Skstore(Value),
@@ -482,6 +493,8 @@ impl ViewModel for App {
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Skask(q) => self.skask.query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppQuery::Guardiantargets(q) => self.guardian_targets.query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Skstore(q) => sender_key_store::query(cx, &q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Skdist(q) => sender_key_dist::query(&q),
@@ -607,6 +620,10 @@ impl ViewModel for App {
         if let AppAction::Skask(a) = &action {
             return self.skask.act(a);
         }
+        #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+        if let AppAction::Guardiantargets(a) = &action {
+            return self.guardian_targets.act(a);
+        }
         let done = match action {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Fsk(a) => serde_json::to_value(self.fsk.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
@@ -626,6 +643,8 @@ impl ViewModel for App {
             AppAction::Olm(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppAction::Skask(_) => unreachable!("answered above"),
+            #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
+            AppAction::Guardiantargets(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

@@ -17,7 +17,7 @@ import { SignalStore, newRegistrationId } from './signal-store';
 import { identityFor } from '@/app/lib/identities/resolver';
 
 export { SignalStore } from './signal-store';
-export { initializeKeyManager, canonicalBundleString } from './key-manager';
+export { initializeKeyManager } from './key-manager';
 export { activeSignalIdentityId } from './identity-scope';
 export type { KeyManagerResult, LocalSignalBundle } from './key-manager';
 export {

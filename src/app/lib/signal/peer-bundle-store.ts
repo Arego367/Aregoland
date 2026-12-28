@@ -21,9 +21,9 @@
  */
 
 import type { LocalSignalBundle } from './key-manager';
-import { canonicalBundleString } from './key-manager';
 import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
+import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 
 const DB_NAME = 'aregoland-signal-peer-bundles';
 const DB_VERSION = 1;
@@ -112,6 +112,8 @@ export async function getLearnedBundle(peerDeviceId: string): Promise<LocalSigna
  *     (self-zertifizierende Arego-ID, Aufgabe 283/325).
  *  2. Es ist ein v2-Bundle (3534g) mit Registrierungs-ID und Olm-Schlüsseln.
  *  3. `accountSig` ist eine gültige Konto-Signatur über alle übrigen Felder.
+ * Die Form (2.) und den unterschriebenen Text (3.) nennt der Kern
+ * (`bundleCheck`, `core/src/formats/olm_bundle.rs`, 3998g) — für Web und native.
  * Erst wenn alles stimmt, ist das Bundle so stark authentifiziert wie früher
  * der server-geprüfte Upload — ohne Server, also auch ohne Server-MITM-Fläche.
  */
@@ -120,21 +122,14 @@ export async function verifyPeerBundle(
   publicKeyJwk: JsonWebKey,
   bundle: LocalSignalBundle,
 ): Promise<boolean> {
-  if (!bundle || typeof bundle !== 'object' || bundle.v !== 2) return false;
-  if (bundle.deviceId !== expectedDeviceId) return false;
-  if (!publicKeyJwk) return false;
-  const { olm, accountSig, registrationId } = bundle;
-  if (typeof accountSig !== 'string' || !Number.isInteger(registrationId)) return false;
-  if (!olm || typeof olm !== 'object' || typeof olm.identityKey !== 'string' || typeof olm.fallbackKey !== 'string') return false;
-  // 1949: the canonical answer to „does this key belong to this id" — a raw
-  // comparison of the derived string reads a format difference as a foreign key.
-  if (!(await isKeySelfCertifying(expectedDeviceId, publicKeyJwk))) return false;
+  if (!bundle || !publicKeyJwk) return false;
   try {
-    return await verifyAnyIdentitySignature(
-      publicKeyJwk,
-      accountSig,
-      canonicalBundleString({ v: 2, deviceId: bundle.deviceId, registrationId, olm: { identityKey: olm.identityKey, fallbackKey: olm.fallbackKey } }),
-    );
+    const signed = queryCard<string | null>(CoreCard.App, { olm: { q: 'bundleCheck', a: JSON.stringify({ expected: expectedDeviceId, bundle }) } });
+    if (signed === null) return false;
+    // 1949: the canonical answer to „does this key belong to this id" — a raw
+    // comparison of the derived string reads a format difference as a foreign key.
+    if (!(await isKeySelfCertifying(expectedDeviceId, publicKeyJwk))) return false;
+    return await verifyAnyIdentitySignature(publicKeyJwk, bundle.accountSig, signed);
   } catch {
     return false;
   }

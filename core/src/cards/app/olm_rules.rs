@@ -44,7 +44,8 @@ use serde_json::{json, Value};
 
 use super::gossip::{bad, to_num, to_str};
 use crate::cards::people::js as pjs;
-use crate::jsv::jv::Jv;
+use crate::formats::olm_bundle as bundle;
+use crate::jsv::jv::{lossy, Jv};
 use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
 
@@ -270,6 +271,7 @@ impl OlmRules {
         let (q, mut m) = Members::tagged(v.clone(), "q", "olm question").map_err(bad)?;
         let a = args(&mut m)?;
         m.done().map_err(bad)?;
+        let own = |k: &str| lossy(&to_str(a.get(k)));
         let out = match q.as_str() {
             "trust" => {
                 trust(a.get("key"), a.get("bundleKey"), a.get("bound"), a.get("firstUse")).to_value()
@@ -285,6 +287,13 @@ impl OlmRules {
             "restarted" => json!(a.get("info").is_some_and(Jv::truthy) && to_num(a.get("before")) > 0.0),
             // `olmUsableFor`: a bundle with Olm keys is enough, else a standing session decides.
             "usable" => json!(if a.get("bundle").is_some_and(Jv::truthy) { "yes" } else { "sessions" }),
+            // 3998g: the signed bundle (`formats::olm_bundle`).
+            "fallbackDue" => json!(bundle::fallback_due(to_num(a.get("createdAt")), to_num(a.get("now")))),
+            "bundleText" => json!(bundle::signed_text(&own("deviceId"), to_num(a.get("registrationId")), &own("identityKey"), &own("fallbackKey"))),
+            "bundleHolds" => json!(a.get("stored").is_some_and(|b| {
+                bundle::still_holds(b, &own("deviceId"), to_num(a.get("registrationId")), &own("identityKey"), &own("fallbackKey"))
+            })),
+            "bundleCheck" => json!(a.get("bundle").and_then(|b| bundle::received(&own("expected"), b)).map(|f| f.signed_text())),
             "kept" => json!(SESSIONS_KEPT as u64),
             "keepMs" => json!(PEER_NEW_SESSION_KEEP_MS as u64),
             "cut" => cut(to_num(a.get("count")), to_num(a.get("now"))),

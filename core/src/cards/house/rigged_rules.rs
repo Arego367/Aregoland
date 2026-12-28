@@ -15,9 +15,7 @@
 //!   (`siteHouseWideNodes`).
 //! * **Is a verified bundle news** (`space-bundle-exchange.ts`, 3534g): when
 //!   none was known, the known one is not v2, its signed form differs or its
-//!   account signature does; the signed forms are asked of the web
-//!   (`canon`, `canonicalBundleString`) only when it comes to them
-//!   (`bundleIsNew`).
+//!   account signature does (`formats::olm_bundle`; `bundleIsNew`).
 //! * **The role a farewell bumps the version as** (`space-farewell.ts`): the
 //!   own row's role, `guest` when the row has none (`farewellRoleOf`).
 //!
@@ -26,10 +24,10 @@
 
 use super::js;
 use super::roles::{Run, S};
-use super::sync::ask::arg_text;
 use super::sync::members::{self, dot, elements, length, opt, same, truthy};
 use crate::cards::cooking::jsx::Lit;
 use crate::cards::people::js::type_err;
+use crate::formats::olm_bundle::Fields;
 use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 
@@ -102,13 +100,12 @@ fn house_wide(nodes: Option<&Jv>) -> S<Jv> {
 }
 
 /// `!known || known.v !== 2 || canon(known) !== canon(verified) || known.accountSig !== verified.accountSig`.
-fn bundle_is_new(r: &mut Run, known: Option<&Jv>, verified: Option<&Jv>) -> S<Jv> {
+fn bundle_is_new(known: Option<&Jv>, verified: Option<&Jv>) -> S<Jv> {
     if !truthy(known) || !same(dot(known, "v")?.as_ref(), Some(&Jv::Num(2.0))) {
         return Ok(Jv::Bool(true));
     }
-    let a = r.step("canon", vec![arg_text(known)])?;
-    let b = r.step("canon", vec![arg_text(verified)])?;
-    if !a.strict_eq(&b) {
+    let signed = |b: Option<&Jv>| b.and_then(Fields::of).map(|f| f.signed_text());
+    if signed(known) != signed(verified) {
         return Ok(Jv::Bool(true));
     }
     Ok(Jv::Bool(!same(dot(known, "accountSig")?.as_ref(), dot(verified, "accountSig")?.as_ref())))
@@ -124,7 +121,7 @@ fn farewell_role(list: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
     Ok(js::s("guest"))
 }
 
-pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
+pub(super) fn run(_: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     Ok(Some(match op {
         "ownClusterIds" => {
@@ -138,7 +135,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "siteHouseWideNodes" => house_wide(a("nodes")?.as_ref())?,
         "bundleIsNew" => {
             let (known, verified) = (a("known")?, a("verified")?);
-            bundle_is_new(r, known.as_ref(), verified.as_ref())?
+            bundle_is_new(known.as_ref(), verified.as_ref())?
         }
         "farewellRoleOf" => {
             let (list, me) = (a("members")?, a("myDeviceId")?);
