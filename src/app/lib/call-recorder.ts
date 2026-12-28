@@ -18,6 +18,8 @@ const MIME_TYPE = typeof MediaRecorder !== 'undefined'
     ? 'video/webm'
     : 'video/mp4'
   : 'video/webm';
+/** Firefox writes nothing and never ends when the type names a picture codec and there is no picture. */
+const SOUND_ONLY_TYPE = MIME_TYPE.split(';')[0];
 
 /** The longer side of the recorded picture; its shape is that of the first picture there is. */
 const LONG_SIDE = 1280;
@@ -193,6 +195,7 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
   };
   follow(remote);
 
+  const type = withPicture ? MIME_TYPE : SOUND_ONLY_TYPE;
   const chunks: Blob[] = [];
   let recorder: MediaRecorder | null = null;
   let picture: ReturnType<typeof drawnTrack> | null = null;
@@ -204,7 +207,7 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
     const shape = withPicture ? await shapeOf(livePicture(current)) : null;
     if (stopped) return;
     if (shape) picture = drawnTrack(shape[0], shape[1], () => livePicture(current));
-    recorder = new MediaRecorder(new MediaStream([...mix.stream.getAudioTracks(), ...(picture ? [picture.track] : [])]), { mimeType: MIME_TYPE });
+    recorder = new MediaRecorder(new MediaStream([...mix.stream.getAudioTracks(), ...(picture ? [picture.track] : [])]), { mimeType: type });
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     recorder.onerror = failed;
     // It can end by itself: the length counts to here, not to the later `stop`.
@@ -230,8 +233,8 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
         void ctx.close();
       }
       if (!chunks.length) return null;
-      const file = new Blob(chunks, { type: MIME_TYPE });
-      return MIME_TYPE.includes('mp4') ? mendedMp4(file, (endedAt - startedAt) / 1000) : file;
+      const file = new Blob(chunks, { type });
+      return type.includes('mp4') ? mendedMp4(file, (endedAt - startedAt) / 1000) : file;
     },
   };
 }

@@ -272,6 +272,13 @@ if [[ "${build_linux}" == true ]]; then
     # only — the patch's own trace text is in the library.
     strings -n 6 "${wk}" | grep AREGOLAND-ONE-CLOCK >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch one-clock nicht (ohne ihn hat ein in der Linux-App aufgenommener Videoanruf kein Bild; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    # 7131: without our whole-recording patch a recording is now and then empty or
+    # lacks its end, without main-dispose the page can freeze when one ends — each
+    # patch's own trace text is in the library.
+    strings -n 6 "${wk}" | grep AREGOLAND-WHOLE-RECORDING >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch whole-recording nicht (ohne ihn ist eine in der Linux-App gemachte Aufnahme manchmal leer oder ohne Ende; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    strings -n 6 "${wk}" | grep AREGOLAND-MAIN-DISPOSE >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch main-dispose nicht (ohne ihn kann die Seite einfrieren, wenn eine Aufnahme endet; Cache von linux-webkit/build-webkit.sh zu alt?)"
     # 7125: with Ubuntu's own PulseAudio plugin a sound that ends while it starts
     # can end the page; ours carries this name (desktop/linux-pulse/build-pulse.sh).
     strings -n 6 "${root}/usr/lib/gstreamer-1.0/libgstpulseaudio.so" | grep AREGOLAND-PULSE-RACES >/dev/null \

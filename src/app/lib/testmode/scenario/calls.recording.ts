@@ -8,10 +8,11 @@ import { loadCallPiece, pollFor, HOUSE_CALL_WAIT_MS } from '@/app/lib/testmode/s
  * 7069 (card 4 4.61, 4.133): the file of a recorded video call shows every
  * camera the other side turned on while it ran (call-recording-check.ts).
  * 7126: who agreed sees the recording and can end it (recording-sign-check.ts).
+ * 7131: many recordings in a row, none empty or without its end (recording-whole-check.ts).
  */
 export default scenarioOf({
   id: 'calls.recording',
-  timeoutMs: 240_000,
+  timeoutMs: 330_000,
   async run(ctx) {
     const { calls } = getTestBridge();
     const check = await import('@/app/lib/testmode/call-recording-check');
@@ -24,6 +25,7 @@ export default scenarioOf({
         return piece;
       });
       await ctx.step('sign', async () => (await import('@/app/lib/testmode/recording-sign-check')).checkRecordingSign(ctx.signal));
+      await ctx.step('many', async () => (await import('@/app/lib/testmode/recording-whole-check')).checkManyRecordings(ctx.signal));
       const file = await ctx.step('record', () => check.recordChangingCall(CallManager, ctx.signal));
       // WebKitGTK stamps picture and sound with two clocks, so its recorder never puts a picture beside sound.
       if (isLinuxWebKit(navigator.userAgent)) ctx.skip('played', 'the Linux app records no picture beside sound');
