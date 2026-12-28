@@ -143,13 +143,17 @@
 # waits for the main thread instead, with the lock still held: the same standstill.
 #
 # `window-view` (6842): whoever shared ONE window did not see it in their own big view; the
-# others did. Two causes, both measured 28.12 with the app's own library, a real
+# others did. Three causes, all measured 28.12 with the app's own library, a real
 # getDisplayMedia and GNOME's mutter 46.2. One: a window that stands still sends one picture
 # only, and the app's view comes after it: empty until the window changes. Now PipeWire's
 # source sends the last picture again twice a second (`keepalive-time`). Two: a window comes
 # as BGRA with everything around it transparent (a whole screen as BGRx), so the page's own
 # colour stood there; the encoder drops the transparency, the others saw black. Now a shared
-# picture goes on under the format without it. Both tried with a preloaded stand-in.
+# picture goes on under the format without it, in the caps and in the buffer's own note: with
+# the caps alone (`window-view`, never built) the encoder sent black. Three: GNOME also sends
+# notes without a picture for a window (size 0, the pointer moved); a view that got one first
+# broke on it and stayed empty for good. Now the last picture goes on in its place. All tried
+# with a preloaded stand-in, on the test VM too: 5 of 5 showed the window, 0 of 3 without.
 #
 # `safe-stats` (7156): reading a call's figures (getStats) now and then ended the web process,
 # and with it the call. Two causes, both caught 28.12 in the app's own library.
@@ -172,14 +176,16 @@
 set -euo pipefail
 
 CACHE="${WEBKIT_CACHE:-/mnt/HC_Volume_106260231/cache/webkit-webrtc}"
-JOBS="${WEBKIT_JOBS:-6}" # 15 GB RAM: the big links need ~2 GB each
+# 15 GB RAM: the big links need ~2 GB each. Six at once took 12 GB; with an app build beside
+# them the computer ran out and the whole build was killed (28.12.2026, after 1 h 45 min).
+JOBS="${WEBKIT_JOBS:-5}"
 ARCH_DIR="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
 log() { printf '[webkit-webrtc] %s\n' "$*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose window-view safe-stats'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose window-view-2 safe-stats'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -1013,7 +1019,7 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-window.log" 
          ASSERT(gst_device_has_classes(m_device->device(), GST_ELEMENT_FACTORY_KLASS_SRC));
 --- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.cpp
 +++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.cpp
-@@ -55,8 +55,45 @@
+@@ -55,8 +55,69 @@
      initializeVideoCapturerDebugCategory();
  }
  
@@ -1027,38 +1033,80 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-window.log" 
 +    if (!caps || !gst_video_info_from_caps(&info, caps))
 +        return WTF::move(sample);
 +
-+    const char* opaqueFormat = nullptr;
++    GstVideoFormat opaqueFormat = GST_VIDEO_FORMAT_UNKNOWN;
 +    switch (GST_VIDEO_INFO_FORMAT(&info)) {
 +    case GST_VIDEO_FORMAT_BGRA:
-+        opaqueFormat = "BGRx";
++        opaqueFormat = GST_VIDEO_FORMAT_BGRx;
 +        break;
 +    case GST_VIDEO_FORMAT_RGBA:
-+        opaqueFormat = "RGBx";
++        opaqueFormat = GST_VIDEO_FORMAT_RGBx;
 +        break;
 +    case GST_VIDEO_FORMAT_ARGB:
-+        opaqueFormat = "xRGB";
++        opaqueFormat = GST_VIDEO_FORMAT_xRGB;
 +        break;
 +    case GST_VIDEO_FORMAT_ABGR:
-+        opaqueFormat = "xBGR";
++        opaqueFormat = GST_VIDEO_FORMAT_xBGR;
 +        break;
 +    default:
 +        return WTF::move(sample);
 +    }
 +
-+    GST_TRACE("AREGOLAND-WINDOW-VIEW: transparency dropped, now %s", opaqueFormat);
++    GST_TRACE("AREGOLAND-WINDOW-VIEW: transparency dropped, now %s", gst_video_format_to_string(opaqueFormat));
 +    auto opaqueCaps = adoptGRef(gst_caps_copy(caps));
-+    gst_caps_set_simple(opaqueCaps.get(), "format", G_TYPE_STRING, opaqueFormat, nullptr);
-+    return adoptGRef(gst_sample_new(gst_sample_get_buffer(sample.get()), opaqueCaps.get(), gst_sample_get_segment(sample.get()), nullptr));
++    gst_caps_set_simple(opaqueCaps.get(), "format", G_TYPE_STRING, gst_video_format_to_string(opaqueFormat), nullptr);
++    // The buffer names its format a second time. Left as it was, no one could open the picture
++    // any more and the encoder sent black. The copy shares the memory and holds the original.
++    auto* original = gst_sample_get_buffer(sample.get());
++    auto buffer = adoptGRef(gst_buffer_copy(original));
++    gst_buffer_add_parent_buffer_meta(buffer.get(), original);
++    if (auto* videoMeta = gst_buffer_get_video_meta(buffer.get()))
++        videoMeta->format = opaqueFormat;
++    return adoptGRef(gst_sample_new(buffer.get(), opaqueCaps.get(), gst_sample_get_segment(sample.get()), nullptr));
 +}
 +
  void GStreamerVideoCapturer::handleSample(GRefPtr<GstSample>&& sample)
  {
-+    if (isCapturingDisplay())
-+        sample = withoutTransparency(WTF::move(sample));
++    if (isCapturingDisplay()) {
++        // Aregoland 6842: a desktop also sends notes without a picture (GNOME for a window, when
++        // only the pointer moves). A view that got one first broke on it and stayed empty for
++        // good. Nothing changed then: the last picture goes on in its place.
++        auto* incoming = gst_sample_get_buffer(sample.get());
++        if (incoming && gst_buffer_get_size(incoming)) {
++            sample = withoutTransparency(WTF::move(sample));
++            m_lastPicture = sample;
++        } else {
++            if (!m_lastPicture)
++                return;
++            auto* lastBuffer = gst_sample_get_buffer(m_lastPicture.get());
++            auto again = adoptGRef(gst_buffer_copy(lastBuffer));
++            gst_buffer_add_parent_buffer_meta(again.get(), lastBuffer);
++            GST_BUFFER_PTS(again.get()) = incoming ? GST_BUFFER_PTS(incoming) : GST_CLOCK_TIME_NONE;
++            GST_BUFFER_DTS(again.get()) = incoming ? GST_BUFFER_DTS(incoming) : GST_CLOCK_TIME_NONE;
++            sample = adoptGRef(gst_sample_new(again.get(), gst_sample_get_caps(m_lastPicture.get()), gst_sample_get_segment(sample.get()), nullptr));
++        }
++    }
 +
      VideoFrameTimeMetadata metadata;
      metadata.captureTime = MonotonicTime::now().secondsSinceEpoch();
  
+@@ -104,6 +165,7 @@
+ void GStreamerVideoCapturer::tearDown(bool disconnectSignals)
+ {
+     GStreamerCapturer::tearDown(disconnectSignals);
++    m_lastPicture = nullptr; // holds one of the desktop's own buffers
+     if (disconnectSignals)
+         m_videoSrcMIMETypeFilter = nullptr;
+ }
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.h
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.h
+@@ -58,6 +58,7 @@
+     bool isCapturingDisplay() const;
+ 
+     GRefPtr<GstElement> m_videoSrcMIMETypeFilter;
++    GRefPtr<GstSample> m_lastPicture; // Aregoland 6842, only of a shared screen or window
+ 
+     std::pair<GStreamerCapturer::SinkSignalsHolder, SinkVideoFrameCallback> m_sinkVideoFrameCallback;
+     IntSize m_size;
 PATCH
 log "patched (window-view)"
 
