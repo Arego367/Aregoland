@@ -516,6 +516,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.delete-offers", "house", &[], &["6.74", "10.7"], &["admin", "authorised", "founder", "founder-second", "second", "room", "trash"], None),
     row("house.folder-ticks", "house", &[], &["6.74", "10.7"], &["none", "delete", "upload", "mark"], None),
     row("house.delete-readers", "house", &[], &["6.74", "10.7"], &["sent", "snapshot", "kept", "old"], None),
+    // 6575ao: the index of a house's cloud — the newest state counts, houses stay apart, only signed records of a member are taken, a late folder, a signed deletion, catching up; made-up houses, nothing sent.
+    row("house.cloud-index", "house", &[], &["10.53"], &["newest", "apart", "signed", "maker", "waits", "deleted", "caught-up"], None),
     // 7107: the access to a house's storage lies on every device of the founder and the managers, goes when the right or the device goes, and accepting a delete request works on a second device.
     row("house.storage-access", "house", &[], &["6.74", "10.7"], &["holders", "taken", "founder-second", "manager-second", "withdrawn", "member", "claimed"], None),
     // 7012: a house cleared from this device leaves nothing in any store that keeps something per house, another house keeps all; what older versions left goes at start.
@@ -576,7 +578,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4896 (card 10 10.7, 10.66): the Haus file to a member's own cloud — the copy sealed for the member only, the size limit, no stranger's carried copy taken, and the door my Nest hands a member who holds no card of it; local only.
     row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "keeps", "gate", "door"], None),
     // 6575x: the outbox of a house file for a member — answers, chunks, full, house gone.
-    row("media.member-outbox", "media", &[], &["10.51"], &["offer", "answers", "again", "chunks", "full", "house", "own-devices"], None),
+    row("media.member-outbox", "media", &[], &["10.51", "10.53"], &["offer", "answers", "again", "chunks", "full", "house", "own-devices"], None),
     // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.

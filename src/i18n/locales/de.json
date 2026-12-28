@@ -12462,6 +12462,18 @@
             "old": "Alte Einträge gehen, wer später entscheiden darf, bekommt sie wieder"
           }
         },
+        "cloud-index": {
+          "title": "Haus-Wolke: Was in der Liste der Dateien gilt",
+          "steps": {
+            "newest": "Der neueste Stand einer Datei gilt",
+            "apart": "Ein Haus ändert und löscht nichts in einem anderen",
+            "signed": "Nur Unterschriebenes von Mitgliedern des Hauses kommt an",
+            "maker": "Niemand legt eine Datei unter fremdem Namen an",
+            "waits": "Eine Datei wartet auf ihren Ordner",
+            "deleted": "Gelöschtes bleibt gelöscht, aber nur mit Unterschrift",
+            "caught-up": "Wer nachholt, bekommt dieses Haus und kein anderes"
+          }
+        },
         "storage-access": {
           "title": "Haus-Wolke: Speicherzugang auf jedem eigenen Gerät",
           "steps": {
