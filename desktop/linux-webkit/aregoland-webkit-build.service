@@ -11,10 +11,10 @@ Type=oneshot
 # The build itself runs as the cache's owner, never as root.
 User=build-check
 Group=build-check
-# Root only copies the two scripts from the checkout (which build-check cannot
-# read) into the cache, so the repo file stays the one truth. `-`: when the
-# checkout does not have them yet, the copy already in the cache runs.
-ExecStartPre=-+/usr/bin/install -o build-check -g build-check -m 0755 -D -t /mnt/HC_Volume_106260231/cache/webkit-webrtc/bin /root/Aregoland/desktop/linux-webkit/build-webkit.sh /root/Aregoland/desktop/linux-webkit/probe-webrtc.py
+# Root only fetches main and copies the two scripts from it (build-check cannot
+# read the checkout) into the cache, so main stays the one truth (7160). `-`:
+# when main cannot be reached, the copy already in the cache runs.
+ExecStartPre=-+/usr/local/sbin/cc-action webkit-skripte
 ExecStart=/bin/bash /mnt/HC_Volume_106260231/cache/webkit-webrtc/bin/build-webkit.sh
 # Takes hours; no time limit (Aras 3381w: a limit kills runs that only need longer).
 TimeoutStartSec=infinity
