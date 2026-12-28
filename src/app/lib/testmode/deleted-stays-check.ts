@@ -1,6 +1,6 @@
 /**
  * 7137 (card 4 4.49), run by `chat.deleted-stays`: the chat mirror's receiving side
- * and its deletion notes on this device, over two made-up conversations with nonce
+ * and its deletion notes on this device, over three made-up conversations with nonce
  * ids. What an own device or the Nest hands over is given to the pot by hand. The
  * notes it makes travel like any other and name made-up ids only; the
  * conversations are cleared at the end.
@@ -8,7 +8,7 @@
 import { deriveRoomId } from '@/app/auth/share';
 import { loadIdentity } from '@/app/auth/identity';
 import { chatMirrorPot, mirrorRoomOf } from '@/app/lib/chat-mirror-sync';
-import { clearChatEverywhere, correctChatMessage, deleteChatMessages } from '@/app/lib/chat-removals';
+import { clearChatEverywhere, correctChatMessage, deleteChatMessages, pruneRemovedMessages } from '@/app/lib/chat-removals';
 import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit } from '@/app/lib/chat-signals-receive';
 import { clearHistory, loadHistory, saveHistory, type StoredMessage } from '@/app/lib/chats';
 import { exportTombstones } from '@/app/lib/device-sync-tombstones';
@@ -30,6 +30,7 @@ export function deletedStaysRun(nonce: string): DeletedStaysRun {
   if (!me) throw new Error('this device has no identity');
   const room = mirrorRoomOf(deriveRoomId(me, `testlauf-${nonce}-b`));
   const other = mirrorRoomOf(deriveRoomId(me, `testlauf-${nonce}-c`));
+  const third = mirrorRoomOf(deriveRoomId(me, `testlauf-${nonce}-d`));
   const base = Date.now() - 60_000;
   const message = (name: string, sender: 'me' | 'them' = 'them', at = base): StoredMessage => ({
     id: `testlauf-${nonce}-${name}`, text: `Testlauf ${name}`, sender, timestamp: '08:00', at, status: 'delivered', type: 'text',
@@ -38,7 +39,7 @@ export function deletedStaysRun(nonce: string): DeletedStaysRun {
     if (!saveHistory(where, [...loadHistory(where), ...list], { mirror: false }).holds(list[list.length - 1].id)) throw new Error('the made-up conversation was not stored');
   };
   /** As an own device or the Nest hands it over. */
-  const arrives = (m: StoredMessage) => Promise.resolve(chatMirrorPot.applyUpsert({ roomId: room, message: m }, { live: false }));
+  const arrives = (m: StoredMessage, where = room) => Promise.resolve(chatMirrorPot.applyUpsert({ roomId: where, message: m }, { live: false }));
   const text = (m: StoredMessage, where = room) => loadHistory(where).find((x) => x.id === m.id)?.text ?? null;
   const notes = () => Object.keys(exportTombstones([POT])[POT] ?? {});
   /** What a new own device gets: the entry as it stands, or its deletion note. */
@@ -107,21 +108,38 @@ export function deletedStaysRun(nonce: string): DeletedStaysRun {
       if (text(seen) !== null || text(lost) !== null) throw new Error('a message of the deleted chat came back');
       if (text(next) === null) throw new Error('a message after the deletion was turned away');
       clearHistory(room);
-      // The contact's deletion is taken late: the message after it is here already.
+      // The contact's deletion is taken late: the message after it is here already. A chat of
+      // its own: the deletion above was made just now and covers earlier calls.
       const old = message('old', 'me', base + 2000);
       const after = message('after', 'them', base + 3000);
-      store(room, old, after);
-      const out = applyIncomingChatClear(room, { upTo: base + 2000, last: old.id });
-      if (out.verdict.filed !== 'yes' || text(old) !== null) throw new Error('the contact deleted the chat and the message still stands');
-      if (text(after) === null || notes().includes(after.id)) throw new Error('a message after the deletion went with it');
-      await arrives(old);
-      if (text(old) !== null) throw new Error('a message the contact deleted came back');
+      store(third, old, after);
+      // Two calls before it (each side has its own line, so by time) and one that ended after it.
+      const deletedAt = base + 10_000;
+      const call = (name: string, began: number, seconds: number | null): StoredMessage => ({
+        id: `call-${began}-${name}`, text: '', sender: 'them', timestamp: '08:00', status: 'sent', type: 'call',
+        callMediaType: 'audio', callDirection: seconds === null ? 'missed' : 'incoming', callDurationSeconds: seconds,
+      });
+      const missed = call('missed', base + 1000, null);
+      const ended = call('ended', base + 4000, 2);
+      const running = call('running', base + 5000, 20);
+      store(third, missed, ended, running);
+      const out = applyIncomingChatClear(third, { upTo: base + 2000, last: old.id, at: deletedAt });
+      if (text(missed, third) !== null || text(ended, third) !== null) throw new Error('a call before the deletion still stands');
+      if (text(running, third) === null) throw new Error('a call after the deletion went with it');
+      if (!notes().some((n) => n.startsWith('clear|') && n.endsWith(`|${base + 2000}|${deletedAt}`))) throw new Error('the own devices are not told of the deletion');
+      // The next full state sweeps by the notes again: the newer lines stay.
+      pruneRemovedMessages();
+      if (text(running, third) === null || text(after, third) === null) throw new Error('a later sweep took what came after the deletion');
+      if (out.verdict.filed !== 'yes' || text(old, third) !== null) throw new Error('the contact deleted the chat and the message still stands');
+      if (text(after, third) === null || notes().includes(after.id)) throw new Error('a message after the deletion went with it');
+      await arrives(old, third);
+      if (text(old, third) !== null) throw new Error('a message the contact deleted came back');
       // A moment in the future deletes nothing that is still to come.
-      applyIncomingChatClear(room, { upTo: Date.now() + 86_400_000 });
+      applyIncomingChatClear(third, { upTo: Date.now() + 86_400_000, at: Date.now() + 86_400_000 });
       const later = message('later', 'them', Date.now() + 1000);
-      await arrives(later);
-      if (text(later) === null) throw new Error('the contact deleted a message ahead of time');
-      clearHistory(room);
+      await arrives(later, third);
+      if (text(later, third) === null) throw new Error('the contact deleted a message ahead of time');
+      clearHistory(third);
     },
     async foreign() {
       // One id in two conversations: deleting it in one leaves the other, here and on the own devices.
@@ -136,6 +154,7 @@ export function deletedStaysRun(nonce: string): DeletedStaysRun {
     done() {
       clearHistory(room);
       clearHistory(other);
+      clearHistory(third);
     },
   };
 }

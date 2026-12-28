@@ -68,6 +68,9 @@ pub struct Mark {
     pub room: String,
     /// Everything up to this moment (ms).
     pub up_to: Option<f64>,
+    /// Call lines up to this moment (ms): when the chat was deleted. Each side
+    /// writes its own line, so they cannot be told by the newest message.
+    pub calls_up_to: Option<f64>,
     /// This message, when the other side wrote it.
     pub id: Option<String>,
 }
@@ -277,13 +280,18 @@ fn rooms(cx: &Context) -> Vec<String> {
 }
 
 /// The moment a message stands for: its `at`, else the send time its id is
-/// (own ids are `Date.now()` as text), else 0 — a message without a moment is
+/// (own ids are `Date.now()` as text), for a call line its end (the time in its id
+/// `call-<ms>-<random>`, `call_log.rs`, and how long it lasted), else 0 — a message without a moment is
 /// older than every mark.
 fn moment(m: &Jv) -> f64 {
     if let Some(at) = js::num_of(m.get("at")).filter(|n| n.is_finite()) {
         return at;
     }
     let id = js::as_str(m.get("id")).map(crate::jsv::jv::lossy).unwrap_or_default();
+    if let Some(t) = id.strip_prefix("call-").and_then(|r| r.split('-').next()).and_then(|t| t.parse::<u64>().ok()) {
+        let lasted = js::num_of(m.get("callDurationSeconds")).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(0.0);
+        return t as f64 + lasted * 1000.0;
+    }
     if id.len() == 13 && id.bytes().all(|b| b.is_ascii_digit()) { id.parse().unwrap_or(0.0) } else { 0.0 }
 }
 
@@ -294,9 +302,10 @@ fn edited_at(m: &Jv) -> f64 {
 
 fn covered(m: &Jv, ids: &[String], marks: &[&Mark]) -> bool {
     let id = m.get("id");
+    let call = js::is_text(m.get("type"), "call");
     ids.iter().any(|x| js::is_text(id, x))
         || marks.iter().any(|k| {
-            k.up_to.is_some_and(|t| moment(m) <= t)
+            (if call { k.calls_up_to.or(k.up_to) } else { k.up_to }).is_some_and(|t| moment(m) <= t)
                 || k.id.as_deref().is_some_and(|x| js::is_text(id, x) && !js::is_text(m.get("sender"), "me"))
         })
 }

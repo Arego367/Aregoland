@@ -1813,6 +1813,7 @@ export interface ChatClearMessage {
   /** 7137: how far it reaches — see {@link ChatClearReach}. Missing from an app before 7137. */
   upTo?: number;
   last?: string;
+  at?: number;
   _ob?: string;
 }
 
@@ -1820,16 +1821,17 @@ export interface ChatClearMessage {
  * 7137: how far a „delete for both" of a chat reaches: the newest message its
  * sender held (`last`, an id both sides know) and that message's moment
  * (`upTo`, ms). A device that takes the signal late — after a newer message —
- * keeps what came after it.
+ * keeps what came after it. `at` is when it was deleted (ms): call lines are
+ * each side's own, so they go by that.
  */
-export interface ChatClearReach { upTo: number; last?: string }
+export interface ChatClearReach { upTo: number; last?: string; at: number }
 
 /** The reach a clear names; null from an app before 7137 (its body need not even be JSON). */
 function chatClearReachOf(text: string): ChatClearReach | null {
   try {
     const p = JSON.parse(text) as ChatClearMessage | null;
     if (typeof p?.upTo !== 'number' || !Number.isFinite(p.upTo)) return null;
-    return { upTo: p.upTo, ...(typeof p.last === 'string' && p.last ? { last: p.last } : {}) };
+    return { upTo: p.upTo, at: typeof p.at === 'number' && Number.isFinite(p.at) ? p.at : p.upTo, ...(typeof p.last === 'string' && p.last ? { last: p.last } : {}) };
   } catch { return null; }
 }
 

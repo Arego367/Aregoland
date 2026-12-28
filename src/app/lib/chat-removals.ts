@@ -17,8 +17,9 @@
  *   does not hold (yet). Bound to that conversation and to the OTHER side's
  *   messages: a contact knows the ids of my messages to it and must not delete
  *   them on a device by naming one where it is missing.
- * - `clear|<room>|<identity>|<moment>` — the whole chat was deleted for both: all
- *   of it up to that moment (the contact names it, `ChatClearReach`), also what this device no longer held. The ids it
+ * - `clear|<room>|<identity>|<moment>|<deleted at>` — the whole chat was deleted
+ *   for both: all messages up to that moment and all call lines up to the
+ *   deletion (the contact names both, `ChatClearReach`), also what this device no longer held. The ids it
  *   did hold are noted beside it without a packet each.
  *
  * „Nur lokal löschen" of a chat writes none: it says „auf diesem Gerät".
@@ -52,7 +53,7 @@ export function isMarkId(id: string): boolean {
 }
 
 /** What the core's `sweep` takes: a mark in this device's own room. */
-interface Mark { room: string; upTo?: number; id?: string }
+interface Mark { room: string; upTo?: number; callsUpTo?: number; id?: string }
 
 function readMark(note: string): Mark | null {
   const [kind, room, identity, ...rest] = note.split("|");
@@ -60,8 +61,8 @@ function readMark(note: string): Mark | null {
   if (!room || !last) return null;
   const here = localRoomOfMirror(room, identity || undefined);
   if (kind === "theirs") return { room: here, id: last };
-  const upTo = Number(last);
-  return kind === "clear" && Number.isFinite(upTo) ? { room: here, upTo } : null;
+  const [upTo, callsUpTo] = [Number(rest[0]), Number(rest[1])];
+  return kind === "clear" && Number.isFinite(upTo) && Number.isFinite(callsUpTo) ? { room: here, upTo, callsUpTo } : null;
 }
 
 // ── What is noted here ───────────────────────────────────────────────────────
@@ -97,14 +98,20 @@ export function wasMessageDeleted(roomId: string, id: string): boolean {
 setDeletedMessageCheck(wasMessageDeleted);
 
 /** The moment a message stands for (as the core's `sweep` reads it). */
-function momentOf(m: Pick<StoredMessage, "id" | "at">): number {
-  return m.at ?? (/^\d{13}$/.test(m.id) ? Number(m.id) : 0);
+function momentOf(m: Pick<StoredMessage, "id" | "at" | "callDurationSeconds">): number {
+  if (m.at !== undefined) return m.at;
+  // A call line: its end. The id names when it began or was missed (`buildCallChatMessage`).
+  const call = /^call-(\d+)-/.exec(m.id);
+  if (call) return Number(call[1]) + Math.max(0, m.callDurationSeconds ?? 0) * 1000;
+  return /^\d{13}$/.test(m.id) ? Number(m.id) : 0;
 }
+
+const isCall = (m: Pick<StoredMessage, "type">) => m.type === "call";
 
 /** May a mirrored message not come (back) into this conversation? */
 export function isRemovedFromChat(roomId: string, m: StoredMessage): boolean {
   if (isMarkId(m.id) || isRemovedByNote(m.id)) return true;
-  return marksHere().some((k) => k.room === roomId && (k.upTo !== undefined ? momentOf(m) <= k.upTo : k.id === m.id && m.sender !== "me"));
+  return marksHere().some((k) => k.room === roomId && (k.upTo !== undefined ? momentOf(m) <= (isCall(m) ? k.callsUpTo ?? k.upTo : k.upTo) : k.id === m.id && m.sender !== "me"));
 }
 
 // ── Which conversation holds an id ───────────────────────────────────────────
@@ -204,20 +211,22 @@ export function noteTheirsDeleted(roomId: string, id: string): void {
 /** The whole chat deleted for both by the person — here, and on every own device. What it reaches goes to the contact. */
 export function clearChatEverywhere(roomId: string): ChatClearReach {
   const history = loadHistory(roomId);
-  const upTo = Math.max(0, ...history.map(momentOf)) || Date.now();
-  const last = history.filter((m) => m.type !== "call").at(-1)?.id;
+  const messages = history.filter((m) => !isCall(m));
+  const at = Date.now();
+  const upTo = Math.max(0, ...messages.map(momentOf)) || at;
+  const last = messages.at(-1)?.id;
   clearChatLocal(roomId);
   noteDeleted(roomId, history.map((m) => m.id), false);
-  noteMark(CLEAR, roomId, String(upTo));
-  return { upTo, ...(last ? { last } : {}) };
+  noteMark(CLEAR, roomId, `${upTo}|${at}`);
+  return { upTo, at, ...(last ? { last } : {}) };
 }
 
 /**
  * The contact deleted the whole chat for both. It goes up to the newest message
  * the contact held: a device that hears of it late may hold newer ones, and
  * taking those out would take them from every own device. By the message itself
- * where it stands here (two clocks need not agree), else by its moment, never
- * beyond now. Without a reach (an app before 7137) this device alone is
+ * where it stands here (two clocks need not agree), else by its moment; a call
+ * line by when the chat was deleted; never beyond now. Without a reach (an app before 7137) this device alone is
  * cleared, as before. `false`: the history could not be written.
  */
 export function clearChatByContact(roomId: string, reach: ChatClearReach | null): boolean {
@@ -227,9 +236,10 @@ export function clearChatByContact(roomId: string, reach: ChatClearReach | null)
   }
   const history = loadHistory(roomId);
   const cut = reach.last ? history.findIndex((m) => m.id === reach.last) : -1;
+  const at = Math.min(reach.at, Date.now());
   let upTo = Math.min(reach.upTo, Date.now());
   if (cut >= 0) upTo = momentOf(history[cut]) || upTo;
-  const goes = (m: StoredMessage, i: number) => (cut >= 0 ? i <= cut : momentOf(m) <= upTo);
+  const goes = (m: StoredMessage, i: number) => (isCall(m) ? momentOf(m) <= at : cut >= 0 ? i <= cut : momentOf(m) <= upTo);
   const gone = history.filter(goes);
   const stays = history.filter((m, i) => !goes(m, i));
   const ids = gone.map((m) => m.id);
@@ -241,10 +251,10 @@ export function clearChatByContact(roomId: string, reach: ChatClearReach | null)
     void removePendingFiles(roomId, ids).catch(() => {});
     void deleteChatMedia(gone.map((m) => m.mediaId).filter((x): x is string => !!x)).catch(() => {});
     // The mark goes by moments: it must not reach a message that stays.
-    upTo = Math.min(upTo, ...stays.map((m) => momentOf(m) - 1));
+    upTo = Math.min(upTo, ...stays.filter((m) => !isCall(m)).map((m) => momentOf(m) - 1));
   }
   noteDeleted(roomId, ids, false);
-  if (upTo > 0) noteMark(CLEAR, roomId, String(upTo));
+  noteMark(CLEAR, roomId, `${upTo}|${at}`);
   return true;
 }
 

@@ -536,7 +536,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
                 .list("marks")?
                 .into_iter()
                 .map(|v| match v["room"].as_str() {
-                    Some(room) => Ok(history::Mark { room: room.to_string(), up_to: v["upTo"].as_f64(), id: v["id"].as_str().map(str::to_string) }),
+                    Some(room) => Ok(history::Mark { room: room.to_string(), up_to: v["upTo"].as_f64(), calls_up_to: v["callsUpTo"].as_f64(), id: v["id"].as_str().map(str::to_string) }),
                     None => Err("a mark names no room".to_string()),
                 })
                 .collect::<Result<_, _>>()?,

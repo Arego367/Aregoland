@@ -54,7 +54,7 @@ export interface PendingDeleteItem {
 
 /** „Delete for both" of a whole chat, waiting — one per line. */
 export interface PendingClearItem {
-  /** When it was asked for (ms) — only to tell two asks apart. */
+  /** When it was asked for (ms): tells two asks apart, and goes along (`ChatClearReach.at`). */
   at: number;
   /** 7137: how far it reaches (`ChatClearReach`); missing on one laid before 7137. */
   upTo?: number;
@@ -198,7 +198,7 @@ export function loadChatClearPending(roomId: string): WithReceipt<PendingClearIt
  * group's clear runs another way). One per line: a second ask replaces the
  * first. `false`: nothing stored (2912w — the caller says so).
  */
-export function savePendingChatClear(roomId: string, ack: AckId = null, reach: { upTo?: number; last?: string } = {}): boolean {
+export function savePendingChatClear(roomId: string, ack: AckId = null, reach: { upTo?: number; last?: string; at?: number } = {}): boolean {
   if (!chatSignalClearMay(roomId)) return false;
   return writeChatClearPending(roomId, [...kept("clear", () => loadChatClearPending(roomId)), stampReceipt({ at: Date.now(), ...reach }, "chat-clear", ack)]);
 }

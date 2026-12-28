@@ -1668,7 +1668,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         items: loadChatClearPending(roomId),
         send: (item, ob, marks) => resendFromQueue(
           { kind: 'chat-clear', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
-          (raum) => manager.sendChatClear(raum, { roomId, upTo: item.upTo, last: item.last, ...(ob ? { _ob: ob } : {}) }),
+          (raum) => manager.sendChatClear(raum, { roomId, upTo: item.upTo, last: item.last, at: item.at, ...(ob ? { _ob: ob } : {}) }),
         ),
         clearOnSendOk: () => clearPendingChatClear(roomId),
       });
