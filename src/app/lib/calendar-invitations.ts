@@ -38,7 +38,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { ownShareableNameAs, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { ownNameTo } from "@/app/lib/own-name-gate";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
-import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, mayIDeliver, noteAttempt, removeOrders, roomsWithOrdersOf,
   setOrderDeadlines, takeBrakeTurn, targetOfRoom,
@@ -206,9 +206,6 @@ export function seriesInvitationOf(splitFrom: string | undefined, peerId: string
   // child lock in front of it, `gateIncomingShare` `seriesPiece`.)
   return invAsk<ReceivedInvitation | undefined>("series", { splitFrom, peerId }, (n) => isSenderAccountProven(n.t as string, peerId));
 }
-
-/** 3005t: pieces of one series that go in without asking (see {@link seriesInvitationOf}). */
-export const MAX_SERIES_PIECES = 30;
 
 /**
  * 1988: answer a received invitation — store the answer AND hand it to the
@@ -437,8 +434,7 @@ interface PendingCalendarMeta {
    * 1831: Bis wann dieser Eintrag versucht wird — die Frist-Spalte der
    * Zustell-Tür. Nur Einträge MIT Zeile tragen sie: Antwort, Vorschlag,
    * Zeitfenster und Gegenvorschlag gehen nicht durch die Tür
-   * ({@link deliveryKindOfPendingCalendar} gibt `null`) und haben darum keine
-   * Frist — eine geratene wäre schlimmer als keine (**A17**).
+   * und haben darum keine Frist — eine geratene wäre schlimmer als keine (**A17**).
    */
   triesUntil?: number;
 }
@@ -680,27 +676,6 @@ export function removeCalendarPendingByAckIds(
     receipt: o.receipt,
     item: o.order as unknown as PendingCalendarItem,
   }));
-}
-
-/**
- * 1816 (Card 0.69): die Zeile der Zustell-Tür, unter der ein wartender
- * Termin-Eintrag hinausging — oder `null` für eine Sendung ohne Zeile.
- *
- * Erschöpfend über alle Eintrags-Arten, dieselbe Form wie bei den Aufgaben
- * (`deliveryKindOfPendingTask`, **A13**): eine neue Art übersetzt erst, wenn sie
- * hier eingeordnet ist. Ob gefragt wird, sagt danach die Spalte `ask` der Zeile.
- *
- * 1874: JEDE ART HAT JETZT EINE ZEILE, und `null` gibt es hier nicht mehr. Die
- * sechs Neben-Sorten gehen weiterhin nicht durch die Zustell-Tür — ihr Transport
- * bleibt beim Feature —, aber ihre Zeile trägt die Frist, und die holt sich der
- * Topf beim Vormerken über genau diese Zuordnung. Ohne sie stand dort nichts,
- * und das hieß: das Versuchen endete nie.
- *
- * Der Rückgabe-Typ bleibt `| null`, weil die Aufrufer ihn tragen und weil eine
- * neue Art hier durchaus wieder ohne Zeile beginnen kann (**A17**).
- */
-export function deliveryKindOfPendingCalendar(kind: PendingCalendarItem["kind"]): DeliveryKind | null {
-  return askDay<DeliveryKind | null>("invitations", "row", { kind });
 }
 
 // Die Termin-Warteschlange als Quelle der Nachfrage — nur Einträge mit

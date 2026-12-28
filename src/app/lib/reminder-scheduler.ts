@@ -260,16 +260,6 @@ export async function checkReminders(): Promise<void> {
 
 // ── Booking Slot Reminders ──────────────────────────────────────────────────
 
-export type SlotReminderOffset = '10min' | '30min' | '1h';
-
-export interface SlotReminderInfo {
-  slotId: string;
-  templateId: string;
-  spaceId: string;
-  title: string;
-  startTime: string;   // ISO datetime
-}
-
 // ── Timetable Cancellation Notifications ──────────────────────────────────
 
 export interface CancellationNotification {
@@ -293,17 +283,6 @@ export async function notifyCancellation(info: CancellationNotification): Promis
 // ── Birthday Reminders ──────────────────────────────────────────────────────
 
 /**
- * Plan the reminders of one birthday's next occurrence (this year or next, at
- * 09:00; 29 February on the 28th in a common year). The lead times are the
- * ones of Settings → Alltag → Geburtstage — they hold for every birthday alike
- * (3300f). Replaces the birthday's set (every year, every index, 2944d #1).
- */
-export async function scheduleBirthdayReminder(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): Promise<void> {
-  await cardsFirst();
-  await commitPlan(() => plan("planBirthday", { bd, rules }));
-}
-
-/**
  * The whole birthday plan at once: every reminder of every shown birthday,
  * and nothing else under `birthday:` — a birthday that went (contact removed,
  * birthdays switched off) stops reminding with it.
@@ -316,14 +295,6 @@ export async function replanAllBirthdayReminders(
   await cardsFirst();
   const c = await commitPlan(() => plan("planBirthdays", { birthdays, rules }));
   noteScheduled("birthday", c.noted ?? 0, tally);
-}
-
-/** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
-export async function cancelBirthdayReminder(birthdayId: string): Promise<void> {
-  // Die Vorsilbe deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl
-  // (the core's, 4460bq).
-  await cardsFirst();
-  await commitPlan(() => plan("cancelBirthday", { id: birthdayId }));
 }
 
 // ── Time Block Reminders ────────────────────────────────────────────────────
@@ -396,18 +367,6 @@ export async function rescheduleAllTaskNudges(src: TaskSource, tally?: ReminderT
     return plan("planNudges", { tasks, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses(tasks) });
   });
   if (tally && c.tally) tally["task-nudge"] = c.tally;
-}
-
-/**
- * Jeden Tages-Anstupser aus dem Plan nehmen — über die Vorsilbe `task:`, also
- * für alle Aufgaben und alle Tage auf einmal.
- *
- * Die Vorsilbe trifft die punktuelle Aufgaben-Erinnerung NICHT: deren Kennungen
- * beginnen mit `task-rem:`, und `"task-rem:…".startsWith("task:")` ist falsch.
- */
-export async function cancelAllTaskNudges(): Promise<void> {
-  await cardsFirst();
-  await commitPlan(() => plan("cancelNudges", {}));
 }
 
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────

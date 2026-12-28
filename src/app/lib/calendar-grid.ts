@@ -95,23 +95,6 @@ export function getMonthGrid(year: number, month: number): (Date | null)[][] {
   return rows;
 }
 
-/** Most days a rolling view shows at once (a stored or synced value above is cut). */
-export const ROLLING_MAX_COUNT = 31;
-
-/**
- * Day count of a rolling view, made safe: a whole number in 1..ROLLING_MAX_COUNT.
- * A stored config can carry anything (2.5, "7", NaN, 10000) — the loop below
- * would otherwise run fractional or until its safety stop.
- */
-export function rollingCount(count: unknown): number {
-  return askDay<number>("grid", "count", { count });
-}
-
-/** Selected weekdays made safe: whole numbers 0..6 (Mon=0), no duplicates, sorted. */
-export function rollingDays(days: unknown): number[] {
-  return askDay<number[]>("grid", "days", { days });
-}
-
 /** The core's days back as Dates, each with the anchor's clock time. */
 function onAnchor(anchor: Date, days: string[]): Date[] {
   return days.map((day) => {

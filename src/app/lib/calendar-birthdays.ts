@@ -25,11 +25,6 @@ export function daysInMonth(month: number, year?: number): number {
   return askDay("birthdays", "daysInMonth", { month, year });
 }
 
-/** Gibt es diesen Tag? Ohne Jahr ist der 29.02. erlaubt (ein Schaltjahr gibt es immer). */
-export function isValidDayMonth(day: number, month: number, year?: number): boolean {
-  return askDay("birthdays", "validDayMonth", { day, month, year });
-}
-
 /**
  * Geburtstag im deutschen Format ("TT.MM." oder "TT.MM.JJJJ") zerlegen.
  * Unmögliche Tage (31.02., 30.02., 29.02. eines Nicht-Schaltjahres) → `null`.

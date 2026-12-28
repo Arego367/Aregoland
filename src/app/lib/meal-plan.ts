@@ -39,7 +39,7 @@ export const MEAL_PLAN_KEY = localKey("aregoland_meal_plan", { travels: "pot", p
 /** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
 export const POT_MEAL_PLAN = definePot<MealPlanEntry>("meal_plan");
 
-/** UI-Reaktivitäts-Event — feuert bei jedem lokalen `saveMealPlan()`-Call. */
+/** UI-Reaktivitäts-Event — feuert, sooft der Plan auf diesem Gerät geschrieben wird. */
 export const MEAL_PLAN_CHANGED_EVENT = "aregoland-meal-plan-changed";
 
 function notifyMealPlanChanged(): void {
@@ -50,17 +50,6 @@ function notifyMealPlanChanged(): void {
 
 export function loadMealPlan(): MealPlanEntry[] {
   return JSON.parse(cookingAsk<string>("mealPlan", { q: "list" })) as MealPlanEntry[];
-}
-
-/**
- * Ablegen — `false` heisst, der Plan liegt NICHT so da (1409e). Der Aufrufer liest
- * das Ergebnis, BEVOR er spiegelt. `notify` feuert trotzdem: die Hörer lesen nach
- * und sehen damit den wahren Bestand.
- */
-export function saveMealPlan(entries: MealPlanEntry[]): boolean {
-  const done = cookingAct<CookingWritten>("mealPlan", { op: "save", list: JSON.stringify(entries) });
-  notifyMealPlanChanged();
-  return done.ok;
 }
 
 /** Alle Essen eines Tages (ISO YYYY-MM-DD) in Anlege-Reihenfolge. */

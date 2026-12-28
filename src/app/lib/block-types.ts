@@ -177,15 +177,3 @@ export function blockTypeLocksPriority(
   return askDay("blocks", "locks", { id, stored });
 }
 
-/**
- * Verfügbarkeits-Semantik eines Block-Typs im gegebenen Kontext (Slot-Picker).
- * Sonderfall 'work': kontextabhängig (work → available, private → busy, sonst context).
- * Alle anderen Typen (eingebaut wie eigen) liefern ihre gesetzte `availability`.
- */
-export function blockTypeAvailability(
-  id: string | undefined,
-  context?: 'work' | 'private',
-  stored?: BlockTypeDef[],
-): 'available' | 'busy' | 'context' {
-  return askDay("blocks", "availability", { id, context, stored });
-}

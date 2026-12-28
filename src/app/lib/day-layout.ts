@@ -62,7 +62,6 @@ export interface DayCooking {
   shop: boolean;
 }
 
-export const DAY_CARD_KEYS: readonly DayCardKey[] = ["events", "meals", "fromSpaces", "children", "tasks", "lists"];
 export const BIRTHDAY_REMINDER_UNITS: readonly BirthdayReminderUnit[] = ["days", "weeks", "months"];
 /** More reminders than this make no sense for one day a year. */
 export const BIRTHDAY_REMINDER_MAX = 5;
@@ -76,11 +75,6 @@ void DAY_COLLAPSE_LEGACY_KEY;
 /** Do planned recipes put their ingredients onto the shopping list right now? */
 export function cookingShopsIngredients(layout?: DayLayout): boolean {
   return askDay<boolean>("layout", "cookingShops", { layout });
-}
-
-/** A stored or received value made whole: unknown keys dropped, missing ones filled. */
-export function normalizeDayLayout(raw: unknown): DayLayout {
-  return askDay<DayLayout>("layout", "normalize", { raw });
 }
 
 export function loadDayLayout(): DayLayout {

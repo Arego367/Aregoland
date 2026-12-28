@@ -265,21 +265,6 @@ function hhmmToMinutes(s: string): number {
   return Math.max(0, Math.min(1439, h * 60 + m));
 }
 
-type TFn = (key: string, opts?: Record<string, unknown>) => string;
-
-function reminderChoiceLabel(row: ReminderRow, t: TFn): string {
-  switch (row.choice) {
-    case "day1": return t("calendar.rem1day");
-    case "week1": return t("day.reminderWeekBefore");
-    case "custom": return t("calendar.customReminderValue", {
-      value: Math.max(1, Math.floor(row.customN)),
-      unit: t(row.customUnit === "weeks" ? "calendar.unitWeeks" : "calendar.unitDays"),
-    });
-    case "date": return row.date ? new Date(`${row.date}T00:00:00`).toLocaleDateString(appLocale()) : t("day.reminderOnDate");
-    default: return t("day.reminderOnDue");
-  }
-}
-
 // ── Blocker-Picker (1155b → 805: mehrere Einträge + Termin-Quellen) ─────────
 
 /**

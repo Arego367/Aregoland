@@ -140,14 +140,6 @@ export function visibleAgeUnits(sb: SharedBirthday): AgeUnit[] {
   return ask<AgeUnit[]>("visible", { sb: j(sb) });
 }
 
-/**
- * Prüft eine von außen empfangene Geburtstags-Form: ganze Zahlen im Bereich,
- * Einheiten nur neben vollem Datum. `null`, wenn nichts Brauchbares bleibt.
- */
-export function sanitizeSharedBirthday(value: unknown): SharedBirthday | null {
-  return askText<SharedBirthday | null>("sanitize", { value: j(value) });
-}
-
 export interface AgeParts {
   years: number;
   totalMonths: number;

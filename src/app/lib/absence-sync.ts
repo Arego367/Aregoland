@@ -99,22 +99,6 @@ function loadSpace(spaceId: string): Space | null {
   }
 }
 
-// Noch relevante Abwesenheiten eines Hauses für die Verteilung: alles außer
-// klar abgelaufenen mehrtägigen Meldungen (endDate vor heute). ZUKÜNFTIG
-// datierte (Vormerkungen, startDate > heute) bleiben drin — sie dürfen durch
-// das autoritative Ersetzen auf den Empfänger-Geräten nicht verloren gehen.
-// Die heute-aktive Auswahl fürs Board macht die UI selbst (StatusTab).
-export function relevantAbsences(spaceId: string, today: string): MemberAbsenceStatus[] {
-  return askDay("absence", "relevant", { spaceId, today });
-}
-
-// Sicht für einen einzelnen Empfänger: Moderatoren (Gründer/Admin oder eine
-// Custom-Rolle mit viewAbsenceDetails — die Regel aus StatusTab.tsx) bekommen
-// alles, normale Mitglieder nur ihre eigenen Datensätze (gemeldet von oder über sie).
-export function absenceViewForMember(space: Space, all: MemberAbsenceStatus[], memberId: string): MemberAbsenceStatus[] {
-  return askDay("absence", "view", { space, all, memberId });
-}
-
 /**
  * The messages of {@link distributeAbsenceState}: one filtered view per
  * member with a device id, in member order — the founder's own devices too.

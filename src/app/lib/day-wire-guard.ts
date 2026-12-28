@@ -29,13 +29,10 @@
  * module (`core/src/cards/day/wire.rs`, part `wire`) — this file asks it; a
  * foreign packet crosses through {@link foreign}. Before the cards module
  * stands a packet reader throws `CoreNotReady` (card 0.134.5); the receive
- * handlers wait for `whenCards()` first. Since 4098 the small field checks
- * (`isYmd` … `parseRecurrenceFields`) are asked of the core too — their web
- * twin is gone: `loadInvitations` reads the stored invitations in the core
- * (part `invitations`, with `wire::is_*`), and no other caller had them.
+ * handlers wait for `whenCards()` first. The small field checks (`isYmd` …
+ * `parseRecurrenceFields`) run inside the core only (`wire::is_*`).
  */
-import { wireName, type ShareableName } from "@/app/lib/shareable-name";
-import { MAX_SPAN_DAYS } from "@/app/lib/event-span";
+import { wireName } from "@/app/lib/shareable-name";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { askDay } from "@/app/lib/day-core";
 import type {
@@ -52,31 +49,6 @@ import type {
 export const DAY_MALFORMED_WHY =
   "Das Paket hat nicht die Form seiner Sorte (Kennung, Datum, Uhrzeit, Dauer oder Zeit-Fenster fehlen oder sind unbrauchbar; `day-wire-guard.ts`). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
 
-export const WIRE_ID_MAX = 200;
-export const TITLE_MAX = 300;
-export const NOTE_MAX = 2000;
-export const ADDRESS_MAX = 300;
-export const NAME_MAX = 200;
-export const RRULE_MAX = 500;
-export const EXDATES_MAX = 400;
-/** Eine Woche — länger ist kein Tages-Fenster mehr (mehrtägig läuft über `endDate`). */
-export const CUSTOM_MINUTES_MAX = 7 * 24 * 60;
-/**
- * Längste Spanne (`date` … `endDate`, Kalendertage inklusiv) eines empfangenen
- * Termins: das Sicherheitsnetz der Spannen-Logik ({@link MAX_SPAN_DAYS}, gut
- * zehn Jahre). Darüber ist es kein Termin mehr, sondern kaputte Daten.
- */
-export const SPAN_DAYS_MAX = MAX_SPAN_DAYS;
-/**
- * Längste Spanne eines WIEDERKEHRENDEN empfangenen Termins (3005): zwei Monate
- * — reicht für „Sommerferien jedes Jahr" (6–7 Wochen). Die Kosten einer Serie
- * mit Spanne wachsen im Quadrat: die Bereichs-Expansion schaut um die
- * Spannen-Länge zurück, und jedes Vorkommen darin bringt alle seine Tage mit.
- * Täglich mit {@link SPAN_DAYS_MAX} Tagen waren das 3660 × 3660 ≈ 13 Mio.
- * Tages-Stücke je Kalender-Ansicht — der Kalender stand eine Minute still, auf
- * jedem eigenen Gerät (Geräte-Sync). Mit 62 Tagen höchstens 62 × 62.
- */
-export const RECURRING_SPAN_DAYS_MAX = 62;
 
 const DURATIONS = ["15min", "30min", "1h", "2h", "allday", "custom"] as const;
 export type WireDuration = (typeof DURATIONS)[number];
@@ -106,65 +78,6 @@ export function foreign(v: unknown, levels: number): unknown {
 /** A packet read by the core (part `wire`): a fresh record, or `null`. */
 function packet<T>(q: string, raw: unknown): T | null {
   return askDay<T | null>("wire", q, { raw: foreign(raw, 3) });
-}
-
-/** One field check of the core (part `wire`); a foreign value crosses through {@link foreign}. */
-function field<T>(q: string, args: Record<string, unknown>): T {
-  return askDay<T>("wire", q, args);
-}
-
-/** `YYYY-MM-DD` mit gültigem Monat und Tag (auch 31.02. fällt durch). */
-export function isYmd(v: unknown): v is string {
-  return field<boolean>("isYmd", { v: foreign(v, 1) });
-}
-
-/** `HH:mm`, 00:00–23:59. */
-export function isHm(v: unknown): v is string {
-  return field<boolean>("isHm", { v: foreign(v, 1) });
-}
-
-/** Eine Kennung (Termin, Gerät, Anfrage): Text, 1–200 Zeichen, keine Steuerzeichen. */
-export function isWireId(v: unknown): v is string {
-  return field<boolean>("isWireId", { v: foreign(v, 1) });
-}
-
-export function isWireDuration(v: unknown): v is WireDuration {
-  return field<boolean>("isWireDuration", { v: foreign(v, 1) });
-}
-
-/** Ein empfangener Name — Marke über {@link wireName}, gekürzt. */
-export function wireNameCapped(v: unknown): ShareableName {
-  return wireName(field<string>("nameCapped", { v: foreign(v, 1) }));
-}
-
-/** Kalendertage von `date` bis `endDate`, beide inklusiv (`YYYY-MM-DD`). */
-export function spanDayCount(date: string, endDate: string): number {
-  return field<number>("spanDayCount", { date: foreign(date, 1), endDate: foreign(endDate, 1) });
-}
-
-/**
- * Liegt die Spanne eines Termins in ihrer Grenze ({@link SPAN_DAYS_MAX}, mit
- * Serie {@link RECURRING_SPAN_DAYS_MAX})? Ohne `endDate` (oder nicht nach
- * `date`) gibt es keine Spanne — dann immer ja.
- */
-export function isSpanWithinLimit(date: unknown, endDate: unknown, rrule?: unknown): boolean {
-  return field<boolean>("spanWithin", { date: foreign(date, 1), endDate: foreign(endDate, 1), rrule: foreign(rrule, 1) });
-}
-
-/**
- * Die Wiederholungs- und Spannen-Felder eines Termins (2944c #9). `null` =
- * vorhanden, aber kaputt — dann wird das ganze Paket abgewiesen, statt still
- * einen Einzeltermin daraus zu machen.
- */
-export function parseRecurrenceFields(o: Record<string, unknown>, date: string): {
-  rrule?: string;
-  exdates?: string[];
-  skipDays?: string[];
-  endDate?: string;
-  spanMode?: "daily" | "continuous";
-  customDurationMinutes?: number;
-} | null {
-  return field("recurrence", { o: foreign(o, 3), date: foreign(date, 1) });
 }
 
 // ── Termin-Einladung ─────────────────────────────────────────────────────────
@@ -219,13 +132,6 @@ export function parseResyncOwnEvent(raw: unknown): {
  * write (4460df).
  */
 export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
-/**
- * Pieces of one attachment at most (the core's `ATTACHMENT_MAX_CHUNKS`, which
- * the head reader applies): a piece carries 14 000 characters of data URL, 600
- * are some 8 MB — far above a compressed photo — and the receiver no longer
- * lays an array of four billion places.
- */
-export const ATTACHMENT_MAX_CHUNKS = 600;
 /* 4931u: a chunk's length bound (16,000 characters) is the core's (`core/src/cards/app/attach_rx.rs`). */
 
 /**

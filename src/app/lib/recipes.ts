@@ -41,7 +41,7 @@ export const RECIPES_KEY = localKey("aregoland_recipes", { travels: "pot", pot: 
 /** Topf-Marke am Verteiler (zugleich Lösch-Notiz-Topf). */
 export const POT_RECIPE = definePot<Recipe>("recipe");
 
-/** UI-Reaktivitäts-Event — feuert bei jedem lokalen `saveRecipes()`-Call. */
+/** UI-Reaktivitäts-Event — feuert, sooft ein Rezept auf diesem Gerät geschrieben wird. */
 export const RECIPES_CHANGED_EVENT = "aregoland-recipes-changed";
 
 function notifyRecipesChanged(): void {
@@ -52,17 +52,6 @@ function notifyRecipesChanged(): void {
 
 export function loadRecipes(): Recipe[] {
   return JSON.parse(cookingAsk<string>("recipes", { q: "list" })) as Recipe[];
-}
-
-/**
- * Ablegen — `false` heisst, die Rezepte liegen NICHT so da (1409e). Der Aufrufer
- * liest das Ergebnis, BEVOR er spiegelt. `notify` feuert trotzdem: die Hörer lesen
- * nach und sehen damit den wahren Bestand.
- */
-export function saveRecipes(recipes: Recipe[]): boolean {
-  const done = cookingAct<CookingWritten>("recipes", { op: "save", list: JSON.stringify(recipes) });
-  notifyRecipesChanged();
-  return done.ok;
 }
 
 /** Ein Rezept per ID nachschlagen (z.B. für den Essensplan-Anzeigenamen). */

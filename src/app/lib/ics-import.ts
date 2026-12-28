@@ -41,15 +41,7 @@ export interface IcsImportResult {
   truncated: boolean;
 }
 
-/**
- * Parses an .ics-Datei (RFC 5545) and returns its VEVENTs as CalendarEvent.
- * Throws if the text isn't valid iCalendar.
- */
-export function parseIcs(text: string, opts: IcsParseOptions = {}): CalendarEvent[] {
-  return parseIcsDetailed(text, opts).events;
-}
-
-/** {@link parseIcs} plus whether the file was cut at the event limit. */
+/** The file's appointments, plus whether it was cut at the event limit. */
 export function parseIcsDetailed(text: string, opts: IcsParseOptions = {}): IcsImportResult {
   const out = askDay<(IcsImportResult & { fresh: number[] }) | null>("ics", "import", {
     text, zone: icsZone(text), untitled: opts.untitled,

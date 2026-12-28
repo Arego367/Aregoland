@@ -27,19 +27,12 @@ type StateCode = "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | 
 export const GERMAN_STATES: readonly StateCode[] = filledOnTouch<StateCode[]>([], (t) => {
   t.push(...circleRead<StateCode[]>("groupTimetable", { q: "states" }));
 });
-export type GermanState = StateCode;
 
 export interface PublicHoliday {
   /** `YYYY-MM-DD` */
   date: string;
   /** The i18n key suffix: `kreis.holiday${key}`. */
   key: string;
-}
-
-/** Easter Sunday (Gregorian, anonymous algorithm) as month and day. */
-export function easterSunday(year: number): { month: number; day: number } {
-  const [month, day] = circleRead<[number, number]>("groupTimetable", { q: "easter", year });
-  return { month, day };
 }
 
 /** The public holidays of `state` in `year`, by date. Unknown state: none. */

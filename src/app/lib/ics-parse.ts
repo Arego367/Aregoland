@@ -36,46 +36,6 @@
 import { askDay } from "@/app/lib/day-core";
 import { icsZoneTable, type ZoneTable } from "@/app/lib/local-zone";
 
-/** Ein Datum-/Zeit-Wert, wie er in der Datei steht (Wand-Uhr, ohne Zeitzone). */
-export type IcsTime = {
-  year: number;
-  month: number; // 1–12
-  day: number;
-  hour: number;
-  minute: number;
-  second: number;
-  /** `true` = reines Datum ohne Uhrzeit (Ganztags-Termin). */
-  isDate: boolean;
-};
-
-export type IcsEvent = {
-  uid?: string;
-  summary?: string;
-  description?: string;
-  location?: string;
-  start?: IcsTime;
-  end?: IcsTime;
-  /** Roher Wert der Wiederhol-Regel, z.B. `FREQ=WEEKLY;INTERVAL=1`. */
-  rrule?: string;
-  /** Ausnahme-Termine, als Datums-Werte. */
-  exdates: IcsTime[];
-  /**
-   * `RECURRENCE-ID`: dieser Block ist ein geänderter (oder abgesagter)
-   * Einzeltermin der Serie mit derselben UID — der Wert ist das URSPRÜNGLICHE
-   * Datum des Vorkommens.
-   */
-  recurrenceId?: IcsTime;
-  /** `STATUS` in Großbuchstaben (`CONFIRMED`, `TENTATIVE`, `CANCELLED`). */
-  status?: string;
-};
-
-/** Ergebnis von {@link parseIcsFile}: die Termine plus „es waren mehr". */
-export type IcsParseResult = {
-  events: IcsEvent[];
-  /** Die Datei hatte mehr als {@link MAX_EVENTS} Termine — der Rest fehlt. */
-  truncated: boolean;
-};
-
 /** The most events read per file (`ics.rs` MAX_EVENTS) — the import names it. */
 export const MAX_EVENTS = 5_000;
 
@@ -85,35 +45,3 @@ export function icsZone(text: unknown): ZoneTable {
   return span ? icsZoneTable(span[0], span[1]) : [];
 }
 
-/**
- * A date or date-time: `20260811`, `20260811T101500` or `20260811T101500Z`.
- * A time with `Z` is UTC and becomes this device's local time; without `Z`
- * (TZID too) it is wall-clock. `null` for anything that does not fit.
- */
-export function parseIcsTime(value: string, forceDate = false): IcsTime | null {
-  return askDay<IcsTime | null>("ics", "time", { value, forceDate, zone: icsZone(value) });
-}
-
-/** A duration (`PT1H30M`, `P2D`, `P1W`) in seconds; `null` when unreadable. */
-export function parseIcsDuration(value: string): number | null {
-  return askDay<number | null>("ics", "duration", { value });
-}
-
-/**
- * All `VEVENT` blocks of an .ics file. Throws only when the text is no
- * iCalendar file at all — the caller then shows its notice.
- */
-export function parseIcsEvents(text: string): IcsEvent[] {
-  return parseIcsFile(text).events;
-}
-
-/**
- * {@link parseIcsEvents} plus whether the file had more than
- * {@link MAX_EVENTS} events — the import says so instead of quietly taking a
- * part.
- */
-export function parseIcsFile(text: string): IcsParseResult {
-  const out = askDay<IcsParseResult | null>("ics", "file", { text, zone: icsZone(text) });
-  if (!out) throw new Error("Keine iCalendar-Datei");
-  return out;
-}

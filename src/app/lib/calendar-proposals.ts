@@ -94,11 +94,6 @@ export function loadOutbox(): OutboxEntry[] {
   return JSON.parse(proposals<string>(false, { q: "outbox" })) as OutboxEntry[];
 }
 
-export function saveOutbox(items: OutboxEntry[]) {
-  proposals(true, { op: "saveOutbox", items: JSON.stringify(items) });
-  notifyOutbox();
-}
-
 export function addOutboxEntry(proposal: CalendarProposal): OutboxEntry {
   const entry = JSON.parse(proposals<string>(true, { op: "addOutbox", proposal: JSON.stringify(proposal) })) as OutboxEntry;
   notifyOutbox();
@@ -119,11 +114,6 @@ export function setOutboxStatus(proposalId: string, status: ProposalStatus, decl
 
 export function loadInbox(): InboxEntry[] {
   return JSON.parse(proposals<string>(false, { q: "inbox" })) as InboxEntry[];
-}
-
-export function saveInbox(items: InboxEntry[]) {
-  proposals(true, { op: "saveInbox", items: JSON.stringify(items) });
-  notifyInbox();
 }
 
 export function addInboxEntry(proposal: CalendarProposal): InboxEntry {
@@ -153,19 +143,6 @@ export function removeInboxEntry(proposalId: string) {
  */
 export function loadVisibleSpaceIds(): string[] | null {
   return queryCard<string[] | null>(CoreCard.Account, { childCalendar: { q: "visibleSpaces", selfDetermined: isChildSelfDetermined() } });
-}
-
-/**
- * Schreibt die Whitelist (auf Kind-Seite, nach Empfang vom Verwalter).
- * `null` nimmt sie ganz weg — zurück zu „keine Whitelist", alle Räume sichtbar.
- * Das ist nicht dasselbe wie die volle Liste: die hielte jedes Haus draußen,
- * das erst danach dazukommt.
- */
-export function saveVisibleSpaceIds(ids: string[] | null): void {
-  const out = actCard<{ written: boolean }>(CoreCard.Account, { childCalendar: { op: "saveVisibleSpaces", ids } });
-  if (out.written && typeof window !== "undefined") {
-    window.dispatchEvent(new Event("aregoland-child-settings-changed"));
-  }
 }
 
 /**

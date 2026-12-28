@@ -10,7 +10,7 @@
  * cut belong to the new part, COUNT counts from the series start, and "this
  * and all following" on the FIRST occurrence leaves no head at all.
  *
- * Rules are edited part by part (`withRRulePart`) so parts this file does not
+ * Rules are edited part by part so parts this file does not
  * understand (BYMONTHDAY, BYSETPOS, WKST …) survive untouched. The records it
  * builds keep the member order of `{...master, …}` — members holding
  * `undefined` included — so what is stored and synced is what it was.
@@ -19,40 +19,6 @@
 import type { CalendarEvent } from "@/app/types";
 import { askDay, spanFields } from "@/app/lib/day-core";
 import { daysBetween, shiftDate, type ExpandInput } from "@/app/lib/event-span";
-
-/** The raw value of one RRULE part (`COUNT`, `BYDAY`, …), upper-case key. */
-export function rrulePart(rrule: string, key: string): string | undefined {
-  return askDay<string | undefined>("series", "part", { rrule, key });
-}
-
-/**
- * The rule with one part set (or removed with `undefined`). Every other part
- * stays as it was and where it was; a new part is appended.
- */
-export function withRRulePart(rrule: string, key: string, value: string | undefined): string {
-  return askDay<string>("series", "withPart", { rrule, key, value });
-}
-
-/**
- * Two rules mean the same (part order and case do not matter). The form
- * rebuilds an imported rule in its own spelling — without `INTERVAL=1` and
- * `WKST=MO` (the defaults), UNTIL as a bare date, BYDAY Monday-first — so
- * those spellings count as equal; otherwise "this and all following" on an
- * untouched imported rule took it as changed and restarted COUNT and dropped
- * the exdates.
- */
-export function sameRRule(a: string | undefined, b: string | undefined): boolean {
-  return askDay<boolean>("series", "same", { a, b });
-}
-
-/**
- * Occurrences of the series strictly before `date` — counted the way COUNT
- * counts them: from the series start, exdates included (RFC 5545 removes
- * EXDATE after COUNT is applied).
- */
-export function occurrencesBefore(start: string, rrule: string, date: string): number {
-  return askDay<number>("series", "before", { start, rrule, date });
-}
 
 /**
  * Does the series still have a single visible occurrence? An open series

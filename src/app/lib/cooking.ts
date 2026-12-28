@@ -13,8 +13,6 @@ import type { AllergenKey } from "@/app/lib/allergens";
 import type { CookingFilter, CookingMeal, CookingSettings } from "@/app/lib/cooking-settings";
 import { cookingAsk } from "@/app/lib/core/cooking-core";
 
-/** For how many persons a recipe is written when it does not say. */
-export const DEFAULT_SERVINGS = 4;
 export const MAX_SERVINGS = 24;
 
 /** One rule asked of the core: arguments as JSON text, the answer back as a value (`null` = `undefined`). */
@@ -32,16 +30,6 @@ export function servingsOf(recipe: Recipe): number {
 /** The person's allergens this recipe holds, read from its ingredient names. */
 export function myAllergensIn(recipe: Recipe, mine: readonly AllergenKey[]): AllergenKey[] {
   return ask("mine", { recipe, mine });
-}
-
-/** Does a recipe fit a saved filter? `null` = „Alle Rezepte". */
-export function recipeFits(recipe: Recipe, filter: CookingFilter | null, mine: readonly AllergenKey[]): boolean {
-  return ask("fits", { recipe, filter, mine });
-}
-
-/** Name or ingredient holds the search word (case and accents as typed, locale-aware lower case). */
-export function recipeMatches(recipe: Recipe, query: string): boolean {
-  return ask("matches", { recipe, query });
 }
 
 /** Each recipe's place by name in the locale's order (equal names, equal places). */
@@ -100,7 +88,6 @@ export function scaleAmount(amount: string, factor: number): string {
 
 /** The units every ingredient offers, in the form's order (5262); labels in `cooking.unit.<key>`. */
 export const RECIPE_UNIT_KEYS = ["g", "kg", "ml", "l", "tsp", "tbsp", "pinch", "piece", "bunch", "pack", "can"] as const;
-export type RecipeUnitKey = (typeof RECIPE_UNIT_KEYS)[number];
 
 /**
  * An amount text split for the form (5262): the leading number („500",

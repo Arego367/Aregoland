@@ -214,35 +214,14 @@ export async function applyReminderChanges(change: {
   });
 }
 
-/** Eine Erinnerung eintragen/ersetzen (Schlüssel ist `eventId`, also idempotent). */
-export async function putReminder(reminder: StoredReminder): Promise<void> {
-  await applyReminderChanges({ put: [reminder] });
-}
-
 /** Mehrere Erinnerungen in einer Transaktion eintragen/ersetzen. */
 export async function putReminders(reminders: readonly StoredReminder[]): Promise<void> {
   await applyReminderChanges({ put: reminders });
 }
 
-/** Eine Erinnerung entfernen. */
-export async function removeReminder(eventId: string): Promise<void> {
-  await applyReminderChanges({ removeIds: [eventId] });
-}
-
 /** Mehrere Erinnerungen in einer Transaktion entfernen. */
 export async function removeReminders(eventIds: readonly string[]): Promise<void> {
   await applyReminderChanges({ removeIds: eventIds });
-}
-
-/**
- * Alle Erinnerungen entfernen, deren Kennung mit `prefix` beginnt.
- *
- * Deckt die Unter-Kennungen einer Quelle ab (Serien-Vorkommen `:<datum>:r<i>`,
- * Geburtstag über alle Jahre, Zeitblock über alle Tage, Aufgaben-Nudges über
- * alle Tage), ohne dass der Aufrufer wissen muss, wie viele es sind.
- */
-export async function removeRemindersByPrefix(prefix: string): Promise<void> {
-  await applyReminderChanges({ removePrefixes: [prefix] });
 }
 
 /**

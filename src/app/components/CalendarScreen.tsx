@@ -193,7 +193,7 @@ import {
   type InboxEntry as ProposalInboxEntry,
   type CalendarProposal,
 } from "@/app/lib/calendar-proposals";
-import { writeLocal, localKey, readLocal } from "@/app/lib/local-store";
+import { writeLocal, readLocal } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { currentGroupId } from "@/app/lib/group-move";
@@ -319,22 +319,14 @@ function addMinutesToTime(time: string, minutes: number): string {
   return `${String(rh).padStart(2, "0")}:${String(rm).padStart(2, "0")}`;
 }
 
-/** Convert start + end time strings to duration in minutes */
-function timeDiffMinutes(start: string, end: string): number {
-  const [sh, sm] = start.split(":").map(Number);
-  const [eh, em] = end.split(":").map(Number);
-  return Math.max(0, (eh * 60 + em) - (sh * 60 + sm));
-}
-
 /** Ist das ein vollständiges Datum in der Speicher-Form YYYY-MM-DD? */
 function isDateStr(v: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(v);
 }
 
 /**
- * Länge eines Tages-Fensters in Minuten (5.4.4). Anders als `timeDiffMinutes`
- * ist eine Bis-Zeit VOR der Start-Zeit kein Fehler, sondern der Lauf über
- * Mitternacht: 20:00–06:00 sind 10 Stunden. Gleiche Zeit = 0 (unverändert).
+ * Länge eines Tages-Fensters in Minuten (5.4.4). Eine Bis-Zeit VOR der
+ * Start-Zeit ist kein Fehler, sondern der Lauf über Mitternacht: 20:00–06:00 sind 10 Stunden. Gleiche Zeit = 0 (unverändert).
  */
 function dayWindowMinutes(start: string, end: string): number {
   const s = toMinutes(start);

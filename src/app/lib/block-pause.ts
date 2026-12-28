@@ -23,16 +23,6 @@ import type { CalendarEvent, TimeBlock } from "@/app/types";
 import { askDay } from "@/app/lib/day-core";
 
 /**
- * Does the appointment take up the block's window on this day? Read from the
- * block's own window and weekdays — never from what stands there that day, or
- * the pause itself would hide the answer. Made only for others (5.66) it is
- * not my time and holds nothing.
- */
-export function eventHoldsBlockDay(ev: CalendarEvent, block: TimeBlock, date: string): boolean {
-  return askDay("blocks", "holds", { ev, block, date });
-}
-
-/**
  * The blocks after an appointment change from `prev` to `next`, or `null` when
  * no pause has to follow. Only pauses whose appointment stood in `prev` and is
  * gone or changed in `next` are looked at — an appointment that has not

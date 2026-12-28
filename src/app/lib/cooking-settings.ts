@@ -87,23 +87,12 @@ export interface CookingSettings {
   sources: { wikibooks: boolean };
 }
 
-/** The filter that always stands and is never stored. */
-export const ALL_RECIPES_FILTER_ID = "all";
-
 export const COOKING_SETTINGS_KEY = localKey("aregoland_cooking_settings", { travels: "pot", pot: "setting_cooking" });
 export const COOKING_SETTINGS_EVENT = "aregoland-cooking-settings-changed";
 
 /** A new filter's shape — the core's (4460ci), the same it fills a stored filter from. */
 export function emptyFilter(id: string): CookingFilter {
   return JSON.parse(cookingAsk<string>("settings", { q: "emptyFilter", id: JSON.stringify(id) })) as CookingFilter;
-}
-
-/**
- * The factory settings; `shops` are the shops the existing recipes already
- * name — so nobody's stores vanish from the choice.
- */
-export function defaultCookingSettings(recipes: readonly Recipe[] = []): CookingSettings {
-  return JSON.parse(cookingAsk<string>("settings", { q: "defaults", recipes: JSON.stringify(recipes) })) as CookingSettings;
 }
 
 /** A stored or received value made whole: unknown parts dropped, missing ones filled. */

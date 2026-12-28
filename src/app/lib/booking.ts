@@ -32,14 +32,6 @@ export const BOOKING_REQUESTS_KEY = localKey("aregoland_booking_requests", {
 
 // ── Templates CRUD ──
 
-export function loadTemplates(): BookingTemplate[] {
-  return askDay("bookings", "templates", {});
-}
-
-export function saveTemplates(templates: BookingTemplate[]): void {
-  actDay("bookings", "saveTemplates", { templates });
-}
-
 export function addTemplate(
   tmpl: Omit<BookingTemplate, "id" | "createdAt" | "slots">,
 ): BookingTemplate {
@@ -94,10 +86,6 @@ export function updateSlotStatus(
 
 export function loadRequests(): BookingRequest[] {
   return askDay("bookings", "requests", {});
-}
-
-export function saveRequests(requests: BookingRequest[]): void {
-  actDay("bookings", "saveRequests", { requests });
 }
 
 export function addRequest(

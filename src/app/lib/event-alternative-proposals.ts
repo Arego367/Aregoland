@@ -52,11 +52,6 @@ export function loadAlternativeProposals(): ReceivedEventAlternativeProposal[] {
   return askDay<ReceivedEventAlternativeProposal[]>("alt", "load", {});
 }
 
-export function saveAlternativeProposals(items: ReceivedEventAlternativeProposal[]) {
-  actDay("alt", "save", { items });
-  notifyChange();
-}
-
 export function addEventAlternativeProposal(
   entry: Omit<ReceivedEventAlternativeProposal, "resolved">,
 ): ReceivedEventAlternativeProposal {

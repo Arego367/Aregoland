@@ -154,17 +154,6 @@ const factsOf = memo<Facts>();
 const facts = (value: EventColor): Facts =>
   factsOf(value, () => askColor<Facts>("colorFacts", { value, upper: value.toUpperCase() }));
 
-/** The ready colour a free one is nearest to (OKLab, the space the palette is defined in). */
-export function nearestReady(hex: string): ReadyColor {
-  return table().colors[facts(hex as EventColor).nearest];
-}
-
-/** The ready colour this value IS, if any. */
-export function readyColorOf(value: EventColor): ReadyColor | undefined {
-  const f = facts(value);
-  return f.ready === null ? undefined : table().colors[f.ready];
-}
-
 /** The colour as hex — a tone by its measured „Kräftig“ value. */
 export function hexOf(value: EventColor): string {
   return facts(value).hex;
@@ -227,15 +216,6 @@ export function eventColorTint(stored: string | null | undefined): { className: 
     return { className: `${PALETTE_SOFT_CLASS[value]} ${PALETTE_BORDER_CLASS[value]}`, textClass: PALETTE_TEXT_CLASS[value] };
   }
   return { className: "", textClass: "text-fg", style: { backgroundColor: `${value}4D`, borderColor: value } };
-}
-
-/**
- * Lettering or a glyph IN the colour, on the app's own surfaces: only the
- * eight tones are measured for that (0.1.2), so a free colour draws as its
- * nearest tone here — the colour itself shows on its surfaces (dot, bar, tile).
- */
-export function eventColorTextClass(stored: string | null | undefined): string {
-  return PALETTE_TEXT_CLASS[toPaletteTone(stored)];
 }
 
 /**

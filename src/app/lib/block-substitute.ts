@@ -17,36 +17,8 @@
  * adapter hands back the same object — unchanged blocks keep their
  * reference, so the sync does not stamp and send them again.
  */
-import type { TimeBlock, TimeBlockException } from "@/app/types";
+import type { TimeBlock } from "@/app/types";
 import { askDay } from "@/app/lib/day-core";
-
-/** Wochentage eines Blocks — inkl. Legacy-Einzeltag (`dayOfWeek`). */
-export function blockDays(block: TimeBlock): number[] {
-  return askDay("blocks", "days", { block });
-}
-
-/** Die Ausnahme, die `dateStr` (YYYY-MM-DD) abdeckt — oder `undefined`. */
-export function exceptionOn(
-  block: TimeBlock,
-  dateStr: string,
-): TimeBlockException | undefined {
-  return askDay("blocks", "exceptionOn", { block, date: dateStr });
-}
-
-/**
- * Der Ersatz-Block einer Ausnahme, fertig ins Fenster des Originals gesetzt —
- * oder `null`, wenn die Ausnahme keinen (auflösbaren) Ersatz trägt: kein
- * Ersatz eingetragen, der eingetragene Block ist gelöscht, oder er zeigt auf
- * sich selbst. Die eigenen Ausnahmen des Ersatzes gelten hier nicht (keine
- * Ketten).
- */
-export function substituteFor(
-  block: TimeBlock,
-  ex: TimeBlockException,
-  allBlocks: TimeBlock[],
-): TimeBlock | null {
-  return askDay("blocks", "substitute", { block, ex, all: allBlocks });
-}
 
 /**
  * Der Block, der an `dateStr` im Fenster von `block` gilt.

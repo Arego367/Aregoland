@@ -135,11 +135,6 @@ export type SpanInput = Pick<CalendarEvent, "date" | "startTime" | "duration"> &
 /** Spanne plus Wiederholung — was die Bereichs-Expansion braucht. */
 export type ExpandInput = SpanInput & Partial<Pick<CalendarEvent, "rrule" | "exdates" | "skipDays">>;
 
-/** Trägt der Termin ein End-Datum, das nach seinem Start-Datum liegt? */
-export function hasSpan(ev: Pick<CalendarEvent, "date" | "endDate">): boolean {
-  return askDay<boolean>("span", "hasSpan", { ev: spanFields(ev) });
-}
-
 /**
  * Löst die Spanne einer Instanz auf. `instanceDate` ist das Startdatum des
  * Vorkommens (bei Serien aus `expandRecurrence`); die Spanne wandert dabei
@@ -169,7 +164,7 @@ export function eventSegments(ev: SpanInput, instanceDate?: string): DaySegment[
  * herausgefiltert.
  *
  * Zwei Töpfe, zwei Bedeutungen (Audit P7-2): `exdates` nimmt ein ganzes
- * VORKOMMEN heraus (`instanceStartsInRange`), `skipDays` nur einen TAG einer
+ * VORKOMMEN heraus, `skipDays` nur einen TAG einer
  * Spanne — fällt der erste Tag aus, bleiben die übrigen stehen (Card 5.25).
  * Der Tages-Filter liest beide: vor 3196 lagen ausgefallene Tage in `exdates`.
  */
@@ -190,55 +185,6 @@ export function skippedDaySet(ev: Pick<ExpandInput, "exdates" | "skipDays">): Se
 }
 
 /**
- * Die ausgefallenen Tage nach einem Verschieben um `delta` Tage (Audit P7-12):
- * sie hängen an ihrem Tag der Spanne, nicht am Kalenderdatum — „Training 3.–7.,
- * der 4. fällt aus" auf 4.–8. verschoben heißt: der 5. fällt aus.
- */
-export function shiftSkipDays(skipDays: string[] | undefined, delta: number): string[] | undefined {
-  return askDay<string[] | undefined>("span", "shiftSkip", { skipDays, delta });
-}
-
-/**
- * Die ausgefallenen Tage EINES Vorkommens (Start `instanceDate`), auf `newDate`
- * verschoben — für ein Vorkommen, das als eigener Termin weiterlebt („Nur
- * dieser"). `exdates` innerhalb der Spanne nach ihrem ersten Tag sind Bestand
- * von vor 3196 und zählen als ausgefallene Tage.
- */
-export function occurrenceSkipDays(
-  master: ExpandInput,
-  instanceDate: string,
-  newDate: string,
-): string[] | undefined {
-  return askDay<string[] | undefined>("span", "occurrenceSkip", { master: spanFields(master), instanceDate, newDate });
-}
-
-/**
- * `after` (ein Termin nach Verschieben/Bearbeiten von `before`, ganze Serie
- * bzw. Einzeltermin) mit seinen ausgefallenen Tagen am richtigen Ort (Audit
- * P7-12): sie rücken um dieselbe Strecke wie der Anfang. Bei einem Einzeltermin
- * werden `exdates` von vor 3196 zu `skipDays` und nur die Tage behalten, die
- * noch in der Spanne liegen. Die `exdates` einer Serie (ganze Vorkommen) setzt
- * der Aufrufer selbst.
- */
-export function withMovedSkipDays<T extends ExpandInput>(before: ExpandInput, after: T): T {
-  return askDay<T>("span", "withMoved", { before: spanFields(before), after });
-}
-
-/**
- * Die Startdaten aller Vorkommen, die in den Bereich hineinreichen. Eine
- * Spanne, die vor `rangeStart` beginnt, zählt mit — sonst fiele ein laufender
- * mehrtägiger Termin aus der Ansicht, sobald sein erster Tag hinter dem
- * Fenster liegt.
- */
-export function instanceStartsInRange(
-  ev: ExpandInput,
-  rangeStart: string,
-  rangeEnd: string,
-): string[] {
-  return askDay<string[]>("span", "starts", { ev: spanFields(ev), rangeStart, rangeEnd });
-}
-
-/**
  * Die Kalendertage, an denen ein Termin im Bereich sichtbar ist — einmal je
  * Tag, unabhängig davon, aus wie vielen Stücken der Tag besteht.
  */
@@ -248,11 +194,6 @@ export function eventDatesInRange(
   rangeEnd: string,
 ): string[] {
   return askDay<string[]>("span", "dates", { ev: spanFields(ev), rangeStart, rangeEnd });
-}
-
-/** Liegt an diesem Tag ein Stück des Termins? */
-export function occursOn(ev: ExpandInput, date: string): boolean {
-  return askDay<boolean>("span", "occursOn", { ev: spanFields(ev), date });
 }
 
 // ── Anzeige-Kopien ──────────────────────────────────────────────────────────
@@ -278,11 +219,6 @@ export interface DisplayEvent extends CalendarEvent {
   withdrawal?: "in-delivery" | "not-delivered";
 }
 
-/** Minuten → Dauer-Feld: kanonische Werte behalten ihren Union-Wert. */
-export function durationFromMinutes(mins: number): Pick<CalendarEvent, "duration" | "customDurationMinutes"> {
-  return askDay<Pick<CalendarEvent, "duration" | "customDurationMinutes">>("span", "durationFrom", { mins });
-}
-
 /** What the core says a piece changes (`null`: the appointment itself). */
 type DisplayPatch = null | { allDay: true } | { startTime: string; dur: Pick<CalendarEvent, "duration" | "customDurationMinutes"> };
 
@@ -300,20 +236,6 @@ function displayCopy(ev: CalendarEvent, seg: DaySegment, patch: DisplayPatch): D
  */
 export function segmentToDisplayEvent(ev: CalendarEvent, seg: DaySegment): DisplayEvent {
   return displayCopy(ev, seg, askDay<DisplayPatch>("span", "displayOne", { ev: spanFields(ev), seg }));
-}
-
-/**
- * Alle Anzeige-Kopien eines Termins im Bereich — Wiederholung, Spanne und
- * ausgefallene Tage in einem Durchgang. Das ist der eine Weg, auf dem eine
- * Ansicht ihre Termine je Tag bekommt.
- */
-export function expandEventDisplay(
-  ev: CalendarEvent,
-  rangeStart: string,
-  rangeEnd: string,
-): DisplayEvent[] {
-  const pieces = askDay<Array<[DaySegment, DisplayPatch]>>("span", "display", { ev: spanFields(ev), rangeStart, rangeEnd });
-  return pieces.map(([seg, patch]) => displayCopy(ev, seg, patch));
 }
 
 /** One source of the Alltag day map: its records and whether they are fanned out (recurrence, span). */

@@ -34,11 +34,6 @@ function stored(): unknown {
   }
 }
 
-/** Fest eingebaute Vorschläge (Minuten) — nicht löschbar. */
-export function builtinDurationMinutes(): number[] {
-  return askDay<number[]>("choices", "builtins", {});
-}
-
 /** Ein eingebauter Vorschlag? */
 export function isBuiltinDuration(mins: number): boolean {
   return askDay<boolean>("choices", "builtin", { mins });
@@ -52,11 +47,6 @@ export function isDurationTaken(mins: unknown): boolean {
 /** Gültig ist alles von einer Minute bis zu einem vollen Tag. */
 export function isValidDurationMinutes(mins: unknown): mins is number {
   return askDay<boolean>("choices", "valid", { mins });
-}
-
-/** Nur die selbst angelegten Vorschläge (ohne die eingebauten). */
-export function loadUserDurationPresets(): number[] {
-  return askDay<number[]>("choices", "own", { raw: stored() });
 }
 
 /** Eingebaute + selbst angelegte, aufsteigend und ohne Dopplungen. */

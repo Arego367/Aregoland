@@ -43,7 +43,3 @@ export function allergensOfIngredient(name: string): AllergenKey[] {
   return JSON.parse(cookingAsk<string>("text", { q: "allergens", name: JSON.stringify(name) })) as AllergenKey[];
 }
 
-/** The allergens of a whole recipe (each once, in regulation order). */
-export function allergensOfIngredients(names: readonly string[]): AllergenKey[] {
-  return JSON.parse(cookingAsk<string>("text", { q: "allergensAll", names: JSON.stringify(names) })) as AllergenKey[];
-}

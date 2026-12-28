@@ -97,7 +97,6 @@ export async function importFromLink(link: string): Promise<ImportedRecipe | Lin
 // ── Wikibooks-Kochbuch ───────────────────────────────────────────────────────
 
 export const WIKIBOOKS_SOURCE = "Wikibooks-Kochbuch";
-export const WIKIBOOKS_LICENCE = "CC BY-SA 4.0";
 const WIKIBOOKS_API = "https://de.wikibooks.org/w/api.php";
 
 export interface NetHit {
@@ -125,11 +124,6 @@ export async function searchWikibooks(query: string, fetcher: typeof fetch = fet
   if (!res.ok) throw new Error(`wikibooks_${res.status}`);
   const data = (await res.json()) as { query?: { search?: { title: string }[] } };
   return ask("hits", { search: data.query?.search ?? [] });
-}
-
-/** Wiki markup to plain text: links, bold/italic, templates, comments, refs. */
-export function wikiPlain(s: string): string {
-  return ask("plain", { text: s });
 }
 
 /** A Wikibooks recipe page's wikitext → the recipe. Pure, testable. */

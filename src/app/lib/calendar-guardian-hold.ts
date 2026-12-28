@@ -80,10 +80,6 @@ export function calendarInviteDigest(f: CalendarInviteFacts): string {
   return queryCard<string>(CoreCard.Account, { childCalendar: { q: "digest", facts: JSON.stringify(f) } });
 }
 
-export function loadHeldCalendarInvites(now = Date.now()): HeldCalendarInvite[] {
-  return JSON.parse(calendarCore<string>(false, { q: "held", now })) as HeldCalendarInvite[];
-}
-
 export function heldCalendarInvite(eventId: string): HeldCalendarInvite | null {
   const one = calendarCore<string | null>(false, { q: "heldOne", event: String(eventId), now: Date.now() });
   return one === null ? null : (JSON.parse(one) as HeldCalendarInvite);

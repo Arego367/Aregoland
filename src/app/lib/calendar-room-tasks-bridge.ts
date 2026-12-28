@@ -31,17 +31,6 @@ import {
 import { askDay } from '@/app/lib/day-core';
 import { foreign } from '@/app/lib/day-wire-guard';
 
-/** Stable id marker of the entries; the core holds the same text. */
-export const ROOM_TASK_EVENT_PREFIX = 'room-task:';
-
-/**
- * 1158f — id marker of a child's room task in the guardian's calendar. Its
- * own marker so the views can show the child marker and the tap opens the
- * child's house; checked BEFORE {@link ROOM_TASK_EVENT_PREFIX}, which it
- * starts like.
- */
-export const ROOM_TASK_CHILD_EVENT_PREFIX = 'room-task-child:';
-
 type Rec = Record<string, unknown>;
 
 /** How deep an id is read: `String()` of an array joins its elements. */

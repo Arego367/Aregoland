@@ -25,18 +25,15 @@ import type { AckId } from "@/app/lib/delivery-pipeline";
 import { localKeyFamily } from "@/app/lib/local-store";
 import { askDay } from "@/app/lib/day-core";
 import {
-  enrolHouseRelayQueue, houseRelayQueue, type PendingHouseRelayItem,
+  enrolHouseRelayQueue, houseRelayQueue,
 } from "@/app/lib/house-relay-pending";
 import type { SendRoom } from "@/app/lib/send-room";
-import type { WithReceipt } from "@/app/lib/circle-receipts";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
   stays: "transport",
   why: "4350a: alte Warteschlange je Leitung für Abwesenheits-Nachrichten — wird beim Start einmal in den reisenden Topf (`delivery_order`) gelegt und dann entfernt.",
 });
-
-export type PendingAbsenceItem = PendingHouseRelayItem<AbsenceRelayMessage>;
 
 /**
  * Stabiler Schlüssel pro Nachricht: gleiche Aktion ersetzt die ältere im Puffer
@@ -51,11 +48,6 @@ export function absencePendingKey(msg: AbsenceRelayMessage): string {
 export const absenceQueue = enrolHouseRelayQueue(houseRelayQueue<AbsenceRelayMessage>({
   kind: "absence", queue: "absence", part: "absence", legacyPrefix: PENDING_PREFIX, legacyKey: pendingKey,
 }));
-
-/** The waiting entries of one pair room, oldest first. */
-export function loadAbsencePending(roomId: string): WithReceipt<PendingAbsenceItem>[] {
-  return absenceQueue.load(roomId);
-}
 
 /**
  * Queue a message for this pair room. `ack`: the receipt id the door minted

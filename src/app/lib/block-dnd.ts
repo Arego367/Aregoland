@@ -34,13 +34,6 @@ import { isQuietHoursActive } from "@/app/lib/quiet-hours";
 import { cardsReady } from "@/app/lib/core/app-core";
 import { askDay } from "@/app/lib/day-core";
 
-export interface ActiveBlockDND {
-  blockId: string;
-  blockName: string;
-  mode: DndNotificationMode;
-  whitelist: string[];
-}
-
 /**
  * Roh gespeicherte Zeitblöcke — für Konsumenten außerhalb des CalendarScreen
  * (z.B. Aufgaben-Editor/DayView für die Zeitblock-Zuordnung `Task.timeBlockId`).
@@ -87,28 +80,6 @@ export function blockAtMinute<T extends Pick<TimeBlock, "startTime" | "endTime">
 /** The local clock's parts as `Date` gives them — the core makes the day, weekday and minute (4460aw). */
 function clockParts(d: Date) {
   return { year: d.getFullYear(), month: d.getMonth(), date: d.getDate(), day: d.getDay(), hours: d.getHours(), minutes: d.getMinutes() };
-}
-
-/**
- * Liefert den DND-Eintrag des aktuell laufenden Zeitblocks.
- * - Beruecksichtigt Wochentage, Zeitfenster und Ausnahmen (inkl. Ersatz-Block
- *   mit SEINEN Nicht-stoeren-Regeln, 5.10.3).
- * - Bei mehreren ueberlappenden Bloecken gewinnt der mit der niedrigsten
- *   `priority` — dieselbe Regel wie im Tagesraster (`blockAtMinute`).
- * - `null` wenn kein Block aktiv ist, DND auf dem aktiven Block aus, oder das
- *   Karten-Modul noch nicht steht.
- */
-export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null {
-  if (!cardsReady()) return null;
-  return askDay("blocks", "activeAt", { clock: clockParts(now) });
-}
-
-/** Steht dieser Kontakt direkt oder ueber eine Liste (`list:<tab>`) auf der Whitelist? */
-export function isInBlockWhitelist(
-  deviceId: string | null | undefined,
-  whitelist: string[],
-): boolean {
-  return askDay("blocks", "whitelisted", { deviceId, whitelist });
 }
 
 /**

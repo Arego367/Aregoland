@@ -146,29 +146,6 @@ async function syncReminderTitlesToNative(upcoming: StoredReminder[]): Promise<b
 }
 
 /**
- * Braucht dieses Gerät noch den Server, um zur Zeit geweckt zu werden?
- *
- * Rein, damit die Entscheidung prüfbar ist — an ihr hängt, ob beim Server eine
- * Zeitpunkt-Liste liegt oder nicht.
- *
- * - `nativeLocal`: die eigene Hülle stellt die Wecker selbst → nein, nichts
- *   beim Server hinterlegen. Der gewünschte Normalfall.
- * - `androidShell` ohne Zusage: alte Hülle, die nur per Wecksignal aufwacht →
- *   ja, sonst verlöre sie ihre Erinnerungen ganz.
- * - `webPush`: Browser/PWA — der einzige Weg, eine geschlossene Seite zu
- *   wecken → ja.
- * - sonst (PC-App): kein Push-Empfang, also könnte der Server hier ohnehin
- *   niemanden wecken → nein. Die Liste wäre eine Spur ohne Wirkung.
- */
-export function needsServerSchedule(opts: {
-  nativeLocal: boolean;
-  androidShell: boolean;
-  webPush: boolean;
-}): boolean {
-  return askDay<boolean>('reminders', 'serverNeeded', opts);
-}
-
-/**
  * Muss dieser Satz überhaupt raus? (1243)
  *
  * Rein, damit die Entscheidung prüfbar ist — an ihr hängt, ob ein Sturm von
@@ -257,24 +234,6 @@ function takeStamp(): number {
   const stamp = nextReminderStamp(Date.now(), loadLastStamp());
   writeLocal(REMINDER_SYNC_STAMP_KEY, String(stamp));
   return stamp;
-}
-
-/**
- * Fällige Einträge, deren Zeitpunkt in eine NOCH LAUFENDE Ruhezeit fiel —
- * mit dem Ende dieser Ruhezeit (2944d #10). Rein, damit prüfbar.
- *
- * Sie dürfen beim Abgleich nicht als „vergangen" aus dem Spiegel fallen: die
- * Hülle hält sie bis zum Ende der Ruhezeit zurück und zeigt sie dann. Darum
- * bekommen sie hier ihren neuen Zeitpunkt (das Ende), bevor gespiegelt wird —
- * dann sieht auch der Server die Verschiebung.
- */
-export function selectQuietDeferrals(
-  all: readonly StoredReminder[],
-  windows: readonly QuietWindowLite[],
-  now: number,
-  catchUpMs = PRUNE_AFTER_MS,
-): { entry: StoredReminder; until: number }[] {
-  return askQuietDeferrals(all, windows, now, catchUpMs).picks;
 }
 
 type QuietDeferrals = {
