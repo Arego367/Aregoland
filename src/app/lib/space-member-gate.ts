@@ -44,11 +44,6 @@ import { houseGate, houseText as T } from "@/app/lib/core/house-core";
  * house known".
  */
 
-/** Nur für Prüfläufe: den Zwischenspeicher vergessen — der Kern liest ihn an der Rohform, er kann nicht veralten. */
-export function resetSpaceMemberGateCache(): void {
-  /* nothing to forget: the core compares the raw text on every question */
-}
-
 /**
  * Die Frage. `true` heißt: dieses Gerät gehört im aktuell gespeicherten Stand
  * zu diesem Haus — als Mitglied, als Gründer oder als Geschwister-Gerät eines
@@ -63,14 +58,6 @@ export function isSpaceMemberDevice(
   deviceId: string | null | undefined,
 ): boolean {
   return houseGate("isSpaceMemberDevice", { spaceId: T(spaceId), deviceId: T(deviceId) });
-}
-
-/**
- * Welches Haus besitzt diesen Kanal? `null` heißt: keins von denen, die dieses
- * Gerät kennt.
- */
-export function spaceIdOfChannel(channelId: string | null | undefined): string | null {
-  return houseGate("spaceIdOfChannel", { channelId: T(channelId) });
 }
 
 /**

@@ -358,17 +358,6 @@ export async function backfillRoomRightsGrants(spaceId: string): Promise<number>
 // ── Schnappschuss (Catch-up beim Haus-Öffnen / Beitritt) ──────────────────────
 
 /**
- * Der Schnappschuss als Folge von Nachrichten: erst die signierten Entzüge, dann
- * die Datensätze. Die unsignierten Lösch-Notizen hängen an der ERSTEN Nachricht —
- * sie werden nur noch mitgeschickt, damit Bestands-Geräte Löschungen mitbekommen;
- * beim Empfang nimmt sie niemand mehr an (siehe Typ-Doku).
- */
-export function buildSnapshots(spaceId: string): RoomRightsSnapshotMessage[] {
-  // Each message stays below the sync's body bound (300 KB raw, the core cuts it).
-  return houseRoles('buildSnapshots', { spaceId: T(spaceId) }, TOMB_RULES);
-}
-
-/**
  * Beim Öffnen eines Hauses die Raum-Rechte P2P nachfragen — jedes online
  * erreichbare Mitglied antwortet mit seinem Schnappschuss (LWW-Merge beim
  * Empfänger). Fire-and-forget.

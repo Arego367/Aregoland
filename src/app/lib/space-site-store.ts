@@ -28,7 +28,7 @@
 import { definePot, registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
-import { houseRoles, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { houseRoles, type HouseSyncRules } from "@/app/lib/core/house-core";
 import type { SiteBlockId, SiteBlockPayload } from "@/app/lib/space-site-publish";
 
 // 4016f: the checks, the cleaning and the pot's entries run on the core
@@ -87,9 +87,6 @@ function notify(): void {
   try { window.dispatchEvent(new Event(SITE_STORE_CHANGED)); } catch { /* noop */ }
 }
 
-/** A writer's answer: whether the store took it, and then the entry for the pot's sync. */
-export interface SiteKept { kept: boolean; entry?: SiteEntry }
-
 /** What follows a kept entry: the pot's sync, the change event. */
 export function siteEntryKept(entry: SiteEntry | undefined): void {
   if (!entry) return;
@@ -99,75 +96,7 @@ export function siteEntryKept(entry: SiteEntry | undefined): void {
 
 // ── Cleaning and checking (what our server did until 3400cw) ───────────────
 
-/** Only `https:`, a host, no credentials — what may become a link on the open web. */
-export function siteUrlIsHttps(url: unknown): boolean {
-  return siteAsk<boolean>("siteUrlIsHttps", { url: HT(url) });
-}
-
-/** Exactly our invitation form — six characters of the short-code alphabet. */
-export function siteInviteIsOurs(url: unknown): boolean {
-  return siteAsk<boolean>("siteInviteIsOurs", { url: HT(url) });
-}
-
-/**
- * A fresh structure with exactly the fields the block knows, each cut to its
- * limit — never the object that came in. An empty list row is no row; a link
- * without a valid address or title never goes out; an invitation not in our
- * form is emptied.
- */
-export function cleanSitePayload(blockId: SiteBlockId, raw: unknown): SiteBlockPayload {
-  return siteAsk<SiteBlockPayload>("cleanSitePayload", { blockId: HT(blockId), raw: HT(raw) });
-}
-
-/** Does the CLEANED block carry anything? */
-export function cleanBlockHasContent(blockId: SiteBlockId, clean: SiteBlockPayload): boolean {
-  return siteAsk<boolean>("cleanBlockHasContent", { blockId: HT(blockId), clean: HT(clean) });
-}
-
-export type SiteCheck =
-  | { ok: true; clean: SiteBlockPayload }
-  | { ok: false; code: "impressum_locked" | "link_invalid" | "invite_invalid" | "beitreten_incomplete" | "block_empty" | "unknown_block" };
-
-/**
- * The checks a block passes before it is kept — the codes our server answered
- * with. § 5 DDG: the Impressum cannot be switched off — refused, never
- * silently turned on. Switching ON an empty block publishes nothing empty;
- * switching off and emptying always goes.
- */
-export function checkSiteBlock(blockId: string, enabled: boolean, raw: SiteBlockPayload): SiteCheck {
-  return siteAsk<SiteCheck>("checkSiteBlock", { blockId: HT(blockId), enabled: HT(enabled), raw: HT(raw) });
-}
-
 // ── Reading and writing ────────────────────────────────────────────────────
-
-export interface SiteBlockState {
-  enabled: boolean;
-  payload: SiteBlockPayload;
-  updatedAt?: string;
-}
-
-/** Every block this device keeps for the house, switched off ones included. */
-export function readSiteBlocks(spaceId: string): Record<string, SiteBlockState> {
-  return siteAsk<Record<string, SiteBlockState>>("readSiteBlocks", { spaceId: HT(spaceId) });
-}
-
-export function readSitePage(spaceId: string): SitePageMeta {
-  return siteAsk<SitePageMeta>("readSitePage", { spaceId: HT(spaceId) });
-}
-
-/** Keeps one checked, cleaned block. `false` when the device store would not take it. */
-export function keepSiteBlock(spaceId: string, blockId: SiteBlockId, enabled: boolean, clean: SiteBlockPayload): boolean {
-  const out = houseWishesAct<SiteKept>("keepSiteBlock", { spaceId: HT(spaceId), blockId: HT(blockId), enabled: HT(enabled), clean: HT(clean) });
-  siteEntryKept(out.entry);
-  return out.kept;
-}
-
-/** Merges `patch` into the house's page entry (a member given as `undefined` is gone). */
-export function keepSitePage(spaceId: string, patch: SitePageMeta): boolean {
-  const out = houseWishesAct<SiteKept>("keepSitePage", { spaceId: HT(spaceId), patch: HT(patch), patchKeys: HT(Object.keys(patch)) });
-  siteEntryKept(out.entry);
-  return out.kept;
-}
 
 let wired = false;
 

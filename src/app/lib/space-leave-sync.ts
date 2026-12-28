@@ -3,7 +3,7 @@
  *
  * MEMBER SIDE. {@link startSpaceLeave} signs the request, parks it and sends
  * it to the founder and the admins of the member's own roster
- * ({@link leaveTargets}). The server buffers nothing (S2) and relays a house
+ * (the core's `leaveTargets`). The server buffers nothing (S2) and relays a house
  * packet only to a device online right now, so the request stays parked until
  * one of them answers with `space-leave-done` — sent again at every login of
  * the inbox line (as soon as the signing identity holds its token there) and
@@ -177,11 +177,6 @@ export function initSpaceLeaveSync(): void {
       return houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(id) });
     },
   });
-}
-
-/** Every leave request this device still waits on. */
-export function listPendingLeaves(): PendingLeave[] {
-  return readPending();
 }
 
 /** The parked leave of a Haus, if any (looked up in the list as the core read it). */
@@ -428,11 +423,6 @@ export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: s
  */
 export const LEAVE_CARRY_TAG = 'space_leave';
 const LEAVE_ORDER_POT = 'delivery_order';
-
-/** The receipt of the orders that carry this leave (one per target). */
-export function leaveCarryReceipt(spaceId: string, leftAt: number): string {
-  return houseRoles<string>('leaveCarryReceipt', { spaceId: T(spaceId), leftAt: T(leftAt) });
-}
 
 /** A target device's identity key as the house roster holds it (self-certifying), or null. */
 export async function rosterDeviceKey(space: Pick<Space, 'members'> | null | undefined, deviceId: string): Promise<JsonWebKey | null> {

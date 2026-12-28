@@ -61,11 +61,6 @@ export interface WishSanctionPerson {
   lockedUntil: string | null;
 }
 
-/** A person's points counting now: violations not taken back, before their expiry; oldest first. */
-export function personWishPoints(spaceId: string, personId: string, now = Date.now()): { total: number; entries: WishPointEntry[] } {
-  return houseRoles('personWishPoints', { spaceId: HT(spaceId), personId: HT(personId), now: HT(now) });
-}
-
 /** What „Verstoß“ would do under the house rules: points, the ladder's lock and its end, the ban suggestion. */
 export function previewWishDecision(spaceId: string, personId: string, offence: WishOffence, now = Date.now()): WishDecisionPreview {
   return houseRoles('previewWishDecision', { spaceId: HT(spaceId), personId: HT(personId), offence: HT(offence), now: HT(now) });

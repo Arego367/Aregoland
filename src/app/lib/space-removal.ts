@@ -42,7 +42,7 @@
  * DER RE-JOIN SCHLÄGT DEN RAUSWURF. Ein Rauswurf ist kein Tod: derselbe Mensch
  * kann später wieder aufgenommen werden. Darum trägt die Mitteilung einen
  * Zeitpunkt, und eine Mitgliedschaft, die JÜNGER ist als er, überstimmt sie
- * ({@link removalIsCurrent}) — dieselbe Regel, mit der `mergeSpaceRoster` einen
+ * (`removalIsCurrent` im Kern) — dieselbe Regel, mit der `mergeSpaceRoster` einen
  * Grabsteine schon heute gegen einen Re-Join abwägt.
  *
  * NICHT ÜBER DEN SERVER (S11). Es gibt keinen Endpoint und kein Feld, mit dem
@@ -54,8 +54,7 @@
  */
 
 import { roleRules, type RoleGrant } from "@/app/lib/space-role-signature";
-import { type CustomRole, type SpaceMember } from "@/app/lib/spaces-domain";
-import { houseRoles, houseRolesAsync, houseText } from "@/app/lib/core/house-core";
+import { houseRolesAsync, houseText } from "@/app/lib/core/house-core";
 
 // 4011c: the sentence, the right, issuing, the check, the right here and the
 // re-join rule run in the core (`core/src/cards/house/removal.rs`, start
@@ -92,31 +91,6 @@ export interface SpaceRemoval {
 }
 
 /**
- * Kanonischer Signier-String. Eigenes Präfix (`space-removal`) — verschieden von
- * allen anderen Nachweisen derselben Kette (`space-death`, `space-role-grant`,
- * `space-founder-transfer`, …), damit keine echte Unterschrift aus einem anderen
- * Verfahren als Rauswurf umgedeutet werden kann (Cross-Protocol-Schutz).
- */
-export function spaceRemovalCanonical(
-  r: Pick<SpaceRemoval, "space_id" | "removed_device_id" | "founder_id" | "remover_id" | "removed_at">,
-): string {
-  return houseRoles<string>("spaceRemovalCanonical", { r: T(r) });
-}
-
-/**
- * Trägt einer dieser Rollen-Namen das Recht, Mitglieder zu entfernen? `admin`
- * (und `founder`) immer — sonst eine Custom-Rolle mit `removeMembers`. Spiegelt
- * `memberGrantsPerm` im Haus-Bildschirm; die Rechte-Tabelle ist die LOKALE
- * (`space.customRoles`), nie eine mitgereiste.
- */
-export function rolesMayRemoveMembers(
-  roles: readonly string[] | undefined,
-  customRoles: readonly CustomRole[] | undefined,
-): boolean {
-  return houseRoles<boolean>("rolesMayRemoveMembers", { roles: T(roles), customRoles: T(customRoles) });
-}
-
-/**
  * Ausstell-Pfad. `allowTouch` ist hier angebracht: Entfernen ist eine bewusste,
  * bestätigte Bedien-Aktion, der einmalige Beglaubigungs-Touch auf einem
  * Fingerabdruck-Konto passt genau dorthin.
@@ -139,65 +113,3 @@ export async function createSpaceRemoval(args: {
   return houseRolesAsync<SpaceRemoval | null>("createSpaceRemoval", { args: T(args) }, roleRules);
 }
 
-/**
- * Empfänger-Prüfung gegen das ERWARTETE Haus und den lokal vertrauten Gründer.
- * `expected.founderId` und `expected.customRoles` kommen IMMER aus dem eigenen
- * Haus-Stand — nie aus etwas, das mit der Mitteilung gereist ist. Ein fehlender
- * erwarteter Gründer lässt die Prüfung fail-closed durchfallen (wir kennen das
- * Haus nicht).
- */
-export async function verifySpaceRemoval(
-  removal: SpaceRemoval | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string | undefined;
-    /** Wessen Rauswurf wir erwarten — beim eigenen Gerät die eigene ID. */
-    removedDeviceId: string;
-    /** Die LOKALE Rechte-Tabelle des Hauses. */
-    customRoles?: readonly CustomRole[];
-    now?: number;
-  },
-): Promise<boolean> {
-  return houseRolesAsync<boolean>("verifySpaceRemoval", { removal: T(removal), expected: T(expected) }, roleRules);
-}
-
-/**
- * 2945: Hält der Unterzeichner das Recht zum Entfernen JETZT — gemessen am
- * LOKALEN Haus-Stand, nicht am mitgereisten Rollen-Nachweis?
- *
- * Der Nachweis in der Mitteilung ({@link SpaceRemoval.remover_grant}) belegt nur,
- * dass der Unterzeichner das Recht irgendwann HATTE: ein Rollen-Nachweis hat
- * keinen Ablauf, und eine Herabstufung ist bloß ein neuerer Nachweis, den der
- * Herabgestufte einfach nicht vorzeigt. Ohne diesen Abgleich konnte ein
- * ehemaliger Admin — herabgestuft oder selbst schon draußen — mit seinem alten
- * Nachweis jedes Mitglied „entfernen", und dessen Gerät räumte das Haus.
- *
- * Zählt darum nur, wer HIER noch im Roster steht und eine Rolle mit
- * `removeMembers` trägt (Rechte-Tabelle ebenfalls die lokale), oder der lokal
- * bekannte Gründer. Kennt dieses Gerät eine frische Beförderung noch nicht,
- * fällt die Mitteilung durch — das ist der sichere Ausgang („raus, aber ohne
- * Aufräumen"), der nächste Sync heilt ihn.
- */
-export function removerHoldsRightLocally(
-  removal: Pick<SpaceRemoval, "remover_id">,
-  local: {
-    founderId: string | undefined;
-    members: readonly SpaceMember[] | undefined;
-    customRoles?: readonly CustomRole[];
-  },
-): boolean {
-  return houseRoles<boolean>("removerHoldsRightLocally", { removal: T(removal), local: T(local) });
-}
-
-/**
- * Gilt dieser Rauswurf noch? Ein Re-Join überstimmt ihn: ist meine Mitgliedschaft
- * JÜNGER als die Entfernung, bin ich wieder drin und es wird nichts geräumt.
- * `joinedAt`/`updatedAt` sind lokale Stände — dieselbe Abwägung wie beim
- * Grabstein im Roster-Merge.
- */
-export function removalIsCurrent(
-  removal: Pick<SpaceRemoval, "removed_at">,
-  member: { joinedAt?: string; updatedAt?: string } | undefined,
-): boolean {
-  return houseRoles<boolean>("removalIsCurrent", { removal: T(removal), member: T(member) });
-}

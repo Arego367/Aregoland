@@ -70,14 +70,6 @@ export type RoleMatrixAdminFlag = (typeof ROLE_MATRIX_ADMIN_FLAGS)[number];
 /** The admin rights in fixed order, unknown values dropped, no doubles. */
 
 /**
- * 2912am: the admin rights a canonical matrix string carries ({@link
- * canonicalRoleMatrix} with `admin`). The old form (a bare list) carries none.
- */
-export function roleMatrixAdminFlags(matrix: unknown): RoleMatrixAdminFlag[] {
-  return houseRoles('roleMatrixAdminFlags', { matrix: T(matrix) });
-}
-
-/**
  * 2912am: has the founder switched this right on for the admin role? Read from
  * the house's stored, signed matrix — and only from one of the CURRENT founder.
  * No matrix = off (the default).
@@ -85,7 +77,7 @@ export function roleMatrixAdminFlags(matrix: unknown): RoleMatrixAdminFlag[] {
  * 3005: the grant may be a delegate's (`issuer_id`) — he re-signs the whole
  * matrix with the switches as stored when he edits a role. He cannot SWITCH one
  * on: a delegate's matrix that adds a founder-only right fails at every
- * receiver ({@link roleMatrixAddsFounderOnly} in `verifyRoleMatrixGrant`).
+ * receiver (the core's `verifyRoleMatrixGrant`).
  */
 export function roleMatrixAdminAllows(
   space: { founderId?: string; roleMatrix?: RoleMatrixGrant },
@@ -118,23 +110,12 @@ export function roleMatrixSenderBehind(
 }
 
 /**
- * 3005: does `incoming` carry a founder-only right that `base` (the matrix the
- * founder's rights are known from) does not? `base` absent = none known.
- */
-export function roleMatrixAddsFounderOnly(
-  incoming: { customRoles: unknown; matrix: unknown },
-  base?: { customRoles: unknown; matrix?: unknown } | null,
-): boolean {
-  return houseRoles('roleMatrixAddsFounderOnly', { incoming: T(incoming), base: T(base) });
-}
-
-/**
  * 3005d: the roles that carry a founder-only right in this house — every custom
  * role with one of the core's `ROLE_MATRIX_FOUNDER_ONLY_FLAGS` (`roles.rs`) (a role named like a
  * built-in one never counts, 863f) and `admin` when the CURRENT founder switched
  * an admin right on ({@link roleMatrixAdminAllows}). Putting a member INTO one of
  * them is founder-only: a delegate-signed role grant that carries one is refused
- * on receive (`verifyRoleGrant`, `founderOnlyRoles`), and the role is not offered
+ * on receive (the core's `verifyRoleGrant`, `founderOnlyRoles`), and the role is not offered
  * to a non-founder in the members management.
  */
 export function founderOnlyRoleNames(
@@ -207,103 +188,6 @@ export interface RoleMatrixGrant {
   issuer_id?: string;
   /** Die vom GRÜNDER signierte Vollmacht, die `issuer_id` das Unterschreiben erlaubt. */
   delegation?: RoleDelegation;
-}
-
-/**
- * Kanonischer Signier-String (an EINER Stelle definiert). Der Vollmacht-Pfad hat
- * ein EIGENES Präfix und trägt zusätzlich die `issuer_id` — getrennte Präfixe
- * schließen jede Verwechslung der beiden Formen aus (Cross-Protocol-Schutz).
- * Beide Präfixe sind verschieden von denen des Rollen-Nachweises (863) und der
- * Raum-Rechte (898): eine Unterschrift aus einem Verfahren lässt sich nicht ins
- * andere umdeuten. Die Matrix steht als LETZTES Feld, alle davor haben ein
- * festes Format (IDs, Zahl) — es gibt also keine verschiebbare Feld-Grenze.
- */
-export function roleMatrixCanonical(
-  g: Pick<RoleMatrixGrant, "space_id" | "matrix" | "updated_at" | "founder_id" | "issuer_id">,
-): string {
-  return houseRoles('roleMatrixCanonical', { g: T(g) });
-}
-
-/**
- * Stellt einen Matrix-Nachweis aus. Ohne `delegation` signiere ich als GRÜNDER
- * (dann muss ich der Gründer sein, sonst verwirft ihn jeder Empfänger), mit
- * `delegation` als BEVOLLMÄCHTIGTER.
- *
- * Liefert `null`, wenn nicht signiert werden kann (kein Konto-Schlüssel/
- * -Zertifikat, keine Berechtigung, unbrauchbare Matrix) — der Aufrufer speichert
- * die Matrix dann ohne Nachweis; sie bleibt lokal gültig und wird beim nächsten
- * Anlauf nachbeglaubigt (Bestandsschutz-Regel oben).
- */
-export async function createRoleMatrixGrant(args: {
-  spaceId: string;
-  customRoles: unknown;
-  founderId: string;
-  /** Stempel (ms); Default `Date.now()`. */
-  updatedAt?: number;
-  delegation?: RoleDelegation | null;
-  allowTouch?: boolean;
-  /** 2912am: admin rights the founder switched on ({@link ROLE_MATRIX_ADMIN_FLAGS}). */
-  admin?: readonly string[];
-}): Promise<RoleMatrixGrant | null> {
-  const out = await houseRolesAsync<RoleMatrixGrant | null>('createRoleMatrixGrant', { args: T(args) }, roleRules);
-  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
-  return out;
-}
-
-/**
- * Empfänger-Prüfung gegen den ERWARTETEN (lokal-vertrauten) Gründer. Prüft Form,
- * die Bindung an Haus/Zeit-Anker, die LÜCKENLOSE Bindung an genau die
- * mitgereiste Matrix (`expected.customRoles`), die Vollmacht-Lage und die volle
- * Konto-Schlüssel-Kette. Der Nachweis selbst hat KEINEN Ablauf — eine Änderung
- * ist ein neuerer Nachweis (LWW über `updated_at`).
- *
- * `grandfathered: true` = dieser Nachweis liegt bei uns schon GESPEICHERT; dann
- * genügt, dass die Vollmacht zum `updated_at` wirksam war. Bei einem NEU
- * eingehenden Nachweis (Default) muss sie ZUSÄTZLICH JETZT noch wirksam sein —
- * sonst wären Widerruf und Ablauf per Rückdatierung von `updated_at` wirkungslos
- * (identische Begründung wie bei `verifyRoleGrant`/`verifyRoomRightsGrant`).
- */
-export async function verifyRoleMatrixGrant(
-  grant: RoleMatrixGrant | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string;
-    /** Die Matrix, die der Nachweis decken soll (roh, wie gespeichert/empfangen). */
-    customRoles: unknown;
-    /** Verifizierte, separat bekannte Vollmachten (für Widerruf-Durchsetzung). */
-    knownDelegations?: readonly RoleDelegation[];
-    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
-    now?: number;
-    grandfathered?: boolean;
-    /**
-     * 3005: the matrix whose founder-only rights (the core's
-     * `ROLE_MATRIX_FOUNDER_ONLY_FLAGS`, `roles.rs`) are already known as the founder's — a
-     * DELEGATE-signed grant may carry those, but no more. Absent = none: a
-     * delegate's matrix with any founder-only right fails. The founder's own
-     * grant (no `issuer_id`) is never limited by it.
-     */
-    founderOnlyBase?: { customRoles: unknown; matrix?: unknown } | null;
-  },
-): Promise<boolean> {
-  return houseRolesAsync('verifyRoleMatrixGrant', { grant: T(grant), expected: T(expected) }, roleRules);
-}
-
-/**
- * Darf ICH in diesem Haus die Rechte-Matrix unterschreiben — und womit? Ergebnis
- * `{ allowed, delegation }`: der Gründer bekommt `delegation: null`
- * (Gründer-Pfad), ein Bevollmächtigter seine gegen den Gründer geprüfte und
- * JETZT wirksame Vollmacht. Alle anderen `allowed: false` — ihre Änderung bliebe
- * ohne Nachweis und würde von jedem Empfänger verworfen.
- */
-export async function resolveRoleMatrixSigner(args: {
-  spaceId: string;
-  founderId: string;
-  roleDelegations: unknown;
-  myDeviceId: string;
-  now?: number;
-}): Promise<{ allowed: boolean; delegation: RoleDelegation | null }> {
-  const out = await houseRolesAsync<{ allowed: boolean; delegation: RoleDelegation | null }>('resolveRoleMatrixSigner', { args: T(args) }, roleRules);
-  return { ...out, delegation: ownRecord(out.delegation, Array.isArray(args.roleDelegations) ? args.roleDelegations : []) };
 }
 
 /**

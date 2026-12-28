@@ -29,10 +29,6 @@ import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core"
 // (`core/src/cards/house/sync/small.rs`); this file keeps the runs, the
 // timers and the sending.
 
-/** The pauses between the showings (the first one goes at once) — the core's
- *  table (`listShowRetry`): change both together. */
-export const LIST_SHOW_RETRY_MS = [15_000, 45_000, 120_000, 300_000] as const;
-
 type Send = (to: string, space: any) => unknown;
 type Timer = (fn: () => void, ms: number) => unknown;
 
@@ -45,11 +41,6 @@ function storedSpace(spaceId: string): any {
   } catch {
     return undefined;
   }
-}
-
-/** Does `peer` lack an entry it may see, judged by what it has shown this device? */
-export function listOwedTo(space: any, peer: string): boolean {
-  return houseSync<boolean>("listOwedTo", { space: houseText(space), peer: houseText(peer) });
 }
 
 /** One rung of a ladder (the core): send now, and the pause before the next (`null` = the end). */
@@ -83,12 +74,6 @@ export function showListToSender(
   rung(0);
 }
 
-/** Test hook: forget the runs. */
-export function resetListShowRuns(): void {
-  running.clear();
-  gainedRuns.clear();
-}
-
 /**
  * 4012an (6:P27): what this device GAINED — chats or rooms it holds now and
  * never held — shown to every member who may see one of them, on the same
@@ -104,7 +89,7 @@ export function resetListShowRuns(): void {
  * the member with the list right lost it, the guest kept it for good (dev:
  * still there after 5 minutes).
  *
- * NOW. Sent again on {@link LIST_SHOW_RETRY_MS}. The sender cannot see what a
+ * NOW. Sent again on the core's ladder. The sender cannot see what a
  * receiver recorded (a guest never shows lists back), so the ladder runs to
  * its end — at most five showings per member and gain, and gains are rare.
  * It stops early for a member once none of the gained entries is still held

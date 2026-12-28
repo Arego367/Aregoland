@@ -15,7 +15,7 @@
  * VERFAHREN: KEIN zweites Signatur-Verfahren, sondern das bestehende eine Ebene
  * tiefer — dieselbe Konto-Schlüssel-Kette wie bei `RoleGrant` (834/863,
  * `verifyAccountKeyChain`) und dieselbe Gründer-Vollmacht (`RoleDelegation` aus
- * 863f), nur mit der zweiten Befugnis `CAP_ASSIGN_ROOM_RIGHTS`. Zwei
+ * 863f), nur mit der zweiten Befugnis, der über Raum-Rechte. Zwei
  * Unterzeichner-Pfade, exakt wie beim Rollen-Nachweis:
  *  - OHNE `issuer_id`: der GRÜNDER hat signiert; die Kette geht gegen
  *    `founder_id` auf (die Arego-ID IST der Fingerabdruck des Schlüssels, also
@@ -37,8 +37,7 @@
  * zu brechen.
  */
 
-import { type RoleDelegation, ownRecord, roleRules } from "@/app/lib/space-role-signature";
-import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+import { type RoleDelegation } from "@/app/lib/space-role-signature";
 
 // 4010d: the rules run on the core (`core/src/cards/house/roles.rs`, card 6
 // 6.141 part 3d), asked with the same questions as `space-role-signature.ts`
@@ -83,101 +82,3 @@ export interface RoomRightsGrant {
   delegation?: RoleDelegation;
 }
 
-/**
- * Kanonischer Signier-String (an EINER Stelle definiert). Enthält alles, was den
- * Nachweis bindet: Haus, Raum, Ziel-Gerät, Gründer, die drei Häkchen, das
- * Entzugs-Kennzeichen und den Zeit-Anker. Der Vollmacht-Pfad hat ein EIGENES
- * Präfix und trägt zusätzlich die `issuer_id` — getrennte Präfixe schließen jede
- * Verwechslung der beiden Formen aus (Cross-Protocol-Schutz). Beide Präfixe sind
- * verschieden von denen des Rollen-Nachweises, eine Gründer-Signatur aus dem
- * einen Verfahren lässt sich also nicht ins andere umdeuten.
- */
-export function roomRightsGrantCanonical(
-  g: Pick<
-    RoomRightsGrant,
-    | "space_id" | "room_id" | "target_device_id" | "can_see" | "can_upload"
-    | "can_delete" | "revoked" | "updated_at" | "founder_id" | "issuer_id"
-  >,
-): string {
-  return houseRoles('roomRightsGrantCanonical', { g: T(g) });
-}
-
-/**
- * Stellt einen Rechte-Nachweis aus. Ohne `delegation` signiere ich als GRÜNDER
- * (dann muss ich der Gründer sein, sonst verwirft ihn jeder Empfänger), mit
- * `delegation` als BEVOLLMÄCHTIGTER. `updatedAt` wird MITGEGEBEN statt hier
- * gestempelt — so kann ein Bestands-Datensatz nachträglich mit seinem
- * ursprünglichen Zeitstempel beglaubigt werden, ohne die LWW-Reihenfolge zu
- * verschieben.
- *
- * Liefert `null`, wenn nicht signiert werden kann (kein Konto-Schlüssel/
- * -Zertifikat) — der Aufrufer schreibt die Änderung dann NICHT (sonst stünde sie
- * lokal ohne Nachweis da und jeder Empfänger verwürfe sie).
- */
-export async function createRoomRightsGrant(args: {
-  spaceId: string;
-  roomId: string;
-  targetDeviceId: string;
-  rights: { canSee: boolean; canUpload: boolean; canDelete: boolean };
-  revoked?: boolean;
-  updatedAt: string;
-  founderId: string;
-  delegation?: RoleDelegation | null;
-  allowTouch?: boolean;
-}): Promise<RoomRightsGrant | null> {
-  const out = await houseRolesAsync<RoomRightsGrant | null>('createRoomRightsGrant', { args: T(args) }, roleRules);
-  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
-  return out;
-}
-
-/**
- * Empfänger-Prüfung gegen den ERWARTETEN (lokal-vertrauten) Gründer. Prüft Form,
- * die Bindung an Haus/Raum/Ziel-Gerät/Zeit-Anker, die Vollmacht-Lage und die
- * volle Konto-Schlüssel-Kette. Der Nachweis selbst hat KEINEN Ablauf — eine
- * Änderung/ein Entzug ist ein neuerer Nachweis (LWW über `updated_at`).
- *
- * `grandfathered: true` = dieser Nachweis liegt bei uns schon GESPEICHERT; dann
- * genügt, dass die Vollmacht zum `updated_at` wirksam war. Bei einem NEU
- * eingehenden Nachweis (Default) muss sie ZUSÄTZLICH JETZT noch wirksam sein —
- * sonst wären Widerruf und Ablauf per Rückdatierung von `updated_at` wirkungslos
- * (identische Begründung wie bei `verifyRoleGrant`).
- */
-export async function verifyRoomRightsGrant(
-  grant: RoomRightsGrant | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string;
-    roomId?: string;
-    targetDeviceId?: string;
-    /** Erwarteter Zeit-Anker (der `updatedAt` des Datensatzes). */
-    updatedAt?: string;
-    /** Erwartetes Entzugs-Kennzeichen (true beim Lösch-Nachweis). */
-    revoked?: boolean;
-    /** Verifizierte, separat bekannte Vollmachten (für Widerruf-Durchsetzung). */
-    knownDelegations?: readonly RoleDelegation[];
-    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
-    now?: number;
-    grandfathered?: boolean;
-  },
-): Promise<boolean> {
-  return houseRolesAsync('verifyRoomRightsGrant', { grant: T(grant), expected: T(expected) }, roleRules);
-}
-
-/**
- * Darf ICH in diesem Haus Raum-Rechte vergeben — und womit signiere ich?
- * Ergebnis: `{ allowed, delegation }`. Der Gründer bekommt `delegation: null`
- * (Gründer-Pfad), ein Bevollmächtigter seine gegen den Gründer geprüfte und
- * JETZT wirksame Vollmacht. Alle anderen `allowed: false` — die Oberfläche
- * schaltet die Häkchen dann aus, statt eine Änderung zu schreiben, die jeder
- * Empfänger verwirft.
- */
-export async function resolveRoomRightsSigner(args: {
-  spaceId: string;
-  founderId: string;
-  roleDelegations: unknown;
-  myDeviceId: string;
-  now?: number;
-}): Promise<{ allowed: boolean; delegation: RoleDelegation | null }> {
-  const out = await houseRolesAsync<{ allowed: boolean; delegation: RoleDelegation | null }>('resolveRoomRightsSigner', { args: T(args) }, roleRules);
-  return { ...out, delegation: ownRecord(out.delegation, Array.isArray(args.roleDelegations) ? args.roleDelegations : []) };
-}

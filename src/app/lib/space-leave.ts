@@ -33,13 +33,13 @@
  *
  * A RE-JOIN BEATS AN OLD LEAVE. A request signed before the membership began
  * (a pending leave that arrives after the person was invited again) is stale
- * ({@link leaveIsCurrent}) — the same weighing as for a removal, but against
+ * (the core's `leaveIsCurrent`) — the same weighing as for a removal, but against
  * `joinedAt` only: a role change after the request does not make it stale.
  */
 
 import { roleRules } from '@/app/lib/space-role-signature';
-import { houseRoles, houseRolesAsync, houseText } from '@/app/lib/core/house-core';
-import type { Space, SpaceMember } from '@/app/lib/spaces-domain';
+import { houseRolesAsync, houseText } from '@/app/lib/core/house-core';
+import type { SpaceMember } from '@/app/lib/spaces-domain';
 
 // 4011d: the statement, its check, the re-join rule and the targets run in the
 // core (`core/src/cards/house/leave.rs`); the house identity, the certificate,
@@ -62,13 +62,6 @@ export interface SpaceLeave {
   account_key_jwk: JsonWebKey;
   account_key_cert: string;
   account_signature: string;
-}
-
-/** Canonical signing string — own prefix (cross-protocol protection). */
-export function spaceLeaveCanonical(
-  l: Pick<SpaceLeave, 'space_id' | 'member_id' | 'device_id' | 'founder_id' | 'left_at'>,
-): string {
-  return houseRoles<string>('spaceLeaveCanonical', { l: T(l) });
 }
 
 /**
@@ -109,29 +102,3 @@ export async function verifySpaceLeave(
   return houseRolesAsync<boolean>('verifySpaceLeave', { leave: T(leave), expected: T(expected) }, roleRules);
 }
 
-/**
- * Was the request signed during THIS membership? A membership that began
- * after the request (re-invited) makes it stale. Without a `joinedAt` the
- * request counts.
- *
- * 3773: `joinedAt` is the approver's clock, `left_at` the leaver's — two
- * devices. A leave seconds after the join (house.family: approve, receipt,
- * leave) from a device whose clock ran a few seconds behind read as „signed
- * before the membership": answered `done`, the member kept in the roster. So
- * the membership has to have begun more than the clock slack after the
- * request; a re-invite inside that window is not one a leave request can
- * outrun (it needs the leave applied, a new code and a new approval).
- */
-export function leaveIsCurrent(leave: Pick<SpaceLeave, 'left_at'>, row: { joinedAt?: string } | null | undefined): boolean {
-  return houseRoles<boolean>('leaveIsCurrent', { leave: T(leave), row: T(row) });
-}
-
-/**
- * Who may apply a leave: the founder and every member whose roles carry
- * `removeMembers` by the LOCAL rights table — each with all of its devices,
- * without the leaving member's own. The same circle that may press „remove".
- * The founder is the anchor even when its row is missing from this copy.
- */
-export function leaveTargets(space: Pick<Space, 'founderId' | 'members' | 'customRoles'>, leavingMemberId: string): string[] {
-  return houseRoles<string[]>('leaveTargets', { space: T(space), leavingMemberId: T(leavingMemberId) });
-}

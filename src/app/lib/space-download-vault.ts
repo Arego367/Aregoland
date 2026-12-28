@@ -115,9 +115,9 @@ export interface VaultEntry {
 export type VaultEntryInfo = Omit<VaultEntry, 'blob'>;
 
 /**
- * Eine Stück-Zeile. Sie trägt Besitzer und Haus mit, damit die vorhandenen
- * Räum-Läufe (`clearOwnVault`, `dropVaultEntriesForSpace`) sie über dieselben
- * Zeiger mitnehmen — ein Stück, das ein Räumen überlebt, wäre Geheimtext ohne
+ * Eine Stück-Zeile. Sie trägt Besitzer und Haus mit, damit der vorhandene
+ * Räum-Lauf (`dropVaultEntriesForSpace`) sie über dieselben
+ * Zeiger mitnimmt — ein Stück, das ein Räumen überlebt, wäre Geheimtext ohne
  * Eintrag daneben (**R6**).
  */
 interface VaultChunkRow {
@@ -648,11 +648,6 @@ async function readVaultEntry(spaceId: string, entryId: string): Promise<VaultEn
   }
 }
 
-/** Liegt dieser Eintrag hier? (Für das Abzeichen „Auf diesem Gerät".) */
-export async function hasVaultEntry(spaceId: string, entryId: string): Promise<boolean> {
-  return (await readVaultEntry(spaceId, entryId)) !== null;
-}
-
 /**
  * Alles, was MIR abgelegt ist — ohne einen einzigen Blob zu laden. Mit `spaceId`
  * nur dieses Haus, ohne alle. Grundlage der Bibliothek-Ansicht (1081c).
@@ -745,44 +740,12 @@ export async function dropVaultEntry(spaceId: string, entryId: string): Promise<
 }
 
 /**
- * Alles Abgelegte dieses Profils räumen — beim Profil-Wechsel und überall dort,
- * wo lokale Kopien fallen sollen. Liefert die Anzahl der geräumten Einträge.
- */
-export async function clearOwnVault(): Promise<number> {
-  const owner = getOwner();
-  if (!owner) return 0;
-  const db = await openDb();
-  try {
-    const removed = await new Promise<number>((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      const req = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
-      let count = 0;
-      req.onsuccess = () => {
-        const cursor = req.result;
-        if (!cursor) { resolve(count); return; }
-        // Stück-Zeilen gehen mit, zählen aber nicht: gemeint sind Einträge, und
-        // „drei geräumt" bei einem einzigen Film wäre eine falsche Auskunft.
-        if (houseRoles<boolean>('vaultIsEntry', { row: T(bare(cursor.value as { blob?: Blob })) })) count++;
-        cursor.delete();
-        cursor.continue();
-      };
-      req.onerror = () => reject(req.error ?? new Error('vault_clear_failed'));
-    });
-    forgetKept(owner, { all: true });
-    if (removed > 0) dispatchChanged();
-    return removed;
-  } finally {
-    db.close();
-  }
-}
-
-/**
  * 1197t: ALLE abgelegten Einträge eines Hauses vom Gerät nehmen. Gehört zum
  * Räumen nach einem Rauswurf (`space-purge.ts`, Card 6.98).
  *
  * Der Geheimtext selbst wäre ohne Schlüssel ohnehin nicht zu öffnen — aber
  * `fileName`, `mimeType` und `sizeBytes` stehen im Klartext daneben, und ein
- * Dateiname ist Inhalt. Anders als {@link clearOwnVault} filtert das hier nach
+ * Dateiname ist Inhalt. Gefiltert wird nach
  * HAUS, nicht nach Profil: die Ablagen der übrigen Häuser bleiben.
  *
  * Liefert die Anzahl der geräumten Einträge.

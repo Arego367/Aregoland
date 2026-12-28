@@ -49,7 +49,7 @@
  * and told every member when the founder was last here.
  *
  * EINE EBENE TIEFER (898): Die raum-gebundenen Wolke-Rechte nutzen dieselbe
- * Vollmacht ({@link RoleDelegation} mit {@link CAP_ASSIGN_ROOM_RIGHTS}) und
+ * Vollmacht ({@link RoleDelegation} mit der Befugnis `assign-room-rights`) und
  * dieselbe Konto-Schlüssel-Kette — ihr eigener Nachweis liegt in
  * `space-room-rights-signature.ts`.
  */
@@ -121,22 +121,6 @@ export const roleRules: HouseSyncRules = {
 export const CAP_ASSIGN_ROLES = "assign-roles";
 
 /**
- * Zweite Capability derselben Vollmacht (898): „darf die raum-gebundenen
- * Wolke-Rechte vergeben" (sehen/hochladen/löschen pro Raum pro Mitglied,
- * `space-room-rights-signature.ts`). Bewusst KEIN zweites Vollmacht-Format —
- * genau dafür ist `capabilities` ein Array. Der Gründer stellt sie den
- * CAP_MANAGE-Verwaltern aus, die ohnehin das Speicher-Geheimnis halten und die
- * Rechte an der Brücke durchsetzen.
- *
- * WICHTIG: Pro Bevollmächtigtem gibt es immer nur EINE wirksame Vollmacht (die
- * neueste gewinnt, {@link mergeRoleDelegations}) — beide Befugnisse müssen daher
- * gemeinsam in derselben Vollmacht stehen. {@link planDelegationChanges} bildet
- * die Vereinigung; wer nur eine der beiden verliert, bekommt eine neue Vollmacht
- * mit dem verkleinerten Satz statt eines Voll-Widerrufs.
- */
-export const CAP_ASSIGN_ROOM_RIGHTS = "assign-room-rights";
-
-/**
  * Vom GRÜNDER signierte Rollen-Vollmacht: „Gerät D darf in Haus S Rollen vergeben,
  * gültig bis T". Aras-Entscheidung (863e, Weg b): ein Mitglied mit dem Recht
  * „Rollen verwalten" soll weiter Rollen vergeben können — aber fälschungssicher.
@@ -165,16 +149,6 @@ export interface RoleDelegation {
   founder_account_key_jwk: JsonWebKey;
   founder_account_key_cert: string;
   account_signature: string;
-}
-
-/**
- * Kanonischer Signier-String einer Vollmacht. `founder_id` bindet an genau diesen
- * Gründer, `capsCsv` sortiert (Array-Reihenfolge darf die Signatur nicht ändern).
- */
-export function roleDelegationCanonical(
-  d: Pick<RoleDelegation, "space_id" | "delegate_device_id" | "capabilities" | "issued_at" | "expires_at" | "founder_id">,
-): string {
-  return houseRoles('roleDelegationCanonical', { d: T(d) });
 }
 
 /**
@@ -228,20 +202,6 @@ export function delegationAllowsAt(
   capability: string = CAP_ASSIGN_ROLES,
 ): boolean {
   return houseRoles('delegationAllowsAt', { delegations: T(delegations), delegateDeviceId: T(delegateDeviceId), at: T(at), capability: T(capability) });
-}
-
-/**
- * Die zum Zeitpunkt `at` WIRKSAMEN Befugnisse eines Bevollmächtigten — dieselbe
- * Punkt-in-der-Zeit-Auswahl wie {@link delegationAllowsAt}, nur als Satz statt
- * als Ja/Nein. Leerer Satz = keine Vollmacht, widerrufen oder abgelaufen.
- * `delegations` müssen bereits gegen den Gründer VERIFIZIERT sein.
- */
-export function delegationCapsAt(
-  delegations: readonly RoleDelegation[],
-  delegateDeviceId: string,
-  at: number,
-): string[] {
-  return houseRoles('delegationCapsAt', { delegations: T(delegations), delegateDeviceId: T(delegateDeviceId), at: T(at) });
 }
 
 /**
@@ -424,73 +384,13 @@ export async function createRoleGrant(args: {
 
 /**
  * 3005d: do these grant roles include a role that carries a founder-only right?
- * Such an assignment needs the founder's signature ({@link verifyRoleGrant}).
+ * Such an assignment needs the founder's signature (the core's `verifyRoleGrant`).
  */
 export function roleGrantCarriesFounderOnly(
   roles: readonly unknown[] | undefined,
   founderOnlyRoles: readonly string[] | undefined,
 ): boolean {
   return houseRoles('roleGrantCarriesFounderOnly', { roles: T(roles), founderOnlyRoles: T(founderOnlyRoles) });
-}
-
-/**
- * Empfänger-Prüfung eines Rollen-Grants gegen den ERWARTETEN (lokal-vertrauten)
- * Gründer und das erwartete Ziel-Gerät. Prüft Form + die volle Konto-Schlüssel-
- * Kette (Geräte-ID hasht zum Schlüssel, Schlüssel beglaubigt Konto-Schlüssel,
- * Konto-Schlüssel signiert den Canonical). Der Grant selbst hat KEINEN Ablauf —
- * eine Herabstufung/ein Widerruf ist ein neuerer Grant (jüngeres `granted_at`
- * gewinnt, siehe {@link computeBestGrants}).
- *
- * 863f — zwei Unterzeichner-Pfade:
- *  - OHNE `issuer_id`: der GRÜNDER hat signiert (Bestands-Form). Die Kette wird
- *    gegen `founder_id` geprüft.
- *  - MIT `issuer_id`: ein BEVOLLMÄCHTIGTER hat signiert. Dann muss (a) die
- *    Kette gegen `issuer_id` aufgehen, (b) die mitgereiste Vollmacht vom
- *    erwarteten Gründer stammen und auf genau diesen Unterzeichner lauten, und
- *    (c) `delegationAllowsAt` zum `granted_at` grünes Licht geben (nicht
- *    widerrufen, nicht abgelaufen). `knownDelegations` bringt dabei die separat
- *    bekannten Vollmachten ein — nur so wirkt ein WIDERRUF, den der Sender in
- *    seinem Payload weggelassen hat.
- *
- * `founder` kommt über keinen der Pfade in die Rollen (siehe `sanitize_roles` im Kern,
- * beim Anwenden) — die Gründer-Rolle hängt allein am `founderId`.
- */
-export async function verifyRoleGrant(
-  grant: RoleGrant | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string;
-    targetDeviceId?: string;
-    /** Verifizierte, separat bekannte Vollmachten (für Widerruf-Durchsetzung). */
-    knownDelegations?: readonly RoleDelegation[];
-    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
-    now?: number;
-    /**
-     * `true` = dieser Nachweis liegt bei uns bereits GESPEICHERT (Bestandsschutz).
-     * Dann genügt, dass die Vollmacht zum `granted_at` wirksam war — so bleiben
-     * „vor dem Widerruf vergebene Rollen stehen" (863f-Vorgabe).
-     *
-     * `false` (Default, NEU eingehender Nachweis) = die Vollmacht muss ZUSÄTZLICH
-     * JETZT noch wirksam sein. Ohne diese zweite Prüfung wäre Widerruf und Ablauf
-     * wirkungslos: `granted_at` steht im selbst signierten Canonical, ein
-     * Ex-Bevollmächtigter könnte also beliebig viele neue Nachweise in sein
-     * früheres Gültigkeitsfenster ZURÜCKDATIEREN. Ein ehrlicher Nachweis erreicht
-     * uns im laufenden Betrieb, solange die Vollmacht gilt; ein nach Widerruf/
-     * Ablauf eintreffender wird fail-closed verworfen (der Empfänger behält dann
-     * die lokal bekannte Rolle).
-     */
-    grandfathered?: boolean;
-    /**
-     * 3005d: roles that carry a founder-only right in this house
-     * (`founderOnlyRoleNames`, space-role-matrix-signature.ts). Only the
-     * FOUNDER may put a member into one: a NEW delegate-signed grant that
-     * carries one is refused (the receiver keeps the member's previous role).
-     * Founder-signed grants and stored ones (`grandfathered`) are untouched.
-     */
-    founderOnlyRoles?: readonly string[];
-  },
-): Promise<boolean> {
-  return houseRolesAsync('verifyRoleGrant', { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 // ── FounderTransfer (manuelle Übergabe) ───────────────────────────────────────
@@ -693,7 +593,7 @@ export async function computeBestGrants(
   incomingMembers: { deviceId: string; roleGrant?: RoleGrant }[] | undefined,
   knownDelegations?: readonly RoleDelegation[],
   now?: number,
-  /** 3005d: roles only the founder may assign (see {@link verifyRoleGrant}). */
+  /** 3005d: roles only the founder may assign (the core's `verifyRoleGrant`). */
   founderOnlyRoles?: readonly string[],
 ): Promise<Map<string, RoleGrant>> {
   const out = await houseRolesAsync<{ $map: [string, RoleGrant][] }>('computeBestGrants', {

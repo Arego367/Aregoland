@@ -172,22 +172,6 @@ export interface SpaceSyncAdmissionInput {
 }
 
 /**
- * Deckel für die Krypto beim Erstbezug. Ein unbekannter Absender kann einen
- * Roster beliebiger Länge schicken; jeder Geräte-Beweis kostet drei
- * Signatur-Prüfungen. Geprüft wird ohnehin nur, was überhaupt gewinnen kann
- * (nennt mein Gerät UND trägt meinen Konto-Schlüssel) — der Deckel ist der
- * Riegel dahinter, damit aus einem Erstbezug keine Rechenlast wird.
- *
- * Er kann keinen ehrlichen Erstbezug verhindern, auch wenn es beim ersten
- * Hinsehen so aussieht: Ein Angreifer, der acht erfundene Beweise VOR den
- * echten schiebt, kann das nur in SEINEM eigenen Paket — das Paket des
- * Gründers ist Ende-zu-Ende versiegelt und für ihn nicht anfassbar. Ein
- * vollgestopftes Paket weist damit nur sich selbst ab. Legitim kann ohnehin nur
- * EIN Mitglied meinen Konto-Schlüssel tragen: ich.
- */
-export const MAX_OWN_DEVICE_PROOF_CHECKS = 8;
-
-/**
  * 4008a: the rule is the core's (`core/src/cards/house/line/admission.rs`).
  * The signature checks stay with their records; the core asks them one at a
  * time, in this order, and only what can still change the answer.

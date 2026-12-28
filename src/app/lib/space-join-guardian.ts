@@ -195,22 +195,6 @@ export const SPACE_JOIN_WISH_KEY = localKey("aregoland_child_space_join_wish", {
 export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";
 
 /**
- * So lange gilt eine Bitte als „noch unterwegs". Danach steht an der Kachel der
- * Grund, und der Beitreten-Knopf ist wieder erreichbar.
- *
- * Dieselbe Spanne wie beim Zustell-Stau (`STALL_AFTER_MS` in
- * `outbox-stall-check.ts`, Aras dazu: „einige Tage"). Bewusst NICHT von dort
- * importiert — dieses Blatt-Modul zieht nichts aus dem Kontakt-Code herein
- * (Modul-Kopf); es steht als eigene Zahl da, mit dem Verweis als Bindeglied.
- *
- * Eine zu kurze Frist kostet hier nichts: Nach Ablauf wird NICHTS weggeräumt,
- * nichts abgesagt und nichts widerrufen. Es kommt nur etwas dazu — der Grund
- * und der Weg zurück. Antwortet der Verwalter danach doch noch, greift seine
- * Zustimmung unverändert ({@link removeSpaceJoinWish}).
- */
-export const SPACE_JOIN_WISH_UNANSWERED_MS = 3 * 24 * 60 * 60 * 1000;
-
-/**
  * 2158t — read THROUGH the door (`readLocal`). The wish records what the child
  * itself asked for; it unlocks nothing (see {@link hasSpaceJoinWish}), so the
  * 1409z reason for reading past the shelf does not apply. Under a full store
@@ -284,7 +268,7 @@ export function restoreSpaceJoinWish(spaceId: string, previous: SpaceJoinWish | 
  * Verwalter-Gerät (wie bei Kontakt und Kalender), schickt nichts zurück, und
  * das Kind soll nicht vorgeführt bekommen, dass „nein" gesagt wurde. Sie ist
  * seit 1515 aber keine Falle mehr: die Bitte läuft nach
- * {@link SPACE_JOIN_WISH_UNANSWERED_MS} von selbst in einen Grund an der
+ * der Frist des Kerns von selbst in einen Grund an der
  * Kachel, und das Kind kann sie jederzeit selbst zurückziehen
  * ({@link withdrawSpaceJoinWish}).
  */

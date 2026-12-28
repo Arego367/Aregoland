@@ -90,18 +90,6 @@ export function resolveRoomForFolder(spaceId: string, folderId: string | null): 
   return ask<string | null>('resolveRoomForFolder', { spaceId: T(spaceId), folderId: T(folderId) }) ?? null;
 }
 
-/**
- * The same, saying whether the chain resolved at all (1051b): `known: false` =
- * the chain ends at a folder this device does not have (or loops);
- * `known: true, roomId: null` = it reached the root without a room.
- */
-export function resolveRoomForFolderStrict(
-  spaceId: string,
-  folderId: string | null,
-): IndexRecordArea {
-  return ask<IndexRecordArea>('resolveRoomForFolderStrict', { spaceId: T(spaceId), folderId: T(folderId) });
-}
-
 // ── 2) the bridge's gate ──────────────────────────────────────────────────────
 
 export interface RoomCloudAccessResult {

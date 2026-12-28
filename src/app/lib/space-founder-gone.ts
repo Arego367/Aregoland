@@ -34,8 +34,6 @@ import { houseRoles, houseText } from "@/app/lib/core/house-core";
  */
 export type FounderGoneAction = "transfer" | "dissolve";
 
-export const DEFAULT_FOUNDER_GONE_ACTION: FounderGoneAction = "transfer";
-
 /**
  * Spiegel der Server-Frist (`FOUNDER_GONE_GRACE_DAYS` in
  * `signaling-server/server.js`). Der Server führt sie — hier steht sie NUR, um

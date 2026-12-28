@@ -25,10 +25,10 @@
  * Mitteilung sind, und ein Gerät, das den Rauswurf angenommen hat, hat das Haus
  * geräumt — es sendet für dieses Haus nichts mehr. Gegen ein Gerät, das die
  * Mitteilung absichtlich ignoriert und uns weiter mit Paketen bewirft, steht die
- * Antwort-Bremse ({@link ANSWER_THROTTLE_MS}).
+ * Antwort-Bremse (im Kern).
  *
  * DAS RÄUMEN IST DIE LOKALE FOLGERUNG, nicht der Inhalt der Nachricht (Aras
- * 1131q): erst prüft {@link verifySpaceRemoval} die Unterschrift gegen den lokal
+ * 1131q): erst prüft der Kern (`verifySpaceRemoval`) die Unterschrift gegen den lokal
  * bekannten Gründer, und nur dann räumt das Gerät SEIN Haus (`space-purge.ts`).
  */
 
@@ -52,21 +52,6 @@ export const SPACE_REMOVAL_PROOFS_KEY = localKey("aregoland_space_removal_proofs
 });
 // The store door's declaration of the record the core reads and writes.
 void SPACE_REMOVAL_PROOFS_KEY;
-
-/**
- * Mindestabstand zwischen zwei Antworten an DENSELBEN Peer für DASSELBE Haus.
- * Ein ehrliches Gerät braucht genau eine.
- */
-export const ANSWER_THROTTLE_MS = 60 * 1000;
-
-/**
- * So viele Nachweise hält ein Haus im Buch (neueste zuerst). Deckel gegen ein
- * Gerät, das uns mit echten Nachweisen über wechselnde Geräte-IDs flutet — es
- * kostet uns dann höchstens diesen Platz. Ein herausgefallener Nachweis heißt
- * nur, dass WIR einem zurückkehrenden Betroffenen nicht mehr antworten können;
- * seine eigene Kopie und die der anderen Mitglieder bleiben.
- */
-export const MAX_REMOVAL_PROOFS_PER_SPACE = 50;
 
 /** Nachricht „du bist kein Mitglied mehr" — reist im Haus-Sync-Umschlag. */
 export interface SpaceRemovalMessage {
@@ -93,11 +78,6 @@ export function rememberSpaceRemoval(removal: SpaceRemoval): void {
   houseRolesAct("rememberSpaceRemoval", { removal: T(removal) });
 }
 
-/** Der Nachweis über ein Gerät in einem Haus, oder null. Roher Blick ins Buch. */
-export function getSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval | null {
-  return houseRoles<SpaceRemoval | null>("getSpaceRemoval", { spaceId: T(spaceId), deviceId: T(deviceId) });
-}
-
 /**
  * Der Nachweis — aber NUR, wenn er noch gilt. DIE Frage, an der die beiden
  * Sperren hängen („diesem Peer antworten statt sein Paket zu verarbeiten").
@@ -110,11 +90,6 @@ export function getSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval
  */
 export function currentSpaceRemoval(spaceId: string, deviceId: string): SpaceRemoval | null {
   return houseRolesAct<SpaceRemoval | null>("currentSpaceRemoval", { spaceId: T(spaceId), deviceId: T(deviceId) });
-}
-
-/** Vergisst alle Nachweise eines Hauses (beim Räumen des Hauses). */
-export function forgetSpaceRemovals(spaceId: string): void {
-  houseRolesAct("forgetSpaceRemovals", { spaceId: T(spaceId) });
 }
 
 // ── Senden ───────────────────────────────────────────────────────────────────

@@ -108,20 +108,6 @@ export function chunksForRange(
   return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { streamRules: { q: 'chunks', start, end, chunkBytes, size: sizeBytes } }, '[]'));
 }
 
-/**
- * Einen `Range`-Kopf lesen. Nur die eine Form, die Abspieler schicken
- * (`bytes=<von>-<bis>`, `bytes=<von>-`, `bytes=-<letzte>`); alles andere heißt
- * „kein Bereich", und dann geht die ganze Datei als Strom heraus.
- * `null` = kein/unbrauchbarer Bereich. `unsatisfiable` = außerhalb der Datei.
- */
-export function parseRangeHeader(
-  header: string | null,
-  sizeBytes: number,
-): { start: number; end: number } | null | 'unsatisfiable' {
-  // While the cards module loads: no range (the answers wait for it anyway).
-  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { streamRules: { q: 'range', header: J(header), size: sizeBytes } }, 'null'));
-}
-
 // ── 3835aj: the answers' plans, one by one ───────────────────────────────────
 
 /** The service worker's head answer: 416 outside the file; else the asked range and the first span of it. */
@@ -296,11 +282,6 @@ export async function answerStreamSpan(
   const bytes = await bytesForRange(live, start, spanEndOf(start, end));
   const buf = bytes.slice().buffer;
   return { ok: true, bytes: buf };
-}
-
-/** Nur für die Prüfungen: eine Quelle ohne Service Worker durchrechnen lassen. */
-export function testOnlyLiveStream(source: StreamSource): LiveStream {
-  return { source, cache: new Map() };
 }
 
 function wireMessageListener(): void {

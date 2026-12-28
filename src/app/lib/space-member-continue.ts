@@ -44,7 +44,7 @@ import { ownAlIdAs, ownShareableNameAs } from '@/app/lib/app-helpers';
 import { sendSpaceSync, requestSpaceSyncFromFounder } from '@/app/lib/spaces-api';
 import {
   SPACES_KEY, memberRoleList,
-  type Space, type SpaceMember,
+  type Space,
 } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { localKey, placeLocal, readLocal } from '@/app/lib/local-store';
@@ -248,11 +248,6 @@ void PENDING_KEY;
 /** Every pending (or refused) continuation on this device — for the profile page. */
 export function listPendingContinuations(): PendingContinue[] {
   return readPending();
-}
-
-/** The pending (or refused) continuation of a Haus, if any. */
-export function pendingContinuationOf(spaceId: string): PendingContinue | null {
-  return houseRoles<PendingContinue | null>('pendingContinuationOf', { spaceId: T(spaceId) });
 }
 
 /** The screen read the refusal — it goes. */

@@ -71,11 +71,6 @@ function csprngHex(what: string): string {
   return toHex(crypto.getRandomValues(new Uint8Array(RAND_BYTES)));
 }
 
-/** Trägt diese Kennung die neue, gebundene Form? (Sagt nichts über den Gründer.) */
-export function isBoundSpaceId(spaceId: string): boolean {
-  return houseAsk<boolean>("ids", { q: "bound", id: houseText(spaceId) });
-}
-
 /**
  * Eine neue Haus-Kennung für diesen Gründer.
  *
@@ -96,17 +91,6 @@ export async function createSpaceId(founderId: string): Promise<string> {
   }
   rand = csprngHex("createSpaceId");
   return ask();
-}
-
-/**
- * Gehört diese Kennung zu diesem Gründer?
- *
- * `false` auch für die Bestands-Form — sie bindet an niemanden, und „bindet
- * nicht" darf hier nicht wie „bindet an dich" aussehen. Wer die Bestands-Form
- * durchlassen will, prüft das ausdrücklich mit {@link isBoundSpaceId}.
- */
-export async function spaceIdBindsTo(spaceId: string, founderId: string): Promise<boolean> {
-  return houseAsk<boolean>("ids", { q: "bindsTo", id: houseText(spaceId), founder: houseText(founderId) });
 }
 
 /** Was im Haus eine eigene Kennung bekommt: Kanal, Raum, Beitrag, Kommentar, Rolle. */

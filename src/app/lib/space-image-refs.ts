@@ -109,10 +109,6 @@ export function loadSpaceImageRefs(spaceId: string): SpaceImageRefEntry {
   return houseRoles('imgRefsLoad', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId) });
 }
 
-export function saveSpaceImageRefs(spaceId: string, entry: SpaceImageRefEntry) {
-  writeSpaceImageRefsText(houseRoles('imgRefsSave', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), entry: T(entry) }));
-}
-
 export function clearSpaceImageRefs(spaceId: string) {
   writeSpaceImageRefsText(houseRoles('imgRefsClear', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId) }));
 }
@@ -125,42 +121,14 @@ export function clearSpaceImageRefs(spaceId: string) {
 // die des Kerns (`MAX_ENCRYPTED_IMAGE_BYTES`/`MAX_ENCRYPTED_BUNDLE_BYTES`,
 // `house_images.rs`); 5202h dropped the unused copies here.
 
-// The storageKey must have EXACTLY the shape the upload path mints: Weg A/B
-// `space-images/<spaceId>/<uuid>`, the platform fallback server-side
-// `room-task-attachments/<spaceId>/<uuid>` (server.js upload-url builds it from
-// the client's randomUUID). Exactly three segments, the house's own spaceId,
-// a UUID as last segment — so `..`, `//`, extra segments or another house are
-// rejected. This limits what a forged ref makes the receiver DOWNLOAD; it does
-// not make the key trustworthy for DELETE (a real task attachment key has the
-// same shape) — deletes only touch keys in `ownKeys` (space-image-transfer.ts).
-// (`/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/` and the
-// folder id `/^[A-Za-z0-9_-]{1,128}$/` — folder ids are `scfolder-<uuid>` —
-// are checked on the core.)
-export function storageKeyBelongsToSpace(key: string, spaceId: string): boolean {
-  return houseRoles('imgKeyBelongs', { key: T(key), spaceId: T(spaceId) });
-}
-
 /** Remember a key this device uploaded (see `ownKeys`). Bounded list (20). */
 export function rememberOwnImageKey(spaceId: string, storageKey: string) {
   writeSpaceImageRefsText(houseRoles('imgOwnRemember', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) }));
 }
 
-/** Was this key uploaded by this device? */
-export function isOwnImageKey(spaceId: string, storageKey: string): boolean {
-  return houseRoles('imgOwnHas', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) });
-}
-
 /** Forget an own key once its object is deleted. */
 export function forgetOwnImageKey(spaceId: string, storageKey: string) {
   writeSpaceImageRefsText(houseRoles('imgOwnForget', { raw: T(readSpaceImageRefsText()), spaceId: T(spaceId), storageKey: T(storageKey) }));
-}
-
-export function sanitizeSpaceImageRef(raw: unknown, maxBytes: number, spaceId: string): SpaceImageRef | undefined {
-  return houseRoles<SpaceImageRef | null>('imgSanitize', { raw: T(raw), maxBytes: T(maxBytes), spaceId: T(spaceId) }) ?? undefined;
-}
-
-export function sanitizeEmojiBundleRef(raw: unknown, spaceId: string): SpaceEmojiBundleRef | undefined {
-  return houseRoles<SpaceEmojiBundleRef | null>('imgSanitizeBundle', { raw: T(raw), spaceId: T(spaceId) }) ?? undefined;
 }
 
 /**

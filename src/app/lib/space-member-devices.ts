@@ -215,15 +215,3 @@ export async function buildOwnMemberDevices(
   }, memberDevicesRules);
 }
 
-/**
- * Hat sich an meiner Geräte-Menge etwas geändert? Vergleicht die Mengen, nicht
- * die Stempel — sonst schriebe jeder Aufruf einen neuen Beweis und jedes Haus
- * funkte sich mit Roster-Änderungen zu. 1253: „gar kein Beweis" und „Beweis mit
- * leerer Liste" sind ein Unterschied.
- */
-export function memberDevicesDiffer(
-  a: SpaceMemberDevices | undefined,
-  b: SpaceMemberDevices | undefined,
-): boolean {
-  return houseRoles("memberDevicesDiffer", { a: T(a), b: T(b) });
-}

@@ -84,22 +84,6 @@ export function canonicalFskLevels(value: unknown): SpaceFskLevel[] | null {
 }
 
 /**
- * Kanonischer Signier-String. Eigenes Präfix (`space-fsk`) — verschieden von
- * allen anderen Nachweisen derselben Kette (`space-role-grant`,
- * `space-founder-transfer`, `space-role-delegation`, `space-role-matrix`,
- * `space-room-rights`, `space-al-id`, `space-death`), damit keine echte
- * Unterschrift aus einem anderen Verfahren als Stufen-Nachweis umgedeutet werden
- * kann (Cross-Protocol-Schutz). Die Menge steht als LETZTES Feld, alle davor
- * haben ein festes Format (IDs, Zahl) — es gibt also keine verschiebbare
- * Feld-Grenze.
- */
-export function spaceFskCanonical(
-  g: Pick<SpaceFskGrant, "space_id" | "founder_id" | "issued_at" | "levels">,
-): string {
-  return houseRoles("spaceFskCanonical", { g: T(g) });
-}
-
-/**
  * Die Menge, die ein Haus-Stand lokal trägt — dieselbe Ableitung wie
  * `spaceFskLevels` in `spaces-domain.ts`, hier nachgebaut statt importiert:
  * `spaces-domain` zieht den Typ dieses Moduls, ein Wert-Import zurück wäre ein
@@ -138,27 +122,6 @@ export async function createSpaceFskGrant(args: {
   allowTouch?: boolean;
 }): Promise<SpaceFskGrant | null> {
   return houseRolesAsync("createSpaceFskGrant", { args: T(args) }, roleRules);
-}
-
-/**
- * Empfänger-Prüfung gegen das ERWARTETE Haus und den lokal vertrauten Gründer.
- * `expected.founderId` ist immer der Gründer aus dem eigenen Haus-Stand — nie
- * einer, der mit dem Nachweis mitreist. Ein leerer/fehlender erwarteter Gründer
- * lässt die Prüfung fail-closed durchfallen (wir kennen das Haus nicht).
- *
- * Die Menge muss schon KANONISCH ankommen (`[0,6,12,16,18]`, aufsteigend,
- * doppelfrei) — sonst wäre der signierte String nicht eindeutig, und vor allem
- * landete ein nicht normalisierter Wert im Speicher und in der Anzeige.
- *
- * Kein Ablauf: eine Stufe gilt, bis eine neuere sie ablöst (LWW über
- * `issued_at`). Das Altern einer Hand-Freigabe entscheidet der Server über sein
- * Lebenszeichen, nicht dieses Gerät.
- */
-export async function verifySpaceFskGrant(
-  grant: SpaceFskGrant | null | undefined,
-  expected: { spaceId: string; founderId: string | undefined; now?: number },
-): Promise<boolean> {
-  return houseRolesAsync("verifySpaceFskGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**

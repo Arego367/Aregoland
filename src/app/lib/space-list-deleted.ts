@@ -22,7 +22,7 @@
  * the house sync (`listDeletedIds`, only when there is one), so a deletion no
  * longer hangs on the deleting device's earlier showing having arrived — the
  * receiver drops what a list-right sender names (`deletedBySender`). Bounded to the newest
- * {@link MAX_LIST_DELETED} ids; ids are random, so an old id dropping out of
+ * ids the core keeps; ids are random, so an old id dropping out of
  * the record can only matter for a copy that old still circulating. 4713e:
  * the ids of deleted posts (Termine among them) stand in the same record
  * (`space-posts-deleted.ts`).
@@ -33,8 +33,6 @@
  */
 
 import { houseAsk, houseText, houseValue } from "@/app/lib/core/house-core";
-
-export const MAX_LIST_DELETED = 256;
 
 type Entry = { id?: unknown };
 

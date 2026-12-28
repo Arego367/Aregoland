@@ -58,9 +58,6 @@ export interface WishView extends WishItemView {
 
 export type WishSort = "neu" | "stimmen" | "kategorie" | "umstritten";
 
-/** How many wishes a page shows — 10 first, the next 10 on scroll (2702e). */
-export const WISH_PAGE_SIZE = 10;
-
 /** From how many letters the „Gibt es das schon?“ search starts (2702h). */
 export const WISH_SEARCH_MIN_LETTERS = 3;
 
@@ -83,21 +80,8 @@ export function buildWishViews(spaceId: string, meId: string | null): WishView[]
   return houseRoles<WishView[]>('buildWishViews', { spaceId: HT(spaceId), meId: HT(meId) });
 }
 
-export function wishVoteTotal(c: WishCounts): number {
-  return houseRoles<number>('wishVoteTotal', { c: HT(c) });
-}
-
-/** „Umstritten“: the smaller of Ja and Nein. */
-export function disputedScore(c: WishCounts): number {
-  return houseRoles<number>('disputedScore', { c: HT(c) });
-}
-
 export function sortWishes<T extends WishView>(list: readonly T[], sort: WishSort): T[] {
   return pick(list, houseRoles<number[]>('sortWishes', { list: HT(list), sort: HT(sort) }));
-}
-
-export function isActiveWish(v: WishItemView): boolean {
-  return houseRoles<boolean>('isActiveWish', { v: HT(v) });
 }
 
 export function filterWishes<T extends WishView>(list: readonly T[], showRejected: boolean): T[] {

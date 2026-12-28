@@ -66,9 +66,6 @@ export interface SpaceReportMessage {
 /** Malformed on purpose: an app without the kind rejects the packet as stale. */
 export const STALE_VERSION_META = { version: -1, lastChangedBy: '', lastChangedRole: 'guest', lastChangedAt: '' } as const;
 
-/** More reports than this in one message are not taken (one sheet sends one). */
-export const SPACE_REPORT_MESSAGE_MAX = 20;
-
 export function isSpaceReportMessage(payload: unknown): payload is SpaceReportMessage {
   return houseRoles<boolean>('isSpaceReportMessage', { payload: T(payload) });
 }

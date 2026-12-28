@@ -223,8 +223,6 @@ export const WISH_TEXT_MAX = 2000;
 export const WISH_POINT_MAX = 500;
 export const WISH_COMMENT_MAX = 2000;
 export const WISH_REASON_MAX = 1000;
-export const WISH_CATEGORY_MAX = 40;
-export const WISH_NODE_LABEL_MAX = 120;
 
 
 // ── Store ────────────────────────────────────────────────────────────────────
@@ -259,8 +257,6 @@ void STORE;
 /** One event for every kind: a list view reads all of them together. */
 export const SPACE_WISHES_CHANGED_EVENT = "aregoland-space-wishes-changed";
 
-/** Kinds in the order a snapshot applies them: what others point at comes first. */
-export const WISH_KINDS: readonly WishKind[] = ["node", "rules", "lock", "wish", "point", "comment", "ballot", "verdict", "hide", "report", "decision", "lockNote"];
 /** All records of one kind of one house from this device's store. */
 export function readWishRecords<T extends WishRecord>(kind: WishKind, spaceId: string): T[] {
   return houseRoles<T[]>('readWishRecords', { kind: HT(kind), spaceId: HT(spaceId) });
@@ -288,15 +284,6 @@ export function storeWishRecord(kind: WishKind, record: WishRecord): boolean {
 
 // ── Form ─────────────────────────────────────────────────────────────────────
 
-/**
- * Does the record have exactly the form of its kind? Checked before anything
- * else, on what is sent and on what arrives: a record with a missing reason or
- * an unknown status is refused, not repaired.
- */
-export function wishRecordIsWellFormed(kind: WishKind, rec: unknown): rec is WishRecord {
-  return houseRoles<boolean>('wishRecordIsWellFormed', { kind: HT(kind), rec: HT(rec) });
-}
-
 /** A node id as the server hands them out (`node-<base64url>`); no device id has this form. */
 export function isNodeId(v: unknown): v is string {
   return houseRoles<boolean>('isNodeId', { v: HT(v) });
@@ -304,27 +291,7 @@ export function isNodeId(v: unknown): v is string {
 
 export function ballotId(voterId: string): string { return houseRoles<string>('ballotId', { voterId: HT(voterId) }); }
 
-/** The vote of this ballot on one item — from `votes` or the `egal` list (3004) — or null. */
-export function ballotVote(b: WishBallot | null | undefined, itemId: string): WishVote | null {
-  return houseRoles<WishVote | null>('ballotVote', { b: HT(b), itemId: HT(itemId) });
-}
 export function verdictId(itemId: string): string { return houseRoles<string>('verdictId', { itemId: HT(itemId) }); }
-export function hideId(targetId: string): string { return houseRoles<string>('hideId', { targetId: HT(targetId) }); }
-export function rulesId(spaceId: string): string { return houseRoles<string>('rulesId', { spaceId: HT(spaceId) }); }
-export function decisionId(targetId: string): string { return houseRoles<string>('decisionId', { targetId: HT(targetId) }); }
-export function lockId(personId: string): string { return houseRoles<string>('lockId', { personId: HT(personId) }); }
-export function lockNoteId(personId: string): string { return houseRoles<string>('lockNoteId', { personId: HT(personId) }); }
-export function nodeGrantId(nodeId: string): string { return houseRoles<string>('nodeGrantId', { nodeId: HT(nodeId) }); }
-
-/** The person's lock that runs at `now` (not lifted, not ended) — or null. */
-export function activeWishLock(spaceId: string, personId: string, now = Date.now()): WishLock | null {
-  return houseRoles<WishLock | null>('activeWishLock', { spaceId: HT(spaceId), personId: HT(personId), now: HT(now) });
-}
-
-/** The author of a wish, sub-point or comment as this device holds it — or null. */
-export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: "wish" | "point" | "comment"): string | null {
-  return houseRoles<string | null>('wishTargetAuthor', { spaceId: HT(spaceId), targetId: HT(targetId), targetKind: HT(targetKind) });
-}
 
 // ── Who may write what ───────────────────────────────────────────────────────
 
@@ -335,11 +302,6 @@ export function wishTargetAuthor(spaceId: string, targetId: string, targetKind: 
  */
 export function activeWishNode(space: Space, nodeId: string): WishNode | null {
   return houseRoles<WishNode | null>('activeWishNode', { space: HT(space), nodeId: HT(nodeId) });
-}
-
-/** All nodes that moderate the Wünsche of this house now — one per node, its grant as `activeWishNode` reads it (3299u). */
-export function activeWishNodes(space: Space): WishNode[] {
-  return houseRoles<WishNode[]>('activeWishNodes', { space: HT(space) });
 }
 
 /** The member a device writes for: its roster id, or the founder's id. A moderating node writes for itself. */
@@ -355,16 +317,6 @@ export function wishMemberIdOf(space: Space, deviceId: string): string | null {
  */
 export function mayModerateWishes(space: Space, deviceId: string): boolean {
   return houseRoles<boolean>('mayModerateWishes', { space: HT(space), deviceId: HT(deviceId) });
-}
-
-/**
- * May `signerDeviceId` write this record into this house — decided with THIS
- * device's own knowledge of the house (roster, roles), never with what the
- * record says about itself (S17). The record must already be well-formed. A
- * moderating node (2702x) writes only the moderation kinds, in its own name.
- */
-export function mayWriteWishRecord(space: Space, kind: WishKind, record: WishRecord, signerDeviceId: string): boolean {
-  return houseRoles<boolean>('mayWriteWishRecord', { space: HT(space), kind: HT(kind), record: HT(record), signerDeviceId: HT(signerDeviceId) });
 }
 
 /**
@@ -447,9 +399,6 @@ function sendRecord(space: Space, kind: WishKind, record: WishRecord): void {
 /** Test seam (tests/space-wishes-house-node.smoke.mjs): the house's nodes and their line without a server. */
 type HouseNodeLine = { nodes: (spaceId: string) => string[]; send: (spaceId: string, nodeId: string, message: Record<string, unknown>) => Promise<boolean> };
 let houseNodeLineForTest: HouseNodeLine | null = null;
-export function setHouseNodeLineForTest(line: HouseNodeLine | null): void {
-  houseNodeLineForTest = line;
-}
 
 /** The house's nodes with an active house grant — the ones with an Olm line (node-sender-keys.ts). */
 async function houseWishNodes(spaceId: string): Promise<string[]> {
@@ -629,11 +578,6 @@ export const WISH_ROSTER_RULES: HouseSyncRules = {
   sealKey: (deviceId: string, proven: JsonWebKey | null | undefined) => JSON.stringify(sealKeyFor(deviceId, proven)),
   memberName: rosterName,
 };
-
-/** The house's members for the node — names as the house shows them, devices with the key to seal to. */
-export function wishNodeRoster(space: Space): WishNodeRosterMember[] {
-  return houseRoles<WishNodeRosterMember[]>('wishNodeRoster', { space: HT(space) }, WISH_ROSTER_RULES);
-}
 
 /**
  * The founder's device brings a moderating node up to date: the member list,
@@ -815,11 +759,6 @@ export function addWishPoint(spaceId: string, wishId: string, text: string): Pro
 /** Comment under a wish. */
 export function addWishComment(spaceId: string, wishId: string, text: string): Promise<WishWriteResult> {
   return writeOwn(spaceId, "addWishComment", { wishId, text });
-}
-
-/** The own ballot of this house, or null. */
-export function ownBallot(spaceId: string): WishBallot | null {
-  return houseRoles<WishBallot | null>('ownBallot', { spaceId: HT(spaceId), me: HT(meIn(spaceId)) });
 }
 
 /**

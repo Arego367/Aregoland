@@ -69,7 +69,6 @@ import { getSpaceFolderProviderFullConfig } from "@/app/lib/space-cloud-folder-s
 import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from "@/app/lib/core/house-core";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
-import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
 import {
   readSpaceRecord,
   readSpaceRecords,
@@ -147,16 +146,6 @@ const ask = <R>(op: string, args: Record<string, string | undefined>): R => hous
 export type { SpaceIndexDownloadRecord } from "@/app/lib/space-cloud-index-sync";
 export type { SpaceDownloadAccess } from "@/app/lib/space-download-signature";
 
-/**
- * Schlüssel-Namensraum der Download-Bytes im Eimer — getrennt von den
- * Wolke-Dateien (`space-cloud/…`) und den Anhängen (`room-task-attachments/…`),
- * damit ein Aufräum-Lauf über die eine Art die andere nicht mitnimmt.
- */
-export const DOWNLOAD_STORAGE_PREFIX = 'space-downloads';
-
-/** UI-Reaktivität: feuert, wenn sich die Download-Einträge geändert haben. */
-export const DOWNLOADS_CHANGED_EVENT = 'aregoland-space-index-downloads-changed';
-
 /** Client-seitig gemünzt (kein Server-Mint) — wie überall in der Haus-Wolke. */
 export function downloadStorageKey(spaceId: string, entryId: string): string {
   return houseRoles('downloadStorageKey', { spaceId: T(spaceId), entryId: T(entryId) });
@@ -185,11 +174,6 @@ export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string>
 
 // ── Lesen ────────────────────────────────────────────────────────────────────
 
-/** Alle Download-Einträge eines Hauses aus der lokalen Ablage (ungefiltert). */
-export function listSpaceDownloads(spaceId: string): SpaceIndexDownloadRecord[] {
-  return ask('listSpaceDownloads', { spaceId: T(spaceId) });
-}
-
 /** Ein einzelner Eintrag, oder `undefined`. */
 export function getSpaceDownload(entryId: string): SpaceIndexDownloadRecord | undefined {
   return readSpaceRecord<SpaceIndexDownloadRecord>('download', entryId);
@@ -206,20 +190,6 @@ export function visibleSpaceDownloads(
   deviceId: string,
 ): SpaceIndexDownloadRecord[] {
   return ask('visibleSpaceDownloads', { spaceId: T(spaceId), deviceId: T(deviceId) });
-}
-
-/**
- * Die Einträge, die der Gründer auf die öffentliche Seite gestellt hat.
- *
- * Diese Auswahl ist SYNCHRON und prüft das Siegel darum nur daran, dass es
- * dasteht (das Empfangs-Gate hat es strukturell an Eintrag und Inhalt gebunden,
- * und `publicListed` kommt ohnehin nur vom Gründer). Wer die Liste AUSLIEFERT
- * (`broadcastPublicDownloads`), prüft zusätzlich `downloadSealIsValid` und lässt
- * weg, was nicht besteht — draußen gibt es kein Gate mehr, das für uns
- * mitdenkt.
- */
-export function publicSpaceDownloads(spaceId: string): SpaceIndexDownloadRecord[] {
-  return ask('publicSpaceDownloads', { spaceId: T(spaceId) });
 }
 
 /**
@@ -700,7 +670,7 @@ export function newSpaceDownloadId(): string {
 /**
  * Das Siegel des Hauses über einen Eintrag ausstellen — „diese Datei kommt
  * wirklich von uns". Darf der Gründer und, über die vorhandene Vollmacht, wer
- * die Haus-Wolke ohnehin verwaltet (`CAP_ASSIGN_ROOM_RIGHTS`).
+ * die Haus-Wolke ohnehin verwaltet (die Befugnis über Raum-Rechte).
  *
  * `null` heißt: ich darf nicht siegeln, oder es kam keine Unterschrift zustande.
  * Der Eintrag bleibt dann OHNE Siegel gültig und nutzbar — er kann nur nicht auf
@@ -809,7 +779,3 @@ export async function sweepRemovedDownloads(spaceId: string): Promise<number> {
   return ids.length;
 }
 
-/** Das Haus, zu dem ein Eintrag gehört (Bequemlichkeit für die Aufrufer). */
-export function spaceOfDownload(entry: SpaceIndexDownloadRecord): Space | undefined {
-  return loadSpaces().find((s) => s.id === entry.spaceId);
-}

@@ -6,7 +6,7 @@
  * signature.ts`, 1051b): the writer signs the WHOLE record with the account
  * key (`signWithAccountKey`), every receiver checks the account-key chain on
  * its own and then decides with its OWN knowledge whether this signer may
- * write that record (`mayWriteWishRecord` in `space-wishes.ts`).
+ * write that record (the core's `mayWriteWishRecord`).
  *
  * THE PROOF HANGS ON THE RECORD, NOT ON THE MESSAGE. A snapshot carries other
  * people's wishes and votes on (that is its purpose); the proof travels as the
@@ -27,7 +27,7 @@
  */
 
 import { roleRules } from "@/app/lib/space-role-signature";
-import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+import { houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 import type { WishKind, WishRecord } from "@/app/lib/space-wishes";
 
 export interface WishWriteProof {
@@ -59,20 +59,8 @@ export interface WishNodeProof {
   record_id: string;
   /** The node id (`node-…`). */
   signer_id: string;
-  /** ECDSA-SHA256 over {@link wishWriteCanonical}, raw r‖s, base64. */
+  /** ECDSA-SHA256 over the core's `wishWriteCanonical`, raw r‖s, base64. */
   node_signature: string;
-}
-
-export function isWishNodeProof(p: unknown): p is WishNodeProof {
-  return houseRoles<boolean>('isWishNodeProof', { p: T(p) });
-}
-
-/** The string that is signed — defined in ONE place. */
-export function wishWriteCanonical(
-  p: Pick<WishWriteProof, "space_id" | "record_kind" | "record_id" | "signer_id">,
-  record: WishRecord,
-): string {
-  return houseRoles<string>('wishWriteCanonical', { p: T(p), record: T(record) });
 }
 
 /**
@@ -85,29 +73,3 @@ export async function createWishWriteProof(kind: WishKind, record: WishRecord): 
   return houseRolesAsync<WishWriteProof | null>('createWishWriteProof', { kind: T(kind), record: T(record) }, roleRules);
 }
 
-/**
- * Receiver check: form, binding to house/kind/id of the record, the future
- * limit and the full account-key chain over the WHOLE record. Says only WHO
- * wrote exactly this record — whether that one may, decides the caller.
- */
-export async function verifyWishWriteProof(
-  record: WishRecord | null | undefined,
-  expected: { spaceId: string; kind: WishKind; now?: number },
-): Promise<WishWriteProof | null> {
-  const ok = await houseRolesAsync<boolean>('verifyWishWriteProof', { record: T(record), expected: T(expected) }, roleRules);
-  return ok ? (record as unknown as { writeProof: WishWriteProof }).writeProof : null;
-}
-
-/**
- * 2702x — receiver check of a node's proof: the same binding and future limit
- * as a member's, the signature against `nodeKeyJwk` — the key from the
- * founder's `node` record for exactly `expected.nodeId`. Says only that this
- * node wrote exactly this record; whether it may, decides the caller.
- */
-export async function verifyWishNodeProof(
-  record: WishRecord | null | undefined,
-  expected: { spaceId: string; kind: WishKind; nodeId: string; nodeKeyJwk: JsonWebKey; now?: number },
-): Promise<WishNodeProof | null> {
-  const ok = await houseRolesAsync<boolean>('verifyWishNodeProof', { record: T(record), expected: T(expected) }, roleRules);
-  return ok ? (record as unknown as { writeProof: WishNodeProof }).writeProof : null;
-}

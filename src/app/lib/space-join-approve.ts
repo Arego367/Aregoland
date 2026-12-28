@@ -25,7 +25,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
-import { fetchJoinRequests, joinRequestRole, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
+import { fetchJoinRequests, respondJoinRequest, type JoinRequest } from "@/app/lib/spaces-api";
 import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -39,17 +39,6 @@ import { ownNameTo } from "@/app/lib/own-name-gate";
 /** 4012b: what the core asks for „any device of the founder" (3510ab). */
 const OWN_RULES = { siblings: () => loadOwnLinkedDeviceIds() };
 
-
-/**
- * Am I the founder of this house in my own store? (1301e: the only source a
- * stranger cannot write.) 3510ab: any device of the founder — the second phone
- * answers a request asked of the first (`isFounderDevice`).
- */
-export function isOwnHouseAsFounder(spaceId: unknown, myId: string | undefined): boolean {
-  // 4012b: read in the core from the house store (`core/src/cards/house/join_approve.rs`);
-  // this account's other devices are asked here.
-  return houseRoles<boolean>("isOwnHouseAsFounder", { spaceId: houseText(spaceId), myId: houseText(myId) }, OWN_RULES);
-}
 
 /**
  * 4012b: what the founder's answer carries of the house — its name, template

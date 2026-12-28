@@ -6,11 +6,9 @@
  */
 
 import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
-import { proofHeaders } from '@/app/lib/proof-headers';
-import { apiUrl } from '@/app/lib/server-base';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
-import { normalizeFskLevels, type SpaceFskLevel } from '@/app/auth/fsk';
+import { type SpaceFskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
 import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
@@ -38,21 +36,6 @@ import { houseAsk, houseServer, houseServerSync, houseText, houseValue, type Hou
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
-
-/**
- * 1273 Schritt D: Kopfzeilen mit dem Nachweis, WER hier fragt.
- *
- * Die Lese-Wege am Haus antworteten auf eine blanke Haus-Kennung. Seit 1273
- * verlangen sie den `x-session-token` (beim signierten WS-Login ausgestellt) und
- * geben nur noch dem etwas, der zum Haus gehört. Ohne Token bleibt die Anfrage
- * unverändert erlaubt — sie bekommt dann eben nichts; ein Abbruch hier wäre nur
- * eine zweite Stelle, die dasselbe entscheidet.
- */
-function spaceReadHeaders(spaceId?: string): Record<string, string> {
-  // 3301 (H1): a Haus read goes out as the identity that Haus knows me as.
-  const token = spaceId ? hausSessionToken(spaceId) : getSessionToken();
-  return token ? { 'x-session-token': token } : {};
-}
 
 
 /**
@@ -264,17 +247,6 @@ export async function searchPublicSpaces(params?: {
 // Das ist der Punkt, nicht ein Umbau: `claim` war die offene Tür aus 1582, und
 // `give` war die Selbst-Übergabe, die Aras ausdrücklich ersetzt hat.
 
-/**
- * Spiegelt „was passiert, wenn der Gründer weg ist" auf den Server. Der Server
- * entscheidet das im Moment der Konto-Löschung und kennt die P2P-Haus-Daten
- * nicht — ohne diesen Aufruf bliebe seine Seite auf dem Standard stehen.
- */
-export async function pushFounderGoneAction(
-  spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
-): Promise<boolean> {
-  return houseServer('pushFounderGoneAction', { ...serverArgs(auth), spaceId: houseText(spaceId), deviceId: houseText(deviceId), action: houseText(action) }, serverRules(auth));
-}
-
 const GONE_ACTION_MIRROR_KEY = localKey("aregoland_space_gone_action_mirror", {
   stays: "transport",
   why: "Zuletzt an den Server gespiegelter Wert, damit nicht jeder Takt erneut sendet.",
@@ -331,13 +303,6 @@ const HEARTBEAT_LISTING_KEY = localKey("aregoland_space_heartbeat_listing", {
 // 4009a: kept by the core (`core/src/cards/house/server/`); declared here for the door.
 void HEARTBEAT_LISTING_KEY;
 
-
-/** Short, stable digest of the fields the directory lists (no content leaves the device through it). */
-export function heartbeatListingDigest(data: {
-  name: string; beschreibung: string; sprache: string; tags: string[]; fsk: number; join_identity?: string;
-}): string {
-  return houseValue<string>(houseAsk<string | null>('server', { q: 'heartbeatListingDigest', at: houseText(Date.now()), data: houseText(data) }));
-}
 
 /** Prüft ob ein Heartbeat fällig ist und sendet ihn ggf. */
 export async function maybeHeartbeat(data: {
@@ -444,35 +409,6 @@ export function joinRequestRole(row: Pick<JoinRequest, 'invite_role'>): 'admin' 
  *      schlug er den Namen dort nach.)
  */
 
-/**
- * Der für den Gründer verschlossene Namens-/Kennungs-Blob einer Beitrittsanfrage
- * (`enc:pw1:`). Herausgelöst aus {@link sendJoinRequest}, weil ihn seit 1129a ein
- * zweiter Weg braucht: Ein Kind unter FSK 12 stellt die Anfrage nicht selbst —
- * sein Verwalter tut es (`/child-settings/approve-space-join`) und reicht diesen
- * Blob unverändert durch. Er wird also auf dem KIND-Gerät gebaut (nur dort liegen
- * Name und AL-ID), reist verschlossen über den Verwalter und ist am Ende allein
- * für den Gründer lesbar.
- *
- * 415: Name + Art + Prüfgrad gemeinsam sealen. `displayName` bleibt als Schlüssel
- * erhalten (Rückwärts-Kompat: Alt-Gründer lesen ihn weiter).
- * 1101a: Die eigene AL-ID gehört in den Blob, auch wenn gar kein Name mitreist.
- * Sie ist kein Name, sondern die Kennung, die der Gründer in der Anfrage-Liste
- * sieht — vorher stand dort die rohe Geräte-ID.
- *
- * Leerer String, wenn nichts zu sealen ist oder der Schlüssel des Gründers noch
- * nicht gelernt wurde — der Gründer sieht dann nur die Kennung.
- */
-/** What a join request seals — for the founder, and since 3510eo for the house's node too. `null` = nothing to seal. */
-export function joinSealedContent(data: {
-  user_name: string;
-  name_kind?: 'none' | 'displayName' | 'fullName';
-  name_verification?: 'self' | 'eudi';
-  /** 3510hb: the identity that asks — a house profile seals its own AL-ID, never the page's. */
-  user_id?: string;
-}): Record<string, unknown> | null {
-  return houseServerSync<Record<string, unknown> | null>('joinSealedContent', { at: houseText(Date.now()), data: houseText(data) }, joinRules());
-}
-
 export async function buildJoinSealed(data: {
   user_name: string;
   gruender_id: string;
@@ -484,21 +420,7 @@ export async function buildJoinSealed(data: {
 }
 
 /**
- * 2957ac: What an invite code seals (`enc:sc1:`, only the code holder opens it):
- * the house name, the founder's name, and the inviting device's public identity
- * key. The key is what {@link buildJoinSealed} needs to seal the joiner's name
- * and AL-ID for the founder. Without it, a fresh account joining by code had
- * never met the founder live, sealed nothing, and the founder saw „Unbekannt"
- * although the join dialog promised to hand the name over. The key is public
- * and self-certifying (its fingerprint is the device id), so carrying it costs
- * nothing; the server still sees only ciphertext.
- */
-export function inviteSealedContent(spaceName: string, founderName: string, founderKey?: JsonWebKey | null): string {
-  return houseServerSync<string>('inviteSealedContent', { spaceName: houseText(spaceName), founderName: houseText(founderName), founderKey: houseText(founderKey ?? undefined) });
-}
-
-/**
- * 2957ac: Redeem side of {@link inviteSealedContent} — learns the founder's key
+ * 2957ac: Redeem side of the sealed invite — learns the founder's key
  * only when it self-certifies for the `founderId` the join request will go to
  * (`learnIdentityKeyFromPresence`); a key for anybody else is dropped. Old codes
  * carry no key: nothing is learned and the join runs as before.
@@ -659,85 +581,6 @@ export async function respondJoinRequest(data: {
 // `GET /invite/:code` braucht seit 2945t einen bewiesenen Aufrufer
 // (`x-session-token`) und antwortet nur einem Konto, dessen Stufe das Haus
 // zulässt; es läuft weiterhin direkt in `SpacesScreen.redeemInviteCode`.
-
-/**
- * Einladungscode in der Server-Registry anlegen. `signature`/`timestamp` gehören
- * zu EINEM Aufruf, nicht zu einem Code — der Aufrufer signiert einmal und darf
- * damit die Kollisions-Schleife durchprobieren (Server antwortet 409 `code_taken`).
- * Der Code steht bewusst nicht im Signier-String: sonst verlangte jeder Versuch
- * bei Touch-Konten einen eigenen Fingerabdruck.
- */
-export async function postInviteCode(data: {
-  spaceId: string;
-  founderId: string;
-  /** 3510en: an admin's code — the house's founder, to whom the request goes. */
-  addresseeId?: string;
-  role: string;
-  expiresAt: string | null;
-  singleUse: boolean;
-  code: string;
-  sealed: string;
-  joinIdentity: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth, signed: { signature: string; timestamp: number }): Promise<{ ok: boolean; status: number; code?: string; error?: string }> {
-  try {
-    // 4009r: the core builds the request with the loop's one signature and reads the answer.
-    return await houseServer<{ ok: boolean; status: number; code?: string; error?: string }>('postInviteCode', {
-      ...serverArgs(auth), data: houseText(data), signed: houseText(signed),
-    }, serverRules(auth));
-  } catch {
-    return { ok: false, status: 0 };
-  }
-}
-
-/**
- * 3511b: `GET /invite/:code` with this run's session token (2945t: the server
- * answers only a proven caller whose level the house admits). The raw answer;
- * `lookupHouseInvite` (house-actions.ts) reads it. `status: 0` = no answer.
- * Through `apiUrl`, as before in the house screen: in an app shell the server
- * is not the page's origin.
- */
-export async function fetchInviteByCode(code: string, token: string | null): Promise<{ status: number; json: unknown }> {
-  const rules = serverRules();
-  // Through `apiUrl`, as before in the house screen: in an app shell the server is not the page's origin.
-  rules.fetch = async (text: string) => {
-    const req = JSON.parse(text) as { method: string; path: string; headers: [string, string][] };
-    try {
-      const res = await fetch(apiUrl(req.path), req.headers.length ? { headers: Object.fromEntries(req.headers) } : undefined);
-      // A stand-in answer may carry only `json()` (the smokes' fetch).
-      const body = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json());
-      return { status: res.status, text: body };
-    } catch {
-      return null;
-    }
-  };
-  try {
-    return await houseServer<{ status: number; json: unknown }>('fetchInviteByCode', {
-      at: houseText(Date.now()), code: houseText(code), token: houseText(token ?? undefined),
-    }, rules);
-  } catch {
-    return { status: 0, json: null };
-  }
-}
-
-/** Kanonischer Signier-String für `postInviteCode` — Spiegelbild des Servers. */
-export function inviteCreateCanonical(spaceId: string, founderId: string, timestamp: number): string {
-  return houseServerSync<string>('inviteCreateCanonical', { spaceId: houseText(spaceId), founderId: houseText(founderId), timestamp: houseText(timestamp) });
-}
-
-/**
- * Eigenen Einladungscode zurücknehmen. Der Server löscht nur, wenn die
- * nachgewiesene ID die `founder_id` der Code-Zeile ist (sonst 403). Heute ohne
- * Knopf in der Oberfläche — „Neu generieren" legt einen weiteren Code an und
- * lässt den alten auslaufen; der Helfer liegt hier, damit der Signier-String
- * nicht später an einer neuen Stelle von Hand nachgebaut wird.
- */
-export async function revokeInviteCode(code: string, founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  try {
-    return await houseServer<boolean>('revokeInviteCode', { ...serverArgs(auth), code: houseText(code), founderId: houseText(founderId) }, serverRules(auth));
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Lebenszeichen für alle eigenen Einladungscodes. Bleibt es aus, fallen sie nach
@@ -1438,17 +1281,6 @@ export async function requestSpaceSyncFromFounder(spaceId: string, founderId: st
   }
 }
 
-/**
- * 3510gg: a member opening a house it holds asks once for the current state.
- * The server buffers no house state (`/space-sync` goes to who is online), so
- * a change made while this device was away reached it only with the next
- * change — and with the founder away, never: the house's node answers only
- * who asks (`node_sync_request`, daemon/house-sync.js). The server hands the
- * ask to a founder device online, else to the node. At most once per house in
- * {@link OPEN_ASK_EVERY_MS}; the stump of a join answer has its own, faster
- * ask (SpacesScreen, 2957cl).
- */
-export const OPEN_ASK_EVERY_MS = 5 * 60 * 1000;
 const lastOpenAsk = new Map<string, number>();
 
 export function askHouseStateOnOpen(
@@ -1625,17 +1457,6 @@ export interface SpaceSubscriptionState {
 }
 
 
-/**
- * Server answer → `SpaceSubscriptionState`, checked instead of cast. `null` =
- * not a state (wrong shape, unknown `pay_status`, or a row for another house).
- * Optional fields of the wrong type are dropped, never passed on.
- */
-export function parseSpaceSubscriptionState(raw: unknown, expectedSpaceId?: string): SpaceSubscriptionState | null {
-  return houseValue<SpaceSubscriptionState | null>(houseAsk<string | null>('server', {
-    q: 'parseSpaceSubscriptionState', at: houseText(Date.now()), raw: houseText(raw), expectedSpaceId: houseText(expectedSpaceId),
-  }));
-}
-
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
 // auto-renew) verlangen jetzt einen Gründer-Nachweis (gleiche Mechanik wie
 // 193b, siehe SpaceOwnerAuth) — sonst konnte ein Mitglied, das die gruender_id
@@ -1761,11 +1582,6 @@ export async function publishSpaceChannelAcl(
 // sonst könnte jeder, der eine space_id kennt, eine fremde Freigabe beliebig am
 // Leben halten. Der Gründer signiert eine kanonische Zeichenkette; der Server
 // bindet die gruender_id beim ersten Heartbeat und prüft sie danach.
-
-/** FSK-Heartbeat senden (Client prüft alle 7 Tage; Server-Ablauffrist sind 30 Tage). */
-export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
-  return houseServer('sendFskHeartbeat', { ...serverArgs(auth), spaceId: houseText(spaceId), gruenderId: houseText(gruenderId) }, serverRules(auth));
-}
 
 
 /** Antwort von `GET /fsk/status/:id` (6.49). */

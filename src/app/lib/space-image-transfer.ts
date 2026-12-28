@@ -93,21 +93,12 @@ function refsAsk<T>(op: string, args: Record<string, string | undefined>): T {
   return houseRoles<T>(op, { raw: T(readSpaceImageRefsText()), ...args });
 }
 
-/** Schlüssel-Namensraum im Haus-Speicher (Weg A/B). */
-export const SPACE_IMAGE_STORAGE_PREFIX = 'space-images';
-
-// The house-storage transport. Only a smoke swaps it (setImageTransportForTests):
-// the real one needs a bridge's storage secret.
-const directTransport = {
+// The house-storage transport; it needs a bridge's storage secret.
+const transport = {
   upload: uploadAttachmentDirect,
   download: downloadAttachmentDirect,
   delete: deleteAttachmentDirect,
 };
-let transport = directTransport;
-
-export function setImageTransportForTests(next: typeof directTransport | null): void {
-  transport = next ?? directTransport;
-}
 
 // ── Upload (Setzer-Seite: Gründer/Admin setzt Icon, lädt Emoji hoch) ────────
 

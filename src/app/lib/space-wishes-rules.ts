@@ -100,17 +100,3 @@ export function sameWishRules(a: WishRuleValues, b: WishRuleValues): boolean {
 
 export type WishOffence = "spam" | "insult";
 
-/** Points a confirmed report of this kind gives under these rules. */
-export function pointsFor(offence: WishOffence, rules: WishRuleValues): number {
-  return houseRoles<number>('pointsFor', { offence: T(offence), rules: T(rules) });
-}
-
-/** Lock days for a point total: the highest step reached, 0 = notice only. */
-export function lockDaysFor(points: number, rules: WishRuleValues): number {
-  return houseRoles<number>('lockDaysFor', { points: T(points), rules: T(rules) });
-}
-
-/** Is „Hausverbot erwägen“ shown at this point total? */
-export function banSuggested(points: number, rules: WishRuleValues): boolean {
-  return houseRoles<boolean>('banSuggested', { points: T(points), rules: T(rules) });
-}
