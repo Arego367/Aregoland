@@ -971,6 +971,39 @@ function coreDevWaitPlugin(): Plugin {
   };
 }
 
+/**
+ * 7185 (card 0.134.5): `index.html` names the files every start needs, so the
+ * browser fetches them side by side at once. Without it each stage was asked
+ * for only when the one before had run: `main`, then the foundation, then the
+ * core's module, then the app's own chunk. Named are only files the first
+ * screen waits for; what loads after it (background piece, cards) is not, it
+ * would take their bandwidth.
+ */
+function startPreloadPlugin(): Plugin {
+  return {
+    name: 'aregoland-start-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const parts = Object.values(ctx.bundle ?? {});
+        const one = (what: string, found: string[]): string => {
+          if (found.length !== 1) throw new Error(`[Start-Vorladen] Genau eine Datei „${what}" erwartet, gefunden: ${found.length}.`);
+          return `/${found[0]}`;
+        };
+        const chunk = (name: string) => one(name, parts.filter((p) => p.type === 'chunk' && p.name === name).map((p) => p.fileName));
+        const module = one('aregoland_core_bg', parts.filter((p) => /aregoland_core_bg-[^/]*\.wasm$/.test(p.fileName)).map((p) => p.fileName));
+        return [
+          ...['unterbau', 'aregoland-core', 'main-app'].map((name) => ({
+            tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: chunk(name) }, injectTo: 'head' as const,
+          })),
+          { tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: module }, injectTo: 'head' as const },
+        ];
+      },
+    },
+  };
+}
+
 function startPayloadGuardPlugin(): Plugin {
   return {
     name: 'aregoland-start-payload-guard',
@@ -1705,6 +1738,9 @@ export default defineConfig(({ command }) => ({
           // chunk in the test app's bundle, never the start chunk. A store
           // bundle has neither (testModuleStoreStubPlugin), and no such chunk.
           if (testAppFor(command) && (id.includes('/src/app/lib/testmode/testmode-core') || id.includes('/src/app/lib/core/wasm/aregoland_testmode'))) return 'testmode-core';
+          // 7185: the first script fetches the start module (core/start-module.ts) —
+          // in the small chunk `main` stands on, or the foundation would run before the vault.
+          if (/\/src\/app\/lib\/core\/(start-module|wasm-fetch)\.ts$/.test(id)) return 'vorstart';
           if (id.includes('/src/app/lib/olm/') || id.includes('/src/app/lib/core/')) return 'aregoland-core';
           return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },
@@ -1787,6 +1823,7 @@ export default defineConfig(({ command }) => ({
     // unangetastet (führender Unterstrich), aber wer zuerst dransteht, gewinnt.
     oeffentlicheSeiteDevPlugin(),
     startPayloadGuardPlugin(),
+    startPreloadPlugin(),
     licencesPlugin(),
     bedienungIndexPlugin(),
     i18nLocalesPlugin(testAppFor(command)),

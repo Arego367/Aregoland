@@ -3,7 +3,7 @@
 // `export`-Marker. Verwender: SpacesScreen.tsx (Haupt-Konsument), plus
 // extrahierte Sub-Komponenten in components/spaces/.
 //
-// `migrateSpaceFeaturesV1` läuft beim Modul-Load (einmalig pro Tab/Session).
+// `migrateSpaceFeaturesV1` läuft beim Start (`start-migrations.ts`).
 //
 // 3901b (card 6 part 2, N2): the house store runs in the core
 // (`core/src/cards/house/store.rs` and `look.rs`, start module): the loader
@@ -1081,9 +1081,8 @@ export function migrateSpaceFeaturesV1(): void {
   try { houseAct("store", { op: "migrate", only: "features" }); } catch { /* ignore */ }
 }
 
-// Migration läuft beim Modul-Load (einmalig pro Tab/Session, dann gesperrt
-// durch den Marker). Muss vor dem ersten loadSpaces() laufen.
-migrateSpaceFeaturesV1();
+// Called by `start-migrations.ts` before the first render (7185: at import the
+// core has not run yet), then locked by the marker.
 
 // ── 1617: Die Erbfolge ist ausgebaut — ihre Reste gehen mit ──────────────────
 //
@@ -1097,7 +1096,7 @@ migrateSpaceFeaturesV1();
 //
 // DREI STELLEN, EINE FUNKTION — und das ist Absicht, nicht Gürtel-und-Hosen-
 // träger. Die drei beantworten drei verschiedene Fragen:
-//   1. hier, beim Modul-Load: räumt den BESTAND weg und schreibt ihn zurück;
+//   1. hier, beim Start (`start-migrations.ts`): räumt den BESTAND weg und schreibt ihn zurück;
 //   2. `loadSpaces`: hält den Lese-Pfad sauber, auch bevor (1) gelaufen ist
 //      oder wenn ein Aufrufer den Rohspeicher an (1) vorbei gefüllt hat;
 //   3. der Empfangs-Pfad im `use-inbox-listener`: ein ALT-CLIENT schickt
@@ -1142,7 +1141,6 @@ export function migrateErbfolgeRausV1(): void {
   try { houseAct("store", { op: "migrate", only: "succession" }); } catch { /* ignore */ }
 }
 
-migrateErbfolgeRausV1();
 
 // ── 187i: Mehrere Rollen pro Mitglied (Foundation) ──
 // Ein Mitglied trägt eine Rollen-LISTE (`roles`). `role` bleibt die abgeleitete

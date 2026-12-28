@@ -14,7 +14,7 @@
  */
 import init from './wasm/aregoland_core.js';
 import * as wasm from './wasm/aregoland_core.js';
-import { fetchCoreWasm } from './wasm-fetch';
+import { takeCoreModule } from './start-module';
 
 export type CoreModule = typeof wasm;
 
@@ -23,9 +23,8 @@ let loaded: CoreModule | null = null;
 
 /** Instantiates the module once per page; every caller shares it. */
 export function loadCore(): Promise<CoreModule> {
-  // `new URL(…, import.meta.url)`: Vite emits the .wasm as an asset and puts
-  // its hashed name here.
-  loading ??= init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_core_bg.wasm', import.meta.url)) })
+  // Under way since the page's first script (`start-module.ts`).
+  loading ??= init({ module_or_path: takeCoreModule() })
     .then(() => (loaded = wasm))
     .catch((e: unknown) => {
       // A failed fetch (offline at first use) must not stick for the page.

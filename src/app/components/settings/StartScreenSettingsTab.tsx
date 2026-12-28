@@ -67,7 +67,7 @@ import {
   type WeatherViewItem,
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
-import { isTileShown, isTileReachable, useTileGateTick } from "@/app/lib/tile-gate";
+import { shownTiles, isTileReachable, useTileGateTick } from "@/app/lib/tile-gate";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { START_SCREEN_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { savedStartScreen, saveStartScreen } from "@/app/lib/start-screen";
@@ -229,7 +229,7 @@ export function StartScreenSettingsSections({ generalRows }: StartScreenSettings
   // filter when the level/lever/guardian changes while this card is open.
   const tileGateTick = useTileGateTick();
   const shownTilePrefs = useMemo(
-    () => tilePrefs.filter((p) => isTileShown(p.id)),
+    () => shownTiles(tilePrefs),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [tilePrefs, tileGateTick],
   );

@@ -4167,7 +4167,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // hinein, und der kann sie von früher tragen. Hier fallen sie weg,
             // damit die Erbfolge nicht über den Sync zurückkommt: sie WEGLASSEN
             // genügt nicht, sie müssen ENTFERNT werden. Dieselbe Funktion räumt
-            // beim Modul-Load den Bestand weg (`migrateErbfolgeRausV1`).
+            // beim Start den Bestand weg (`migrateErbfolgeRausV1`).
             stripErbfolgeAltfelder(mergedSpace);
             // 3004: strictly local — which ids this sender has shown here.
             const knownBy3004 = recordListKnownBy(

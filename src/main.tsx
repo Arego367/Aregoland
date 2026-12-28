@@ -13,6 +13,7 @@ import { isPlaygroundHost } from "./app/lib/playground-host";
 import { holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
 import { markBoot, noteClaim } from "./app/lib/load-times";
+import { prepareCoreModule } from "./app/lib/core/start-module";
 import { claimAppInstance, claimWaited } from "./app/lib/app-instance";
 import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
 import { sayBootStuck, sayRestoreFailed } from "./app/lib/boot-stuck-notice";
@@ -50,6 +51,9 @@ async function runBoot(): Promise<void> {
     await restartShellFromHere();
     return;
   }
+  // 7185: the core's module is the largest file of the start — it loads and
+  // compiles from here on, while the vault opens and the app's code arrives.
+  prepareCoreModule();
   if (demoRequested) {
     // 3642n: the demo shuts the network before the app loads (demo-isolation),
     // and the core's module is a fetch of the app's own bundle — so it is

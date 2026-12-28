@@ -55,6 +55,16 @@ export function isTileShown(id: DashboardTileId): boolean {
 }
 
 /**
+ * {@link isTileShown} for a whole list: the inputs are the account's, not the
+ * tile's, so they are asked once. Asked per tile they were most of the core's
+ * work before the start page's first picture (7185, card 0.134.5).
+ */
+export function shownTiles<T extends { id: DashboardTileId }>(tiles: readonly T[]): T[] {
+  const inputs = gateInputs();
+  return tiles.filter(({ id }) => queryCard<boolean>(CoreCard.App, { fsk: { q: "tileShown", id, inputs } }));
+}
+
+/**
  * May the app put this screen up? Screens that are not behind a tile are always
  * reachable here (their own rules live elsewhere).
  */

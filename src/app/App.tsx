@@ -12,9 +12,6 @@ import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request"
 import { MotionConfig } from "@/app/components/ui/motion";
 import { closeOpenLayers } from "@/app/components/ui/overlay";
 
-// localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
-import "@/app/lib/legacy-storage-migration";
-
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import { QuietBoundary } from "@/app/components/QuietBoundary";
 import AppToastHost from "@/app/components/AppToast";

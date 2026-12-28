@@ -25,7 +25,7 @@ import {
   type DashboardTileId,
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
-import { isTileShown, useTileGateTick } from "@/app/lib/tile-gate";
+import { shownTiles, useTileGateTick } from "@/app/lib/tile-gate";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
 import { loadIdentity } from "@/app/auth/identity";
@@ -229,13 +229,11 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
 
   const TILES = useMemo(
     () =>
-      tilePrefs
-        .filter((p) => p.visible)
-        // Kacheln, die das Tor nicht zeigt, werden GAR NICHT gerendert — kein
-        // graues Feld, kein „ab 18". NICHT über `tile.disabled` lösen: das malt
-        // eine graue Kachel mit „Demnächst"-Schildchen und ist für FSK
-        // ausdrücklich verboten.
-        .filter((p) => isTileShown(p.id))
+      // Kacheln, die das Tor nicht zeigt, werden GAR NICHT gerendert — kein
+      // graues Feld, kein „ab 18". NICHT über `tile.disabled` lösen: das malt
+      // eine graue Kachel mit „Demnächst"-Schildchen und ist für FSK
+      // ausdrücklich verboten.
+      shownTiles(tilePrefs.filter((p) => p.visible))
         // 725: Personalisierung anwenden — eigener Name/Ton/Symbol/Bild
         // überschreibt den Modul-Standard.
         .map((p) => {

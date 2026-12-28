@@ -373,6 +373,10 @@ export function whenCards(): Promise<void> {
   cardsStarting ??= (async () => {
     let attempt = 0;
     let told = false;
+    // 7185: out of the caller first. A chunk that asks for the cards while it
+    // loads is still running then, and the browser reads it whole a second
+    // time to note who hung the module's link into the page.
+    await Promise.resolve();
     for (;;) {
       try {
         const m = await import('@/app/lib/core/cards-core').then((x) => x.loadCardsModule());

@@ -2,8 +2,12 @@
  * Migration (Aufgabe 1066): localStorage-Keys/Properties mit deutschen Bestandteilen
  * einmalig auf englische Pendants umschreiben. Liest alte Keys, schreibt neue, löscht alte.
  *
- * Wird beim Import als Side-Effect ausgeführt. Idempotent — bei zweitem Lauf
- * existieren die alten Keys nicht mehr.
+ * Idempotent — bei zweitem Lauf existieren die alten Keys nicht mehr.
+ *
+ * 7185: called by `start-migrations.ts`, never at import. The core's chunk
+ * stands on the foundation chunk this file lies in, so at import the core had
+ * not run yet: every question here threw, the catch kept it silent, and the
+ * clean-up never ran in a built app.
  */
 
 import { dropLocal, readLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
@@ -21,11 +25,15 @@ function legacyAct<T>(action: Record<string, unknown>): T {
 
 interface LegacyPlan { renameFrom: string; renameTo: string; sweepPrefix: string; dropRaw: string[]; dropDoor: string[] }
 
-let plan: LegacyPlan | null = null;
-try { plan = legacyAsk<LegacyPlan>({ q: "plan" }); } catch { /* no core: nothing to clean */ }
+/** All of this file's renames and clean-ups; the core must stand. */
+export function migrateLegacyStorage(): void {
+  const plan = legacyAsk<LegacyPlan>({ q: "plan" });
+  migrateLegacyStorageKeys(plan);
+  dropChatBackgroundChoices(plan);
+  dropDeadKeys(plan);
+}
 
-(function migrateLegacyStorageKeys() {
-  if (!plan) return;
+function migrateLegacyStorageKeys(plan: LegacyPlan): void {
   try {
     // 2117 / 2943: the old key goes only once the value really lies under the new one.
     const old = readLocal(plan.renameFrom);
@@ -33,7 +41,7 @@ try { plan = legacyAsk<LegacyPlan>({ q: "plan" }); } catch { /* no core: nothing
     if (dropOld) localStorage.removeItem(plan.renameFrom);
     legacyAct<null>({ op: "identity" });
   } catch { /* ignore */ }
-})();
+}
 
 /**
  * Die Hintergrund-Vorlagen des Chats sind entfallen — der Chat-Hintergrund
@@ -52,8 +60,7 @@ void localKey("aregoland_legacy_chatbg_swept", {
   why: "Merker, dass die einmalige Räumung alter Chat-Hintergründe auf diesem Gerät gelaufen ist.",
 });
 
-(function dropChatBackgroundChoices() {
-  if (!plan) return;
+function dropChatBackgroundChoices(plan: LegacyPlan): void {
   try {
     if (!legacyAsk<boolean>({ q: "sweep" })) return;
     // Erst sammeln, dann löschen: `localStorage.key(i)` rutscht sonst, weil
@@ -66,7 +73,7 @@ void localKey("aregoland_legacy_chatbg_swept", {
     for (const k of stale) localStorage.removeItem(k);
     legacyAct<null>({ op: "swept" });
   } catch { /* ignore */ }
-})();
+}
 
 /**
  * Die Sicherheitsnummern-Bestätigung ist entfallen (Aras-Linie: die Arego-ID IST
@@ -118,10 +125,9 @@ void localKey("aregoland_legacy_chatbg_swept", {
  */
 // 4928h: the names above stand in the core's plan (card 4 part `legacy`):
 // first those removed as they lie, then those removed through the store's door.
-(function dropDeadKeys() {
-  if (!plan) return;
+function dropDeadKeys(plan: LegacyPlan): void {
   for (const k of plan.dropRaw) {
     try { localStorage.removeItem(k); } catch { /* ignore */ }
   }
   for (const k of plan.dropDoor) dropLocal(k);
-})();
+}

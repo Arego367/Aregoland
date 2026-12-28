@@ -40,8 +40,12 @@ import { diagErrorText } from "./app/lib/diag-error";
   import { isTileReachable } from "./app/lib/tile-gate";
   import { isOnboardingDone } from "./app/auth/fsk";
   import { startTestApp, TEST_APP } from "./app/lib/test-app";
+  import { runStartMigrations } from "./app/lib/start-migrations";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
+
+  // 7185: before anything reads the stored data for the screen.
+  runStartMigrations();
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
