@@ -28,7 +28,7 @@ import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sy
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { circleAct, circleRead } from "@/app/lib/core/circle-core";
 
-/** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
+/** Ein Bereich einer Gruppen-Karte. Die feste Reihenfolge hält der Kern. */
 export type GroupAreaKey =
   | "events"
   | "tasks"
@@ -41,22 +41,6 @@ export type GroupAreaKey =
   | "bring"
   | "food"
   | "timetable";
-
-/** Alle Bereiche in der Reihenfolge, in der sie in der Karte erscheinen. */
-export const GROUP_AREA_KEYS: GroupAreaKey[] = [
-  "events",
-  "tasks",
-  "lists",
-  "moments",
-  "pinboard",
-  "costs",
-  "budget",
-  "polls",
-  "bring",
-  // 0.1.107: „Essen" — offered meals, modelled on „Wer bringt was".
-  "food",
-  "timetable",
-];
 
 // Record<groupId, GroupAreaConfig> (geteilt, LWW)
 export const CONFIG_KEY = localKey("aregoland_group_area_config", { travels: "pot", pot: "group_areas" });
@@ -125,10 +109,6 @@ export function enabledGroupAreas(groupId: string): GroupAreaKey[] {
   return circleRead<GroupAreaKey[]>("areaSwitches", { q: "enabled", id: groupId });
 }
 
-export function isGroupAreaEnabled(groupId: string, area: GroupAreaKey): boolean {
-  return enabledGroupAreas(groupId).includes(area);
-}
-
 /** Der neue eigene Stand liegt da: melden und an meine Geräte spiegeln (1409f: erst ablegen, dann spiegeln). */
 function ownConfig(text: string | null): GroupAreaConfig | null {
   const config = parsedOrNull<GroupAreaConfig>(text);
@@ -142,7 +122,7 @@ function ownConfig(text: string | null): GroupAreaConfig | null {
  * Einen Bereich ein-/ausschalten (geteilt). Gibt die neue Config für den
  * P2P-Fanout an die Mitglieder zurück (bzw. null, wenn sich nichts ändert
  * oder der Speicher sie nicht angenommen hat, 1409f). Die Reihenfolge bleibt
- * kanonisch (nach `GROUP_AREA_KEYS`).
+ * kanonisch (die des Kerns).
  */
 export function setGroupAreaEnabled(
   groupId: string,
@@ -151,19 +131,6 @@ export function setGroupAreaEnabled(
   setBy: string,
 ): GroupAreaConfig | null {
   return ownConfig(circleAct<string | null>("areaSwitches", { op: "set", id: groupId, area, on, setBy }));
-}
-
-/**
- * Den ganzen Einschalt-Satz auf einmal setzen (z.B. bei der Gruppen-
- * Erstellung). Gibt die neue Config für den Fanout zurück — `null`, wenn der
- * Speicher sie nicht angenommen hat (1409f): dann gibt es nichts zu faechern.
- */
-export function setGroupAreasEnabled(
-  groupId: string,
-  areas: GroupAreaKey[],
-  setBy: string,
-): GroupAreaConfig | null {
-  return ownConfig(circleAct<string | null>("areaSwitches", { op: "setAll", id: groupId, areas: [...areas], setBy }));
 }
 
 /**
@@ -217,7 +184,7 @@ export function setGroupAreaHidden(groupId: string, area: GroupAreaKey, hidden: 
 /**
  * MEINE Reihenfolge der Bereiche einer Gruppe — immer ALLE bekannten Bereiche,
  * auch die ausgeschalteten (im Verwalten-Blatt stehen sie ja alle). Ohne
- * eigenen Stand gilt die kanonische Reihenfolge `GROUP_AREA_KEYS`.
+ * eigenen Stand gilt die kanonische Reihenfolge des Kerns.
  *
  * Ein Bereich, den es beim Speichern noch nicht gab, hängt hinten an (in
  * kanonischer Reihenfolge) — ein später gebauter Bereich fällt so nie aus der
@@ -298,7 +265,7 @@ export function moveGroupAreaState(from: string, to: string): number {
  * Welche Bereiche eine Gruppen-Karte zeigt: eingeschaltet ODER mit Aktivität,
  * und NICHT persönlich ausgeblendet. `activity[area] === true` heißt „dort
  * liegt etwas". Reihenfolge folgt MEINER Sortierung (`groupAreaOrder`) und
- * damit ohne eigenen Stand weiter `GROUP_AREA_KEYS`.
+ * damit ohne eigenen Stand weiter der des Kerns.
  */
 export function visibleGroupAreas(
   groupId: string,

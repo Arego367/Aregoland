@@ -17,9 +17,6 @@ import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 
 /** Longest edge of the stored picture — it is only ever drawn as a circle. */
 export const GROUP_AVATAR_MAX_EDGE = 256;
-/** Upper bound for a received picture (characters of the data URL). A 256 px
- *  JPEG at 0.82 stays well under 60 000; a bigger one was not made by us. */
-export const GROUP_AVATAR_MAX_CHARS = 120_000;
 
 // (`/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/` — on the core.)
 

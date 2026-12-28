@@ -26,11 +26,6 @@ export function ringAcceptMaxMs(): number {
 /** The call states the gates read. */
 type State = string;
 
-/** A call that runs: neither idle nor ended. */
-export function callLive(state: State): boolean {
-  return ask<boolean>('live', { state });
-}
-
 /**
  * 5950: an own candidate of the caller before its offer stood waits and goes
  * right behind the offer — the callee drops a candidate without a call, its

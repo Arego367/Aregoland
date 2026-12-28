@@ -48,14 +48,6 @@ void REFUSED_KEY;
 const T = houseText;
 type Told = { changed: boolean };
 
-/** One refusal: the group this device holds → the group that was announced. */
-export interface RefusedGroupMove {
-  /** The announced, bound identifier. Never shown — only used to read the shape. */
-  announced: string;
-  /** When it was refused (ms) — only for reading in the error case. */
-  at: number;
-}
-
 
 
 
@@ -125,11 +117,6 @@ export function clearRefusedGroupMove(heldGroupId: string): void {
  */
 export function clearRefusedGroupMoveByAnnounced(announcedGroupId: string): void {
   if (houseRolesAct<Told>("clearRefusedGroupMoveByAnnounced", { announced: T(announcedGroupId) }).changed) announce();
-}
-
-/** Every note — for the circle and for check runs. */
-export function allRefusedGroupMoves(): Array<{ held: string; announced: string }> {
-  return houseRoles("allRefusedGroupMoves", {});
 }
 
 /**

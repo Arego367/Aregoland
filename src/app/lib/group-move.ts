@@ -202,7 +202,7 @@ export const REAL: GroupMoveDeps = {
   budget: (f, t) => moveGroupBudgetLocal(f, t),
   areaState: (f, t) => moveGroupAreaState(f, t),
   settings: (f, t) => moveGroupSettings(f, t),
-  // The bytes are not waited for, as when purging (see `moveGroupContentLocal`).
+  // The bytes are not waited for, as when purging.
   attachments: (f, t) => { void moveAttachmentsForGroup(f, t).catch(() => { /* best-effort */ }); },
   chatMove: (f, t) => moveGroupChatLocal(f, t),
   pendingFiles: (f, t) => { void moveGroupPendingFilesLocal(f, t).catch(() => { /* best-effort */ }); },
@@ -273,34 +273,6 @@ export interface GroupMoveResult {
   to: string;
   /** Name der Gruppe zur Zeit des Umzugs (für die Ankündigung an die Mitglieder). */
   name: string;
-}
-
-/** Die Kladden, die an einer Gruppen-Kennung hängen (wie in `group-teardown.ts`). */
-const DRAFT_KEYS = [
-  (id: string) => `chat:${id}`,
-  (id: string) => `chat-editing:${id}`,
-  (id: string) => `kreis-pinboard:${id}`,
-  (id: string) => `kreis-pinboard-link:${id}`,
-  (id: string) => `kreis-moment:${id}`,
-];
-
-/**
- * ALLES an einer Gruppen-Kennung auf eine neue umschreiben, außer den
- * Stammdaten (Meta + Mitglieder) — das exakte Gegenstück zu
- * {@link purgeGroupContentLocal}, und bewusst mit derselben Liste in derselben
- * Reihenfolge. Stünde die Liste hier anders, liefen die beiden auseinander: der
- * eine räumte die Pinnwand, der andere zöge sie nicht um, und die Lücke fiele
- * erst auf, wenn ein Nutzer sie vermisst.
- *
- * Rein lokal, kein Server, kein P2P. Wiederholbar: der zweite Lauf findet unter
- * der alten Kennung nichts mehr.
- */
-export function moveGroupContentLocal(from: string, to: string): void {
-  moveGroupContentLocalFrom(REAL, from, to);
-}
-
-export function moveGroupContentLocalFrom(d: GroupMoveDeps, from: string, to: string): void {
-  houseRoles<void>("moveGroupContentLocal", { from: T(from), to: T(to) }, rulesOf(d));
 }
 
 /**

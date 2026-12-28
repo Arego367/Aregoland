@@ -312,14 +312,6 @@ export function clearChatUnread(id: string): void {
   if (peopleAct<{ changed: boolean }>("chats", { op: "clear", id }).changed) notifyChatsChanged();
 }
 
-/**
- * 3495j: Read on another own device — at most `count` stay unread (the
- * contact's messages after the reader's newest). Never raises the count.
- */
-export function lowerChatUnread(id: string, count: number): void {
-  if (peopleAct<{ changed: boolean }>("chats", { op: "lower", id, count: num(count) }).changed) notifyChatsChanged();
-}
-
 /** Summe aller ungelesenen Nachrichten über alle Chats */
 export function getTotalUnread(): number {
   // NUR 1:1 (Aras 1039e): Gruppen stehen nicht mehr in der Menschen-Liste, also

@@ -85,19 +85,6 @@ import { houseRoles, houseRolesAsync, houseText as T, type HouseSyncRules } from
 // lineage, card 2's judgement of a key against an anchor, the owner handover
 // chain's check, storing a lineage, the signature, random and derived bytes.
 
-/**
- * The caller's own object back when the core answers with it (the answer
- * crossed as JSON). Kept here rather than imported from
- * `space-role-signature.ts`: that file sits in the house lib's big import
- * cycle, and the circle loads this one at start (3421).
- */
-function ownRecord<T>(out: T, pool: readonly unknown[]): T {
-  if (!out || typeof out !== "object") return out;
-  const text = JSON.stringify(out);
-  for (const p of pool) if (p && typeof p === "object" && JSON.stringify(p) === text) return p as T;
-  return out;
-}
-
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 const RULES: HouseSyncRules = {
@@ -122,17 +109,6 @@ const RULES: HouseSyncRules = {
     return bytes && bytes.length === n ? hex(bytes) : null;
   },
 };
-
-/** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
-export const FOUNDER_ANCHOR_HEX = 24;
-
-/**
- * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
- * Stufen-Nachweis (`space-fsk-grant.ts`) und aus demselben Grund: ein signiertes
- * `issued_at` lässt sich nicht kappen, ein zu weit vorausdatierter Nachweis
- * überstimmte sonst per LWW jede spätere echte Beglaubigung dauerhaft.
- */
-export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /** Mitglieder-Form, so wie sie am Draht reist (Rolle ist Absender-Text). */
 export interface WireMember {
@@ -163,7 +139,7 @@ export interface GroupFounderProof {
    * 1843: Die Nachfolge-Kette des Gründer-Konto-Schlüssels, AUSSERHALB der
    * Unterschrift. Hat die Gründerin ein Gerät entfernt, lautet ihr Schlüssel
    * nicht mehr auf den Anker in der Kennung — die Kette zeigt, dass er dessen
-   * einziger Nachfolger ist ({@link founderKeyFitsAnchor}).
+   * einziger Nachfolger ist (`founderKeyFitsAnchor` im Kern).
    */
   founder_account_key_lineage?: AccountKeySuccession[];
   /**
@@ -179,15 +155,6 @@ export interface GroupFounderProof {
 }
 
 // ── Anker ────────────────────────────────────────────────────────────────────
-
-/**
- * Der Anker eines Konto-Schlüssels: sein 96-Bit-SHA-256-Fingerabdruck, gebildet
- * mit derselben Ableitung wie eine Arego-ID. Leer, wenn der Schlüssel
- * unbrauchbar ist.
- */
-export async function accountKeyAnchor(jwk: JsonWebKey | null | undefined): Promise<string> {
-  return houseRoles("accountKeyAnchor", { jwk: T(jwk) });
-}
 
 /**
  * Der in der Kennung stehende Anker, oder null bei einer Kennung der alten
@@ -231,39 +198,7 @@ export async function isMyBoundGroup(groupId: string): Promise<boolean> {
   return houseRolesAsync("isMyBoundGroup", { groupId: T(groupId) }, RULES);
 }
 
-/**
- * 1843: Ist dieser Anker der eigene Konto-Schlüssel — oder einer seiner
- * Vorgänger? Gefragt wird die EIGENE Kette, nicht der Speicher der bekannten
- * Ablösungen.
- */
-export async function isOwnAnchor(anchor: string, as?: string | null): Promise<boolean> {
-  return houseRolesAsync("isOwnAnchor", { anchor: T(anchor), as: T(as) }, RULES);
-}
-
-/**
- * 1843: Darf dieser Konto-Schlüssel für den Anker einer gebundenen Gruppe
- * stehen? Nur derselbe (und nicht abgelöst) oder sein EINZIGER Nachfolger.
- * Hat der Anker zwei Nachfolger (Gegen-Wechsel eines entfernten Geräts), zählt
- * keiner.
- */
-export async function founderKeyFitsAnchor(
-  anchor: string,
-  accountKeyJwk: JsonWebKey | null | undefined,
-  lineage?: readonly unknown[] | null,
-): Promise<boolean> {
-  return houseRolesAsync("founderKeyFitsAnchor", { anchor: T(anchor), accountKeyJwk: T(accountKeyJwk), lineage: T(lineage) }, RULES);
-}
-
 // ── Fingerabdruck der Mitglieder-Liste ───────────────────────────────────────
-
-/**
- * Kanonische Form der Liste für den Fingerabdruck: nach Kennung sortiert,
- * je Eintrag Kennung + Rolle + Anzeigename. JSON statt Trennzeichen, damit kein
- * Name eine Feld-Grenze verschieben kann. Das Bild ist bewusst NICHT gedeckt.
- */
-export function membersDigestInput(members: ReadonlyArray<WireMember> | undefined): string {
-  return houseRoles("membersDigestInput", { members: T(members) });
-}
 
 /** SHA-256 der kanonischen Liste, hex. */
 export async function membersDigest(members: ReadonlyArray<WireMember> | undefined): Promise<string> {
@@ -271,16 +206,6 @@ export async function membersDigest(members: ReadonlyArray<WireMember> | undefin
 }
 
 // ── Signier-String ───────────────────────────────────────────────────────────
-
-/**
- * Kanonischer Signier-String. Eigenes Präfix (`group-founder`) — verschieden von
- * allen anderen Nachweisen auf dem Konto-Schlüssel (Cross-Protocol-Schutz).
- */
-export function groupFounderCanonical(
-  p: Pick<GroupFounderProof, "group_id" | "founder_member_id" | "members_digest" | "issued_at">,
-): string {
-  return houseRoles("groupFounderCanonical", { p: T(p) });
-}
 
 // ── Ausstellen ───────────────────────────────────────────────────────────────
 
@@ -299,21 +224,6 @@ export async function buildGroupFounderProof(args: {
 }
 
 // ── Prüfen ───────────────────────────────────────────────────────────────────
-
-/**
- * Nachweis gegen den Anker der Kennung prüfen. Liefert den Nachweis zurück,
- * wenn ALLE Glieder aufgehen, sonst null (fail-closed, kein Rückfall):
- * gebundene Kennung mit wohlgeformtem Anker, der Nachweis über GENAU diese
- * Kennung, der Schlüssel darf für den Anker stehen (1843), die Unterschrift
- * deckt den Satz, der Stempel liegt nicht in der Zukunft.
- */
-export async function verifyGroupFounderProof(
-  raw: unknown,
-  groupId: string,
-): Promise<GroupFounderProof | null> {
-  const out = await houseRolesAsync<GroupFounderProof | null>("verifyGroupFounderProof", { raw: T(raw), groupId: T(groupId) }, RULES);
-  return out ? ownRecord(out, [raw]) : null;
-}
 
 /**
  * 2038 — GEHT AN DIESEM NACHWEIS NUR DIE UHR NICHT AUF? Jedes andere Glied
@@ -370,14 +280,3 @@ export async function evaluateGroupFounderBinding(args: {
   return houseRolesAsync("evaluateGroupFounderBinding", { args: T(args) }, RULES);
 }
 
-/**
- * Die Rolle, mit der ein Mitglied in den Spiegel geschrieben wird. Bei einer
- * gebundenen Gruppe kommt sie AUSSCHLIESSLICH aus dem Nachweis; bei der alten
- * Sorte bleibt es bei der Rolle aus der Bootstrap-Liste.
- */
-export function mirrorRoleFor(
-  verdict: GroupFounderVerdict,
-  member: WireMember,
-): "owner" | "member" {
-  return houseRoles("mirrorRoleFor", { verdict: T(verdict), member: T(member) });
-}

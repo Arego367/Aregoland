@@ -98,19 +98,6 @@ export function readContactRequestPolicySetting(which: ContactRequestSwitch = "h
   return peopleAsk<ContactRequestPolicy | null>("policy", { q: "setting", which });
 }
 
-/**
- * 2943bv (Aras): strangers are off unless the person switched them on — for
- * everybody from level 12, adults included; calls already were. Below 12 the
- * switches are not the child's: a stranger's request and message go to the
- * guardian, and that way starts at this device and at the server's intake —
- * an „off" here would drop them before the guardian sees them (2943cg, 2952ko).
- * 6660w: for messages (4.12); the request switches have their own defaults
- * ({@link loadContactRequestPolicy}).
- */
-export function defaultStrangerPolicy(): ContactRequestPolicy {
-  return peopleAsk<ContactRequestPolicy>("policy", { q: "default", self: isChildSelfDetermined() });
-}
-
 const STRANGER_DEFAULT_MIGRATED_KEY = localKey("aregoland_contact_request_default_off_v1", {
   stays: "marker",
   why: "Einmal-Merker: der alte, vom Server gespiegelte Vorgabe-Wert „allow“ ist auf diesem Gerät abgeräumt (2943bv).",

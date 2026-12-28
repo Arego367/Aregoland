@@ -3,7 +3,7 @@
  * the moments; 1758m: the timeline; 2950q: the attachments).
  *
  * Two readers need all of them at once and must not miss one: the receipt
- * (`pkt_ack` → {@link removeCirclePendingByAckIds}) and the question before
+ * (`pkt_ack` → {@link clearCircleAnswered}) and the question before
  * resending (Card 0.69, the ask source below). A list in each of the two would be
  * two lists of the same set; here it is one.
  *
@@ -183,19 +183,10 @@ export function migrateLegacyCircleQueues(): number {
     + moveLegacyGroupEventPending() + moveLegacyGroupAreasPending() + moveLegacyMomentPending();
 }
 
-/** A receipt came back on this line — clear whatever waited for it. */
-export function removeCirclePendingByAckIds(roomId: string, ackIds: readonly string[]): number {
-  let n = 0;
-  for (const q of CIRCLE_RECEIPT_QUEUES) n += q.removeByAckIds(roomId, ackIds);
-  return n;
-}
-
 /**
  * 6491: a receipt came back on this line — ONE walk over the queues: each
  * line loaded once, the ledger records it answers handed to `reached` (all of
- * them, before anything is cleared — the order {@link circleSendingsAnsweredBy}
- * then {@link removeCirclePendingByAckIds} kept), then the answered entries
- * cleared. Returns how many went.
+ * them, before anything is cleared), then the answered entries cleared. Returns how many went.
  */
 export function clearCircleAnswered(
   roomId: string,
@@ -208,15 +199,6 @@ export function clearCircleAnswered(
   let n = 0;
   for (const w of walks) n += w.clear();
   return n;
-}
-
-/**
- * 2754 (0.1.68): the ledger records a receipt on this line answers — read
- * BEFORE {@link removeCirclePendingByAckIds} clears them, so the receipt
- * handler can note exactly those reached.
- */
-export function circleSendingsAnsweredBy(roomId: string, ackIds: readonly string[]): Array<{ sending: string; target: string; receipt: string }> {
-  return CIRCLE_RECEIPT_QUEUES.flatMap((q) => q.sendingsAnsweredBy(roomId, ackIds));
 }
 
 /**

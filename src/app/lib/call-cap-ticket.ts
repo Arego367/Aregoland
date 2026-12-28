@@ -145,12 +145,3 @@ export function startCallCapTickets(): void {
   });
 }
 
-/** Test runs only: forget timers, houses and the held ticket of `deviceIds`. */
-export function forgetCallCapTickets(deviceIds: readonly string[] = []): void {
-  for (const t of timers.values()) clearTimeout(t);
-  timers.clear();
-  houses.clear();
-  pending.clear();
-  for (const id of deviceIds) dropLocal(ticketKey(id));
-  started = false;
-}

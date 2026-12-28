@@ -68,18 +68,6 @@ export interface ChatReadMark {
   updatedAt: string;
 }
 
-/**
- * How many of the contact's messages in `history` came after what the mark
- * says was read. The newest of its ids known here is the line; without one, the
- * time.
- */
-export function unreadAfterMark(
-  history: ReadonlyArray<{ id: string; sender: string; at?: number }>,
-  mark: Pick<ChatReadMark, "ids" | "upTo">,
-): number {
-  return peopleAsk<number>("read", { q: "after", history: JSON.stringify(history), mark: JSON.stringify(mark) });
-}
-
 function noAnyUnread(): boolean {
   return peopleAsk<boolean>("read", { q: "noneUnread" });
 }

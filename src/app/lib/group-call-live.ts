@@ -182,14 +182,6 @@ export function groupCallLiveOf(groupId: string, ownDevices: ReadonlySet<string>
   return shown ? rec : null;
 }
 
-/** Test seam: forget every record. */
-export function clearGroupCallLive(): void {
-  live.clear();
-  ownCallSpaceId = null;
-  armSweep();
-  changed();
-}
-
 export function subscribeGroupCallLive(cb: () => void): () => void {
   listeners.add(cb);
   return () => { listeners.delete(cb); };

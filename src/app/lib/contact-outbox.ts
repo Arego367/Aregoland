@@ -194,10 +194,6 @@ export function outboxEvents(w: OutboxWritten): void {
   if (w.changed) emitChanged();
 }
 
-export function loadContactOutbox(): ContactOutboxItem[] {
-  return JSON.parse(peopleAsk<string>("outbox", { q: "list" })) as ContactOutboxItem[];
-}
-
 /** `Object.keys` of a job: a member set to `undefined` keeps its place. */
 export function jobKeys(item: object): string[] {
   return Object.keys(item);
@@ -314,11 +310,6 @@ let adoptingJob = false;
 
 // 4458aa: which jobs travel and as what, their sync id and stamp, the mirror
 // diff and a sister's job taken in or ended are the core's (`outbox.rs`).
-
-/** May this job travel to my other devices? */
-export function contactJobTravels(i: Pick<ContactOutboxItem, "kind" | "fromIdentityId">): boolean {
-  return peopleAsk<boolean>("outbox", { q: "travels", item: JSON.stringify(i ?? null) });
-}
 
 /** The pot id of a travelling job. */
 export function contactJobPotId(i: Pick<ContactOutboxItem, "kind" | "targetDeviceId">): string {

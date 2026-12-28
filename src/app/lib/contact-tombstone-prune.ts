@@ -18,7 +18,7 @@
  *
  * Rhythmus (999b): Der Rundgang läuft NICHT mehr bei jedem App-Start, sondern
  * höchstens alle {@link SWEEP_INTERVAL_MS} — und auch dann nur für Geräte, von
- * denen seit sieben Tagen (`sweepTables().heardRecentlyMs`) nichts mehr kam. Wer gerade noch verbunden
+ * denen seit sieben Tagen (die Zahl hält der Kern, `sweep.rs`) nichts mehr kam. Wer gerade noch verbunden
  * war oder angerufen hat, lebt sichtbar; den fragt niemand nach. Auf Vorrat wird
  * hier nichts geprüft: ein vergessener Kontakt darf liegen bleiben (Aras, 903c).
  * Der Merker, wann zuletzt gelaufen wurde, liegt rein lokal auf dem Gerät.
@@ -42,15 +42,12 @@
  * candidates from the other cards' stores, the network, the guardian rule and
  * the purge across the stores stay here.
  */
-import { loadContacts, removeContact } from "@/app/auth/contacts";
-import { removeContactCategoriesLocal } from "@/app/lib/contact-categories";
-import { getAllContactRosters, removeContactRoster } from "@/app/lib/contact-device-rosters";
-import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
+import { loadContacts } from "@/app/auth/contacts";
+import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
 import { getVerwalter, removeVerwalter } from "@/app/auth/identity";
-import { loadPersistedChats, removePersistedChat, deleteContactStatus, clearChatLocal } from "@/app/lib/chats";
-import { loadCallLog, removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
-import { removeSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
-import { deriveRoomId } from "@/app/auth/share";
+import { loadPersistedChats } from "@/app/lib/chats";
+import { loadCallLog } from "@/app/lib/calls";
+import { isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
@@ -79,16 +76,6 @@ const NOT_FOUND_SEEN_KEY = localKey("aregoland_tombstone_404_seen", {
 // Declared here for the door list (card 0.78); the core names the keys itself.
 void LAST_SWEEP_KEY;
 void NOT_FOUND_SEEN_KEY;
-
-/**
- * 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start, „und nur wenn
- * nichts gehört von ihm" — both windows are the core's (`sweep.rs`); 4458af:
- * read from there, never held twice.
- */
-export function sweepTables(): { sweepIntervalMs: number; heardRecentlyMs: number } {
-  const t = peopleAsk<{ sweepIntervalMs: number; heardRecentlyMs: number }>("small", { q: "tables" });
-  return { sweepIntervalMs: t.sweepIntervalMs, heardRecentlyMs: t.heardRecentlyMs };
-}
 
 let sweptThisSession = false;
 
@@ -180,7 +167,3 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   return changed;
 }
 
-/** Nur für Tests: den Sitzungs-Riegel zurücksetzen (der Zeit-Merker bleibt). */
-export function resetTombstoneSweepSession(): void {
-  sweptThisSession = false;
-}

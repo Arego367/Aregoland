@@ -30,20 +30,6 @@ export type CallType = 'audio' | 'video';
 export type CallTimer = 'ring' | 'connect' | 'reconnect' | 'resend' | 'ringConfirm';
 
 export const RING_TIMEOUT_MS = 30_000;
-/* 666 — the caller's cap on waiting for a callee that accepted but is still
-   coming is the core's (5984k: `ringAcceptMaxMs` in `call-care.ts`). */
-/** 454d — from the answer to a real 'connected'. */
-export const CONNECT_TIMEOUT_MS = 30_000;
-/** 454d — a dropped media path may come back within this. */
-export const RECONNECT_GRACE_MS = 15_000;
-/** 538af/739ad — the offer resend: dense first, then the calm beat. */
-export const OFFER_RESEND_FAST_MS = 700;
-export const OFFER_RESEND_FAST_COUNT = 8;
-export const OFFER_RESEND_INTERVAL_MS = 2_000;
-/** 4880 — the callee's answer resend until the media line stands. */
-export const ANSWER_RESEND_MS = 3_000;
-/** call-ring-confirm: an older callee never says it rings; the gate opens by itself. */
-export const RING_CONFIRM_FALLBACK_MS = 4_000;
 
 /** A call signal as the machine reads it (`CallSignal` of `p2p-manager.ts`). */
 export interface CallSignalIn {

@@ -165,11 +165,6 @@ export function callQaOpened(plain: string): string | null {
   return cask('callQaOpened', { plain });
 }
 
-/** Is this what the server sends as a question? */
-export function callQaIsWire(q: unknown): boolean {
-  return cask('callQaIsWire', { question: q });
-}
-
 export type CallQaRoute = "meta" | "snapshot" | "question" | "gone" | "tooMany" | "keyRequest" | "keyShare";
 
 /** Which of the frame's paths runs, or null when the frame is not for us or not whole. */

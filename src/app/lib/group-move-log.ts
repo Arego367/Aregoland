@@ -55,26 +55,6 @@ const MOVE_KEY = localKey("aregoland_group_moves", {
 void MOVE_KEY;
 const T = houseText;
 
-export interface GroupMoveRecord {
-  /** Die neue, an die Gründerin gebundene Kennung. */
-  to: string;
-  /** Beginn des Umzugs (ms) — nur zum Lesen im Fehlerfall. */
-  startedAt: number;
-  /** Gesetzt, sobald die Kette durch ist. Fehlt = offener Umzug. */
-  doneAt?: number;
-  /**
-   * Gesetzt, sobald die Mitglieder von dem Umzug erfahren HABEN. Fehlt bei einem
-   * abgehakten Umzug (`doneAt`), ist die Ankündigung noch nachzuholen.
-   *
-   * Wer nachholt, entscheidet nicht dieses Buch: hier steht nur, dass es noch
-   * offen ist. Ob ICH derjenige bin, der ankündigen darf, hängt an meiner Rolle
-   * in der neuen Gruppe und wird dort nachgeschlagen
-   * (`pendingGroupMoveAnnouncements` in `group-move.ts`) — ein Mitglied, das
-   * einem fremden Umzug nur gefolgt ist, kündigt nichts an.
-   */
-  announcedAt?: number;
-}
-
 
 
 

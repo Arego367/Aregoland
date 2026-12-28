@@ -39,8 +39,6 @@ function j(v: unknown): string {
 
 /** The longest text an absence carries (draft: „bis 80 Zeichen"). */
 export const ABSENCE_TEXT_MAX = 80;
-/** More entries than this are not stored or accepted — a bound, not a design number. */
-export const ABSENCE_MAX_ENTRIES = 20;
 
 export type AbsenceAudienceMode = "all" | "only" | "except";
 
@@ -77,11 +75,6 @@ export interface SharedAbsence {
 
 export const AUDIENCE_ALL: AbsenceAudience = { mode: "all", lists: [], contacts: [] };
 
-/** A real calendar day in `YYYY-MM-DD` (a year below 100 is none: `Date` reads it as 19xx). */
-export function isIsoDay(s: unknown): s is string {
-  return ask<boolean>("isDay", { s: j(s) });
-}
-
 /** Local midnight at the start of the day, ms. */
 export function dayStartMs(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
@@ -94,30 +87,9 @@ export function dayEndMs(iso: string): number {
   return new Date(y, m - 1, d + 1).getTime();
 }
 
-export function cleanAudience(raw: unknown): AbsenceAudience {
-  return JSON.parse(ask<string>("cleanAudience", { raw: j(raw) })) as AbsenceAudience;
-}
-
 /** My own entries out of the stored profile — garbage dropped, never thrown. */
 export function readOwnAbsences(raw: unknown): OwnAbsence[] {
   return JSON.parse(ask<string>("readOwn", { raw: j(raw) })) as OwnAbsence[];
-}
-
-/**
- * What a contact sent — checked before it is stored. `undefined` when
- * nothing usable is left (the field then falls away, which is also how an
- * absence is withdrawn: the next share without it).
- */
-export function sanitizeSharedAbsences(raw: unknown): SharedAbsence[] | undefined {
-  return (JSON.parse(ask<string>("sanitize", { raw: j(raw) })) as SharedAbsence[] | null) ?? undefined;
-}
-
-/**
- * Does this audience include the contact? `categories` are the contact's lists
- * (Menschen Reiter). Blocked is decided by the caller.
- */
-export function audienceIncludes(audience: AbsenceAudience, deviceId: string, categories: readonly string[]): boolean {
-  return ask<boolean>("includes", { audience: j(audience), deviceId, categories: j(categories) });
 }
 
 /** The entries this contact gets from me today: not ended, audience includes him; the audience stays behind. */

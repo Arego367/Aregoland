@@ -41,9 +41,6 @@
 import { localKey } from "@/app/lib/local-store";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 
-/** Obergrenze, siehe oben: der zweite Riegel, nicht der erste. */
-export const MAX_UNCHECKABLE = 20;
-
 export interface UncheckableInvitation {
   /** Gerät des Absenders — die Kennung, nichts sonst. */
   senderDeviceId: string;

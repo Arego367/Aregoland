@@ -52,7 +52,6 @@ function fanAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { fanout: { q, a: JSON.stringify(a) } });
 }
 
-type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
 type StateChangeCb = (state: CallState, callType: CallType) => void;
 type StreamsChangeCb = (
   localStream: MediaStream | null,

@@ -119,7 +119,3 @@ export function groupRingRefusal(groupId: unknown, peerId: string, myDeviceId: s
   return groupRingRefusalFrom(groupId, peerId, myDeviceId, facts(groupId));
 }
 
-/** A ring from `peerId` naming `groupId` passes (see {@link groupRingRefusal}). */
-export function groupRingAllowedFrom(groupId: unknown, peerId: string, myDeviceId: string): boolean {
-  return groupRingRefusal(groupId, peerId, myDeviceId) === null;
-}

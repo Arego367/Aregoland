@@ -146,14 +146,6 @@ export function receiptOf(item: unknown): PendingReceipt {
   return JSON.parse(receiptsAsk<string>({ q: "marks", item: JSON.stringify(item) ?? null })) as PendingReceipt;
 }
 
-/**
- * The entry as it goes on the wire — without the marks. A counter and a deadline
- * are this device's business, not the recipient's.
- */
-export function withoutReceipt<T extends object>(item: WithReceipt<T>): T {
-  return JSON.parse(receiptsAsk<string>({ q: "wire", item: JSON.stringify(item) })) as T;
-}
-
 /** How one queue is read and written — each store keeps its own key and shape. */
 export interface ReceiptQueueStore<T extends object> {
   load(roomId: string): WithReceipt<T>[];

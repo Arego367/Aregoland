@@ -21,7 +21,7 @@
  * recht nicht „diese Liste gehört dem, der sie schickt". Beides sagt seit 1500
  * der Beweis, den `roster-attestation::verifyRosterAttestation` prüft; was er
  * trägt, steht seit 1606m im flüchtigen {@link provenAttested}, nicht mehr
- * auf der Platte ({@link StoredRoster.attestation} hält nur das Material). Eine Liste
+ * auf der Platte (dort liegt nur das Material, `attestation`). Eine Liste
  * ohne Beweis wird unverändert angenommen und benutzt — sie trägt nur keine
  * Berechtigung.
  */
@@ -39,53 +39,6 @@ localKey("aregoland_contact_device_rosters", {
   travels: "sender",
   how: "Geräte-Listen, die ein Kontakt über die Leitung an jedes meiner Geräte teilt.",
 });
-
-export interface StoredRoster {
-  devices: AccountDevice[];
-  updatedAt: string; // ISO — LWW gegen ältere Empfänge
-  /**
-   * 1606m: DER BELEG, nicht sein Schluss.
-   *
-   * Bis dahin lag hier `attested?: string[]` — die fertige Liste der belegten
-   * Kennungen. Geprüft wurde sie beim Ablegen, und danach stand nur noch das
-   * ERGEBNIS auf der Platte. Ein Modul, das den Speicher-Schlüssel schreibt,
-   * musste den Beweis also gar nicht führen: es schrieb den Schluss hin
-   * (gemessen vom Tester, 1606i — ein Fremder in allen fünf Sende-Mengen, ohne
-   * eine einzige Unterschrift).
-   *
-   * Der Unterschied zu den zwei Nachbar-Eingängen war genau das: die sind
-   * FLÜCHTIG und werden jede Sitzung aus ihren geprüften Wegen neu gebaut, also
-   * überlebt dort kein Schluss seinen Beweis. Der Roster ist dauerhaft — und
-   * darum liegt hier jetzt das Beweismaterial, während der Schluss flüchtig
-   * daneben entsteht ({@link provenAttested}).
-   *
-   * Fehlt das Feld, ist die Liste eine Behauptung: sie gilt weiter für Anzeige,
-   * Anruf und Chat, aber sie trägt keine Berechtigung ({@link person-identity}
-   * `provenOnly`).
-   */
-  attestation?: {
-    /** Die Konto-Unterschrift über die kanonische Form (`rosterAttestation`). */
-    sig: string;
-    /** Der Konto-Schlüssel, der sie geleistet hat. */
-    accountKeyJwk: JsonWebKey;
-    /**
-     * 1843s: Die Nachfolge-Kette, mit der sie ankam. Einem Nachfolger folgen
-     * darf die Prüfung nur mit nachgerechneten Aussagen — beim App-Start liegen
-     * sie genau hier, neben dem Beleg, den sie tragen.
-     */
-    lineage?: DeviceRosterMessage["accountKeyLineage"];
-  };
-  /**
-   * NUR ALT-BESTAND (vor 1606m) — der fertige SCHLUSS ohne sein Beweismaterial.
-   *
-   * Er wird nirgends mehr gelesen, um zu entscheiden: er ist genau das, was ein
-   * Fremder hätte hinschreiben können. Er steht hier trotzdem im Typ, weil er
-   * das MERKMAL dieses Alt-Bestands ist — daran erkennt {@link legacyRosterAnchors}
-   * die Einträge, die aus eigener Kraft nie wieder beglaubigt werden können
-   * (**S15**, 1650). Sobald ein Beleg ankommt, fällt das Feld weg.
-   */
-  attested?: string[];
-}
 
 /**
  * 1606m: Die belegten Kennungen je Kontakt — FLÜCHTIG, nur Laufzeit.
@@ -414,11 +367,6 @@ try {
 } catch { /* SSR/Tests ohne window */ }
 
 /** Bekannte Steckbriefe übernehmen, wo die neue Liste keinen neueren mitbringt. */
-
-/** Die belegten Kennungen vergessen — test seam (2943l). */
-export function clearProvenAttestations(): void {
-  provenAttested.clear();
-}
 
 /**
  * 3977: Die Steckbriefe (Name, Art, Hülle, App-Version, ihr Stempel) aus den

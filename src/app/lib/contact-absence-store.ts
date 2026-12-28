@@ -17,16 +17,13 @@
  * the stamps and today's date, and writes the cleared snapshots.
  */
 
-import { localKey, readLocal } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { todayLocal } from "@/app/lib/calendar-grid";
-import { PROFILE_KEY } from "@/app/lib/own-profile-sync";
 import { loadSharedContactProfiles, saveSharedContactProfile, getSharedContactProfile } from "@/app/lib/shared-contact-profiles";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import {
   pickShownAbsence,
-  readOwnAbsences,
-  type OwnAbsence,
   type SharedAbsence,
   type ShownAbsence,
 } from "@/app/lib/contact-absence";
@@ -39,16 +36,6 @@ export const ABSENCE_LINE_HIDDEN_KEY = localKey("aregoland_absence_line_hidden",
   stays: "device",
   why: "„Hinweis ausblenden“ über einem Chat gilt einen Tag auf dem Gerät, auf dem er getippt wurde; am nächsten Tag steht die Zeile ohnehin wieder da.",
 });
-
-/** My own absences, read from the stored profile. */
-export function loadOwnAbsences(): OwnAbsence[] {
-  try {
-    const p = JSON.parse(readLocal(PROFILE_KEY) ?? "{}") as { absences?: unknown };
-    return readOwnAbsences(p?.absences);
-  } catch {
-    return [];
-  }
-}
 
 /**
  * Every absence a contact shared with me — over all devices of that person

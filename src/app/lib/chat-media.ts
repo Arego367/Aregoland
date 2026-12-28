@@ -193,7 +193,7 @@ interface SealedChatMedia {
   head: SealedBytes;
   /** Raw bytes of a large medium, segment-sealed (`sealBlob`). */
   blob?: Blob;
-  /** Plaintext size as {@link sumChatMediaBytes} counts it — without opening. */
+  /** Plaintext size in stored UTF-8 bytes — without opening. */
   bytes: number;
 }
 
@@ -544,44 +544,6 @@ export async function listChatMediaMeta(origin: ChatMediaOrigin): Promise<ChatMe
       if (!cur) { resolve(out); return; }
       const [, kind, storedAt] = cur.key as [ChatMediaOrigin, ChatMediaKind, string];
       out.push({ id: String(cur.primaryKey), kind, storedAt });
-      cur.continue();
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-
-/**
- * Summe der abgelegten Medien-Bytes EINER Herkunft — für die Speicher-Anzeige
- * (`CloudSettingsTab`), die sonst nur den localStorage zählt und die
- * ausgelagerten Bilder/Videos übersieht: ein 5-MB-Foto zählte gar nicht mehr
- * mit, seit die Bytes hier statt im Verlauf liegen.
- *
- * Anders als `listChatMediaMeta` MUSS das die DataURLs anfassen — die Größe
- * steht nur in den Bytes selbst, nicht im Index. Damit nie ein ganzer
- * Medien-Berg gleichzeitig im Speicher liegt (ein Verlauf kann hunderte MB
- * Fotos halten), läuft ein Cursor über den Herkunfts-Bereich und summiert
- * Medium für Medium; immer nur eines ist geladen. Gemessen wird die DataURL als
- * UTF-8-Bytes (`new Blob([…]).size`) — dasselbe Maß wie beim localStorage-
- * Vergleich in `CloudSettingsTab`.
- */
-export async function sumChatMediaBytes(origin: ChatMediaOrigin): Promise<number> {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readonly");
-    tx.onabort = () => reject(tx.error ?? new Error("transaction aborted")); // 2943: as getChatMedia
-    const range = IDBKeyRange.bound([origin], [origin, []], false, false);
-    const req = tx.objectStore(STORE).index("originKindStoredAt").openCursor(range);
-    let total = 0;
-    req.onsuccess = () => {
-      const cur = req.result;
-      if (!cur) { resolve(total); return; }
-      const m = cur.value as StoredChatMedia;
-      // Versiegelt (2943): die Klartext-Größe steht offen daneben — gezählt
-      // wird ohne zu entschlüsseln. Alt-Datensatz: ein blob-gestütztes Medium
-      // trägt seine Größe direkt; nur die DataURL muss dafür als UTF-8
-      // vermessen werden (dasselbe Maß wie beim localStorage-Vergleich in
-      // `CloudSettingsTab`).
-      total += m.sealed ? m.sealed.bytes : plainBytesOf({ blob: m.blob, dataUrl: m.dataUrl ?? "" });
       cur.continue();
     };
     req.onerror = () => reject(req.error);
@@ -1397,7 +1359,7 @@ export async function reduceChatMediaToPreview(id: string): Promise<number> {
   }
   if (!preview) return 0; // nicht vorschaubar → Original NICHT wegwerfen
   // Freigemachte Bytes = Original minus Spiegelbild (die DataURL als
-  // gespeicherte UTF-8-Bytes gemessen, dasselbe Maß wie `sumChatMediaBytes`).
+  // gespeicherte UTF-8-Bytes gemessen).
   const freed = ask<string>("chatmediabackup", "freed", { original: String(original), preview: String(new Blob([preview]).size) });
   const next: ChatMedia = { ...media!, dataUrl: "", preview };
   delete next.blob;

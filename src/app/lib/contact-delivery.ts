@@ -88,14 +88,6 @@ export interface ContactHistEntry {
   at?: number;
 }
 
-interface ContactHist {
-  /** Zuletzt vergebene Sequenz (Höchststand) — bleibt erhalten, auch wenn `entries` leer ist. */
-  seq: number;
-  /** Niedrigste noch gehaltene Sequenz (rein informativ, wächst beim Kappen). */
-  start: number;
-  entries: ContactHistEntry[];
-}
-
 const histKeyOf = localKeyFamily(HIST_PREFIX, {
   stays: "transport",
   why: "Sende-Historie „raus, aber unbestätigt“ je Leitung.",
@@ -425,11 +417,6 @@ export function wasTurnedAway(roomId: string, ids: readonly string[]): boolean {
   return ids.length > 0 && deliveryAct<boolean>({ op: "cDropped", room: roomId, ids: [...ids], now: Date.now() });
 }
 
-/** Hat dieses Gerät in diesem Raum für die Kennung schon eine Quittung ausgestellt? */
-export function hasIssuedAck(roomId: string, id: string): boolean { // test seam (2943l)
-  return deliveryAct<boolean>({ op: "cHasIssued", room: roomId, id, now: Date.now() });
-}
-
 /**
  * Liest die Frage der Gegenseite — nur, was die Form erfüllt, höchstens
  * `askNames().maxItems`. Eine fremde Form ist keine Frage.
@@ -528,14 +515,6 @@ export function settleHaveAsk(roomId: string, pid: string, outcome: AskOutcome):
   // An ask that never went out gives its ids back to be asked again (the core's memory).
   deliveryAct({ op: "cSettle", room: roomId, pid, notSent: askNotSent(outcome) });
   open.finish(outcome);
-}
-
-/** Die Einträge, die eine Antwort räumen darf — getrennt nach dem Weg, über den sie räumen. */
-export interface HaveReceipts {
-  /** msgIds (Text und Datei) — räumen wie `msg_ack`. */
-  messageIds: string[];
-  /** Tür-Kennungen — räumen wie `pkt_ack`. */
-  packetIds: string[];
 }
 
 /**

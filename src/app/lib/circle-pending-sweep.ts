@@ -66,15 +66,6 @@ import { loadPinboardEntries } from "@/app/lib/pinboard";
 import { logDiag } from "@/app/lib/diagnostics";
 
 /**
- * The newest time stamp an entry carries — on itself or one level down (the
- * object a queue wraps: `evt`, `item`, `moment`, `msg`). Keys ending in `At`
- * and `ts`; `null` when it carries none.
- */
-export function newestStampOf(item: object): number | null {
-  return receiptsAsk<number | null>({ q: "newestStamp", item: JSON.stringify(item) });
-}
-
-/**
  * 3911: a message of `senderDeviceId` in `groupId` was just filed here — he
  * holds the group, so my invitation to him (and to his person's other devices)
  * has done its job. Returns how many waiting invitations went.

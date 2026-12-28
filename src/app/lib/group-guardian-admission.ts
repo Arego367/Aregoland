@@ -144,12 +144,6 @@ export function isGroupAdmittedByGuardian(groupId: string): boolean {
   return houseRoles<boolean>("isGroupAdmittedByGuardian", { groupId: T(groupId) });
 }
 
-/** Store without sending — the one write both the local yes and the sync use. */
-/** 4010x: a yes stored (also the sync's way in): `true` when it stands. */
-export function storeAdmitted(record: GroupAdmissionRecord): boolean {
-  return houseRolesAct<boolean>("storeAdmitted", { record: T(record) });
-}
-
 /** `false` = not stored; the caller must not acknowledge the approval then (**P16**). */
 export function markGroupAdmittedByGuardian(groupId: string): boolean {
   const out = houseRolesAct<{ ok: boolean; record?: GroupAdmissionRecord }>("markGroupAdmittedByGuardian", { groupId: T(groupId) });
@@ -296,15 +290,6 @@ export function loadHeldGroupInvitations(): HeldGroupInvitation[] {
 export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null {
   return houseRoles<HeldGroupInvitation | null>("heldGroupInvitation", { groupId: T(groupId) });
 }
-
-/**
- * 2950e: at most this many invitations wait at once. Any contact can invite,
- * and every invitation carries a whole member list — without a bound one
- * sender could fill the storage. Past the bound the OLDEST waiting one goes
- * (it is the one least likely to be answered); a person never invited by
- * fifty groups at once loses nothing.
- */
-export const MAX_HELD_GROUP_INVITATIONS = 50;
 
 /** A newer invitation to the same group replaces the older one. `false` = not stored. */
 export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
@@ -605,23 +590,6 @@ export function dropHeldGroupCreation(requestId: string): boolean {
  */
 export async function groupCreationDigest(name: string, memberIds: ReadonlyArray<string>): Promise<string> {
   return houseRoles<string>("groupCreationDigest", { name: T(name), memberIds: T(memberIds) });
-}
-
-/**
- * 2950e — What the guardian's yes to a JOIN covers: this group, its name and
- * exactly these members (the child itself left out). The counterpart of
- * {@link groupCreationDigest} (card 11.34): the request names the roster the
- * child holds, the guardian signs this digest back, and the child takes the
- * invitation in only when the one it holds THEN gives the same digest. A
- * newer invitation with another roster asks again instead of riding on the
- * old yes.
- *
- * Synchronous on purpose (own SHA-256, `vault/sync-crypto.ts`): it is
- * computed where the invitation is parked, and parking must not wait — the
- * packet is filed in the same step.
- */
-export function groupJoinRosterDigest(groupId: string, name: string, memberIds: ReadonlyArray<string>): string {
-  return houseRoles<string>("groupJoinRosterDigest", { groupId: T(groupId), name: T(name), memberIds: T(memberIds) });
 }
 
 /** The digest of a held invitation as the guardian was asked about it — `me` left out. */

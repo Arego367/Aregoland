@@ -101,7 +101,3 @@ export function showContactAddedNotice(
   }, targetForChat(deviceId));
 }
 
-/** Test seam: forget the session's announcements. */
-export function resetContactAddedNoticeClaims(): void {
-  peopleAct("added", { op: "reset" });
-}

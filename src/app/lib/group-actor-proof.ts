@@ -260,11 +260,6 @@ export interface GroupActorProof {
  */
 const buildCache = new Map<string, GroupActorProof>();
 
-/** Nur für Tests: den Merker leeren. */
-export function resetGroupActorProofCacheForTests(): void {
-  buildCache.clear();
-}
-
 /**
  * Den eigenen Beleg für eine Gruppe bauen — oder `null`, wenn keiner NÖTIG oder
  * keiner MÖGLICH ist. Beides ist der stille Normalfall:
@@ -380,21 +375,6 @@ export async function buildFounderActorProof(groupId: string): Promise<FounderAc
 // The shape checks are the core's.
 
 /**
- * Den Gründer-Beleg prüfen und sagen, WER als Gründerin handelt — oder `null`.
- * Fail-closed, kein Rückfall. Vier Glieder, dieselbe Kette wie
- * {@link verifyGroupActorProof}, nur dass Glied 1 der Anker in der Kennung ist
- * statt eines Mitglieds-Eintrags:
- *  1. der Konto-Schlüssel hasht auf den Anker in `groupId`,
- *  2. die Kennung des Handelnden wird aus seinem Geräte-Schlüssel gerechnet,
- *  3. dieser Geräte-Schlüssel hat DENSELBEN Konto-Schlüssel beglaubigt,
- *  4. der Konto-Schlüssel unterschreibt „dieses Gerät, diese Gruppe".
- * 3 und 4 sind die zwei Richtungen; eine allein ist wertlos (siehe dort).
- */
-export async function verifyFounderActorProof(proof: unknown): Promise<string | null> {
-  return houseRolesAsync<string | null>("verifyFounderActorProof", { proof: T(proof) }, RULES);
-}
-
-/**
  * Geprüfte Gründer-Geräte je gebundener Gruppe, Schlüssel „Gruppe\0Gerät".
  * Flüchtig wie {@link provenKinship} und aus demselben Grund ohne Lücke: der
  * Beleg hängt an genau dem Paket, für das er gebraucht wird.
@@ -421,7 +401,7 @@ export function clearProvenFounderActors(): void {
 
 /**
  * DIE EINZIGE SCHREIB-STELLE für {@link provenFounderActors} — unmittelbar hinter
- * {@link verifyFounderActorProof}. Nur für eine Gruppe, die ich kenne: bei einer
+ * `verifyFounderActorProof` des Kerns. Nur für eine Gruppe, die ich kenne: bei einer
  * fremden gibt es keinen Moment, über den zu entscheiden wäre (**P9**).
  */
 // Learning a founder proof is the core's (inside `absorbGroupActorProof` and `primeOwnFounderActor`).
@@ -477,7 +457,7 @@ export async function primeOwnFounderActor(groupId: string): Promise<FounderActo
  * Fremder nach EINEM Aufruf in allen fünf Sende-Mengen, und `sameAccount` sagte
  * ja. Hier gibt es keinen Setzer: geschrieben wird ausschließlich in
  * {@link absorbGroupActorProof}, unmittelbar nachdem
- * {@link verifyGroupActorProof} die vier Glieder durchgerechnet hat. Wer von
+ * `verifyGroupActorProof` des Kerns die vier Glieder durchgerechnet hat. Wer von
  * außen etwas eintragen will, muss die Unterschriften mitbringen — und seit
  * 1606f auch die des HANDELNDEN: eine Kennung, die nur genannt wird, gibt es
  * nicht mehr.
@@ -536,46 +516,6 @@ try {
 
 /** Formprüfung, bevor irgendetwas Teures läuft. */
 // The shape checks are the core's.
-
-/**
- * Den Beleg prüfen und dabei sagen, WER gehandelt hat — oder `null`.
- *
- * ⚠️ DIE KENNUNG DES HANDELNDEN IST KEIN ARGUMENT MEHR (1606f). Bis dahin
- * bekam diese Funktion sie als zweiten Parameter, „von der Leitung" — so stand
- * es im Kommentar, und der Kommentar war die ganze Sicherung. Gemessen vom
- * Tester: ein neues Modul, das die Kennung aus dem UMSCHLAG nahm statt von der
- * Leitung, stellte einen Fremden in alle fünf Sende-Mengen; die Kennung wurde
- * unverändert hingeschrieben. Wer nur eine Kennung nennt, soll damit eine Frage
- * stellen — hier hat er behauptet.
- *
- * Jetzt wird sie ABGELEITET: aus dem Geräte-Schlüssel des Handelnden, dessen
- * Fingerabdruck die Kennung IST. Ein Aufrufer kann sie also gar nicht mehr
- * wählen; wer eine andere Kennung will, braucht deren privaten Schlüssel.
- *
- * Fail-closed: fehlt ein Glied oder geht eines nicht auf, ist die Antwort `null`.
- * Es gibt keinen Rückfall in dieser Funktion.
- *
- * VIER GLIEDER, und jedes trägt (dieselbe Kette wie beim Haus-Beweis und beim
- * Konto-Anker, **A13**):
- *  1. Die Kennung des Mitglieds hasht zu seinem Geräte-Schlüssel, und genau der
- *     hat diesen Konto-Schlüssel beglaubigt.
- *  2. Die Kennung des HANDELNDEN hasht zu seinem Geräte-Schlüssel — daraus wird
- *     sie überhaupt erst gebildet.
- *  3. Der Geräte-Schlüssel des Handelnden hat DENSELBEN Konto-Schlüssel
- *     beglaubigt: „ich stehe für dieses Konto".
- *  4. Der Konto-Schlüssel unterschreibt die kanonische Form, in der die Kennung
- *     des Handelnden steht: „ich stehe für dieses Gerät, in dieser Gruppe".
- *
- * 3 UND 4 SIND DIE ZWEI RICHTUNGEN und beide nötig. Eine Beglaubigung ist eine
- * Unterschrift über einen öffentlichen Wert — jeder kann einen FREMDEN
- * Konto-Schlüssel beglaubigen (3 allein: wertlos). Eine Konto-Unterschrift über
- * eine Kennung ist eine Aussage über einen öffentlichen Wert — jeder kann für
- * ein FREMDES Gerät einstehen (4 allein: wertlos). Zusammen kann nur bestehen,
- * wer beide privaten Schlüssel hält.
- */
-export async function verifyGroupActorProof(proof: unknown): Promise<string | null> {
-  return houseRolesAsync<string | null>("verifyGroupActorProof", { proof: T(proof) }, RULES);
-}
 
 /**
  * Einen eingehenden Beleg aufnehmen — DIE eine Stelle, an der ein Gruppen-Paket

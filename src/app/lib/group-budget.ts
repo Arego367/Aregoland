@@ -36,7 +36,6 @@
  * Nothing here calls the core while modules load.
  */
 import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
-import { todayLocal } from "@/app/lib/calendar-grid";
 import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -129,11 +128,6 @@ function notify(): void {
   try { window.dispatchEvent(new Event(BUDGET_EVENT)); } catch { /* noop */ }
 }
 
-function rid(prefix: string): string {
-  const r = crypto.getRandomValues(new Uint8Array(8));
-  return `${prefix}-${Array.from(r, (b) => b.toString(16).padStart(2, "0")).join("")}`;
-}
-
 /** 2950f: der LOKALE Kalendertag — UTC verschob Buchungen nach Mitternacht auf gestern. */
 function today(): string {
   const d = new Date();
@@ -203,21 +197,7 @@ export function migrateBudgetConfig(groupId: string, memberDeviceId: string): Bu
   return written<BudgetConfig>(circleAct<string | null>("groupBudget", { op: "migrate", groupId, memberDeviceId }));
 }
 
-/**
- * Empfang einer fremden Einstellung — die Einstellung nach LWW über
- * `updatedAt`, `carried` vereinigt (`mergeIncomingSchedule`, 1889d): eine
- * ärmere Fassung gewinnt nie gegen eine reichere.
- */
-export function applyIncomingBudgetConfig(raw: unknown): boolean {
-  return taken(circleAct<boolean>("groupBudget", { op: "incoming", kind: "config", item: jsonOrNull(raw), own: false }));
-}
-
 // ── Kassenbuch ──────────────────────────────────────────────────────────────
-
-/** Feste Gutschrift-Id — auf jedem Gerät identisch (Schutz 1 gegen Doppel-Gutschrift). */
-export function budgetCreditIdFor(groupId: string, memberDeviceId: string, date: string): string {
-  return `gb-${groupId}-${memberDeviceId}-${date}`;
-}
 
 /**
  * Das Kassenbuch eines Mitglieds: die Ausgaben und die Gutschriften, die
@@ -254,26 +234,6 @@ export function addBudgetExpense(input: {
  */
 export function removeBudgetExpense(id: string, ownerDeviceId: string): BudgetEntry | null {
   return written<BudgetEntry>(circleAct<string | null>("groupBudget", { op: "remove", id: jsonOrNull(id), owner: jsonOrNull(ownerDeviceId) }));
-}
-
-/**
- * 2950f: Ist die Zeile so geformt, dass KEIN Versuch sie je annehmen kann?
- * Ganze Cent über 0 bis 10 000 €, ein echtes Kalenderdatum, ein Stempel, der
- * eine Zeit ist. Ein Stempel aus der ZUKUNFT ist nicht kaputt — er wird
- * später angenommen.
- */
-export function isBudgetEntryMalformed(raw: unknown): boolean {
-  return isBudgetItemMalformed("entry", raw);
-}
-
-/**
- * Empfang eines fremden Eintrags. Insert-only-Union per Id; die EINZIGE erlaubte
- * Änderung an einem bekannten Eintrag ist der Grabstein (LWW über `updatedAt`) —
- * nur unter ihrem Eigentümer, in derselben Gruppe und Art. GUTSCHRIFTEN werden
- * NIE übernommen (Schutz 3) — jedes Gerät rechnet sie selbst.
- */
-export function applyIncomingBudgetEntry(raw: unknown, fromOwnDevice = false): boolean {
-  return taken(circleAct<boolean>("groupBudget", { op: "incoming", kind: "entry", item: jsonOrNull(raw), own: fromOwnDevice }));
 }
 
 /**
@@ -344,7 +304,7 @@ function mirrorBudgetItem(kind: BudgetItemKind, item: BudgetConfig | BudgetEntry
   if (!item) return;
   if (kind === "config") syncUpsert(POT_BUDGET_CONFIG, item as BudgetConfig);
   // Gutschriften reisen NIE als Buchung — jedes Gerät rechnet sie aus der
-  // Einstellung samt Vorgeschichte, und `applyIncomingBudgetEntry` lehnt
+  // Einstellung samt Vorgeschichte, und der Kern lehnt
   // sie ohnehin ab. Sie mitzuschicken hieße, denselben Betrag zweimal in
   // Umlauf zu bringen.
   else if ((item as BudgetEntry).kind === "expense") syncUpsert(POT_BUDGET_ENTRY, item as BudgetEntry);

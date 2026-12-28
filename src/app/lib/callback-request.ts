@@ -44,9 +44,6 @@ function rows(history: readonly StoredMessage[]): unknown[] {
   }));
 }
 
-/** The marker on the `msg` packet. */
-export const CALLBACK_WIRE_FIELD = "cb";
-
 export interface OpenCallbacks {
   /** My request, still open. */
   mine: StoredMessage | null;
@@ -58,11 +55,6 @@ export interface OpenCallbacks {
 export function openCallbacks(history: readonly StoredMessage[]): OpenCallbacks {
   const at = ask<{ mine: number | null; theirs: number | null }>("callbacks", { rows: rows(history) });
   return { mine: at.mine == null ? null : history[at.mine], theirs: at.theirs == null ? null : history[at.theirs] };
-}
-
-/** Is this message a request that is still open in its history? */
-export function isOpenCallback(history: readonly StoredMessage[], msgId: string): boolean {
-  return ask<boolean>("isOpen", { rows: rows(history), id: msgId });
 }
 
 /**

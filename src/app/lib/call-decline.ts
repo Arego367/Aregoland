@@ -42,11 +42,6 @@ export function declineEchoMs(): readonly number[] {
   return ask<number[]>('echoMs', {});
 }
 
-/** Is this the callee's decline (a hangup that says „rejected“)? */
-export function isDeclineSignal(signal: Pick<CallSignal, 'action' | 'reason'>): boolean {
-  return ask<boolean>('decline', { signal: { action: signal.action, reason: signal.reason } });
-}
-
 /**
  * What an outgoing call signal does to the room's echo (4881): an offer — a
  * new call — ends it, a decline without a nonce starts one (it gets its

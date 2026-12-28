@@ -395,16 +395,6 @@ function resolveTargetName(targetDeviceId: string, fromIdentityId?: string): str
 // 4458z: the final-refusal rule is used inside the core (`outbox.rs`
 // `final_rejection`, through `symRetry` and `settle`).
 
-/**
- * 4351k: what the core's `reconcile` does with an attempt's result (the same
- * rule as `people/outbox.rs`): `end` — a final refusal or a live hand-off;
- * `keep` — queued (rate full, the target away, no information, no network);
- * `none` — neither (a server error the job was never kept for).
- */
-export function reconcileOutcome(result: Pick<PostResult, "ok" | "status" | "delivered">): "end" | "keep" | "none" {
-  return settleOf(result, false).outcome;
-}
-
 /** 4458z: the outcome (`people/outbox.rs`, one rule with `reconcile`) and whether a job parked for this post goes again. */
 function settleOf(result: Pick<PostResult, "ok" | "status" | "delivered">, parked: boolean): { outcome: "end" | "keep" | "none"; remove: boolean } {
   return pairingAsk({ q: "settle", ok: result.ok, status: result.status, delivered: result.delivered ?? null, parked });
@@ -808,35 +798,6 @@ export function isContactRequestPending(identity: UserIdentity | null, targetDev
   return laufendeContactOutbox(now).some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? undefined) === from && i.queuedAt > removedAt);
 }
 
-/**
- * Inhalt des für den Empfänger verschlüsselten `sealed`-Blobs einer Kontakt-
- * Empfehlung (366d/M). Der Server sieht davon nichts — nur Ciphertext.
- */
-interface ContactShareSealed {
-  /** Anzeigename des Empfehlenden (das „von X"-Label). */
-  fromDisplayName: string;
-  /** Arego-ID der empfohlenen DRITTEN Person. */
-  recId: string;
-  /** Anzeigename der empfohlenen DRITTEN Person. */
-  recName: ShareableName;
-  /** 1377f: öffentlicher Identitäts-Schlüssel der empfohlenen Person. Der
-   *  Empfänger kann seine Anfrage nur damit versiegeln — der Server gibt ihn
-   *  ohne Grund (Verzeichnis, Haus, …) nicht mehr aus der Momentaufnahme her.
-   *  Selbst-zertifizierend: der Empfänger rechnet nach, dass er zu `recId`
-   *  passt. Ältere Empfehlungen haben ihn nicht. */
-  recKey?: JsonWebKey;
-  /** Public AL-ID of the recommended person, if the recommender has it —
-   *  shown under the name in the receiver's dialog. Display only. */
-  recAlId?: string;
-  /** 6473n: the recommended person's seal cert as the recommender keeps it
-   *  (beside `recKey` only). A device whose identity key cannot open a seal
-   *  (the native app's hardware key) opens only with its seal key, and the
-   *  server gives a stranger no cert — without it the receiver's request to
-   *  that person cannot be read there („Unbekannt"). Verified again by the
-   *  receiver against `recKey` before it is learned. */
-  recSealCert?: unknown;
-}
-
 /** 1377f: Der Schlüssel der empfohlenen Person, wie der Empfehlende ihn hat. */
 function recommendedKey(recommended: { deviceId: string; publicKeyJwk?: JsonWebKey | null }): JsonWebKey | null {
   const contact = loadContacts().find((c) => c.deviceId === recommended.deviceId)?.publicKeyJwk ?? null;
@@ -977,21 +938,6 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
   }
 }
 
-/**
- * 3711: a contact request the person JUST sent that only waited for the
- * target's key. Queuing it asks the server for that key (outbox change →
- * `update_presence`), and the answer comes within a second — it still belongs
- * to the person's own send, so a touch account delivers it then too. The 456
- * leak is not opened: since 2943 the key comes whether the target is online or
- * not, and a target that only turns up after this window waits for the next
- * own connect as before. Without this every first request from a passkey
- * account to someone new lay until the next app start (found on the Android
- * test devices kind ↔ elternteil2, 3711; the Keystore signs silently since 3712
- * and takes the software path below).
- */
-export function askedForKeyMs(): number {
-  return pairingTables().askedForKeyMs;
-}
 const askedForKeyAt = new Map<string, number>();
 
 /** 4458y: whether the answer still belongs to the send (the window, a key in it) is the core's (`askedForKey`). */
@@ -1059,7 +1005,7 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
   // abgelehnte Anfrage käme beim Empfänger immer wieder an (Befund des
   // Prüf-Helfers zu 1377f), und ein Touch-Konto müsste jedes Mal den Finger
   // auflegen. Mit Grund (`false`) bleibt es beim alten Takt.
-  // 1874: `laufendeContactOutbox` statt `loadContactOutbox` — was abgelaufen
+  // 1874: `laufendeContactOutbox`: was abgelaufen
   // ist, geht nicht mehr hinaus. Es liegt weiter da und kann erneut gesendet
   // werden; ein erneutes Senden beginnt eine neue Frist (**S2**).
   //
@@ -1160,11 +1106,6 @@ const pairingPostObservers = new Set<(answer: PairingPostAnswer) => void>();
 export function observePairingPosts(told: (answer: PairingPostAnswer) => void): () => void {
   pairingPostObservers.add(told);
   return () => { pairingPostObservers.delete(told); };
-}
-
-/** Tests only: forget the counted posts. */
-export function resetPairingPostsForTests(): void {
-  for (const k of Object.keys(pairingPosts) as PairingKind[]) pairingPosts[k].length = 0;
 }
 
 /** 2955bw: the kinds the timed resend carries — a contact request and the
@@ -1340,11 +1281,6 @@ export function claimKnownRequestAnswer(peerDeviceId: string, fromIdentityId?: s
   if (last !== undefined && now - last < KNOWN_REQUEST_ANSWER_GAP_MS) return false;
   knownRequestAnsweredAt.set(key, now);
   return true;
-}
-
-/** Test seam: forget the claimed answers. */
-export function resetKnownRequestAnswersForTests(): void {
-  knownRequestAnsweredAt.clear();
 }
 
 /**

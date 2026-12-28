@@ -104,8 +104,6 @@ const SETTLE_KEY = localKey("aregoland_cost_settlements", { travels: "pot", pot:
  * every sum `computeDebts` builds stays a safe integer.
  */
 export const MAX_COST_CENTS = 1_000_000_000;
-/** 2950b: at most this many participants per expense, shares 0..this per participant. */
-export const MAX_COST_PARTICIPANTS = 200;
 export const MAX_COST_SHARES = 1000;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
@@ -253,11 +251,6 @@ export function splitByWeight(amountCents: number, weights: { deviceId: string; 
   // NaN and the infinities do not cross as JSON: absent = not a number.
   const amount = typeof amountCents === "number" && Number.isFinite(amountCents) ? amountCents : undefined;
   return new Map(JSON.parse(circleRead<string>("costSplit", { q: "split", ...(amount === undefined ? {} : { amount }), weights: jsonOrNull(weights) })) as [string, number][]);
-}
-
-/** Wie viel jeder Teilnehmer an dieser Ausgabe schuldet (deterministisch). */
-export function splitExpense(e: Expense): Map<string, number> {
-  return new Map(JSON.parse(circleRead<string>("costSplit", { q: "splitExpense", expense: jsonOrNull(e) })) as [string, number][]);
 }
 
 /**
