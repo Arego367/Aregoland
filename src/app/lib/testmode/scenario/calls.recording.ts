@@ -1,4 +1,3 @@
-import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
@@ -27,9 +26,7 @@ export default scenarioOf({
       await ctx.step('sign', async () => (await import('@/app/lib/testmode/recording-sign-check')).checkRecordingSign(ctx.signal));
       await ctx.step('many', async () => (await import('@/app/lib/testmode/recording-whole-check')).checkManyRecordings(ctx.signal));
       const file = await ctx.step('record', () => check.recordChangingCall(CallManager, ctx.signal));
-      // WebKitGTK stamps picture and sound with two clocks, so its recorder never puts a picture beside sound.
-      if (isLinuxWebKit(navigator.userAgent)) ctx.skip('played', 'the Linux app records no picture beside sound');
-      else await ctx.step('played', () => check.checkRecordedPictures(file, ctx.signal));
+      await ctx.step('played', () => check.checkRecordedPictures(file, ctx.signal));
     } finally {
       setOwnCall(null);
     }
