@@ -3542,7 +3542,9 @@ export class SpaceCallManager {
       const { pc } = peer;
       // 'disconnected' stood before and has its own grace (`shakyTimer`).
       if (pc.connectionState === 'connected' || pc.connectionState === 'disconnected') return;
-      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${within / 1000} s`);
+      // 7138: no own address after all this time = this device got none (relay or its own network process), not the other end.
+      const own = [...(pc.localDescription?.sdp ?? '').matchAll(/^a=candidate:.* typ (\w+)/gm)].map((m) => m[1]);
+      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${within / 1000} s, eigene Adressen=${own.length ? [...new Set(own)].map((t) => `${t}:${own.filter((o) => o === t).length}`).join(' ') : 'keine'} sammeln=${pc.iceGatheringState}`);
       if (!this.retryLostLine(peer)) this.dropMeshLine(peer);
     }, within);
   }

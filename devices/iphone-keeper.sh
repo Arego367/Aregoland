@@ -40,6 +40,15 @@
 # that time = started anew (--terminate-existing), under the same once-an-hour
 # bound as the network renewal.
 #
+# The fourth case (7138): that look at the flow table needs the cable, and the
+# cable has carried no data since 11.12 (6379). Most likely it filled unseen
+# (nobody could read it): on 15.12 (6375) and again on 28.12, 2.6 days after the app's start, the first
+# lines of a call page still stood while every further one got no relay address
+# („C kam nicht dazu (active, Leitung new)"). So without the cable the age of
+# the network process decides: seen for NET_MAX_AGE_S, the test app is started
+# anew, under the same once-an-hour bound. The shell's own renewal (5496)
+# changes only the page's process, never this one.
+#
 #   kz-device mac start <folder> iphone-keeper install   lays it on the Mac as
 #       ~/kz/iphone-keeper.sh with a launchd agent (one round a minute) and
 #       runs one round at once; again = the newer script replaces the old one
@@ -67,6 +76,8 @@ LOG=$BASE/iphone-keeper.log
 STATE=$BASE/iphone-keeper.springboard
 NET_LOOK=$BASE/iphone-keeper.netlook   # mtime = the last log read
 NET_RENEW=$BASE/iphone-keeper.netrenew # mtime = the last renewal
+NET_SEEN=$BASE/iphone-keeper.netseen   # 7138: the network process's id; mtime = first seen
+NET_MAX_AGE_S=86400
 STARTED=$BASE/iphone-keeper.started    # mtime = the keeper's last start of the app
 WALK=$BASE/iphone-walk                  # 5689: epoch seconds a walk in the real app holds the keeper back
 # 5487: the role the test app holds, and how long it may stay silent — the
@@ -238,6 +249,15 @@ if [ -n "$cable" ] && [ -n "$app" ] && [ -n "$net" ] && older "$NET_LOOK" 290 &&
 	touch "$NET_LOOK"
 	full=$(net_full_count "$udid" "$net")
 	[ "${full:-0}" -ge 5 ] && net_renew "$udid" "$net" "$full full-table lines in 20 s"
+fi
+# 7138: no cable, no look at the table — its process goes by age
+if [ -z "$cable" ] && [ -n "$app" ] && [ -n "$net" ]; then
+	if [ "$(cat "$NET_SEEN" 2>/dev/null)" != "$net" ]; then
+		echo "$net" >"$NET_SEEN"
+	elif older "$NET_SEEN" "$NET_MAX_AGE_S" && older "$NET_RENEW" 3600; then
+		net_renew "$udid" "$net" "no cable to read its flow table, seen for $((NET_MAX_AGE_S / 3600)) h"
+		exit 0
+	fi
 fi
 # 5487: a living app whose page sends nothing (a dark page) — started anew
 if [ -n "$app" ] && older "$STARTED" $((SILENT_MIN * 60)) && older "$NET_RENEW" 3600; then
