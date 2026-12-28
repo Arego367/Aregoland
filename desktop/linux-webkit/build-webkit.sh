@@ -133,6 +133,15 @@
 # starts once the first picture has gone through (0 of 224 widened, 0 of 236 as it is).
 # Upstream rewrote the first in 2.54; look at both when the version moves on.
 #
+# `main-dispose` (7131): now and then the whole page froze for good when a recording ended (its
+# AudioContext is closed). RealtimeMediaSource::audioSamplesAvailable holds the lock of its
+# observers while the stream source's observer holds the source itself; if the main thread lets
+# go of the source just then, the sound thread takes it apart and waits for the lock it holds,
+# and AudioContext::close() waits for that thread. Measured 28.12 with backtraces, with the
+# app's own library alone too: 6 of 26 pages with up to 20 recordings each. With a preloaded
+# stand-in for the cure none in 14; it was needed three times there. Upstream (2.54, main)
+# waits for the main thread instead, with the lock still held: the same standstill.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -149,7 +158,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -160,7 +169,7 @@ LIB="$DEST/usr/lib/$ARCH_DIR"
 # `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
 # `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842);
 # `live-no-wait`: the fifth (7068); `one-clock`: the sixth (7127);
-# `whole-recording`: the seventh (7131).
+# `whole-recording`: the seventh, `main-dispose`: the eighth (both 7131).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -938,6 +947,33 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-whole.log" 2
  bool webkitMediaStreamSrcSignalEndOfStream(WebKitMediaStreamSrc*);
 PATCH
 log "patched (whole-recording)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-dispose.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-dispose.log"; fail "our main-dispose patch does not apply"; }
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerMediaStreamSource.cpp
+@@ -1172,6 +1172,20 @@
+ 
+ static void webkitMediaStreamSrcDispose(GObject* object)
+ {
++    // Aregoland 7131: a sound thread that hands out its samples holds this element for a moment and,
++    // meanwhile, the lock of its track's observers. When the last other reference goes in that moment,
++    // the element ended here, on that thread, and taking off the observer waited for the same lock:
++    // for good, and the page waited for the thread. So the main thread takes it apart, unawaited.
++    if (!isMainThread()) {
++        DisableMallocRestrictionsForCurrentThreadScope disableMallocRestrictions;
++        GST_DEBUG_OBJECT(object, "AREGOLAND-MAIN-DISPOSE");
++        g_object_ref(object);
++        callOnMainThread([object] {
++            g_object_unref(object);
++        });
++        return;
++    }
++
+     auto self = WEBKIT_MEDIA_STREAM_SRC_CAST(object);
+     auto priv = self->priv;
+ 
+PATCH
+log "patched (main-dispose)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
