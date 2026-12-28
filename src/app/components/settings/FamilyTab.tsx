@@ -12,6 +12,7 @@ import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { readLocal } from "@/app/lib/local-store";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import { useRequestAnswers } from "@/app/components/settings/use-request-answers";
 import { guardianName } from "@/app/lib/guardian-name";
 import { isGuardianDropShown } from "@/app/lib/guardian-drop";
 import { GUARDIAN_DROP_NOTE_EVENT } from "@/app/lib/guardian-drop-note";
@@ -663,58 +664,40 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // selbst, und ERST damit trägt der Server die Verknüpfung ein.
   const handleConfirmChildLink = async (req: IncomingChildLinkRequest) => {
     if (!identity) return;
-    setChildLinkBusy(req.childId);
-    setChildLinkError(null);
-    try {
+    await childLinkAnswers.answer(req, async () => {
       const res = await confirmChildLinkRequest(identity, req);
       if (!res.ok) {
-        setChildLinkError(res.errorCode === 'network'
+        return res.errorCode === 'network'
           ? t('qrScreen.childLinkNetworkError')
-          : childLinkErrorMessage(t, res.status, res.errorCode));
-        return;
+          : childLinkErrorMessage(t, res.status, res.errorCode);
       }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
-    } catch {
-      setChildLinkError(t('common.error'));
-    } finally {
-      setChildLinkBusy(null);
-    }
+      return null;
+    });
   };
 
   // Ablehnen sagt dem Kind Bescheid (unterschrieben) — ein stummes Verwerfen
   // ließe es endlos warten (**P14**).
   const handleDeclineChildLink = async (req: IncomingChildLinkRequest) => {
     if (!identity) return;
-    setChildLinkBusy(req.childId);
-    setChildLinkError(null);
-    try {
+    await childLinkAnswers.answer(req, async () => {
       await declineChildLinkRequest(identity, req);
-    } catch {
-      setChildLinkError(t('common.error'));
-    } finally {
-      setChildLinkBusy(null);
-    }
+      return null;
+    });
   };
 
   // 1586: Über den zweiten Verwalter entscheiden. Zustimmung wie Ablehnung sind
   // unterschrieben und gehen zurück an das Kind — es trägt die Bitte weiter, und
   // ein stummes Verschwinden ließe es raten, warum nichts passiert (**P14**).
-  const consentKey = (req: IncomingConsentRequest) => req.childId + "|" + req.newParentId + "|" + req.childTimestamp;
   const handleConsent = async (req: IncomingConsentRequest, granted: boolean) => {
     if (!identity) return;
-    setConsentBusy(consentKey(req));
-    setConsentError(null);
-    try {
-      // `false` heißt: die Unterschrift kam nicht zustande, also ist NICHTS
-      // entschieden — die Frage bleibt stehen (**P16**).
-      if (!await (granted ? grantChildLinkConsent : declineChildLinkConsent)(identity, req)) {
-        setConsentError(t('settings.childLinkConsentSignError'));
-      }
-    } catch {
-      setConsentError(t('common.error'));
-    } finally {
-      setConsentBusy(null);
-    }
+    // `false` heißt: die Unterschrift kam nicht zustande, also ist NICHTS
+    // entschieden — die Frage bleibt stehen (**P16**).
+    await consentAnswers.answer(req, async () => (
+      await (granted ? grantChildLinkConsent : declineChildLinkConsent)(identity, req)
+        ? null
+        : t('settings.childLinkConsentSignError')
+    ));
   };
 
   // 2943 D6: approve FIRST, then take the request away. Until here the request
@@ -992,8 +975,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [childLinkRequests, setChildLinkRequests] = useState<IncomingChildLinkRequest[]>(
     () => loadIncomingChildLinkRequests(),
   );
-  const [childLinkBusy, setChildLinkBusy] = useState<string | null>(null);
-  const [childLinkError, setChildLinkError] = useState<string | null>(null);
+  const childLinkAnswers = useRequestAnswers(childLinkRequests, {
+    keyOf: (r) => `${r.childId}|${r.timestamp}`,
+    askerOf: (r) => r.childId,
+    load: loadIncomingChildLinkRequests,
+  });
   useEffect(() => {
     const refresh = () => setChildLinkRequests(loadIncomingChildLinkRequests());
     window.addEventListener("aregoland-child-link-requests-changed", refresh);
@@ -1005,8 +991,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [consentRequests, setConsentRequests] = useState<IncomingConsentRequest[]>(
     () => loadIncomingConsentRequests(),
   );
-  const [consentBusy, setConsentBusy] = useState<string | null>(null);
-  const [consentError, setConsentError] = useState<string | null>(null);
+  const consentAnswers = useRequestAnswers(consentRequests, {
+    keyOf: (r) => `${r.childId}|${r.newParentId}|${r.childTimestamp}`,
+    askerOf: (r) => `${r.childId}|${r.newParentId}`,
+    load: loadIncomingConsentRequests,
+  });
   useEffect(() => {
     const refresh = () => setConsentRequests(loadIncomingConsentRequests());
     window.addEventListener("aregoland-child-link-consent-changed", refresh);
@@ -3678,27 +3667,30 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               keine FSK-Änderung. Vorher genügte der Scan des Kindes, und der
               Verwalter erfuhr es erst hinterher; sein Code trägt aber nur seine
               Geräte-Kennung, und die hat jeder Kontakt liegen. */}
-          {!isChildAccount && childLinkRequests.length > 0 && (
+          {!isChildAccount && childLinkAnswers.cards.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Baby size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childLinkRequestTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={childLinkRequests.length}
-                  ariaLabel={`${t('settings.childLinkRequestTitle')}: ${childLinkRequests.length}`}
-                  className="ms-1"
-                />
+                {childLinkRequests.length > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={childLinkRequests.length}
+                    ariaLabel={`${t('settings.childLinkRequestTitle')}: ${childLinkRequests.length}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
-                {childLinkRequests.map((req) => {
+                {childLinkAnswers.cards.map(({ key, row: req, busy, error, ended }) => {
+                  const errorId = `kind-bitte-absage-${key}`;
                   // 7105: who asks, by the order of a contact request (own nickname,
                   // sent name, what is known here, AL-ID).
                   const knownName = resolveKnownContactRequestName({ deviceId: req.childId, displayName: req.childName, alId: req.childAlId });
                   const alId = resolveContactAlId(req.childId) ?? req.childAlId;
                   return (
-                  <div key={req.childId} className="p-4 space-y-3">
+                  <div key={key} className="p-4 space-y-3">
                     <div className="flex items-start gap-3">
                       <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center shrink-0">
                         <Baby size={18} className="text-white" aria-hidden="true" />
@@ -3711,6 +3703,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                       </div>
                     </div>
+                    {/* 7135: a refusal that ended the request leaves nothing to answer. */}
+                    {!ended && (<>
                     <NoticeBox tone="info">
                       {t('settings.childLinkRequestHint')}
                     </NoticeBox>
@@ -3719,11 +3713,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         variant="primary"
                         size="sm"
                         className="flex-1"
-                        disabled={childLinkBusy === req.childId}
+                        disabled={busy}
                         onClick={() => void handleConfirmChildLink(req)}
-                        aria-describedby={childLinkError ? "kind-bitte-absage" : undefined}
+                        aria-describedby={error ? errorId : undefined}
                       >
-                        {childLinkBusy === req.childId
+                        {busy
                           ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                           : <Check size={14} aria-hidden="true" />}
                         {t('settings.childLinkRequestAccept')}
@@ -3732,14 +3726,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         variant="secondary"
                         size="sm"
                         className="flex-1"
-                        disabled={childLinkBusy === req.childId}
+                        disabled={busy}
                         onClick={() => void handleDeclineChildLink(req)}
                       >
                         <X size={14} aria-hidden="true" /> {t('settings.childLinkRequestReject')}
                       </Button>
                     </div>
+                    </>)}
                     {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-                    <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>
+                    <InlineError id={errorId}>{error}</InlineError>
                   </div>
                   );
                 })}
@@ -3753,23 +3748,25 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               Elternteil wurde nicht gefragt und erfuhr es nicht (gemessen 1586c).
               Ohne die Zustimmung hier entsteht kein zweiter Platz; der Riegel
               liegt am Server (`/child-link`), diese Karte ist der Weg dorthin. */}
-          {!isChildAccount && consentRequests.length > 0 && (
+          {!isChildAccount && consentAnswers.cards.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Users size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.childLinkConsentTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={consentRequests.length}
-                  ariaLabel={`${t('settings.childLinkConsentTitle')}: ${consentRequests.length}`}
-                  className="ms-1"
-                />
+                {consentRequests.length > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={consentRequests.length}
+                    ariaLabel={`${t('settings.childLinkConsentTitle')}: ${consentRequests.length}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
-                {consentRequests.map((req) => {
+                {consentAnswers.cards.map(({ key, row: req, busy, error, ended }) => {
+                  const errorId = `zweitverwalter-fehler-${key}`;
                   const name = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
-                  const key = consentKey(req);
                   const newParent = resolveKnownContactRequestName({ deviceId: req.newParentId, displayName: req.newParentName, alId: req.newParentAlId });
                   const newParentAlId = resolveContactAlId(req.newParentId) ?? req.newParentAlId;
                   // 7105d: who asks stands first, then what it is about — the order of the
@@ -3790,6 +3787,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
+                      {/* 7135: a refusal that ended the request leaves nothing to answer. */}
+                      {!ended && (<>
                       <NoticeBox tone="warning">
                         {t('settings.childLinkConsentHint', { name })}
                       </NoticeBox>
@@ -3798,11 +3797,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           variant="primary"
                           size="sm"
                           className="flex-1"
-                          disabled={consentBusy === key}
+                          disabled={busy}
                           onClick={() => void handleConsent(req, true)}
-                          aria-describedby={consentError ? "zweitverwalter-fehler" : undefined}
+                          aria-describedby={error ? errorId : undefined}
                         >
-                          {consentBusy === key
+                          {busy
                             ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                             : <Check size={14} aria-hidden="true" />}
                           {t('settings.childLinkConsentAccept')}
@@ -3811,14 +3810,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           variant="secondary"
                           size="sm"
                           className="flex-1"
-                          disabled={consentBusy === key}
+                          disabled={busy}
                           onClick={() => void handleConsent(req, false)}
                         >
                           <X size={14} aria-hidden="true" /> {t('settings.childLinkConsentReject')}
                         </Button>
                       </div>
+                      </>)}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
-                      <InlineError id="zweitverwalter-fehler">{consentError}</InlineError>
+                      <InlineError id={errorId}>{error}</InlineError>
                     </div>
                   );
                 })}
