@@ -404,6 +404,18 @@ function NewestEntries<T>({ entries, t, children }: { entries: readonly T[]; t: 
   );
 }
 
+/**
+ * 6660: rows in the order they had when the list appeared (lowest `rank` first,
+ * else as given). A tap changes a row's rank, and it must not jump away under
+ * the finger; a row that comes later goes to the end. A card's body mounts anew
+ * at each opening, which sorts again.
+ */
+function OrderedAtOpening<T extends { deviceId: string }>({ rows, rank, children }: { rows: readonly T[]; rank: (row: T) => number; children: (row: T) => ReactNode }) {
+  const [place] = useState(() => new Map(rows.map(r => [r.deviceId, rank(r)] as const).sort((a, b) => a[1] - b[1]).map(([id], i) => [id, i] as const)));
+  const at = (r: T) => place.get(r.deviceId) ?? place.size;
+  return <>{[...rows].sort((a, b) => at(a) - at(b)).map(children)}</>;
+}
+
 export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => readIsChildAccount(), []);
@@ -1530,6 +1542,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           contact: null,
         })),
     ];
+
+    // 6660: released people first, on top those who refused or have not answered yet.
+    const releaseRank = ({ deviceId }: { deviceId: string }): number => {
+      if (!releasedContactIds.has(deviceId)) return 2;
+      const answer = releaseAnswerOf(kindGeraete, deviceId);
+      return abgelehnt.has(contactDeliveryKey(deviceId)) || (answer !== null && answer !== 'accepted') ? 0 : 1;
+    };
 
     const clearReleaseError = (deviceId: string) => setReleaseErrors(({ [deviceId]: _gone, ...rest }) => rest);
 
@@ -2875,7 +2894,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
                       <SettingsCard padding="none" className="divide-y divide-line">
-                      {releaseRows.map(({ deviceId, name: nm, contact: c }) => {
+                      <OrderedAtOpening key={activeChild.child_id} rows={releaseRows} rank={releaseRank}>{({ deviceId, name: nm, contact: c }) => {
                         const already = releasedContactIds.has(deviceId);
                         const busy = releaseBusyId === deviceId;
                         const freigabeAbgelehnt = abgelehnt.has(contactDeliveryKey(deviceId));
@@ -2936,7 +2955,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               : t('settings.childReleaseFailed')}</InlineError>
                           </div>
                         );
-                      })}
+                      }}</OrderedAtOpening>
                       </SettingsCard>
                     )}
                     {/* 1979ah: Auch hier trägt eine ZEILE die Uhr — eine Freigabe ist
