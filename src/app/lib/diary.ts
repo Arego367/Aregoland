@@ -189,16 +189,6 @@ function storageLocked(): boolean {
   }
 }
 
-/**
- * One shape for every entry, wherever it comes from — own device, another own
- * device, a cloud restore (2951h; the rule in the core: only the id is
- * required, a bad `date` becomes the local day it was created, or today).
- */
-export function normalizeDiaryEntry(raw: unknown): DiaryEntry | null {
-  const text = ask<string | null>({ entries: { q: "normalize", ...textMember("raw", raw), zone: zone(raw) } });
-  return text === null ? null : (JSON.parse(text) as DiaryEntry);
-}
-
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(DIARY_EVENT)); } catch { /* noop */ }

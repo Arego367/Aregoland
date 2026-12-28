@@ -234,14 +234,6 @@ export const SCREEN_BODY_TOP = "pt-2";
 export const SCREEN_EDGE = "px-4";
 
 /**
- * Stufe „Innen" — 12 px. Der Rand INNERHALB einer Karte, die selbst schon am
- * Rand steht; Text steht damit bei 28 px. Nur der waagerechte Anteil: eine
- * Karte, die auch senkrecht polstert, schreibt wie bisher `p-3` (dieselben
- * 12 px seitlich). Das ist die einzige erlaubte zweite Stufe.
- */
-export const CARD_EDGE = "px-3";
-
-/**
  * Stufe „Randbündig" — 0. NUR dort, wo der Rand eine Ebene tiefer wandert,
  * nicht dort, wo er verschwindet: die Zeile trägt ihn dann selbst und steht auf
  * denselben `SCREEN_EDGE`, damit Hover-Fläche und Trennstrich bis an den Rand

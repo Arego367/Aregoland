@@ -263,17 +263,3 @@ export function bootTimes(): { paint: number | null; vault: number | null; core:
   return { paint: r(fromVisible(firstPaint())), vault: r(fromVisible(boot.vault)), core: r(fromVisible(boot.core)), usable: r(fromVisible(boot.usable)) };
 }
 
-/** Test seam: forget everything (one page = one start). */
-export function resetLoadTimesForTest(): void {
-  for (const k of Object.keys(boot) as BootPoint[]) delete boot[k];
-  writer = null;
-  startWritten = false;
-  askedAt = null;
-  lastScreen = null;
-  waiters.clear();
-  noteStartVisibility(false);
-  waitedUntil = undefined;
-  if (heapTimer !== null) clearInterval(heapTimer);
-  heapTimer = null;
-  heapLoggedMb = null;
-}

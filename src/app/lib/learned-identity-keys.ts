@@ -131,14 +131,6 @@ export function getLearnedIdentityName(deviceId: string): string | null {
   return n === null ? null : JSON.parse(n) as string;
 }
 
-/** Normalisiert eine Geräte-ID auf reines Kleinbuchstaben-Hex (ohne `AC-`/Trenner),
- *  damit alte (`AC-…`, 48-Bit) und neue (24-Hex, 96-Bit) IDs vergleichbar sind.
- *  Exportiert, damit andere ID↔Schlüssel-Prüfungen (z.B. der Verwalter-Freigabe-
- *  Pfad in `applyApprovedContact`, 454af) dieselbe Normalisierung nutzen. */
-export function deviceIdHex(id: string): string {
-  return keysAsk<string>({ q: "hex", id: id ?? '' });
-}
-
 /**
  * The arithmetic behind „does this key belong to this id", on two already
  * derived/claimed strings: both sides normalised through {@link deviceIdHex},

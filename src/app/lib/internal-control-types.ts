@@ -23,16 +23,11 @@ function wire<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { wire: { q, a: JSON.stringify(a) } });
 }
 
-/** Is `t` the `_t` of an internal packet (never shown as chat)? */
-export function isInternalControlType(t: unknown): boolean {
-  return wire<boolean>('internal', { t });
-}
-
 /**
  * 539a: String-Ebene-Netz für den Fall, dass ein internes Steuerpaket gar nicht
  * sauber als JSON-Objekt im Chat-Fallback landet (abgeschnittenes/fragmentiertes
  * Frame, doppelt kodierter Text, verlorener Envelope-Typ). Greift, sobald der
- * Rohtext den `_t`-Marker eines internen Typs ({@link isInternalControlType}) trägt — so erscheint
+ * Rohtext den `_t`-Marker eines internen Typs (die Liste steht im Kern) trägt — so erscheint
  * NIE rohes `{"_t":"device_roster",…}` in der Unterhaltung oder als Vorschau, auch
  * wenn `JSON.parse` scheitert. Bewusst auf den `_t`-Marker beschränkt, damit eine
  * harmlose Chat-Nachricht, die zufällig diese Wörter enthält, nicht verschluckt wird.

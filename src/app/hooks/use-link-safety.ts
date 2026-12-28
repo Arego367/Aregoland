@@ -87,11 +87,6 @@ const offSnapshot = (): CheckState => "off";
  */
 let refreshAsked = false;
 
-/** Nur für Tests: die Sitzungs-Merke zurücksetzen. */
-export function resetLinkSafetyRefreshAsk(): void {
-  refreshAsked = false;
-}
-
 function maybeAskToRefresh(t: Translate): void {
   if (refreshAsked || !isLinkSafetyStale()) return;
   const days = linkSafetyAgeDays();

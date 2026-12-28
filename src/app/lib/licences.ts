@@ -21,8 +21,6 @@ export interface LicenceList {
   texts: Record<string, string>;
 }
 
-export type LicenceOrigin = 'own' | 'core' | 'web';
-
 /** Where the source of exactly this build lies (Forgejo, by commit). */
 export const SOURCE_BASE = 'https://forgejo.aregoland.de/aregoland/aregoland/src/commit/';
 

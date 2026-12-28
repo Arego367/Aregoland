@@ -887,14 +887,6 @@ function queueShelfWrite(prepare: () => Promise<((store: IDBObjectStore) => void
     .catch(() => { /* kein IndexedDB (SSR/privates Fenster) — dann eben nur im Speicher */ });
 }
 
-/**
- * Settles once every shelf write queued so far is on disk (or given up) —
- * for check runs that restart the page right after (`tests/shelf-restart`).
- */
-export function shelfWritesSettled(): Promise<void> {
-  return shelfWrites.then(() => undefined, () => undefined);
-}
-
 function persistShelf(key: string, value: string): void {
   queueShelfWrite(async () => {
     const sealed = await (await atRest()).sealText(value, shelfAad(key));
@@ -1021,12 +1013,3 @@ export function measureLocalStore(): { chars: number; entries: LocalStoreEntry[]
   return { chars, entries };
 }
 
-/** Nur für Prüfläufe: den Merker zurücksetzen. */
-export function resetLocalWriteState(): void {
-  const had = failing.size > 0;
-  failing.clear();
-  shelf.clear();
-  // Auch die Platte, sonst schleppt der nächste Prüflauf das Brett des letzten mit.
-  queueShelfWrite(async () => (store) => { store.clear(); });
-  if (had) emit();
-}

@@ -98,11 +98,6 @@ export function atRestKey(): Promise<CryptoKey> {
   return keyPromise;
 }
 
-/** Drop the cached key — for tests that simulate a fresh start. */
-export function forgetAtRestKeyForTests(): void { // test seam (2943l)
-  keyPromise = null;
-}
-
 /** A sealed small value: random IV plus AES-GCM ciphertext (tag appended). */
 export interface SealedBytes {
   iv: Uint8Array;

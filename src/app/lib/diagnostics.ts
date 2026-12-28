@@ -103,9 +103,6 @@ function diagAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { diag: question });
 }
 
-// Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
-declare const __BUILD_DATE__: string;
-
 /** Kennung einer Sonde. Neue Sonden hier ergänzen + in {@link DIAG_PROBES}. */
 export type ProbeId =
   | "connection"
@@ -145,14 +142,6 @@ export const DIAG_PROBES: readonly ProbeId[] = [
   "speed",
 ];
 
-/**
- * 3630j — a line that comes again within {@link REPEAT_WINDOW_MS} and among the
- * last {@link REPEAT_LOOKBACK} entries is counted on its first entry instead of
- * taking a new one (the rule and its reasons: `count_repeat` in the core). The
- * core's values: change both together.
- */
-export const REPEAT_WINDOW_MS = 10 * 60_000;
-export const REPEAT_LOOKBACK = 3;
 
 // Die Sonden-Schlüssel sind EINE Familie (1685): Mitschnitt und Schalter bleiben
 // beide auf diesem Gerät.
@@ -417,29 +406,6 @@ export function maskDiagPath(path: string): string {
  */
 export function diagHostLabel(url: URL, appHostname: string = typeof window !== "undefined" ? window.location.hostname : ""): { host: string; own: boolean } {
   return diagAsk<{ host: string; own: boolean }>({ q: "hostLabel", hostname: url.hostname, host: url.host, app: appHostname });
-}
-
-/**
- * 571 — „Server-/Netz-Anfragen"-Sonde: legt EINMAL einen Mithörer um window.fetch,
- * der jede ausgehende Anfrage roh protokolliert — Methode, Host, Pfad, Status,
- * gesendete Bytes, Dauer. NIE der Inhalt, und ausdrücklich OHNE Query-Teil: dort
- * stecken Token, Signaturen und device_id (siehe spaces-api/cloud-api) — die bleiben
- * draußen. So sieht der Nutzer vollständig, WOHIN die App spricht und WOFÜR (Pfad),
- * ohne dass ein Kennungs-/Inhalts-Leck entsteht. Ist die Sonde aus, reicht der
- * Mithörer 1:1 durch (eine boolesche Prüfung Overhead).
- *
- * Reihenfolge: läuft in initDiagnosticsProbes NACH installBundleIntegrityHeader
- * (main.tsx) — window.fetch ist dann bereits der Bundle-Header-Wrapper; wir legen
- * uns als äußerste Schicht darüber und reichen an ihn durch.
- */
-/**
- * 3359: The `error` code of a refused answer, read from a copy (the caller
- * still reads the body). Only a plain code (`invalid_signature`,
- * `fsk_zu_niedrig`) is taken — never a message text, which could carry a name
- * or an id. `null` when there is none.
- */
-export async function refusalCode(res: Response): Promise<string | null> {
-  return diagAsk<string | null>({ q: "refusal", error: await refusalError(res) });
 }
 
 /** The raw `error` of a JSON answer, read from a copy; the core checks its shape. */

@@ -83,14 +83,6 @@ function deviceId(): string | null {
 }
 
 /**
- * The stored list, cleaned: unknown and repeated ids drop out, categories that
- * came after the save are appended at the end, visible.
- */
-export function parseDiscoverCategoryPrefs(raw: string | null): DiscoverCategoryPref[] {
-  return categoriesAsk<DiscoverCategoryPref[]>({ q: "parse", raw });
-}
-
-/**
  * Without an identity the default stands. Read through the door: a refused
  * write waits on the shelf only `readLocal` sees (the core reads that way).
  */

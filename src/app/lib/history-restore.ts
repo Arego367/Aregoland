@@ -338,11 +338,6 @@ export function noteIncomingRestoreRequest(input: {
   return act<boolean>({ op: "noteIncoming", input: JSON.stringify(input), known, now: Date.now() }, canonicalRoomId);
 }
 
-/** Die Frage aus dem Chat nehmen (nach Ja/Nein bzw. beim Chat-Löschen). */
-export function removeIncomingRestoreRequest(canonicalRoomId: string): void {
-  act({ op: "removeIncoming", room: canonicalRoomId }, canonicalRoomId);
-}
-
 /** „Nein" — die Frage verschwindet, NICHTS geht zurück, derselbe Chat bleibt für die Ruhezeit still. */
 export function declineRestoreRequest(canonicalRoomId: string): void {
   act({ op: "decline", room: canonicalRoomId, now: Date.now() }, canonicalRoomId);
@@ -425,24 +420,11 @@ export function buildRestorePackets(canonicalRoomId: string): StoredMessage[][] 
 
 /**
  * Ein eingetroffenes Rückhol-Paket annehmen. Solange noch Pakete fehlen, wandert
- * es nur ins Zwischenlager (Rückgabe 0); ist die Sendung vollständig, wird sie
+ * es nur ins Zwischenlager (`added` 0); ist die Sendung vollständig, wird sie
  * als BLOCK VOR den vorhandenen Verlauf gesetzt (ganz oder gar nicht, mit
- * Seitenwechsel und ohne Doppelte) und die Zahl der eingefügten Nachrichten
- * zurückgegeben. Der Aufrufer hat vorher {@link isRestoreAskOpen} geprüft.
- */
-export function stageRestorePacket(input: {
-  canonicalRoomId: string;
-  requestId: string;
-  idx: number;
-  total: number;
-  messages: unknown;
-}): number {
-  return stageRestorePacketFull(input).added;
-}
-
-/**
- * 4349b: {@link stageRestorePacket} with what the receipt needs — `complete`:
- * this packet finished the history (or there was nothing to give), so the
+ * Seitenwechsel und ohne Doppelte); `added` ist die Zahl der eingefügten
+ * Nachrichten. Der Aufrufer hat vorher {@link isRestoreAskOpen} geprüft.
+ * 4349b: what the receipt needs — `complete`: this packet finished the history (or there was nothing to give), so the
  * giver's order may clear.
  */
 export function stageRestorePacketFull(input: {

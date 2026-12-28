@@ -679,13 +679,6 @@ let lastReminders: { json: string; local: boolean } | null = null;
 let lastDayWidgetJson: string | null = null;
 let lastPasskeys: { key: string; result: AutofillStoreResult } | null = null;
 
-/** Tests only: forget what the shell last confirmed. */
-export function resetNativeWriteMemo(): void {
-  lastReminders = null;
-  lastDayWidgetJson = null;
-  lastPasskeys = null;
-}
-
 /**
  * 650a: Anruf-Bereitschaft der Plattform-Berechtigungen der nativen Android-Hülle.
  *  - `fullScreenIntent`: darf der Anruf-Full-Screen über dem Sperrbildschirm feuern

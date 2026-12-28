@@ -18,9 +18,6 @@ import type { ReadPhase } from "@/app/hooks/use-read-phase";
 const NAME_W = ["w-32", "w-24", "w-40", "w-20", "w-28", "w-36"];
 const LINE_W = ["w-40", "w-28", "w-32", "w-36", "w-24", "w-20"];
 
-/** One row's height in px (48 px circle + py-3) — for „at most one visible height". */
-export const PLACEHOLDER_ROW_PX = 72;
-
 export interface ReadingPlaceholderProps {
   phase: Exclude<ReadPhase, "idle">;
   /** Rows of a person list, or the plain squares of a tile grid. */

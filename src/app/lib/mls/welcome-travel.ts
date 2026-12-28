@@ -44,11 +44,6 @@ export function welcomeHeld(items: Array<{ key: string; inner?: { epoch?: unknow
   return houseRoles<boolean>('welcomeHeld', { items: T(items), key: T(key), epoch: T(epoch) });
 }
 
-/** The receipt of the Nest order that carries a Welcome: `mls:<house>:<epoch>`. */
-export function welcomeReceipt(inner: { spaceId: string; epoch?: unknown }): string {
-  return houseRoles<string>('welcomeReceipt', { inner: T({ spaceId: inner.spaceId, epoch: inner.epoch }) });
-}
-
 /**
  * The Nest order of a Welcome to `target`, against the receipts of the
  * target's orders: its receipt, whether it is held, the older epochs of the

@@ -47,11 +47,6 @@ export function staggerNumbers(): StaggerNumbers {
   return (numbersKnown ??= lineAsk<{ stagger: StaggerNumbers }>({ q: "names" }).stagger);
 }
 
-/** Verzug für den `index`-ten von `total` Räumen (0 = sofort). */
-export function connectStaggerDelayMs(index: number, total: number): number {
-  return lineAsk<number>({ q: "staggerDelay", index, total });
-}
-
 /**
  * Stellt die bevorzugten Räume nach vorn, sonst bleibt die Reihenfolge. Doppelte
  * fallen weg. Genutzt von der Rückkehr: der Raum des gerade offenen Chats

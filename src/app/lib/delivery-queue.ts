@@ -558,24 +558,6 @@ export function resendOrder(target: string, receipt: string, now: number = Date.
   return queueAct<boolean>({ op: "qResend", now, target, receipt });
 }
 
-/**
- * One entry of a queue handed to {@link placeQueueOrders} — the whole list of
- * one queue towards one target, as its own code holds it.
- */
-export interface QueueSlot {
-  /** The order's receipt: the entry's identity in the pot, minted once by the queue. */
-  receipt: string;
-  /** `true`: a new entry, minted just now. `false`: one read from the pot — gone meanwhile means gone. */
-  fresh: boolean;
-  kind: DeliveryKind | null;
-  /** What a sister device needs; the queue's entry without the counter and the deadline. */
-  order: Record<string, unknown>;
-  /** The deadline the entry carries now — later than the stored one is a reopen („Erneut senden"). */
-  triesUntil?: number;
-  /** The account-wide runs without a receipt, as the queue counted them on what it read. */
-  attempts: number;
-}
-
 /** The orders of one queue (`order.queue`) of a family towards one target, oldest first. */
 export function loadQueueOrders(target: string, family: DeliveryFamily, queue: string): DeliveryOrder[] {
   // 6491b: most lines wait for nothing, yet every sweep asked the core once per
@@ -598,20 +580,10 @@ export function targetsWithQueue(family: DeliveryFamily, queue: string): string[
 
 /**
  * 4348: lay one queue's whole list towards one target into the pot (the rules
- * stand at `place_queue_orders`). `shelfHolds`: a write the store refused but
+ * stand at `place_queue_orders`), the slots as JSON text (4454ai: the circle
+ * queues' slots come from the core). `shelfHolds`: a write the store refused but
  * its shelf holds counts as held (1445). `false`: nothing stored (1409f).
  */
-export function placeQueueOrders(
-  target: string,
-  family: DeliveryFamily,
-  queue: string,
-  slots: readonly QueueSlot[],
-  shelfHolds = false,
-): boolean {
-  return placeQueueOrderSlots(target, family, queue, JSON.stringify(slots), shelfHolds);
-}
-
-/** {@link placeQueueOrders} with the slots as JSON text already (4454ai: the circle queues' slots come from the core). */
 export function placeQueueOrderSlots(target: string, family: DeliveryFamily, queue: string, slots: string, shelfHolds = false): boolean {
   return queueAct<boolean>({ op: "qPlace", now: Date.now(), target, family, queue, slots, shelfHolds });
 }

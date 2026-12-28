@@ -64,11 +64,6 @@ function observer(box: Element | null): IntersectionObserver | null {
   return obs;
 }
 
-/** Test seam: how many elements still wait to come near. */
-export function nearViewWaitingCount(): number {
-  return waiting.size;
-}
-
 /**
  * `[ref, near]` — put `ref` on the tile's outer element; `near` turns true once
  * it came within one screen of the view and stays true. `enabled: false`

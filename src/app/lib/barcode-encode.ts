@@ -7,24 +7,15 @@
  * for a card that was scanned in them (597bf) — a typed number never becomes
  * one of those two. The result is a row of
  * modules (`true` = bar) without the quiet zone; the caller leaves white
- * space of at least {@link QUIET_ZONE_MODULES} on both sides.
+ * space (the quiet zone) on both sides.
  */
 
 export type BarcodeFormat = "ean13" | "ean8" | "upca" | "code128" | "code39" | "itf";
-
-export const BARCODE_FORMATS: readonly BarcodeFormat[] = ["ean13", "ean8", "upca", "code128", "code39", "itf"];
-
-/** White space each side needs so a scanner finds the start (10 for Code 128, 7–11 for EAN). */
-export const QUIET_ZONE_MODULES = 11;
 
 export interface Barcode {
   format: BarcodeFormat;
   /** One entry per module, `true` = bar. */
   modules: boolean[];
-}
-
-export function isBarcodeFormat(v: unknown): v is BarcodeFormat {
-  return typeof v === "string" && (BARCODE_FORMATS as readonly string[]).includes(v);
 }
 
 // ── EAN / UPC ────────────────────────────────────────────────────────────────
@@ -221,23 +212,6 @@ function encodeItf(digits: string): boolean[] | null {
 }
 
 // ── The door ─────────────────────────────────────────────────────────────────
-
-/**
- * The format a typed number gets when the person said „Strichcode": a valid
- * EAN-13 / UPC-A / EAN-8 (check digit right) stays that, everything else is
- * Code 128. A scanned code keeps the format it was read in.
- */
-export function pickBarcodeFormat(value: string): BarcodeFormat {
-  if (/^\d{13}$/.test(value) && hasValidCheckDigit(value)) return "ean13";
-  if (/^\d{12}$/.test(value) && hasValidCheckDigit(value)) return "upca";
-  if (/^\d{8}$/.test(value) && hasValidCheckDigit(value)) return "ean8";
-  return "code128";
-}
-
-/** Can this value be drawn as a barcode at all (printable ASCII, not empty)? */
-export function canEncodeBarcode(value: string): boolean {
-  return encodeBarcode(value, pickBarcodeFormat(value)) !== null;
-}
 
 /** Encode `value` in `format` — `null` when the value does not fit the format. */
 export function encodeBarcode(value: string, format: BarcodeFormat): Barcode | null {

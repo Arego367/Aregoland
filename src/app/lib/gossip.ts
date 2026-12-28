@@ -55,13 +55,6 @@ function metaOf<T>(text: unknown): T {
 
 // ── Konfliktauflösung ──
 
-export function resolveConflict(
-  local: SpaceVersionMeta,
-  incoming: SpaceVersionMeta,
-): "accept" | "reject" {
-  return gossipAsk("resolve", { l: local, i: incoming }) as "accept" | "reject";
-}
-
 
 // ── Gates (4929d: the state is the core's) ──
 //
@@ -125,13 +118,6 @@ export const SPACE_VERSIONS_KEY = localKey("aregoland_space_versions", {
   stays: "transport",
   why: "Versions-Stand je Haus für die Reihenfolge des Haus-Abgleichs.",
 });
-
-/**
- * 2945 (2943c): a counter no honest house reaches — the core drops a larger
- * stored one on every read (`MAX_PLAUSIBLE_STORED_VERSION` in `gossip.rs`;
- * this copy is for the tests that name it).
- */
-export const MAX_PLAUSIBLE_STORED_VERSION = 1_000_000;
 
 export const SpaceVersionStore = {
   get(spaceId: string): SpaceVersionMeta {
@@ -334,25 +320,6 @@ export function followUpMay(rounds: number): boolean {
 }
 
 /**
- * Der Abdruck einer Nachrichten-Kennung — 48 Bit als 12 Hex-Zeichen.
- *
- * Zwei FNV-1a-Laeufe mit verschiedenem Startwert, davon 32 + 16 Bit. Kein
- * Krypto-Hash und keiner noetig: der Abdruck schuetzt nichts, er spart Bytes.
- * Was er koennen muss, ist NICHT zufaellig „du hast das schon" zu sagen — die
- * Zahl dazu ist die Wahrscheinlichkeit, dass eine bestimmte FEHLENDE Nachricht
- * auf einen der hoechstens 1000 gemeldeten Abdruecke faellt: 1000 / 2^48, also
- * rund 4 * 10^-12. Die Geburtstags-Schranke ist hier die falsche Zahl — eine
- * Kollision ZWEIER gehaltener Nachrichten kostet nichts, sie meldet nur denselben
- * Abdruck doppelt.
- *
- * Synchron und ohne `crypto.subtle`: das hier laeuft ueber den ganzen Verlauf bei
- * jedem Kanal-Oeffnen (**P10**), und `crypto.subtle.digest` ist asynchron.
- */
-export function haveFingerprint(id: string): string {
-  return valueOf(gossipAsk("fp", { id })) as string;
-}
-
-/**
  * Die Abdrucks-Liste ueber das, was dieses Geraet HAT — Verlauf UND Warte-Puffer.
  *
  * Der Warte-Puffer gehoert dazu: eine Nachricht, die angekommen ist, deren
@@ -491,37 +458,6 @@ export class DigestTrigger {
   noteAsked(now: number): void {
     gossipDo("trigAsked", { g: this.g, now });
   }
-}
-
-/**
- * Was dem Anfragenden fehlt — JUENGSTE zuerst ausgewaehlt, aelteste zuerst
- * geschickt.
- *
- * Die Auswahl laeuft von hinten: ein Zurueckkehrender will das Neueste zuerst,
- * und genau das war der gemessene Fehler der Marke (bei 500 Verpassten kamen die
- * AELTESTEN 50, was aussah wie „danach hat halt keiner mehr geschrieben").
- * Geschickt wird die Auswahl dann in Zeitfolge, damit der Verlauf beim
- * Empfaenger in Ordnung waechst.
- *
- * WAS MIT UNVERSIEGELBAREN IST. Der Sendeweg laesst aus, was er nicht versiegeln
- * kann (fehlender Sender-Schluessel → `buildBackfillWire` gibt `null`); die
- * Auswahl hier weiss davon nichts. Ein solcher Beitrag kostet also einen der 50
- * Plaetze — aber er BLOCKIERT nichts: es gibt keine Marke mehr, die ueber ihn
- * hinwegrueckt, er bleibt fehlend und wird bei jeder Runde wieder gefunden. Die
- * naechste Runde bringt die uebrigen; geschlossen wird die Stelle, sobald ein
- * Mitglied mit dem Schluessel antwortet. Ein Vorrat ueber dem Deckel waere die
- * naheliegende Abkuerzung und ist bewusst NICHT gebaut: er muesste entweder
- * aelter-zuerst verschickt werden (dann bekommt ein Zurueckkehrender wieder das
- * Falsche zuerst) oder 50 versiegelte Nachrichten im Speicher halten (der
- * Sendeweg haelt mit Absicht nur eine).
- */
-export function computeGapBackfill<T extends { id: string; timestamp: string }>(
-  mine: readonly T[],
-  have: ReadonlySet<string>,
-  wantFrom: string | null,
-  max: number,
-): T[] {
-  return picked(mine, valueOf(gossipAsk("gap", { mine: mine.map(idAndTime), have: [...have], wantFrom, max })) as number[]);
 }
 
 /**
@@ -875,15 +811,6 @@ export class BackfillThrottle {
 // Die Grenzen sind darum bewusst so gesetzt, dass ein legitimer Betrieb sie im
 // Alltag nicht spuert, und selbst wenn: es faellt nur Redundanz aus.
 
-
-/**
- * Der Schluessel des Weiterleit-Gedaechtnisses. Bewusst NICHT `msg.id`: die ist
- * frei setzbar und nicht signatur-gedeckt. `sig` ist die einzige Kennung, die
- * eine Nachricht ueber jeden Replay hinweg behaelt.
- */
-export function gossipForwardKey(msg: { id: string; sig?: string }): string {
-  return gossipAsk("forwardKey", { msg: { id: msg.id, sig: msg.sig } }) as string;
-}
 
 /**
  * Der weitergereichte `originPeerId` ist ein reines Wire-Feld — niemand liest

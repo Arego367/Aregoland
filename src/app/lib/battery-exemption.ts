@@ -80,7 +80,3 @@ export function scheduleBatteryExemptionAsk(): () => void {
   return () => clearTimeout(timer);
 }
 
-/** Nur für Tests: den Merker zurücksetzen. */
-export function resetBatteryExemptionForTests(): void {
-  try { localStorage.removeItem(ASKED_KEY); } catch { /* egal */ }
-}

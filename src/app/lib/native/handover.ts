@@ -29,7 +29,7 @@
  * Values travel in a lossless tagged JSON ({@link encodeHandoverValue}): every
  * structured-clone type IndexedDB can hold (binary, Blob/File, Date, Map, Set,
  * bigint, NaN/-0, undefined, extractable CryptoKey as JWK …) comes back as the
- * same bytes ({@link readHandover} — what the smoke holds).
+ * same bytes in the shell's reader.
  *
  * The stores whose records are sealed under the device's NON-extractable
  * at-rest key (`media-at-rest.ts` — chat/diary media, waiting files, saved
@@ -248,17 +248,6 @@ function utf16le(s: string): Uint8Array {
   return out;
 }
 
-function fromUtf16le(b: Uint8Array): string {
-  let s = '';
-  const chunk = 0x4000;
-  for (let i = 0; i < b.length; i += chunk * 2) {
-    const codes: number[] = [];
-    for (let j = i; j < Math.min(b.length, i + chunk * 2); j += 2) codes.push(b[j] | (b[j + 1] << 8));
-    s += String.fromCharCode(...codes);
-  }
-  return s;
-}
-
 // ── Sealing (the 0.13 key) ────────────────────────────────────────────────────
 
 /** Thrown when the shell has no key store: no handover at all. */
@@ -416,91 +405,6 @@ export async function encodeHandoverValue(v: unknown, ctx: EncodeContext, path =
   // A plain object that could be read as a tag is wrapped (card 0.132).
   const keys = Object.keys(out);
   if (keys.length === 1 && keys[0].startsWith('$')) return { $obj: out };
-  return out;
-}
-
-function numberFromTag(t: unknown): number {
-  if (typeof t === 'number') return t;
-  const s = (t as { $num?: string })?.$num;
-  if (s === 'NaN') return NaN;
-  if (s === 'Infinity') return Infinity;
-  if (s === '-Infinity') return -Infinity;
-  if (s === '-0') return -0;
-  throw new Error('handover_bad_number');
-}
-
-/** Reads a part's bytes (and checks them) for {@link decodeHandoverValue}. */
-export type PartLoader = (ref: HandoverRef) => Promise<Uint8Array>;
-
-/** Counterpart of {@link encodeHandoverValue}. */
-export async function decodeHandoverValue(v: unknown, load: PartLoader): Promise<unknown> {
-  if (v === null || typeof v !== 'object') return v;
-  if (Array.isArray(v)) {
-    const out: unknown[] = [];
-    for (const x of v) out.push(await decodeHandoverValue(x, load));
-    return out;
-  }
-  const o = v as Record<string, unknown>;
-  const keys = Object.keys(o);
-  if (keys.length === 1 && keys[0].startsWith('$')) {
-    const tag = keys[0];
-    const body = o[tag] as Record<string, unknown> & unknown[];
-    switch (tag) {
-      case '$undef': return undefined;
-      case '$num': return numberFromTag(o);
-      case '$big': return BigInt(body as unknown as string);
-      case '$str': return fromUtf16le(await load((body as unknown as { ref: HandoverRef }).ref));
-      case '$date': return new Date(numberFromTag(body));
-      case '$bin': {
-        const bytes = body.ref ? await load(body.ref as HandoverRef) : b64ToBytes(body.b64 as string);
-        const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-        if (body.t === 'ArrayBuffer') return buf;
-        const Ctor = TYPED_ARRAYS[body.t as string];
-        if (!Ctor) throw new Error('handover_bad_binary');
-        return new Ctor(buf);
-      }
-      case '$blob': {
-        const bytes = body.ref ? await load(body.ref as HandoverRef) : b64ToBytes(body.b64 as string);
-        const file = body.file as { name: string; lastModified: number } | undefined;
-        if (file && typeof File !== 'undefined') {
-          return new File([bytes as Uint8Array<ArrayBuffer>], file.name, { type: body.type as string, lastModified: file.lastModified });
-        }
-        return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: body.type as string });
-      }
-      case '$key': return {
-        type: body.type,
-        algorithm: await decodeHandoverValue(body.algorithm, load),
-        usages: body.usages,
-        extractable: body.extractable,
-        jwk: body.jwk === undefined ? undefined : await decodeHandoverValue(body.jwk, load),
-      };
-      case '$map': {
-        const m = new Map();
-        for (const [k, val] of body as unknown as Array<[unknown, unknown]>) m.set(await decodeHandoverValue(k, load), await decodeHandoverValue(val, load));
-        return m;
-      }
-      case '$set': {
-        const s = new Set();
-        for (const val of body as unknown[]) s.add(await decodeHandoverValue(val, load));
-        return s;
-      }
-      case '$re': return new RegExp((body as unknown as string[])[0], (body as unknown as string[])[1]);
-      case '$box': return Object(await decodeHandoverValue(body, load));
-      case '$err': {
-        const e = new Error(body.message as string);
-        e.name = body.name as string;
-        return e;
-      }
-      case '$obj': {
-        const out: Record<string, unknown> = {};
-        for (const [k, val] of Object.entries(body as Record<string, unknown>)) out[k] = await decodeHandoverValue(val, load);
-        return out;
-      }
-      default: throw new Error(`handover_unknown_tag ${tag}`);
-    }
-  }
-  const out: Record<string, unknown> = {};
-  for (const [k, val] of Object.entries(o)) out[k] = await decodeHandoverValue(val, load);
   return out;
 }
 
@@ -697,9 +601,6 @@ function approxChars(v: unknown, depth: number): number {
   return n;
 }
 
-/** 3892ab: the batch reader, for the test only (`tests/native-handover.mount.ts`). */
-export const readBatchForTest = (db: IDBDatabase, store: string, after: IDBValidKey | undefined) => readBatch(db, store, after);
-export const HANDOVER_BATCH_CHARS = BATCH_CHARS;
 
 /**
  * Every record of a store in key order, one after the other: the next one only
@@ -1258,16 +1159,6 @@ export async function clearHandover(): Promise<boolean> {
 
 // ── Reader (the smoke's „reopen"; the native import does the same from 0.132) ──
 
-export interface HandoverContent {
-  index: HandoverIndex;
-  databases: Array<{
-    name: string;
-    version: number;
-    stores: Array<HandoverStoreEntry & { records: Array<{ k: unknown; v: unknown }> }>;
-  }>;
-  localStore: Array<{ k: string; v: string }>;
-}
-
 async function readSegments(segments: HandoverSegment[], digest: string, count: number): Promise<string[]> {
   const lines: string[] = [];
   const all: string[] = [];
@@ -1287,47 +1178,6 @@ async function readSegments(segments: HandoverSegment[], digest: string, count: 
   return lines;
 }
 
-/** Open and check the whole handover: every count and digest against the index. */
-export async function readHandover(): Promise<HandoverContent | null> {
-  const plain = await getOpened(HANDOVER_INDEX_FILE);
-  if (!plain) return null;
-  const index = JSON.parse(new TextDecoder().decode(plain)) as HandoverIndex;
-  if (index.format !== HANDOVER_FORMAT || index.version !== HANDOVER_VERSION) throw new Error('handover_version');
-  const load: PartLoader = async (ref) => {
-    const entry = index.parts[ref.id];
-    if (!entry || entry.size !== ref.size) throw new Error(`handover_part_unknown ${ref.id}`);
-    const out = new Uint8Array(entry.size);
-    let off = 0;
-    for (let n = 0; n < entry.parts.length; n++) {
-      const chunk = await getOpened(handoverPartFile(ref.id, n));
-      if (!chunk || (await sha256Hex(chunk)) !== entry.parts[n]) throw new Error(`handover_part_digest ${ref.id}.${n}`);
-      out.set(chunk, off);
-      off += chunk.length;
-    }
-    if (off !== entry.size) throw new Error(`handover_part_size ${ref.id}`);
-    return out;
-  };
-  const databases: HandoverContent['databases'] = [];
-  for (const db of index.databases) {
-    const stores: HandoverContent['databases'][number]['stores'] = [];
-    for (const s of db.stores) {
-      const lines = await readSegments(s.segments, s.digest, s.count);
-      const recs: Array<{ k: unknown; v: unknown }> = [];
-      for (const line of lines) {
-        const r = JSON.parse(line) as { k: unknown; v: unknown };
-        recs.push({ k: await decodeHandoverValue(r.k, load), v: await decodeHandoverValue(r.v, load) });
-      }
-      stores.push({ ...s, records: recs });
-    }
-    databases.push({ name: db.name, version: db.version, stores });
-  }
-  const ls = index.localStore
-    ? (await readSegments(index.localStore.segments, index.localStore.digest, index.localStore.count))
-      .map((l) => JSON.parse(l) as { k: string; v: string })
-    : [];
-  return { index, databases, localStore: ls };
-}
-
 export interface HandoverCheck {
   databases: number;
   records: number;
@@ -1338,7 +1188,7 @@ export interface HandoverCheck {
 }
 
 /**
- * The test run's check (3707): what {@link readHandover} checks, but bounded —
+ * The test run's check (3707): the whole handover against its index, but bounded —
  * every segment with its count and digest and every line parsed; every part
  * the stores name is in the index and every part file is there; of the parts
  * only as many are opened and digest-checked as `partBytes` allows, smallest

@@ -103,13 +103,6 @@ export const LINK_SAFETY_ESTIMATED_TRANSFER_BYTES = 4 * 1024 * 1024;
 /** Feuert nach jeder Änderung am Listen-Bestand (geladen, aufgefrischt, gelöscht). */
 export const LINK_SAFETY_LISTS_EVENT = "aregoland-link-safety-lists-changed";
 
-/**
- * Ab wann gilt der Bestand als alt? Eine Woche (Aras' Vorgabe aus 838j als
- * leicht änderbarer Standard). Danach FRAGT die App einmal, ob aufgefrischt
- * werden soll — erzwungen wird nie etwas, und eine alte Liste prüft weiter.
- */
-export const LINK_SAFETY_STALE_MS = 7 * 24 * 60 * 60 * 1000;
-
 // ── Rechen-Seite (im Kern) ───────────────────────────────────────────────────
 
 /** Fragt den Links-Teil des Kerns (Karte 7). */
@@ -443,7 +436,7 @@ export function linkSafetyAgeDays(): number | null {
   return queryCardOr<number | null, null>(CoreCard.World, { links: { q: "ageDays" } }, null);
 }
 
-/** Ist der Bestand älter als {@link LINK_SAFETY_STALE_MS}? */
+/** Ist der Bestand älter als die Grenze des Kerns? */
 export function isLinkSafetyStale(): boolean {
   return queryCardOr<boolean, boolean>(CoreCard.World, { links: { q: "stale" } }, false);
 }

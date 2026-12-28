@@ -8,11 +8,6 @@
 
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
 
-/** A Welcome is held this long waiting for its house (10 min) and at most this many at once (20). */
-export function welcomeHoldLimits(): { ms: number; max: number } {
-  return houseRoles<{ ms: number; max: number }>('welcomeHoldLimits', {});
-}
-
 /**
  * A Welcome to hold: the entry of the same house and sender it replaces
  * (`replace`, -1 = none), how many of the oldest go after it is added

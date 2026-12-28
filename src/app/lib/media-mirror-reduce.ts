@@ -145,11 +145,6 @@ interface PressureCandidate {
 // the core's (`core/src/cards/cloud/offload.rs`, card 10 10.45).
 const pressureRules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { offload: q });
 
-/** How much has to go to come under the target share of the limit (≤ 0: nothing). */
-export function pressureToFree(usageBytes: number, limitBytes: number): number {
-  return pressureRules<number>({ q: 'pressureToFree', usage: usageBytes, limit: limitBytes });
-}
-
 /** The candidates coldest first (oldest „stored at"; an unreadable time counts as oldest). */
 export function coldestFirst<T extends { storedAt: string }>(candidates: T[]): T[] {
   const stamps = candidates.map((c) => (typeof c.storedAt === 'string' ? c.storedAt : ''));

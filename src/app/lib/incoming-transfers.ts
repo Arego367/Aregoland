@@ -159,10 +159,3 @@ export function transferLabel(t: (k: string, o?: Record<string, unknown>) => str
   return t(l.key, { percent: Number(l.percent) });
 }
 
-/** Test seam: forget everything. */
-export function resetTransfersForTest(): void {
-  byLine.clear();
-  listeners.clear();
-  if (notifyTimer) { clearTimeout(notifyTimer); notifyTimer = null; }
-  seq = 0;
-}

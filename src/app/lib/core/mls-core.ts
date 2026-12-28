@@ -13,13 +13,11 @@ import { fetchCoreWasm } from './wasm-fetch';
 export type MlsModule = typeof wasm;
 
 let loading: Promise<MlsModule> | null = null;
-let ready = false;
 
 /** Instantiates the MLS module once per page; a failed fetch does not stick. */
 export function loadMlsModule(): Promise<MlsModule> {
   loading ??= (async () => {
     await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_mls_bg.wasm', import.meta.url)) });
-    ready = true;
     return wasm;
   })().catch((e: unknown) => {
     loading = null;
@@ -28,7 +26,3 @@ export function loadMlsModule(): Promise<MlsModule> {
   return loading;
 }
 
-/** Whether the module stands (a sync caller answers its closed side until then). */
-export function mlsModuleReady(): boolean {
-  return ready;
-}

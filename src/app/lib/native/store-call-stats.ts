@@ -89,9 +89,3 @@ export function storeCallDiff(
   };
 }
 
-/** Only for tests. */
-export function resetStoreCallStats(): void {
-  total.n = 0; total.bytes = 0; total.heldMs = 0;
-  byKey.clear();
-  byArea.clear();
-}

@@ -7,7 +7,7 @@
  * oder über mehrere Tage (240 Einträge können eine Woche umfassen), stand
  * `08:47` vom Montag direkt unter `18:42` vom Sonntag, und beim Lesen war die
  * Reihenfolge nicht mehr zu erkennen. Darum steht vor der ersten Zeile und bei
- * jedem Datumswechsel eine Tages-Marke ({@link dayMarker}).
+ * jedem Datumswechsel eine Tages-Marke (`dayMarker`).
  *
  * 3642bk: the layout runs in the core (`core/src/cards/app/diag.rs`).
  *
@@ -44,16 +44,6 @@ function clock(ms: number): ClockAnswer {
 /** `HH:MM:SS.mmm` in UTC (6398). */
 export function clockTime(ms: number): string {
   return clock(ms).clockTime;
-}
-
-/** The calendar day in UTC, `TT.MM.JJJJ` (6398). */
-export function dayLabel(ms: number): string {
-  return clock(ms).dayLabel;
-}
-
-/** Die Tages-Marke, die vor den Zeilen eines Tages steht. */
-export function dayMarker(ms: number): string {
-  return clock(ms).dayMarker;
 }
 
 /**

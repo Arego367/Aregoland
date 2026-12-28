@@ -59,12 +59,6 @@ function diagAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { diag: question });
 }
 
-/**
- * Once a day (Aras 3329aj: „kein Stündlich"). The server's brake is one
- * automatic report per device in 20 hours. The core's value (it decides
- * „not-due"): change both together.
- */
-export const AUTO_SEND_EVERY_MS = 24 * 60 * 60_000;
 /** How often an open app asks whether the day is over. */
 const CHECK_EVERY_MS = 60 * 60_000;
 /** The first look waits for the start to settle. */

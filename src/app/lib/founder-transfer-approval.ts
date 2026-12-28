@@ -93,22 +93,6 @@ export interface FounderTransferApproval {
 }
 
 /**
- * Kanonische Zeichenkette der Freigabe. **Wortgleich mit
- * `signaling-server/transfer-approval.js`** — laufen die beiden auseinander,
- * verwirft jedes Gerät jede echte Freigabe, und niemand sieht warum. Die
- * Reihenfolge der Felder ist Teil der Zusicherung.
- */
-export function approvalCanonical(a: {
-  request_id: number | string;
-  space_id: string;
-  old_founder_id: string;
-  new_founder_id: string;
-  approved_at: string;
-}): string {
-  return ask<string>({ q: "canonical", a: wire(a) });
-}
-
-/**
  * Prüft die Freigabe gegen die Urkunde, auf die sie sich beruft.
  *
  * Beide Richtungen sind nötig: die Unterschrift muss aufgehen UND die

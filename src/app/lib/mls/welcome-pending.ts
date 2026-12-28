@@ -29,7 +29,6 @@ import {
   welcomeOrder,
   welcomePotId as potIdOf,
   welcomePotSplit,
-  welcomeReceipt as receiptOf,
   welcomeTravelTarget,
 } from "./welcome-travel";
 /*
@@ -222,11 +221,6 @@ const WELCOME_ORDER_POT = "delivery_order";
 // 5986d: the receipt, the older epochs and the tombstone id are the core's (`welcome-travel.ts`).
 const orderOf = (target: string, inner: MlsWelcomeInner) =>
   welcomeOrder(target, inner, target ? loadOrders(target).map((o) => o.receipt) : []);
-
-/** The receipt of the order that carries this welcome. */
-export function welcomeReceipt(inner: Pick<MlsWelcomeInner, "spaceId" | "epoch">): string {
-  return receiptOf(inner);
-}
 
 /** Park the order for this welcome (older epochs of the house go). Its receipt, or null. */
 export function parkWelcomeOrder(target: string, inner: MlsWelcomeInner): string | null {

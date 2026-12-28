@@ -1,5 +1,5 @@
 /**
- * TransferRateCard — „Übertragungs-Tempo" (524z Baustein 2 / 579).
+ * TransferRateBody — „Übertragungs-Tempo" (524z Baustein 2 / 579).
  *
  * Drosseln für die Direkt-Übertragung der Wolke, getrennt nach Richtung:
  *   • Hochladen (Sendepfad) — begrenzt, wie schnell Dateien hochgeladen werden.
@@ -13,7 +13,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Gauge, Check, Upload, Download } from "lucide-react";
+import { Check, Upload, Download } from "lucide-react";
 import {
   getCloudSettings,
   setCloudUploadRateLimit,
@@ -21,8 +21,6 @@ import {
 } from "@/app/lib/cloud-api";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import type { SigningKey } from "@/app/auth/crypto";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
 import NoticeBox from "../NoticeBox";
 import NumberField from "../NumberField";
@@ -175,22 +173,6 @@ interface Props {
   t: TFn;
   isOpen: boolean;
   onToggle: () => void;
-}
-
-export default function TransferRateCard({ t, isOpen, onToggle }: Props) {
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={t("cloud.transfer.cardTitle")}
-      leading={<SectionTile icon={Gauge} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3">
-        <TransferRateBody t={t} />
-      </div>
-    </CollapsibleSection>
-  );
 }
 
 /**

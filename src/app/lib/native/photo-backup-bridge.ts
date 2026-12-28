@@ -70,13 +70,6 @@ export function isPhotoBackupAvailable(): boolean {
   return hasTauriAndroidShell();
 }
 
-/** True wenn der Observer aktuell läuft (Activity-State). */
-export async function isPhotoBackupRunning(): Promise<boolean> {
-  if (!hasTauriAndroidShell()) return false;
-  try { return await invokeNativePlugin<boolean>('is_photo_backup_running'); }
-  catch { return false; }
-}
-
 /** True, sobald die Hülle IRGENDEINE Medien-Familie lesen darf (900): voller
  *  Zugriff auf Bilder und/oder Videos (READ_MEDIA_IMAGES/VIDEO ab Android 13,
  *  READ_EXTERNAL_STORAGE darunter) ODER der Teil-Zugriff „Ausgewählte Fotos
