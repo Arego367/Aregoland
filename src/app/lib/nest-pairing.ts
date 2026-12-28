@@ -47,8 +47,6 @@ const NEST_ANCHOR_VERSION = 2;
 
 /** Inbox-Relay-Nachrichtentyp für den verschlüsselten Nest-Kopplungs-Anker. */
 export const NEST_PAIR_ANCHOR_TYPE = "nest_pair_anchor";
-/** Inbox-Relay-Nachrichtentyp für die Erfolgs-Bestätigung des Knotens. */
-export const NEST_PAIR_ACK_TYPE = "nest_pair_anchor_ack";
 /** CustomEvent, das der Inbox-Listener beim Empfang der Bestätigung feuert. */
 export const NEST_PAIR_ACK_EVENT = "aregoland-nest-pair-ack";
 

@@ -757,13 +757,6 @@ export interface HeldMediaBlob {
   done?: () => Promise<void>;
 }
 
-/**
- * 4352c: from this size on a fetched medium is received in windows on the disk
- * (`nest-partial-store`, as the Nest objects since 2916g) — never whole in the
- * working memory, and a broken transfer goes on where the disk stood.
- */
-export const MEDIA_WINDOWED_MIN_BYTES = 8 * 1024 * 1024;
-
 interface WantedMedia {
   resolve: (got: HeldMediaBlob | null) => void;
   promise: Promise<HeldMediaBlob | null>;
@@ -3183,7 +3176,7 @@ export class NestByteTransport {
   /**
    * 4352c: the same fetch, handed back as a Blob — the way for a medium of any
    * size (a sister device fetching the bytes of a waiting file): from
-   * {@link MEDIA_WINDOWED_MIN_BYTES} on it is received in windows on the disk
+   * 8 MiB on (the core's limit) it is received in windows on the disk
    * and assembled there, the hash checked over the whole.
    */
   fetchHeldMediaBlob(

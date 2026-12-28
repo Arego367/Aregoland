@@ -116,11 +116,6 @@ export async function sendNodePairAnchor(target: NodePairInfo, codeA: string, sp
   relayToInbox(target.deviceId, { type: NODE_PAIR_ANCHOR_TYPE, sealed, from: self.deviceId });
 }
 
-/** Is `node` the one with this key? (`public_key` is the JWK as JSON.) */
-export function nodeHasKey(node: Pick<SpaceNode, "public_key">, publicKeyJwk: JsonWebKey): boolean {
-  return houseRoles<boolean>("nodeHasKey", { node: T(node), publicKeyJwk: T(publicKeyJwk) });
-}
-
 /**
  * Waits until the node with this key stands in the house's list — it does
  * once the node confirmed (Code A typed). `read` returns the list or `null`

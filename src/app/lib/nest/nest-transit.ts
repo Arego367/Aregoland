@@ -23,7 +23,7 @@
  * `transport::delivery::transit`). Every reconcile round (any own
  * native device with a Nest) takes out the entries whose order carries a
  * deletion note in the pot (receipt, removal), and those older than
- * {@link TRANSIT_ORPHAN_MS} whose order this device does not hold at all (a
+ * 14 days whose order this device does not hold at all (a
  * deletion note that was pruned). An entry whose order this device simply has
  * not received yet stays — a fresh order of a sister must not lose its bytes.
  */
@@ -36,11 +36,6 @@ import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-c
 /** The hidden folder on the own Nest that names the bytes of waiting files. */
 export const TRANSIT_FOLDER_ID = "aregoland-transit";
 
-/**
- * An entry without its order this long goes — its deletion note may be pruned
- * by now. The core's number (`transport::delivery::transit`), named here.
- */
-export const TRANSIT_ORPHAN_MS = 14 * 24 * 60 * 60 * 1000;
 /** What a reconcile round needs of the transport — a seam the smoke drives. */
 export type TransitNest = Pick<NestByteTransport, "getEndpoints" | "folderEntries" | "folderUpload" | "folderChange" | "folderDownload">;
 

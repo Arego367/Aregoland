@@ -54,9 +54,6 @@ const carry = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard
 const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
 const passes = (answer: unknown): boolean => answer === true;
 
-/** 4896: the tag of a carried house file copy (`cross-owner-delivery.ts` COPY_CARRY_TAG — not imported, the same reason). */
-export const COPY_CARRY_TAG = "space_file_copy";
-
 const enc = new TextEncoder();
 /** A device id for a diagnostics line: its first six characters of bare hex. */
 const shortId = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase().slice(0, 6);

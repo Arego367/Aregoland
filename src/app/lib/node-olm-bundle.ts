@@ -6,7 +6,7 @@
  * random `node-…` handed out at pairing. What binds a node to its key is the
  * founder-signed house grant (3510am, `NodeGrant.node_key_jwk`), and that is
  * the only thing a node's Olm bundle is checked against: the node key must have
- * signed `canonicalNodeOlmBundleString`, and the grant must be the house's
+ * signed the core's `canonicalNodeOlmBundleString`, and the grant must be the house's
  * current one for that node (`activeNodeGrant` — active, by the current
  * founder). The server hands the bundle on (`GET /space-nodes`, `olm_bundle`);
  * its word counts for nothing here — a bundle it made up, or one of a node
@@ -30,14 +30,9 @@ export interface NodeOlmBundle {
     identityKey: string;
     /** Its current fallback key — sessions open on it. */
     fallbackKey: string;
-    /** The node key's signature over `canonicalNodeOlmBundleString`. */
+    /** The node key's signature over the core's `canonicalNodeOlmBundleString`. */
     sig: string;
   };
-}
-
-/** What the node key signs (mirror: daemon/node-olm.js, signaling-server/server.js). */
-export function canonicalNodeOlmBundleString(nodeId: string, identityKey: string, fallbackKey: string): string {
-  return houseRoles<string>("canonicalNodeOlmBundleString", { nodeId: T(nodeId), identityKey: T(identityKey), fallbackKey: T(fallbackKey) });
 }
 
 /**
@@ -50,11 +45,6 @@ export async function verifyNodeOlmBundle(
   bundle: unknown,
 ): Promise<{ nodeId: string; identityKey: string; fallbackKey: string } | null> {
   return houseRoles("verifyNodeOlmBundle", { space: grantHouse(space), bundle: T(bundle) });
-}
-
-/** 3510cq: what the node key signs for its MLS KeyPackages (mirror: daemon/node-mls.js, server.js). */
-export function canonicalNodeMlsKeyPackagesString(nodeId: string, keyPackages: readonly string[]): string {
-  return houseRoles<string>("canonicalNodeMlsKeyPackagesString", { nodeId: T(nodeId), keyPackages: T(keyPackages) });
 }
 
 /**

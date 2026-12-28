@@ -38,14 +38,6 @@ function ask<T>(q: Record<string, unknown>): T {
 }
 
 /**
- * Manuell gesetzten Modus holen. Über `readLocal` (2949): sieht auch einen Wert,
- * den der Speicher gerade abgelehnt hat und der auf dem Nachhol-Brett liegt.
- */
-export function loadFolderModeOverride(folderId: string): CloudFolderMode | null {
-  return ask<CloudFolderMode | null>({ q: 'load', folderId });
-}
-
-/**
  * Manuellen Modus persistieren (oder löschen, um Auto-Erkennung zurückzuholen).
  * `null` also clears the key when the folder is deleted (cloud-api deleteFolder).
  * A refused write is fine: the UI falls back to auto detection.

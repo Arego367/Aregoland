@@ -92,16 +92,6 @@ const defaultStore: CloudBackupStatusStore = {
   write: (k, v) => writeLocal(k, v),
 };
 
-/**
- * Runs in a row before the trouble counts as proven for a toast — one failed run
- * is a blip (app closed mid-upload, a dropped connection). Same spirit as the
- * device-sync failure threshold.
- */
-export const TROUBLE_RUNS_BEFORE_TELLING = 3;
-/** …and it has to have lasted at least this long. */
-export const TROUBLE_AGE_BEFORE_TELLING_MS = 60 * 60 * 1000;
-/** At most one toast per day while the same trouble lasts (P13). */
-export const TELL_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export function loadCloudBackupStatus(store: CloudBackupStatusStore = defaultStore): CloudBackupStatus {
   return JSON.parse(rules<string>({ q: 'parseStatus', raw: store.read(CLOUD_BACKUP_STATUS_KEY) })) as CloudBackupStatus;
@@ -114,12 +104,6 @@ function save(store: CloudBackupStatusStore, status: CloudBackupStatus): void {
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     try { window.dispatchEvent(new Event(CLOUD_BACKUP_STATUS_EVENT)); } catch { /* no DOM events (tests) */ }
   }
-}
-
-/** Which cause the collected errors point to — the one the person can act on first. */
-export function classifyBackupErrors(errors: readonly string[]): CloudBackupTroubleCause {
-  // Network/CORS first; a skewed clock comes back as 403 too (the body's code tells).
-  return rules<CloudBackupTroubleCause>({ q: 'classify', errors: [...errors] });
 }
 
 /**

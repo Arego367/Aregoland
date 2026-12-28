@@ -214,8 +214,3 @@ export async function nestRestKeysFor(url: string, mat: Mat, secret: string, pre
   return p;
 }
 
-/** Tests only: forget what this process found. */
-export function resetNestRestSecretMemo(): void {
-  memo.clear();
-  running.clear();
-}

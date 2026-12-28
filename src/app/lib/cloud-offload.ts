@@ -43,8 +43,6 @@ export interface OffloadFilter {
   extensions: string[];
 }
 
-export const EMPTY_OFFLOAD_FILTER: OffloadFilter = { kinds: [], extensions: [] };
-
 /** Ein Filter ist leer, wenn weder Vorlage noch eigene Endung gewählt ist. */
 export function isOffloadFilterEmpty(filter: OffloadFilter | null | undefined): boolean {
   return rules<boolean>({ q: 'isEmpty', filter: filterText(filter) });
@@ -53,11 +51,6 @@ export function isOffloadFilterEmpty(filter: OffloadFilter | null | undefined): 
 /** Endung kleinschreiben, führende Punkte weg, getrimmt. Leere bleiben leer. */
 export function normalizeExtension(raw: string): string {
   return rules<string>({ q: 'normalizeExtension', raw });
-}
-
-/** Die Datei-Endung eines Namens (klein, ohne Punkt) — leer wenn keine. */
-export function extensionOf(name: string): string {
-  return rules<string>({ q: 'extensionOf', name });
 }
 
 /** Filter aus unbekannten Daten robust einlesen (vorwärtskompatibel). */

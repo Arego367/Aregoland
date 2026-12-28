@@ -512,11 +512,6 @@ export async function takeFromNestLine(t: LineIncoming & { nestId: string; door?
 
 let incomingHandler: ((t: LineIncoming & { nestId: string; door?: { authors: string[] } | null }) => Promise<LineVerdict>) = takeFromNestLine;
 
-/** For the test: another handler of what a Nest hands over the line. */
-export function setNestLineHandler(fn: typeof incomingHandler | null): void {
-  incomingHandler = fn ?? takeFromNestLine;
-}
-
 function armIdle(l: OpenLine, key: string): void {
   l.at = Date.now();
   if (l.idle) clearTimeout(l.idle);

@@ -63,11 +63,6 @@ export async function nestRestObjectKey(keys: NestRestKeys, plainHash: string): 
   }
 }
 
-/** Plain bytes per piece (1 MiB). */
-export async function nestRestPiece(): Promise<number> {
-  return (await cardsWasm()).nest_rest_piece();
-}
-
 /** The sealed size of a content of `plainLen` bytes. */
 export async function nestRestSealedLen(plainLen: number): Promise<number> {
   return (await cardsWasm()).nest_rest_sealed_len(plainLen);
@@ -173,11 +168,6 @@ export async function nestRestFolderId(keys: NestRestKeys, folder: string): Prom
 /** The entry id the Nest keeps for a path inside a folder. */
 export async function nestRestEntryId(keys: NestRestKeys, folder: string, path: string): Promise<string> {
   return (await cardsWasm()).nest_rest_entry_id(keys.addr, folder, path);
-}
-
-/** Does the Nest's proof show it holds exactly these sealed bytes for this device's nonce? */
-export async function nestRestHeldMatches(authToken: string, addr: string, ctHash: string, nonce: string, proof: string): Promise<boolean> {
-  return (await cardsWasm()).nest_rest_held_matches(authToken, addr, ctHash, nonce, proof);
 }
 
 // ── 4307p: the rest secret R and its wraps ───────────────────────────────────

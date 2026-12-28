@@ -46,9 +46,6 @@ export const NEST_AREAS: readonly NestArea[] = [
  */
 export type NestPlacement = "all" | "only-this" | "not-this";
 
-/** Standard ist „Alle Geräte" — neue Geräte spiegeln + halten überall. */
-export const DEFAULT_NEST_PLACEMENT: NestPlacement = "all";
-
 /**
  * Die Bereichs-Wahl EINES Geräts über alle fünf Bereiche. Nur das besitzende
  * Gerät schreibt seinen eigenen Eintrag; die anderen Geräte speichern den
@@ -59,7 +56,7 @@ export const DEFAULT_NEST_PLACEMENT: NestPlacement = "all";
 export interface NestDevicePlacement {
   /** Das Gerät, dessen Wahl dieser Eintrag trägt. */
   deviceId: string;
-  /** Die Wahl pro Bereich. Fehlt ein Bereich, gilt {@link DEFAULT_NEST_PLACEMENT}. */
+  /** Die Wahl pro Bereich. Fehlt ein Bereich, gilt `all`. */
   placements: Partial<Record<NestArea, NestPlacement>>;
   /** ISO — echter Änderungs-Zeitpunkt (LWW), nicht Abgleich-Zeitpunkt. */
   updatedAt: string;

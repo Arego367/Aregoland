@@ -68,14 +68,6 @@ import { queryCard, CoreCard } from '@/app/lib/core/app-core';
 // the encryption (CEO 3835w).
 const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { backupChunks: q });
 
-/** Stück-Größe. Über der S3-Mindestgröße und klein genug für ein Telefon. */
-export const BINARY_CHUNK_SIZE = 8 * 1024 * 1024;
-/** Eigener Wurzel-Ordner der Stücke — getrennt vom Element-Listing (s.o.). */
-export const BINARY_PARTS_ROOT_FOLDER_NAME = 'Aregoland-Teile';
-/** Endung des Manifests (die Marke „vollständig oben"). */
-export const CHUNK_MANIFEST_SUFFIX = '.bcv1';
-/** Endung eines einzelnen Stücks. */
-export const CHUNK_PART_SUFFIX = '.bpv1';
 /** Länge des mitversiegelten Kopfs (`ABP1`, Kennung, Nummer, Gesamt) — der Kern gibt und prüft ihn. */
 const PART_HEADER_LEN = 28;
 
@@ -130,11 +122,6 @@ export interface ChunkTransferDeps {
 /** Pfad eines einzelnen Stücks (0-basierte Nummer). */
 export function chunkPartKey(manifestKey: string, index: number): string {
   return refused(rules<{ ok?: string; throws?: string }>({ q: 'partKey', key: manifestKey, index }));
-}
-
-/** Alle Stück-Pfade eines Elements — zum Wegräumen (der Aufrufer kennt die Zahl). */
-export function chunkPartKeys(manifestKey: string, parts: number): string[] {
-  return refused(rules<{ ok?: string[]; throws?: string }>({ q: 'partKeys', key: manifestKey, parts }));
 }
 
 // ── Stück-Größe und -Zahl ─────────────────────────────────────────────────────

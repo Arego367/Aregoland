@@ -82,14 +82,6 @@ export function nextOwedWait(prevWaitMs: number | undefined, timing: { retryMs: 
   return houseRoles<number>("nextOwedWait", { prevWaitMs: T(prevWaitMs), timing: T({ retryMs: timing.retryMs, retryMaxMs: timing.retryMaxMs }) });
 }
 
-/**
- * Sends the house's current state to each node that reads it now. Only on the
- * device acting for the founder; returns the nodes that took it.
- */
-export async function sendHouseStateToNodes(spaceId: string): Promise<string[]> {
-  return (await sendHouseState(spaceId)).took;
-}
-
 /** The send; `missed` = node readers that did not take it. */
 async function sendHouseState(spaceId: string): Promise<{ took: string[]; missed: number }> {
   const none = { took: [], missed: 0 };
@@ -150,7 +142,3 @@ export function houseStateToNodesOnStart(spaceId: string): void {
   scheduleHouseStateToNodes(spaceId);
 }
 
-/** 3400fp: whether a node reader still owes this house's state (for the smoke). */
-export function houseStateOwed(spaceId: string): boolean {
-  return owed.has(spaceId);
-}

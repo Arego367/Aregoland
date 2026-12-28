@@ -28,7 +28,7 @@
  */
 
 import type { BinaryMediaKind } from '@/app/lib/cloud-backup-engine';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from '@/app/lib/core/app-core';
 
 /** Logischer Inhalts-Typ. Klartext, kein Geheimnis (steckt im sichtbaren Cloud-Pfad). */
@@ -205,11 +205,6 @@ const rules = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud,
  */
 export function getCloudBackupScope(): CloudBackupScope {
   return JSON.parse(rules<string>({ q: 'scope' })) as CloudBackupScope;
-}
-
-/** Schreibt die ganze Auswahl. */
-export function setCloudBackupScope(scope: CloudBackupScope): void {
-  writeLocal(CLOUD_BACKUP_SCOPE_KEY, JSON.stringify(scope));
 }
 
 /** Setzt eine einzelne Flagge einer Kachel und persistiert. Gibt den neuen Stand zurück. */

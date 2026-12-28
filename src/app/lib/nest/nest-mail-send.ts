@@ -80,23 +80,10 @@ const ROOM_IDLE_MS = 30_000;
 
 /**
  * 4353d: the pseudo tag of a mail with a body (the Nest's `NEST_BODY_TAG`).
- * Payload: {@link NestBodyForm} with `body: {size, sha}`.
+ * Payload: `{first, chunks, body: {size, sha}}`.
  */
 export const NEST_BODY_TAG = "nest:body";
 // The largest `inner` a line mail carries in its head (512 Ki, the Nest's `LINE_INNER_MAX_CHARS`) is the core's (`lineFits`).
-
-/**
- * How a body becomes the frames the line would have carried: frame 0 is
- * `first`; frame i ≥ 1 is `{tag: chunks.tag, payload: JSON {...chunks.base, idx: i-1, data}}`
- * where `data` is the (i-1)th cut of the body — `cut: 'b64'` = base64 of
- * `unit` bytes (a file), `cut: 'text'` = `unit` characters of the body read as
- * text (a moment's or attachment's data URL).
- */
-export interface NestBodyForm {
-  first: { tag: string; payload: string };
-  chunks: { tag: string; base: Record<string, unknown>; cut: "b64" | "text"; unit: number };
-  body: { size: number; sha: string };
-}
 
 /** The two tags whose receipt names the message id (`msg_ack`). */
 
@@ -152,10 +139,6 @@ export function nestMailAskFrame(id: string, from: string, proof: string): Recor
 type Held = NestHeldMail;
 /** The sender's queue lifetime (7 days trying + 7 lying, 0.80) — a held record older than that has no order left to clear. */
 const HELD_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
-
-export function nestMailAckSignedData(id: string, from: string, nest: string, at: string): string {
-  return mail<string>("ackSigned", { id, from, nest, at });
-}
 
 const enc = new TextEncoder();
 

@@ -122,11 +122,6 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
   return nodes;
 }
 
-/** Test seam: forget the cached node lists. */
-export function forgetNodeLists(): void {
-  lists.clear();
-}
-
 /** What the sender signs for a message to a node (`space-node-olm|<house>|<me>|<node>|<ts>`). */
 export function nodeOlmProofString(spaceId: string, myDeviceId: string, nodeId: string, timestamp: number): string {
   return houseRoles<string>("nodeOlmProofString", { spaceId: T(spaceId), myDeviceId: T(myDeviceId), nodeId: T(nodeId), timestamp: T(timestamp) });

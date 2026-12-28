@@ -52,7 +52,7 @@ import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
-import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from '@/app/lib/core/app-core';
+import { actCard, cardsReady, queryCard, whenCards, CoreCard } from '@/app/lib/core/app-core';
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
@@ -636,12 +636,6 @@ export async function settleCarriedCopies(): Promise<number> {
     n++;
   }
   return n;
-}
-
-/** Offene Cross-Owner-Sendungen (für die Absender-Anzeige „noch nicht zustellbar");
- *  leer, solange der Kern noch lädt. */
-export function listCrossOwnerOutbox(): CrossOwnerOutboxItem[] {
-  return JSON.parse(queryCardOr<string, string>(CoreCard.Cloud, { crossOwnerOutbox: { q: 'outbox' } }, '[]'));
 }
 
 // 2802i: every recipient a copy still waits for stands on the presence watch

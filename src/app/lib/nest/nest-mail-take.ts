@@ -83,8 +83,6 @@ interface MailKeyOnNest { jwk?: JsonWebKey; wrapped?: string }
 
 /** 4353e: the pseudo tag of a mail with a body (`NEST_BODY_TAG` in nest-mail-send.ts / nest-mail.js). */
 const BODY_TAG = "nest:body";
-/** 4353e: a body comes in ranges of this size; each lies on disk (IndexedDB) as one window. */
-export const NEST_BODY_WINDOW = 4 * 1024 * 1024;
 /** 4353e: at most this much body per round — a larger one goes on in the next round where it stood. */
 export const NEST_BODY_BYTES_PER_ROUND = 256 * 1024 * 1024;
 
@@ -217,13 +215,6 @@ export async function dropOwnCardIfNoNest(knownNestIds: string[]): Promise<void>
   await signOwnNestCard(null);
 }
 
-/**
- * 4564c: a Nest from before its mailbox (4220ba, 03.11) answers `GET /nest/mail`
- * with 404 — report #210 showed four of them every minute, for days, at the
- * heal tick. Once it said so, that address is asked again only after this long
- * (the owner may update the Nest meanwhile; an app start asks at once).
- */
-export const NO_MAILBOX_RECHECK_MS = 60 * 60_000;
 const noMailboxAt = new Map<string, number>();
 
 /**
@@ -262,11 +253,6 @@ function noteMailListAnswered(base: string): void {
 export const NEST_MAIL_SEAL_ID = "aregoland/nest-mail-rest/v1";
 const MAIL_KEY_KIND = "nest-mail-key";
 const mailKeys = new Map<string, JsonWebKey>();
-
-/** Tests only: forget the mail keys this process opened. */
-export function resetNestMailKeys(): void {
-  mailKeys.clear();
-}
 
 /**
  * The private half of the Nest's mail key, or null while it cannot be had (no

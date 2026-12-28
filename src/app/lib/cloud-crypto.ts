@@ -63,12 +63,6 @@ function masterKeyStorageKey(deviceId: string): string {
   return `aregoland.cloud.masterKey.v1.${deviceId}`;
 }
 
-function b64Encode(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-  return btoa(s);
-}
-
 function b64Decode(s: string): Uint8Array {
   const bin = atob(s);
   const out = new Uint8Array(bin.length);
@@ -495,7 +489,6 @@ export async function wipeCloudMasterKey(): Promise<void> {
 // nicht mehr ins Schlüsselmaterial ein.
 const HKDF_INFO = 'v1';
 const HKDF_SALT_BACKUP = 'aregoland-cloud-backup-key';
-const NAME_PREFIX_BK1 = 'enc:bk1:';
 
 let backupKeyPromise: Promise<CryptoKey> | null = null;
 let backupKeySecret: string | null = null;
@@ -605,19 +598,6 @@ export async function decryptBackupBlob(
 }
 
 /**
- * 486a: Datei-/Ordner-Namen im Backup-Bereich wurden früher mit dem
- * geräte-übergreifenden Backup-Schlüssel verschlüsselt (Präfix `enc:bk1:`).
- * Seit der Umstellung auf sichtbare Klartext-Pfade (2.6.10) werden KEINE
- * neuen `enc:bk1:`-Namen mehr erzeugt — die Encrypt-Seite (`encryptBackupName`)
- * ist entfernt (585y, toter Export). `isBackupName`/`decryptBackupName` bleiben
- * rein lesend für die Rückwärtskompatibilität mit alten `enc:bk1:`-Pfaden:
- * jedes eigene Gerät kann sie entschlüsseln, der Anbieter sieht nur Ciphertext.
- */
-export function isBackupName(stored: string): boolean {
-  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_BK1);
-}
-
-/**
  * 662: REIN LESENDER Legacy-Schlüssel für Alt-`enc:bk1:`-Namen. Die stammen alle
  * aus der Zeit VOR dem Konto-Geheimnis und wurden mit dem damaligen, aus dem
  * eudi_hash abgeleiteten Schlüssel geschrieben — nur so bleiben sie lesbar.
@@ -635,16 +615,6 @@ async function loadLegacyEudiBackupKey(): Promise<CryptoKey> {
     baseKey, 256,
   );
   return crypto.subtle.importKey('raw', keyBits, KEY_ALGO, false, ['decrypt']);
-}
-
-async function decryptBackupName(stored: string): Promise<string> {
-  const key = await loadLegacyEudiBackupKey();
-  const raw = b64Decode(stored.slice(NAME_PREFIX_BK1.length));
-  if (raw.length < IV_BYTES + 16) throw new Error('cloud_backup_blob_too_small');
-  const iv = raw.slice(0, IV_BYTES);
-  const ct = raw.slice(IV_BYTES);
-  const ptBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
-  return new TextDecoder().decode(ptBuf);
 }
 
 /**
@@ -915,73 +885,4 @@ const WCV2_SINCE_MS = Date.UTC(2026, 9, 5);
 /** First day `encryptForUpload` wrote WCv3 (3835d, 2026-10-25). */
 const WCV3_SINCE_MS = Date.UTC(2026, 9, 25);
 
-/**
- * 366e — Datei-/Ordner-Namen-Verschlüsselung (Grundsatz „Server sieht nur
- * Ciphertext"). Anders als der Datei-Inhalt brauchen Namen keinen Per-Item-
- * Key: sie werden klein und direkt mit dem Cloud-Master-Key (AES-GCM-256)
- * verschlüsselt. Ergebnis ist ein selbst-beschreibendes String-Feld mit
- * Präfix `enc:wn1:` (analog zur `enc:v1:`-Konvention der Provider-Configs),
- * sodass Alt-Klartext-Namen ohne Präfix beim Lesen weiter erkannt werden.
- *
- * Format: `<prefix>` + base64( IV(12) || ciphertext+GCM-Tag ).
- *
- * 366o — derselbe Mechanismus trägt jetzt auch die Lesezeichen-Adresse
- * (`external_url`), nur mit eigenem Präfix `enc:wu1:`. Der Server sieht damit
- * weder Datei-Namen noch die externe Adresse im Klartext.
- */
-const NAME_PREFIX_WN1 = 'enc:wn1:';
-const URL_PREFIX_WU1 = 'enc:wu1:';
 
-async function encryptWithMaster(deviceId: string, prefix: string, plain: string): Promise<string> {
-  if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const masterKey = (await loadMasterKeys(deviceId)).current;
-  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ptBuf = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv }, masterKey, new TextEncoder().encode(plain) as BufferSource,
-  );
-  const ct = new Uint8Array(ptBuf);
-  const out = new Uint8Array(IV_BYTES + ct.length);
-  out.set(iv, 0);
-  out.set(ct, IV_BYTES);
-  return prefix + b64Encode(out);
-}
-
-async function decryptWithMaster(deviceId: string, prefix: string, stored: string): Promise<string> {
-  if (!crypto?.subtle) throw new Error('cloud_crypto_subtle_unavailable');
-  const keys = await loadMasterKeys(deviceId);
-  const raw = b64Decode(stored.slice(prefix.length));
-  if (raw.length < IV_BYTES + 16) throw new Error('cloud_crypto_blob_too_small');
-  const iv = raw.slice(0, IV_BYTES);
-  const ct = raw.slice(IV_BYTES);
-  // Wie decryptDownload: erst der aktuelle, dann die Lese-Fallbacks.
-  const ptBuf = await withMasterKeys(keys, (key) => crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
-  return new TextDecoder().decode(ptBuf);
-}
-
-export function isEncryptedCloudName(stored: string): boolean {
-  return typeof stored === 'string' && stored.startsWith(NAME_PREFIX_WN1);
-}
-
-export function encryptCloudName(deviceId: string, name: string): Promise<string> {
-  return encryptWithMaster(deviceId, NAME_PREFIX_WN1, name);
-}
-
-export async function decryptCloudName(deviceId: string, stored: string): Promise<string> {
-  // 486a: Backup-Bereich-Namen (`enc:bk1:`) mit dem geräte-übergreifenden
-  // Schlüssel lesen — funktioniert auf jedem eigenen Gerät, unabhängig vom
-  // Per-Gerät-Master-Key.
-  if (isBackupName(stored)) return decryptBackupName(stored);
-  if (!isEncryptedCloudName(stored)) return stored; // Alt-Klartext ohne Präfix
-  return decryptWithMaster(deviceId, NAME_PREFIX_WN1, stored);
-}
-
-// 366o — Lesezeichen-Adresse (`external_url`). Gleicher Master-Key, eigener
-// Präfix. Alt-Lesezeichen ohne Präfix bleiben Klartext-lesbar.
-export function isEncryptedCloudUrl(stored: string): boolean {
-  return typeof stored === 'string' && stored.startsWith(URL_PREFIX_WU1);
-}
-
-export async function decryptCloudUrl(deviceId: string, stored: string): Promise<string> {
-  if (!isEncryptedCloudUrl(stored)) return stored; // Alt-Klartext ohne Präfix
-  return decryptWithMaster(deviceId, URL_PREFIX_WU1, stored);
-}

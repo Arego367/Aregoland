@@ -261,15 +261,6 @@ function rules<T>(q: Record<string, unknown>): T {
   }
 }
 
-/** S3-Key segmentweise kodieren (`/` als Trenner erhalten, RFC 3986). */
-function encodeS3Key(key: string): string {
-  return rules<string>({ q: 'encodeKey', key });
-}
-
-function canonicalQuery(params: Record<string, string>): string {
-  return rules<string>({ q: 'canonicalQuery', params: Object.entries(params) });
-}
-
 // ── S3-Adapter (SigV4, Pfad-Stil, Multipart + Range) ────────────────────────────
 
 export interface S3Config {
@@ -323,9 +314,6 @@ async function signS3(args: {
 function xmlTag(xml: string, tag: string): string | null {
   return rules<string | null>({ q: 'xmlTag', xml, tag });
 }
-
-/** Exportiert für Tests: erlaubt die Signatur-Gleichheit gegen die Referenz. */
-export const __test = { signS3, canonicalQuery, encodeS3Key, EMPTY_SHA256 };
 
 class S3Adapter implements StorageAdapter {
   readonly kind: StorageProviderKind = 's3';

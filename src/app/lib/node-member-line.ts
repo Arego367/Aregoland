@@ -17,7 +17,7 @@
  *    the bundle checked against the grant (`verifyNodeOlmBundle`), never on
  *    the server's word;
  *  - the content names its house; then it goes to the handler of its `kind`
- *    ({@link onNodeMessage}). A kind nobody handles is dropped.
+ *    (`handlers`). A kind nobody handles is dropped.
  *
  * A grant withdrawn, a node removed: nothing it sends is opened any more.
  */
@@ -85,12 +85,6 @@ const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
     };
   },
 };
-
-/** Registers the handler of one kind (one per kind). */
-export function onNodeMessage(kind: string, handler: NodeMessageHandler): () => void {
-  handlers.set(kind, handler);
-  return () => { if (handlers.get(kind) === handler) handlers.delete(kind); };
-}
 
 /** Why a frame was not taken — for the smoke test and the diagnosis, never shown. */
 export type NodeFrameResult = "taken" | "no_house" | "not_house_node" | "no_identity" | "no_bundle" | "not_opened" | "wrong_house" | "no_handler";

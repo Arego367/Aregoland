@@ -12,7 +12,7 @@
  *    whether it holds (`active`); a newer record with `active: false` takes it
  *    back. It travels in the house state (`Space.nodeGrants`) and every
  *    member checks it through the account-key chain against the house's
- *    founder ({@link verifyNodeGrant}) — what a node signs counts for a member
+ *    founder (the core's `verifyNodeGrant`) — what a node signs counts for a member
  *    only through such a grant (the pieces after this one read
  *    {@link activeNodeGrant});
  *  - the server keeps the newest grant per node (`/space-node/grant`) and
@@ -37,9 +37,6 @@
 import { ownRecord, ownRecords, roleRules } from "@/app/lib/space-role-signature";
 import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 import type { SpaceNode } from "@/app/lib/space-nodes";
-
-/** A house has few servers; this caps what a sync can make a member check. */
-export const MAX_NODE_GRANTS = 32;
 
 type GrantHouse = { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] };
 
@@ -73,18 +70,6 @@ export function isNodeId(v: unknown): v is string {
   return houseRoles<boolean>("isNodeId", { v: T(v) });
 }
 
-/** The public P-256 key in its canonical form, or null (a private part is refused). */
-export function publicNodeKey(v: unknown): NodeGrant["node_key_jwk"] | null {
-  return houseRoles<NodeGrant["node_key_jwk"] | null>("publicNodeKey", { v: T(v) });
-}
-
-/** The signed string. JSON form, so no field can shift into another. */
-export function nodeGrantCanonical(
-  g: Pick<NodeGrant, "space_id" | "node_id" | "founder_id" | "issued_at" | "active" | "node_key_jwk">,
-): string {
-  return houseRoles<string>("nodeGrantCanonical", { g: T(g) });
-}
-
 /**
  * Founder path: signs a grant (or its withdrawal) for one node — on the
  * founder device itself or AS it on one of its siblings (3510aw). `null` when
@@ -102,18 +87,6 @@ export async function createNodeGrant(args: {
   allowTouch?: boolean;
 }): Promise<NodeGrant | null> {
   return houseRolesAsync<NodeGrant | null>("createNodeGrant", { args: T(args) }, roleRules);
-}
-
-/**
- * Receiver check against the RESOLVED founder (never the body's `founderId`):
- * the form, the canonical key spelling, five minutes ahead at most, card 2's
- * chain.
- */
-export async function verifyNodeGrant(
-  grant: NodeGrant | null | undefined,
-  expected: { spaceId: string; founderId: string | undefined; now?: number },
-): Promise<boolean> {
-  return houseRolesAsync<boolean>("verifyNodeGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**

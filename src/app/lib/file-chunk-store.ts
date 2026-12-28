@@ -109,14 +109,6 @@ export function base64ToBytes(b64: string): Uint8Array {
 
 // ── Absender-Seite: stückweise lesen ────────────────────────────────────────
 
-/**
- * 2943 (I MED 4): does an announced transfer make sense at all? A whole,
- * non-negative size and exactly the chunk count that size needs.
- */
-export function isPlausibleIncoming(size: unknown, totalChunks: unknown): boolean {
-  return ask<boolean>("plausible", { size, totalChunks });
-}
-
 // 2943 (I MED 4): the largest incoming file (4 GiB) and the bound without a
 // storage estimate (256 MiB) are the core's (`MAX_INCOMING_FILE_BYTES`,
 // `NO_ESTIMATE_MAX_BYTES` in file_chunk_store.rs; `admit`, `room`); the web's
@@ -718,8 +710,3 @@ export async function evictColdestIncomingParts(toFree: number): Promise<number>
   return freed;
 }
 
-/** Nur für Tests: den Arbeitsspeicher-Stand zurücksetzen. */
-export function __resetLiveTransfers(): void {
-  live.clear();
-  dbPromise = null;
-}

@@ -33,8 +33,8 @@
  * Since 3835h (card 10) the store and its rules run in the core
  * (`core/src/cards/cloud/secrets.rs`, cards module): this file is the adapter,
  * keeps the key declaration and hands the records to the sync engine; the pot
- * registers once the cards module stands. The table of secret fields and
- * `extractProviderSecrets` stay here as the house cloud's copy
+ * registers once the cards module stands. The table of secret fields stays
+ * here as the house cloud's copy
  * (`space-cloud-folder-secret-sync.ts`, its own cover) — `cloud-providers.json`
  * holds them equal to the core's.
  */
@@ -97,43 +97,9 @@ function act<T extends { events: string[] }>(a: Record<string, unknown>): T {
 
 const configText = (config: unknown): string | undefined => (config === null || config === undefined ? undefined : JSON.stringify(config));
 
-/**
- * 548g — Non-Secret-Felder einer Provider-Config (alle Secret-Felder raus).
- */
-export function stripProviderSecretFields(
-  provider: string,
-  config: Record<string, unknown>,
-): Record<string, unknown> {
-  return JSON.parse(ask<string>({ q: "strip", provider, config: JSON.stringify(config) })) as Record<string, unknown>;
-}
-
 /** Stabiler Schlüssel — gleiches Schema wie der providerAccountRef-Record. */
 export function folderProviderSecretId(folderId: string, position: number): string {
   return `${folderId}:${position}`;
-}
-
-/**
- * Extrahiert NUR die geheimen Felder aus einer Provider-Config. Gibt `null`, wenn
- * der Provider keine Secrets kennt ODER kein Secret-Feld befüllt ist (leeres
- * Passwort-Feld im Editor = „bestehendes Secret behalten"). The house cloud's
- * copy of the core's rule (`secrets.rs` `extract`).
- */
-export function extractProviderSecrets(
-  provider: string,
-  config: Record<string, unknown> | null | undefined,
-): Record<string, unknown> | null {
-  const fields = FOLDER_PROVIDER_SECRET_FIELDS[provider];
-  if (!fields || !config || typeof config !== "object") return null;
-  const out: Record<string, unknown> = {};
-  let any = false;
-  for (const f of fields) {
-    const v = (config as Record<string, unknown>)[f];
-    if (v !== undefined && v !== null && v !== "") {
-      out[f] = v;
-      any = true;
-    }
-  }
-  return any ? out : null;
 }
 
 // ── internalSave / internalRemove (LWW, kein Re-Broadcast) ────────────────────
@@ -204,25 +170,9 @@ export function pruneFolderProviderSecrets(folderId: string, keepIds: Set<string
 // The wallet accounts (`account:<uuid>`) keep their secret in the SAME store
 // (folderId = accountId, position 0) — same LWW, notes and snapshot.
 
-/** Trägt das Geheimnis eines Wallet-Kontos lokal ein + verteilt es P2P E2E. */
-export function setWalletAccountSecret(
-  accountId: string,
-  provider: string,
-  config: Record<string, unknown> | null | undefined,
-): void {
-  const done = act<{ record: string | null; events: string[] }>({ op: "setWallet", id: accountId, provider, config: configText(config) });
-  if (done.record) syncUpsert(POT, JSON.parse(done.record) as FolderProviderSecretRecord);
-}
-
 /** Die geheimen Felder eines Wallet-Kontos, oder `null`. */
 export function getWalletAccountSecret(accountId: string): Record<string, unknown> | null {
   return secretsOf(accountId) as Record<string, unknown> | null;
-}
-
-/** Entfernt das Geheimnis eines Wallet-Kontos lokal + verteilt die Löschung. */
-export function removeWalletAccountSecret(accountId: string): void {
-  internalRemove(accountId);
-  syncRemove(POT, accountId);
 }
 
 /** The wallet's records (`cloud-provider-api.ts`): the secret the core saved goes to the siblings. */

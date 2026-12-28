@@ -72,11 +72,6 @@ export function getNestPlacements(): NestPlacementMap {
   return JSON.parse(ask<string>({ q: "map" })) as NestPlacementMap;
 }
 
-/** Die Wahl DIESES Geräts für einen Bereich (Standard `all`). */
-export function getOwnPlacement(area: NestArea): NestPlacement {
-  return ask<NestPlacement>({ q: "own", self: ownDeviceId(), area });
-}
-
 /**
  * Alle dem Nest bekannten eigenen Geräte = die angekündigten Konto-Geräte
  * (`account-devices.ts`) plus dieses Gerät plus jeder Eintrag. Geräte ohne

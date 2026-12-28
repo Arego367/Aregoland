@@ -38,8 +38,6 @@ const ROUND_EVERY_MS = 15 * 60_000;
 const AFTER_CHANGE_MS = 4_000;
 /** While a round runs, the card's numbers are measured again this often (4239aj). */
 const LIVE_MEASURE_MS = 20_000;
-/** The first wait after a round that did not finish; it doubles up to ROUND_EVERY_MS (the core's, `limits`). */
-export const RETRY_FIRST_MS = 60_000;
 
 export interface FolderStatus {
   running: boolean;

@@ -30,7 +30,7 @@
  *  - nothing when my identity needs a touch to sign (no silent signature);
  *  - nothing for a further own identity (a house profile): its order does not
  *    travel at all (3301);
- *  - nothing above {@link CARRY_INLINE_MAX_CHARS}: the order lives in local
+ *  - nothing above the core's `inlineMax`: the order lives in local
  *    storage on every device, so a large packet goes as a reference to its
  *    bytes instead — that is part 4 of the plan (step 4332j), not a limit of
  *    what the Nest takes.
@@ -60,14 +60,6 @@ import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 // (the seals, the signatures) and the stores it reads.
 const carry = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { nestCarry: { q, ...args } });
 const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JSON.stringify(v));
-
-/**
- * The largest sealed packet an order carries inline (characters of base64,
- * both seals together). An order is kept in every own device's local storage
- * and travels in the device sync; a packet above this goes as a reference to
- * its bytes (4332j).
- */
-export const CARRY_INLINE_MAX_CHARS = 256 * 1024; // the core's `inlineMax`: change both together
 
 /** What the order carries — the form `nest-carrier.js` reads (`validCarry`). */
 export interface OrderCarry {

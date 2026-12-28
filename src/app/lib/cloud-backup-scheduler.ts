@@ -141,7 +141,3 @@ export function initCloudBackupScheduler(): void {
 }
 
 
-/** Manueller Sofort-Lauf (z.B. „Jetzt sichern"-Knopf) — ignoriert den Debounce. */
-export function triggerCloudBackupNow(): Promise<void> {
-  return runOnce();
-}

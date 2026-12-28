@@ -30,12 +30,6 @@ import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 /** Die drei Byte-Bereiche mit Auto-Aufnahme-Schalter. */
 export type NestCaptureArea = Extract<NestArea, "photos" | "videos" | "documents">;
 
-export const NEST_CAPTURE_AREAS: readonly NestCaptureArea[] = [
-  "photos",
-  "videos",
-  "documents",
-] as const;
-
 const KEY_PREFIX = "aregoland.nestCapture.v1.";
 
 /** Feuert bei jeder Schalter-Änderung — UI + Capture-Manager hören darauf. */

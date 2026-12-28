@@ -209,11 +209,6 @@ export function registerBackupBinarySource(category: CloudBackupCategoryId, sour
   BINARY_SOURCES.set(category, source);
 }
 
-/** Nur für Tests: Registrierungen zurücksetzen. */
-export function __clearBackupBinarySources(): void {
-  BINARY_SOURCES.clear();
-}
-
 // 3835ay: what a backup takes — the account anchors (AL-ID, private key, EUDI
 // hash: always in, `identity` is no category to switch off; the account
 // secret never, 662) and every category's keys and prefixes — and what a
@@ -251,19 +246,6 @@ const CATEGORY_FOLDER: Record<CloudBackupCategoryId, string> = {
 };
 
 export const ROOT_FOLDER_NAME = 'Aregoland';
-/**
- * Eigener Wurzel-Ordner für die großen Einzel-Elemente (Fotos, Sprachnotizen,
- * Datei-Inhalte) — dieselbe sichtbare Kachel-Struktur darunter.
- *
- * WARUM GETRENNT und nicht als Unterordner in `Aregoland/`: Die Paket-Discovery
- * listet `Aregoland/` am Stück (mit Seiten-Deckel). Lägen die Elemente darunter,
- * müsste sie sich bei einem Nutzer mit vielen Fotos durch Zehntausende Objekte
- * wühlen, nur um zwölf Pakete zu finden — und bei sehr vielen Elementen fiele
- * ein Paket sogar hinten aus dem Deckel heraus und wäre nicht mehr auffindbar.
- * `Aregoland/` als Präfix trifft `Aregoland-Dateien/…` nicht (`-` ist nicht `/`),
- * damit bleiben beide Welten sauber getrennt.
- */
-export const BINARY_ROOT_FOLDER_NAME = 'Aregoland-Dateien';
 const ACCOUNT_CONTENT_TYPE = 'account';
 const ACCOUNT_FOLDER = 'Backups';
 
@@ -370,17 +352,6 @@ export interface PacketMeta {
  * auf einen Satz von hier zu verlassen.
  */
 // The cutoff itself (2026-09-06T19:17:07Z) lives in the core: `backup_keys.rs` (3835ax).
-
-/**
- * Darf ein Objekt mit diesem ANBIETER-Zeitstempel noch OHNE Beipackzettel
- * angenommen werden? Nur der Zeitstempel aus dem Cloud-Listing taugt dafuer: ihn
- * vergibt der Anbieter beim Ablegen selbst, ein Schreiber kann ihn nicht in die
- * Vergangenheit legen. Ein Zeitstempel aus einem Pfad oder aus einer P2P-Antwort
- * ist vom Schreiber gewaehlt und beantwortet die Frage nicht.
- */
-export function isPreZettelWindow(providerLastModified: string | null | undefined): boolean {
-  return keyRules<{ preNote: boolean }>({ q: 'windows', stamp: providerLastModified ?? null }).preNote;
-}
 
 /** Liest den Beipackzettel, oder `null` bei einem Paket aus der Zeit davor. */
 export function readPacketMeta(payload: Record<string, unknown>): PacketMeta | null {
@@ -522,7 +493,7 @@ export interface BackupObjectMeta {
    * 1629x: Hat der ANBIETER dieses Objekt vor dem Rollout des Beipackzettels
    * abgelegt? Nur dann darf es ohne einen angenommen werden. Wird — wie
    * {@link BackupObjectMeta.legacyEudiEligible} — ausschliesslich am direkten
-   * Cloud-Listing gesetzt (`isPreZettelWindow`).
+   * Cloud-Listing gesetzt (die Regel ist die des Kerns).
    */
   preZettelEligible?: boolean;
 }
@@ -1000,15 +971,6 @@ export function collectCategory(store: KVStore, source: CategorySource): Record<
     if (v !== null) out[k] = v;
   }
   return Object.keys(out).length ? out : null;
-}
-
-/**
- * Was dieses Gerät wirklich sichert: die Konto-Anker PLUS jede Kategorie — DIE
- * EINE TÜR (1726f), die das Rückspiel und die Wache der DSGVO-Auskunft beide
- * lesen. Die Menge ist die des Kerns (3835ay).
- */
-export function backedUpStorageKeys(): { keys: string[]; prefixes: string[] } {
-  return sourceRules<{ keys: string[]; prefixes: string[] }>({ q: 'backedUp' });
 }
 
 /**

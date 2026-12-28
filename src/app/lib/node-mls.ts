@@ -83,11 +83,6 @@ export function sendMlsWelcomeToNode(args: { myDeviceId: string; nodeId: string;
   });
 }
 
-/** Test seam: forget the KeyPackages used. */
-export function forgetUsedNodeKeyPackages(): void {
-  used.clear();
-}
-
 /** The core's `OFFER_EVERY_MS` (`core/src/cards/house/node_mls.rs`). */
 const OFFER_EVERY_MS = 30 * 60_000;
 /** 6832: an offer no node took is due again after this, not after the full pause. */
@@ -177,8 +172,3 @@ export async function takeNodeWelcome(msg: Record<string, unknown>, ctx: { space
   return joinWelcomeFromHouseNode(msg.inner, ctx.spaceId, ctx.myDeviceId);
 }
 
-/** Test seam: forget when this device last offered. */
-export function forgetKeyPackageOffers(): void {
-  offered.clear();
-  lastOffers.clear();
-}

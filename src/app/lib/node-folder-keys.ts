@@ -7,7 +7,7 @@
  * The house's node holds them too and answers (daemon/node-folder-keys.js):
  *
  *  - the device acting for the founder hands the node every folder key
- *    generation it holds, with the house state (`sendHouseStateToNodes`), each
+ *    generation it holds, with the house state (`node-house-state.ts`), each
  *    once per run — over the node's Olm line, kind `folder_keys`. A key it set
  *    itself goes `open` when no restriction of its own (marker or signed)
  *    lies on that folder — without a signed policy the node hands on only
@@ -127,7 +127,3 @@ export async function applyNodeFolderKeys(msg: Record<string, unknown>, ctx: { s
   return n;
 }
 
-/** Test seam: forget what went to the nodes in this run. */
-export function forgetHandedFolderKeys(): void {
-  handed.clear();
-}

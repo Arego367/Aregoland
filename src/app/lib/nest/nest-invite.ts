@@ -225,11 +225,6 @@ export function openNestInvites(now: number = Date.now()): HeldNestInvite[] {
   return readHeld().filter((h) => isHeld(h, now) && !h.answer).sort((a, b) => a.sentAt.localeCompare(b.sentAt));
 }
 
-/** One held offer by id (also answered), or null. */
-export function heldNestInvite(id: string, now: number = Date.now()): HeldNestInvite | null {
-  return readHeld().find((h) => h.id === id && isHeld(h, now)) ?? null;
-}
-
 /**
  * The guest's answer, on this device and — through the pot — on every own
  * device. A decline goes to the owner. `null`: no open offer under `id`
@@ -345,11 +340,6 @@ export interface NestPlaceDoors {
 }
 
 let doors: NestPlaceDoors | null = null;
-
-/** The smoke sets stand-ins; the app's are built on first use. */
-export function setNestPlaceDoors(d: NestPlaceDoors | null): void {
-  doors = d;
-}
 
 async function realDoors(): Promise<NestPlaceDoors> {
   if (doors) return doors;

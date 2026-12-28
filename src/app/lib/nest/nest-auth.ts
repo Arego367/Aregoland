@@ -165,16 +165,7 @@ function isUnreachableFailure(err: unknown, signal: AbortSignal | null | undefin
   return !(err instanceof DOMException && err.name === "AbortError");
 }
 
-/**
- * Unterschreibt dieses Nest? Gemerkt → ja. Sonst `/nest/health` fragen (ohne
- * Anmeldung). 5124: always yes — no answer makes this device send the clear
- * token; the health call still tells whether the Nest seals.
- */
-export async function nestSigns(url: string): Promise<boolean> {
-  return (await probeSigns(url)).signs;
-}
-
-/** {@link nestSigns}, also saying whether the health call itself reached nothing. */
+/** Whether this Nest signs, also saying whether the health call itself reached nothing. */
 async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: boolean }> {
   await ready();
   const origin = new URL(url).origin;
@@ -616,12 +607,6 @@ async function lineSeal2(origin: string): Promise<Seal2Key | null> {
    }, undefined, "line");
 }
 
-/** 4308 `nestSeals`: does every request to this Nest go inside the sealed envelope? */
-export async function nestSeals(url: string): Promise<boolean> {
-  await ready();
-  return ask<boolean>({ q: "seals", origin: new URL(url).origin, now: Date.now() });
-}
-
 /** The body of a request as bytes (what `fetch` would send). */
 async function bodyBytes(body: BodyInit | null | undefined): Promise<Uint8Array> {
   if (body == null) return new Uint8Array(0);
@@ -814,12 +799,6 @@ async function healthSaysNoSeal(url: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Remembered: this Nest said `rest: 1`. */
-export function nestKnownRest(url: string): boolean {
-  if (!cardsReady()) return false; // nothing remembered can be read before the cards module stands
-  return restOrigins().includes(new URL(url).origin);
 }
 
 /**

@@ -267,21 +267,9 @@ export function rememberPendingPkce(pending: PendingPkce): void {
   act({ op: 'remember', pending: JSON.stringify(pending) });
 }
 
-/**
- * 2949h: how long a started Google login may take. Google's authorization code
- * itself lives only minutes; a verifier older than this is a dead login that
- * would otherwise lie in storage forever (it is a secret).
- */
-export const PENDING_PKCE_TTL_MS = 15 * 60 * 1000;
-
 /** Is the pending login the one of this `state`? (Read only.) */
 export function pendingPkceIs(state: string): boolean {
   return ask<boolean>({ q: 'pendingIs', state });
-}
-
-/** Drops the pending login (secret verifier included). */
-export function clearPendingPkce(): void {
-  act({ op: 'clear' });
 }
 
 /**
@@ -391,15 +379,6 @@ async function runGoogleOAuthReturn(ownerArg?: string): Promise<GoogleOAuthRetur
 // kollidiert. `config` trägt die Tokens — Klartext lokal, verschlüsselt auf der
 // Geräte-Sync-Wire, NIE zum Server.
 const ACCOUNT_ID_PREFIX = 'account:';
-
-export interface PkceAccountConfig {
-  pkce: true;
-  clientId: string;
-  refresh_token: string;
-  access_token: string;
-  expires_at: number;
-  scope: string;
-}
 
 /** Legt ein neues PKCE-Google-Konto im lokalen Index an und broadcastet es. */
 export function saveLocalPkceAccount(args: {
