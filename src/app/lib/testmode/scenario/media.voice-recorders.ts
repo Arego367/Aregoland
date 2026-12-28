@@ -3,6 +3,7 @@ import i18n from '@/i18n/i18n';
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from '@/app/lib/voice-recorder';
 import { resolveMediaDuration } from '@/app/lib/media-duration';
 import { recordedFile } from '@/app/lib/mp4-length';
+import { mendsADoubledHeader, playsToItsEnd } from '@/app/lib/testmode/recording-end-check';
 
 /**
  * 5438c (card 4 4.63, card 6 6.24, card 12 12.4): the voice recorders of the
@@ -17,6 +18,7 @@ import { recordedFile } from '@/app/lib/mp4-length';
  * benches' microphones are silent, so only bytes at all are asked, not the
  * 1000-byte bound. `length` — the file (`recordedFile`) shows the length that
  * was recorded; the Linux app's header named its first second or two (7130).
+ * `end` — it plays to its end, and a doubled fragment header is mended (7178).
  * Nothing is stored or sent; the microphone is let go.
  */
 const VOICE_CHECK_MS = 3_500;
@@ -29,6 +31,7 @@ export default scenarioOf({
       type: 'Aufnahmeformat dieses Geräts',
       record: 'Mikrofon öffnen und kurz aufnehmen',
       length: 'Aufnahme zeigt ihre wirkliche Länge',
+      end: 'Aufnahme spielt bis zu ihrem Ende',
       words: 'Texte der Aufnahme',
     },
   },
@@ -85,6 +88,10 @@ export default scenarioOf({
         el.removeAttribute('src');
         URL.revokeObjectURL(url);
       }
+    });
+    await ctx.step('end', async () => {
+      await playsToItsEnd(file, 'the recording', 8_000);
+      await mendsADoubledHeader(file, VOICE_CHECK_MS / 1000);
     });
     await ctx.step('words', async () => {
       for (const key of ['chat.recording.cancel', 'chat.recording.running', 'spaces.recording', 'spaces.recordingNotKept', 'spaces.sendLineDownRecording', 'diary.voiceAria', 'diary.voiceRetry', 'diary.voiceTooShort']) {
