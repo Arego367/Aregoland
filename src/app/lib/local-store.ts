@@ -285,6 +285,14 @@ const shelf = new Map<string, string>();
 export const LOCAL_SHELF_MAX_CHARS = 512 * 1024;
 const SHELF_MAX_CHARS = LOCAL_SHELF_MAX_CHARS;
 const SHELF_TOTAL_CHARS = 2 * 1024 * 1024;
+/**
+ * 6916: keys whose refused stand is thrown away, never tried again. The
+ * moments' feed: a refused moment is told to the person and not sent, a
+ * received one gets no receipt and its sender sends it again — and its picture
+ * is dropped at once. A stand laid down later brought back what was refused,
+ * without its picture, and the resend then found it "already here".
+ */
+const NOT_SHELVED: ReadonlySet<string> = new Set(["aregoland_moments"]);
 
 /**
  * Wie oft der Speicher bisher einen Schreibvorgang abgelehnt hat.
@@ -570,6 +578,7 @@ export function writeLocalBackground(key: LocalKey, value: string): boolean {
  */
 function shelve(key: string, value: string): boolean {
   shelf.delete(key); // der neue Stand ersetzt den alten — auch beim Messen
+  if (NOT_SHELVED.has(key)) return false;
   if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); return false; }
   if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) { forgetShelf(key); return false; }
   shelf.set(key, value);
@@ -930,6 +939,7 @@ export async function restoreShelf(): Promise<void> {
     // in diesem Lauf schon abgelehnt wurde (das ist der neuere Stand).
     for (const { key, value } of loaded) {
       if (shelf.has(key)) continue;
+      if (NOT_SHELVED.has(key)) { forgetShelf(key); continue; } // from before 6916
       if (key.length + value.length > SHELF_MAX_CHARS) { forgetShelf(key); continue; }
       if (shelfChars() + key.length + value.length > SHELF_TOTAL_CHARS) break;
       shelf.set(key, value);

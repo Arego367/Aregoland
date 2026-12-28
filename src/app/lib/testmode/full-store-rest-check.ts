@@ -3,7 +3,8 @@
  * store refuses — saved themes, pictures waiting for the cloud, which device
  * holds a picture, a house's new address, learned keys — and the permissions
  * built on such a list: refused they count for nothing, taken back they do
- * not count later.
+ * not count later. The moments are the other way round: refused is told and
+ * sent again, so nothing of it may come later by itself.
  *
  * Each check runs in one synchronous moment (full-store-lists-check.ts) and
  * goes through the core's own act where the web's way tells other devices.
@@ -14,12 +15,15 @@ import { SPACE_AL_ID_FORCED_KEY } from '@/app/lib/al-id-forced-notice';
 import { ROSTER_KEY, getAccountRoster } from '@/app/lib/account-devices';
 import { getContactDevices, removeContactRoster } from '@/app/lib/contact-device-rosters';
 import { consentedCoGuardianIds, forgetCoGuardianConsents, rememberCoGuardianConsent } from '@/app/lib/co-guardian-consents';
+import { circleAct } from '@/app/lib/core/circle-core';
 import { forgetDeviceLastSeen, getDeviceLastSeen, markDeviceSeen } from '@/app/lib/device-last-seen';
 import { LEARNED_IDENTITY_KEYS_KEY, getLearnedIdentityName } from '@/app/lib/learned-identity-keys';
 import { dropLocal, readLocal, writeLocal, type LocalKey } from '@/app/lib/local-store';
 import { clearWaiting, parkWaiting } from '@/app/lib/media-capture-state';
 import { MEDIA_HOLDERS_KEY } from '@/app/lib/media-holders';
+import { loadMoments } from '@/app/lib/moments';
 import type { PhotoBackupItem } from '@/app/lib/native/photo-backup-bridge';
+import { clearDelegationPolicy, delegationPolicyToSave, loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { keepsBoth, roomIsBack, whileStoreRefuses } from '@/app/lib/testmode/full-store-lists-check';
 import { addThemeProfile, deleteThemeProfile, loadTheme, loadThemeProfiles } from '@/app/lib/theme';
 
@@ -143,3 +147,42 @@ export const contactDevicesShut = (): void => staysShut({
   counts: (id) => getContactDevices(id).length > 0,
   take: (id) => removeContactRoster(id),
 });
+
+/**
+ * A house's choice of who may manage its cloud (10.54): a role the full store
+ * refused to add manages nothing yet, a role taken out is not brought back by
+ * the save that builds on the choice.
+ */
+export function delegationShut(): void {
+  const house = `testlauf-haus-${Date.now().toString(36)}`;
+  const save = (roles: string[]) => saveDelegationPolicy(house, { roles, issuedDeviceIds: [], lastIssuedAt: '2020-01-01T00:00:00.000Z', expiresAt: 0 });
+  const judged = () => (loadDelegationPolicy(house)?.roles ?? []).join();
+  const waiting = () => (delegationPolicyToSave(house)?.roles ?? []).join();
+  try {
+    save(['bleibt', 'geht']);
+    whileStoreRefuses(() => {
+      save(['bleibt', 'geht', 'kommt']);
+      if (judged() !== 'bleibt,geht') throw new Error(`nicht gespeichert, gilt aber schon: ${judged()}`);
+      save((delegationPolicyToSave(house)?.roles ?? []).filter((r) => r !== 'geht'));
+      if (waiting() !== 'bleibt,kommt') throw new Error(`zum Weiterspeichern: ${waiting()}`);
+    });
+    roomIsBack();
+    if (judged() !== 'bleibt,kommt') throw new Error(`wieder Platz, es gilt: ${judged()}`);
+  } finally { clearDelegationPolicy(house); }
+}
+
+/** Through the core's own act: the web's way sends the moment and tells the own devices. */
+export function momentsRefused(): void {
+  const id = `testlauf-moment-${Date.now().toString(36)}`;
+  const at = '2020-01-01T00:00:00.000Z';
+  const moment = { id, authorDeviceId: 'testlauf', authorName: 'Testlauf', text: 'Testlauf', createdAt: at, updatedAt: at, recipients: [] };
+  const there = () => loadMoments().some((m) => m.id === id);
+  try {
+    whileStoreRefuses(() => {
+      const { ok } = circleAct<{ ok: boolean }>('momentFeed', { op: 'add', moment: JSON.stringify(moment) });
+      if (ok || there()) throw new Error('abgelehnt, gilt aber als gespeichert');
+    });
+    roomIsBack();
+    if (there()) throw new Error('abgelehnt und gesagt, kommt aber später doch');
+  } finally { circleAct('momentFeed', { op: 'remove', id: JSON.stringify(id) }); }
+}
