@@ -4102,6 +4102,8 @@
     "title": "Prošnja za stik",
     "body": "{{name}} se želi povezati s teboj.",
     "hint": "Če sprejmeš, si lahko medsebojno pišeta in kličeta — enako kot po skeniranju kode QR.",
+    "uncheckedNameAndId": "Aregoland ni preveril imena in AL-ID",
+    "uncheckedId": "Aregoland ni preveril AL-ID",
     "accept": "Sprejmi",
     "reject": "Zavrni",
     "block": "Blokiraj",

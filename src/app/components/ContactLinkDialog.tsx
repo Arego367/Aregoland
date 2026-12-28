@@ -17,6 +17,7 @@ import { requestRefusalText } from "@/app/lib/contact-refusal";
 import InlineError from "./InlineError";
 import LiveRegion from "./LiveRegion";
 import NoticeBox from "./NoticeBox";
+import UncheckedLine from "./UncheckedLine";
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -200,6 +201,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                   </AlertDialogTitle>
                   {/* 0.1.60: bei einem Fremden lädt nichts nach — „AL-ID unbekannt" (P16). */}
                   {!(payload.al_id && payload.al_id === resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName, alId: payload.al_id })) && <p className={`text-sm text-fg-muted mt-1 break-all ${payload.al_id ? 'font-mono' : ''}`}>{payload.al_id ?? t('profile.alIdUnknown')}</p>}
+                  <UncheckedLine deviceId={payload.deviceId} displayName={payload.displayName} alId={payload.al_id} />
                 </div>
               </div>
 

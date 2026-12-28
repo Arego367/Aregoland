@@ -4585,6 +4585,8 @@
     "title": "Cerere de contact",
     "body": "{{name}} vrea să se conecteze cu tine.",
     "hint": "Dacă accepți, vă puteți scrie și suna reciproc — exact ca după o scanare QR.",
+    "uncheckedNameAndId": "Nume și AL-ID neverificate de Aregoland",
+    "uncheckedId": "AL-ID neverificat de Aregoland",
     "accept": "Acceptă",
     "reject": "Refuză",
     "block": "Blochează",

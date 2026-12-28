@@ -58,8 +58,8 @@ class RequestAnswer(
 
     private val names = NameFacts(core)
 
-    /** What the dialog shows. */
-    data class Shown(val request: JSONObject, val deviceId: String, val name: String, val initials: String, val alId: String?)
+    /** What the dialog shows; [senderNamed]: the name is the sender's own word, as the AL-ID always is (6958). */
+    data class Shown(val request: JSONObject, val deviceId: String, val name: String, val initials: String, val alId: String?, val senderNamed: Boolean)
 
     /** The open request by its peer or entry id, or null when it is gone (answered elsewhere). */
     fun read(id: String, unknown: String): Shown? {
@@ -69,7 +69,7 @@ class RequestAnswer(
         val shared = req.opt("displayName").orNull() as? String
         val alId = req.optString("alId").ifEmpty { null }
         val name = names.requestName(deviceId, shared, unknown, alId)
-        return Shown(req, deviceId, name, PeopleRow.initials(name), alId)
+        return Shown(req, deviceId, name, PeopleRow.initials(name), alId, names.senderNamed(deviceId, shared, alId))
     }
 
     /** What an accept did: the name to say it with, and whether the pairing back reached the server already. */

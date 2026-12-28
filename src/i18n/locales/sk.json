@@ -4100,6 +4100,8 @@
     "title": "Žiadosť o kontakt",
     "body": "{{name}} sa s tebou chce spojiť.",
     "hint": "Ak prijmeš, budete si môcť navzájom písať a volať — presne tak ako po naskenovaní QR kódu.",
+    "uncheckedNameAndId": "Aregoland neoveril meno ani AL-ID",
+    "uncheckedId": "Aregoland neoveril AL-ID",
     "accept": "Prijať",
     "reject": "Odmietnuť",
     "block": "Blokovať",

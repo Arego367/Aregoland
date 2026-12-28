@@ -4091,6 +4091,8 @@
     "title": "Névjegykérés",
     "body": "{{name}} kapcsolatba szeretne lépni veled.",
     "hint": "Ha elfogadod, írhattok egymásnak és hívhatjátok egymást — pontosan úgy, mint egy QR-beolvasás után.",
+    "uncheckedNameAndId": "A nevet és az AL-ID-t az Aregoland nem ellenőrizte",
+    "uncheckedId": "Az AL-ID-t az Aregoland nem ellenőrizte",
     "accept": "Elfogadás",
     "reject": "Elutasítás",
     "block": "Letiltás",

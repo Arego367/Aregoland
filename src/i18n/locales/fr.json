@@ -4099,6 +4099,8 @@
     "title": "Demande de contact",
     "body": "{{name}} veut se connecter avec toi.",
     "hint": "Si tu acceptes, vous pourrez vous écrire et vous appeler mutuellement — exactement comme après un scan de QR.",
+    "uncheckedNameAndId": "Nom et AL-ID non vérifiés par Aregoland",
+    "uncheckedId": "AL-ID non vérifié par Aregoland",
     "accept": "Accepter",
     "reject": "Refuser",
     "block": "Bloquer",

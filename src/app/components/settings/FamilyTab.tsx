@@ -62,6 +62,7 @@ import {
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
 import ParentInboxReason from "./ParentInboxReason";
+import ChildRequestPerson from "@/app/components/settings/ChildRequestPerson";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveCalendarInviteForChild, approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { calendarInviteWhen } from "@/app/lib/calendar-invite-when";
@@ -3861,9 +3862,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   // auseinanderhaelt, ist nicht der Name: beide Knoepfe sitzen IN
                   // der Zeile, dazu Kind, Art, Vorschau und Datum.
                   const knownName = resolveKnownContactRequestName({ deviceId: req.fromDeviceId, displayName: req.fromDisplayName, alId: req.fromAlId });
-                  const fromName = knownName ?? t('menschen.unknownLabel');
                   const initial = knownName ? knownName[0].toUpperCase() : '?';
-                  const fromAlId = resolveContactAlId(req.fromDeviceId) ?? req.fromAlId;
                   // 987a: Ab FSK 12 entscheidet das Kind selbst über seine Kontakte.
                   // Ab 12 kommen Anfragen gar nicht mehr hierher (2943ah/2943ai);
                   // eine ältere, die noch liegt, kann der Verwalter nicht mehr
@@ -3885,18 +3884,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex items-start gap-3">
                         <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm shrink-0">{initial}</div>
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-fg truncate">{fromName}</div>
-                          {/* 1714bt: Ohne AL-ID stand hier `profile.idPending`
-                              („Wird geladen …") — eine Unwahrheit (P16):
-                              `resolveContactAlId` sieht nur in verknuepften
-                              Kindern und im Kontaktspeicher nach, bei einem
-                              FREMDEN ist die Antwort immer null. Es laedt nichts
-                              und es kommt nichts nach. „Keine AL-ID" waere die
-                              zweite Falle: eine hat er, wir kennen sie nicht.
-                              Known contacts show their AL-ID; for anyone else the
-                              line is left out — „AL-ID unbekannt" gave the
-                              guardian nothing to act on. */}
-                          {fromAlId && fromAlId !== fromName && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
+                          <ChildRequestPerson req={req} />
                           <ParentInboxReason req={req} childName={childName} />
                           {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>

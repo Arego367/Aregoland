@@ -4095,6 +4095,8 @@
     "title": "Contactverzoek",
     "body": "{{name}} wil verbinding met je maken.",
     "hint": "Als je accepteert, kunnen jullie elkaar schrijven en bellen — net als na een QR-scan.",
+    "uncheckedNameAndId": "Naam en AL-ID niet gecontroleerd door Aregoland",
+    "uncheckedId": "AL-ID niet gecontroleerd door Aregoland",
     "accept": "Accepteren",
     "reject": "Afwijzen",
     "block": "Blokkeren",

@@ -8424,6 +8424,8 @@
     "title": "Contact request",
     "body": "{{name}} would like to connect with you.",
     "hint": "If you accept, you can message and call each other — just like after a QR scan.",
+    "uncheckedNameAndId": "Name and AL-ID not checked by Aregoland",
+    "uncheckedId": "AL-ID not checked by Aregoland",
     "accept": "Accept",
     "reject": "Decline",
     "block": "Block",

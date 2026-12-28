@@ -4100,6 +4100,8 @@
     "title": "Talba ta’ kuntatt",
     "body": "{{name}} jixtieq jikkonnettja miegħek.",
     "hint": "Jekk taċċetta, tistgħu tiktbu u ċċemplu lil xulxin — eżattament bħal wara sken ta’ Kodiċi QR.",
+    "uncheckedNameAndId": "Isem u AL-ID mhux ivverifikati minn Aregoland",
+    "uncheckedId": "AL-ID mhux ivverifikat minn Aregoland",
     "accept": "Aċċetta",
     "reject": "Irrifjuta",
     "block": "Imblokka",

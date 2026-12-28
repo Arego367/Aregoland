@@ -4100,6 +4100,8 @@
     "title": "Pedido de contacto",
     "body": "{{name}} quer ligar-se a ti.",
     "hint": "Se aceitares, podem escrever e ligar um ao outro — tal como depois de uma leitura de QR.",
+    "uncheckedNameAndId": "Nome e AL-ID não verificados pela Aregoland",
+    "uncheckedId": "AL-ID não verificado pela Aregoland",
     "accept": "Aceitar",
     "reject": "Recusar",
     "block": "Bloquear",

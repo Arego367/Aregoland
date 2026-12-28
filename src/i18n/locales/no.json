@@ -4096,6 +4096,8 @@
     "title": "Kontaktforespørsel",
     "body": "{{name}} vil koble seg til deg.",
     "hint": "Hvis du godtar, kan dere skrive til og ringe hverandre — akkurat som etter en QR-skanning.",
+    "uncheckedNameAndId": "Navn og AL-ID ikke kontrollert av Aregoland",
+    "uncheckedId": "AL-ID ikke kontrollert av Aregoland",
     "accept": "Godta",
     "reject": "Avslå",
     "block": "Blokker",

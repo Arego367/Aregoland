@@ -4100,6 +4100,8 @@
     "title": "Kontakta pieprasījums",
     "body": "{{name}} vēlas ar tevi savienoties.",
     "hint": "Ja pieņemsi, jūs varēsiet viens otram rakstīt un zvanīt — tieši tāpat kā pēc QR koda skenēšanas.",
+    "uncheckedNameAndId": "Aregoland nav pārbaudījis vārdu un AL-ID",
+    "uncheckedId": "Aregoland nav pārbaudījis AL-ID",
     "accept": "Pieņemt",
     "reject": "Noraidīt",
     "block": "Bloķēt",

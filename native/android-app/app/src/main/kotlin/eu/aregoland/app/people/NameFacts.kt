@@ -65,6 +65,9 @@ class NameFacts(private val core: AppCore) {
         return names("requestKnown", a, id) as? String
     }
 
+    /** `senderNamedRequest` (6958): the shown name is the sender's own word, not mine and not known here anyway. */
+    fun senderNamed(id: String, displayName: String?, alId: String?): Boolean = requestKnown(id, displayName, alId) != requestKnown(id, null, alId)
+
     /** `resolveContactRequestName`. */
     fun requestName(id: String, displayName: String?, unknown: String, alId: String? = null): String = requestKnown(id, displayName, alId) ?: unknown
 

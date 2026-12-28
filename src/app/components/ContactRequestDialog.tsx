@@ -7,6 +7,7 @@ import type { IncomingContactRequest } from '@/app/lib/contact-requests';
 import { resolveContactRequestName } from '@/app/lib/app-helpers';
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
+import UncheckedLine from "./UncheckedLine";
 
 interface ContactRequestDialogProps {
   /** Offene Anfrage, oder null wenn der Dialog geschlossen ist. */
@@ -112,6 +113,7 @@ export function ContactRequestDialog({
               {/* 0.1.60: nothing loads for a stranger — „AL-ID unbekannt", never „Wird geladen …" (P16).
                   6958: without a name the title is the AL-ID; it does not stand there twice. */}
               {request.alId !== name && <p className={`text-sm text-fg-muted mt-1 break-all ${request.alId ? 'font-mono' : ''}`}>{request.alId ?? t('profile.alIdUnknown')}</p>}
+              <UncheckedLine deviceId={request.deviceId} displayName={request.displayName} alId={request.alId} />
             </div>
             <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
               {t('contactRequest.body', { name })}

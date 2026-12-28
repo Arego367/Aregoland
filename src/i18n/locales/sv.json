@@ -4096,6 +4096,8 @@
     "title": "Kontaktförfrågan",
     "body": "{{name}} vill knyta kontakt med dig.",
     "hint": "Om du accepterar kan ni skriva och ringa till varandra — precis som efter en QR-skanning.",
+    "uncheckedNameAndId": "Namn och AL-ID inte kontrollerade av Aregoland",
+    "uncheckedId": "AL-ID inte kontrollerat av Aregoland",
     "accept": "Acceptera",
     "reject": "Avvisa",
     "block": "Blockera",

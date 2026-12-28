@@ -423,6 +423,15 @@ export function resolveKnownContactRequestName(req: {
   return namesAsk<string | null>("requestKnown", { id: req.deviceId, displayName: req.displayName, alId: normalizeAlId(req.alId) }, deviceFacts(req.deviceId));
 }
 
+/**
+ * 6958: is the name a request shows the sender's own word — not one I gave the
+ * person and not one this device knows anyway? It is when the name falls away
+ * or changes without the sent one.
+ */
+export function senderNamedRequest(req: { deviceId: string; displayName?: string; alId?: string | null }): boolean {
+  return resolveKnownContactRequestName(req) !== resolveKnownContactRequestName({ deviceId: req.deviceId, alId: req.alId });
+}
+
 /** Extracts the Aregoland-ID of the peer from a Room-ID (myId:peerId, sorted). */
 export function getPeerIdFromRoomId(roomId: string, myId: string | null | undefined): string | null {
   return namesAsk<string | null>("peerFromRoom", { room: roomId, me: myId ?? null }, deviceFacts(""));

@@ -4100,6 +4100,8 @@
     "title": "Žádost o kontakt",
     "body": "{{name}} se s tebou chce spojit.",
     "hint": "Pokud přijmeš, budete si moci navzájem psát a volat — přesně jako po naskenování QR kódu.",
+    "uncheckedNameAndId": "Aregoland neověřil jméno ani AL-ID",
+    "uncheckedId": "Aregoland neověřil AL-ID",
     "accept": "Přijmout",
     "reject": "Odmítnout",
     "block": "Zablokovat",

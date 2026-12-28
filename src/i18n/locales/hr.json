@@ -4098,6 +4098,8 @@
     "title": "Zahtjev za kontakt",
     "body": "{{name}} želi se povezati s tobom.",
     "hint": "Ako prihvatiš, moći ćete si međusobno pisati i zvati se — baš kao nakon QR skeniranja.",
+    "uncheckedNameAndId": "Aregoland nije provjerio ime i AL-ID",
+    "uncheckedId": "Aregoland nije provjerio AL-ID",
     "accept": "Prihvati",
     "reject": "Odbij",
     "block": "Blokiraj",

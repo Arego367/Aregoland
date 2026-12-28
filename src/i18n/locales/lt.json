@@ -4103,6 +4103,8 @@
     "title": "Kontakto užklausa",
     "body": "{{name}} nori su jumis susijungti.",
     "hint": "Jei priimsite, galėsite vienas kitam rašyti ir skambinti — lygiai taip pat, kaip po QR kodo nuskaitymo.",
+    "uncheckedNameAndId": "Aregoland nepatikrino vardo ir AL-ID",
+    "uncheckedId": "Aregoland nepatikrino AL-ID",
     "accept": "Priimti",
     "reject": "Atmesti",
     "block": "Blokuoti",

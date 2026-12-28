@@ -4095,6 +4095,8 @@
     "title": "Kontaktipäring",
     "body": "{{name}} soovib sinuga ühenduse luua.",
     "hint": "Kui nõustud, saate teineteisele kirjutada ja helistada — täpselt nagu pärast QR-koodi skannimist.",
+    "uncheckedNameAndId": "Aregoland pole nime ega AL-ID-d kontrollinud",
+    "uncheckedId": "Aregoland pole AL-ID-d kontrollinud",
     "accept": "Nõustu",
     "reject": "Keeldu",
     "block": "Blokeeri",

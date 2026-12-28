@@ -4101,6 +4101,8 @@
     "title": "طلب جهة اتصال",
     "body": "يريد «{{name}}» التواصل معك.",
     "hint": "إذا قبلت، يمكنكما تبادل الرسائل والمكالمات — تمامًا كما بعد مسح رمز QR.",
+    "uncheckedNameAndId": "لم تتحقق Aregoland من الاسم وAL-ID",
+    "uncheckedId": "لم تتحقق Aregoland من AL-ID",
     "accept": "قبول",
     "reject": "رفض",
     "block": "حظر",

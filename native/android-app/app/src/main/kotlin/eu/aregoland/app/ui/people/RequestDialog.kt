@@ -185,6 +185,13 @@ fun RequestDialog(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                        // 6958: only the device id is checked against the key; of the AL-ID only the shape is.
+                        if (shown.alId != null) Text(
+                            label(if (shown.senderNamed) R.string.contactRequest__uncheckedNameAndId else R.string.contactRequest__uncheckedId),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textMuted,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                     Text(label(R.string.contactRequest__body, shown.name), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
                 }

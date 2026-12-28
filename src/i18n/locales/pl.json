@@ -4102,6 +4102,8 @@
     "title": "Prośba o kontakt",
     "body": "{{name}} chce się z Tobą połączyć.",
     "hint": "Jeśli przyjmiesz, będziecie mogli pisać do siebie i dzwonić do siebie nawzajem — tak samo jak po zeskanowaniu kodu QR.",
+    "uncheckedNameAndId": "Imię i AL-ID nie zostały sprawdzone przez Aregoland",
+    "uncheckedId": "AL-ID nie zostało sprawdzone przez Aregoland",
     "accept": "Przyjmij",
     "reject": "Odrzuć",
     "block": "Zablokuj",

@@ -4095,6 +4095,8 @@
     "title": "Yhteystietopyyntö",
     "body": "{{name}} haluaa muodostaa yhteyden kanssasi.",
     "hint": "Jos hyväksyt, voitte kirjoittaa ja soittaa toisillenne — aivan kuten QR-skannauksen jälkeen.",
+    "uncheckedNameAndId": "Aregoland ei ole tarkistanut nimeä eikä AL-ID:tä",
+    "uncheckedId": "Aregoland ei ole tarkistanut AL-ID:tä",
     "accept": "Hyväksy",
     "reject": "Hylkää",
     "block": "Estä",
