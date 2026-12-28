@@ -166,7 +166,10 @@ function highlight(text: string, query: string): React.ReactNode {
   );
 }
 
-function ActivityLine({ activity, t, undelivered = false }: {
+/** 6807: the row's last line; in a row that waits for my answer it may take two lines. */
+const lineCut = (twoLines: boolean) => (twoLines ? "line-clamp-2 wrap-anywhere" : "truncate");
+
+function ActivityLine({ activity, t, undelivered = false, twoLines = false }: {
   activity: MenschenLastActivity;
   t: (k: string, p?: Record<string, unknown>) => string;
   /**
@@ -177,25 +180,27 @@ function ActivityLine({ activity, t, undelivered = false }: {
    * row marking, no counter: those say „the other one sent something".
    */
   undelivered?: boolean;
+  twoLines?: boolean;
 }) {
+  const cut = lineCut(twoLines);
   if (activity.type === "message") {
     if (undelivered) {
       return (
-        <span className="flex items-center gap-1.5 text-danger truncate">
+        <span className="flex items-center gap-1.5 min-w-0 text-danger">
           <X size={12} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">{t("menschen.notDelivered")}</span>
+          <span className={cut}>{t("menschen.notDelivered")}</span>
         </span>
       );
     }
-    return <span className="truncate">{activity.preview ?? ""}</span>;
+    return <span className={cut}>{activity.preview ?? ""}</span>;
   }
 
   // call
   if (activity.missed) {
     return (
-      <span className="flex items-center gap-1.5 text-danger truncate">
+      <span className="flex items-center gap-1.5 min-w-0 text-danger">
         <PhoneMissed size={12} className="shrink-0" />
-        <span className="truncate">
+        <span className={cut}>
           {t("menschen.callMissed")}, {formatRelativeTime(activity.timestamp, t)}
         </span>
       </span>
@@ -207,9 +212,9 @@ function ActivityLine({ activity, t, undelivered = false }: {
   const duration = formatDuration(activity.callDuration);
   const time = formatTimeOfDay(activity.timestamp);
   return (
-    <span className="flex items-center gap-1.5 truncate">
+    <span className="flex items-center gap-1.5 min-w-0">
       <Icon size={12} className="shrink-0" />
-      <span className="truncate">
+      <span className={cut}>
         {label}, {time}{duration ? `, ${duration}` : ""}
       </span>
     </span>
@@ -222,11 +227,13 @@ function ActivityLine({ activity, t, undelivered = false }: {
  * absence („Ab <d> nicht erreichbar" before, „Nicht erreichbar bis <d>" during).
  * No mark, no counter: no notification belongs to the absence.
  */
-function PersonStateLine({ callback, absence, t }: {
+function PersonStateLine({ callback, absence, t, twoLines = false }: {
   callback: "mine" | "theirs" | null;
   absence: ShownAbsence | null;
   t: (k: string, p?: Record<string, unknown>) => string;
+  twoLines?: boolean;
 }) {
+  const cut = lineCut(twoLines);
   const [Icon, text] = callback === "theirs"
     ? [PhoneIncoming, t("absence.callbackAsks")]
     : callback === "mine"
@@ -238,9 +245,9 @@ function PersonStateLine({ callback, absence, t }: {
         : [null, ""];
   if (!Icon) return null;
   return (
-    <span className="flex items-center gap-1.5 truncate">
+    <span className="flex items-center gap-1.5 min-w-0">
       <Icon size={12} className="shrink-0" aria-hidden="true" />
-      <span className="truncate">{text}</span>
+      <span className={cut}>{text}</span>
     </span>
   );
 }
@@ -587,305 +594,25 @@ export default function MenschenScreen({
               </div>
             ) : (
               <ul className="divide-y divide-line">
-                {displayEntries.map((entry) => {
-                  const initials = getInitials(entry.name);
-                  const isRoom = entry.kind === "room";
-                  const roomMuted = isRoom && entry.roomId
-                    ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
-                    : false;
-                  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
-                  const avatarStyle = avatarStyleFor(isRoom, entry.roomColor);
-                  // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
-                  // vor der „Unbekannt"-Markierung.
-                  const isRequest = entry.contactRequest === true;
-                  // 2758 (0.1.74): eigene Bitte an die Verwalter — kein Streifen,
-                  // keine getönte Zeile: sie will nichts von mir (**P13**).
-                  const isBitte = entry.guardianBitte === true;
-                  // 343b: Empfehlung — eigener Marker, hat Vorrang vor „Unbekannt",
-                  // aber eine echte Anfrage (isRequest) geht vor.
-                  const isShare = !isRequest && entry.contactShare === true;
-                  // 864: eingehende Freigabe („X möchte etwas mit dir teilen") — grüner
-                  // Marker, nach Anfrage/Empfehlung, vor „Unbekannt".
-                  const isPendingShare = !isRequest && !isShare && entry.pendingShare === true;
-                  // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
-                  // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
-                  const isUnknown = !isRequest && !isShare && !isPendingShare && !isBitte && entry.kind === "person" && !contactIds.has(entry.id);
-                  // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
-                  // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
-                  // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
-                  // zutrifft — dringender Status.
-                  // 448u: Verpasste Anrufe als EIGENE Anzeige, nicht mehr im
-                  // Ungelesen-Zähler versteckt. Zähler-Badge = nur Nachrichten,
-                  // Telefon-Marker (unten am Avatar) = verpasste Anrufe. Beide
-                  // lassen die rote Zeilen-Markierung greifen und verschwinden
-                  // beim Öffnen des Chats (clearChatUnread + markMissedCallsSeen).
-                  const hasMissedCall = entry.missedCallCount > 0;
-                  // The row's inline action is named by its word („Antworten",
-                  // „Ansehen") and described by the name it belongs to.
-                  const nameId = `menschen-name-${entry.id}`;
-                  const hasUnseen = entry.unreadCount > 0 || hasMissedCall;
-                  const rowBg = isRequest
-                    ? "bg-icon-violet-soft"
-                    : isShare
-                      ? "bg-icon-cyan-soft"
-                      : isPendingShare
-                        ? "bg-icon-green-soft"
-                        : hasUnseen
-                          ? "bg-danger-soft"
-                          : isUnknown
-                            ? "bg-warning-soft"
-                            : "";
-                  return (
-                    <li
-                      key={entry.id}
-                      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-surface active:bg-surface transition-colors ${openEntryId === entry.id ? "bg-surface-2" : rowBg}`}
-                    >
-                      {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
-                      {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
-                      {/* 343a: violette 4px-Linie bei Kontakt-Anfragen — hat Vorrang. */}
-                      {/* 343b: sky-blaue 4px-Linie bei Empfehlungen — nach Anfrage, vor Unbekannt. */}
-                      {isRequest ? (
-                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-violet-solid" />
-                      ) : isShare ? (
-                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-cyan-solid" />
-                      ) : isPendingShare ? (
-                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-green-solid" />
-                      ) : hasUnseen ? (
-                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-danger" />
-                      ) : isUnknown ? (
-                        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-warning" />
-                      ) : null}
-                      {/* Avatar */}
-                      <div className="relative shrink-0">
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
-                          style={avatarStyle}
-                          className={`w-12 h-12 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-                        >
-                          {entry.avatar ? (
-                            <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
-                          ) : (
-                            <span className="text-sm font-bold select-none">{initials}</span>
-                          )}
-                        </button>
-                        {/* 2955bx: the corner markers carry role="img" — an
-                            aria-label on a roleless span is not exposed, so a
-                            screen reader never said „Haus“, „Stumm“ or the
-                            missed call. */}
-                        {isRoom && (
-                          <span
-                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center"
-                            role="img"
-                            title={t("menschen.roomMarker")}
-                            aria-label={t("menschen.roomMarker")}
-                          >
-                            <Users size={10} aria-hidden="true" />
-                          </span>
-                        )}
-                        {roomMuted && (
-                          <span
-                            className="absolute -top-0.5 -end-0.5 w-4 h-4 rounded-full bg-surface-2 border-2 border-line flex items-center justify-center"
-                            role="img"
-                            title={t("menschen.roomMuted")}
-                            aria-label={t("menschen.roomMuted")}
-                          >
-                            <BellOff size={8} className="text-fg-muted" aria-hidden="true" />
-                          </span>
-                        )}
-                        {/* 1201/448u: Zähler-Schildchen (0.1.39) mit 99+-Kappung —
-                            nur ungelesene Nachrichten. */}
-                        <Badge
-                          form="count"
-                          tone="danger"
-                          count={entry.unreadCount}
-                          ariaLabel={t("menschen.unseenBadge", { count: entry.unreadCount })}
-                          className="absolute -top-1 -end-1 border-2 border-line"
-                        />
-                        {/* 448u: Eigener Verpasst-Anruf-Marker (Telefon-Icon, rot) am
-                            unteren Avatar-Rand — getrennt vom Nachrichten-Zähler, damit
-                            ein verpasster Anruf als Anruf erkennbar bleibt. Nur Personen
-                            haben verpasste Anrufe; Räume belegen die Ecke (Users-Icon)
-                            ohnehin nicht mit Anruf-Markern. */}
-                        {hasMissedCall && (
-                          <span
-                            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-danger text-danger-fg border-2 border-line flex items-center justify-center"
-                            role="img"
-                            aria-label={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
-                            title={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
-                          >
-                            <PhoneMissed size={10} aria-hidden="true" />
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf).
-                           343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
-                      {/* A Bitte, request, recommendation or share row is named
-                          by what it shows (name, its badge word, the line
-                          below) — a label of its own would not contain those
-                          words (WCAG 2.5.3). */}
-                      <button
-                        type="button"
-                        onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
-                        aria-current={openEntryId === entry.id ? "true" : undefined}
-                        aria-label={isBitte || isRequest || isShare || isPendingShare ? undefined : t("menschen.openChat", { name: entry.name })}
-                        aria-describedby={isBitte || isRequest || isShare || isPendingShare ? undefined : `${nameId}-mark ${nameId}-lines`}
-                        className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                      >
-                        <div className="flex items-center gap-2">
-                          <h3 id={nameId} className="text-base font-semibold text-fg truncate">{entry.name}</h3>
-                          {/* Merkmal-Schildchen (0.1.39) — ein Wort am Namen. */}
-                          {isRequest && (
-                            <Badge tone="violet" className="shrink-0">{t("menschen.contactRequestLabel")}</Badge>
-                          )}
-                          {isShare && (
-                            <Badge tone="cyan" className="shrink-0">{t("menschen.contactShareLabel")}</Badge>
-                          )}
-                          {isPendingShare && (
-                            <Badge tone="green" className="shrink-0">{t("menschen.pendingShareLabel")}</Badge>
-                          )}
-                          {isUnknown && (
-                            <span id={`${nameId}-mark`} className="contents"><Badge tone="warning" className="shrink-0">{t("menschen.unknownLabel")}</Badge></span>
-                          )}
-                          {/* 2758: „Verwalter gefragt" statt „Angefragt" —
-                              gefragt wurde nicht der Mensch, sondern der
-                              Verwalter. Das Wort macht die Zustands-Zeile
-                              darunter erst wahr. */}
-                          {isBitte && (
-                            <Badge tone="neutral" className="shrink-0">{t("spaces.joinWaitingGuardian")}</Badge>
-                          )}
-                        </div>
-                        <div id={`${nameId}-lines`}>
-                        {/* 3301 (U4): a conversation under a Haus profile carries
-                            „über Haus X" — never while the profile is hidden. */}
-                        {(() => {
-                          const place = shownPlaceOf(entry.identityId ?? identityIdOfConversation(entry.id));
-                          return place ? (
-                            <div className="mt-0.5 mb-0.5">
-                              <Badge tone="amber" icon={Home}>{t("ownProfiles.placeTag", { haus: place.spaceName })}</Badge>
-                            </div>
-                          ) : null;
-                        })()}
-                        <div className="text-sm text-fg-muted truncate flex items-center">
-                          {isBitte ? <GuardianBitteStateLine sign={bitteSigns.get(entry.id) ?? null} size="sm" />
-                            : entry.kind === "person" && !isUndelivered(entry.id) && (callbackLines.has(entry.id) || absences.has(entry.id))
-                              ? <PersonStateLine callback={callbackLines.get(entry.id) ?? null} absence={absences.get(entry.id) ?? null} t={t} />
-                              : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
-                        </div>
-                        </div>
-                      </button>
-
-                      {/* 343a: Kontakt-Anfragen bekommen statt Anruf-Knöpfen die
-                           Inline-Aktion „Antworten" — öffnet den Ja/Nein/Blockieren-Dialog.
-                           Alle drei Inline-Aktionen sind Neben-Aktionen am
-                           Listen-Eintrag: Standard-Knopf, grau (0.1.7). Der Ton
-                           der Zeile (Streifen, Fläche, Schildchen) sagt schon,
-                           worum es geht — der Knopf malt ihn nicht nach, sonst
-                           trüge er eine Farbe, die die Akzent-Wahl des Nutzers
-                           nicht mitnimmt. */}
-                      {isRequest ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          title={t("menschen.contactRequestAnswer")}
-                          aria-label={t("menschen.contactRequestAnswer")}
-                          aria-describedby={nameId}
-                        >
-                          <UserPlus size={16} aria-hidden="true" />
-                          <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
-                        </Button>
-                      ) : isShare ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          title={t("menschen.contactShareView")}
-                          aria-label={t("menschen.contactShareView")}
-                          aria-describedby={nameId}
-                        >
-                          <UserPlus size={16} aria-hidden="true" />
-                          <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
-                        </Button>
-                      ) : isPendingShare ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          title={t("menschen.pendingShareView")}
-                          aria-label={t("menschen.pendingShareView")}
-                          aria-describedby={nameId}
-                        >
-                          <Share2 size={16} aria-hidden="true" />
-                          <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
-                        </Button>
-                      ) : isBitte ? (
-                        /* 2758: kein Knopf an der Zeile — es gibt kein X, also
-                           kein „nochmal fragen"; der Weg hinaus steht im Blatt. */
-                        null
-                      ) : entry.deletedAccount && onRemoveDeletedAccount ? (
-                        <Button
-                          variant="soft"
-                          tone="warning"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); setRemoveEntry(entry); }}
-                          title={t("common.delete")}
-                          aria-label={t("common.delete")}
-                          aria-describedby={nameId}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                          <span className="max-[420px]:hidden">{t("common.delete")}</span>
-                        </Button>
-                      ) : isUnknown ? (
-                        <Button
-                          variant="soft"
-                          tone="warning"
-                          size="sm"
-                          onClick={(e) => { e.stopPropagation(); handleBlockUnknown(entry); }}
-                          title={t("menschen.blockBtn")}
-                          aria-label={t("menschen.blockBtn")}
-                        >
-                          <Ban size={14} aria-hidden="true" />
-                          <span className="max-[420px]:hidden">{t("menschen.blockBtn")}</span>
-                        </Button>
-                      ) : (
-                        /* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */
-                        !isRoom && !hiddenCallIds.has(entry.id) && (
-                          /* 1172e: Waren zwei Eigenbau-`<button>` mit `p-2.5` —
-                             18 px Symbol plus 2 × 10 px Polsterung = 38 × 38,
-                             also unter dem EAA-Ziel (R5), und am Baustein
-                             vorbei (P3). Der Icon-Knopf (0.1.7) ist genau diese
-                             Form und haelt seine 44 selbst. Gefunden vom
-                             Ansichts-Modus des UI-Standard-Pruefers; in einem
-                             Dialog stand diese Zeile nie, also sah sie bis
-                             dahin keine Messung. */
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
-                              title={t("menschen.callBtn")}
-                              aria-label={t("menschen.callBtn")}
-                            >
-                              <Phone size={18} aria-hidden="true" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
-                              title={t("menschen.videoBtn")}
-                              aria-label={t("menschen.videoBtn")}
-                            >
-                              <Video size={18} aria-hidden="true" />
-                            </Button>
-                          </div>
-                        )
-                      )}
-                    </li>
-                  );
-                })}
+                {displayEntries.map((entry) => (
+                  <PeopleRow
+                    key={entry.id}
+                    entry={entry}
+                    t={t}
+                    known={contactIds.has(entry.id)}
+                    open={openEntryId === entry.id}
+                    hideCalls={hiddenCallIds.has(entry.id)}
+                    undelivered={isUndelivered(entry.id)}
+                    callback={callbackLines.get(entry.id) ?? null}
+                    absence={absences.get(entry.id) ?? null}
+                    bitteSign={bitteSigns.get(entry.id) ?? null}
+                    onAvatarTap={onAvatarTap}
+                    onSelectEntry={onSelectEntry}
+                    onStartCall={onStartCall}
+                    onBlock={handleBlockUnknown}
+                    onRemove={onRemoveDeletedAccount ? setRemoveEntry : undefined}
+                  />
+                ))}
               </ul>
             )}
           </>
@@ -907,6 +634,338 @@ export default function MenschenScreen({
       />
 
     </div>
+  );
+}
+
+// ── The row of the list (4.2) ───────────────────────────────────────────────
+
+export interface PeopleRowProps {
+  entry: MenschenEntry;
+  t: (k: string, p?: Record<string, unknown>) => string;
+  /** The person stands in my contacts (1146b). */
+  known: boolean;
+  /** This row's chat is the open one. */
+  open?: boolean;
+  /** 1021i/1021t: no call buttons in this row. */
+  hideCalls?: boolean;
+  /** 1834: a sending of mine in this chat is not delivered. */
+  undelivered?: boolean;
+  callback?: "mine" | "theirs" | null;
+  absence?: ShownAbsence | null;
+  bitteSign?: React.ComponentProps<typeof GuardianBitteStateLine>["sign"];
+  onAvatarTap: (entry: MenschenEntry) => void;
+  onSelectEntry?: (entry: MenschenEntry) => void;
+  onStartCall?: (entry: MenschenEntry, type: "audio" | "video") => void;
+  onBlock?: (entry: MenschenEntry) => void;
+  /** Offered at a „Gelöschtes Konto" row (3641g). */
+  onRemove?: (entry: MenschenEntry) => void;
+}
+
+/** One row of the Menschen list; exported for `connection.people-row-name` (6807). */
+export function PeopleRow({
+  entry, t, known, open = false, hideCalls = false, undelivered = false, callback = null, absence = null, bitteSign = null,
+  onAvatarTap, onSelectEntry, onStartCall, onBlock, onRemove,
+}: PeopleRowProps) {
+  const initials = getInitials(entry.name);
+  const isRoom = entry.kind === "room";
+  const roomMuted = isRoom && entry.roomId
+    ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
+    : false;
+  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
+  const avatarStyle = avatarStyleFor(isRoom, entry.roomColor);
+  // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
+  // vor der „Unbekannt"-Markierung.
+  const isRequest = entry.contactRequest === true;
+  // 2758 (0.1.74): eigene Bitte an die Verwalter — kein Streifen,
+  // keine getönte Zeile: sie will nichts von mir (**P13**).
+  const isBitte = entry.guardianBitte === true;
+  // 343b: Empfehlung — eigener Marker, hat Vorrang vor „Unbekannt",
+  // aber eine echte Anfrage (isRequest) geht vor.
+  const isShare = !isRequest && entry.contactShare === true;
+  // 864: eingehende Freigabe („X möchte etwas mit dir teilen") — grüner
+  // Marker, nach Anfrage/Empfehlung, vor „Unbekannt".
+  const isPendingShare = !isRequest && !isShare && entry.pendingShare === true;
+  // 1146b: Fremd-Markierung — Person-Einträge, deren Aregoland-ID
+  // nicht in den Kontakten steht. Gruppen/Räume sind nie „unbekannt".
+  const isUnknown = !isRequest && !isShare && !isPendingShare && !isBitte && entry.kind === "person" && !known;
+  // 6807: a row with a word at the name — the name first, on up
+  // to two lines, the word below it. A row that waits for my
+  // answer shows its sentence on up to two lines as well.
+  const waitsForMe = isRequest || isShare || isPendingShare;
+  const hasWord = waitsForMe || isUnknown || isBitte;
+  // 1201: Ungelesen/Verpasst-Markierung (Card 4.2). Rote 4px-
+  // Akzent-Linie + dezent roter Hintergrund + Counter-Badge.
+  // Rot gewinnt gegenüber Orange (Fremd-Markierung) wenn beides
+  // zutrifft — dringender Status.
+  // 448u: Verpasste Anrufe als EIGENE Anzeige, nicht mehr im
+  // Ungelesen-Zähler versteckt. Zähler-Badge = nur Nachrichten,
+  // Telefon-Marker (unten am Avatar) = verpasste Anrufe. Beide
+  // lassen die rote Zeilen-Markierung greifen und verschwinden
+  // beim Öffnen des Chats (clearChatUnread + markMissedCallsSeen).
+  const hasMissedCall = entry.missedCallCount > 0;
+  // The row's inline action is named by its word („Antworten",
+  // „Ansehen") and described by the name it belongs to.
+  const nameId = `menschen-name-${entry.id}`;
+  const hasUnseen = entry.unreadCount > 0 || hasMissedCall;
+  const rowBg = isRequest
+    ? "bg-icon-violet-soft"
+    : isShare
+      ? "bg-icon-cyan-soft"
+      : isPendingShare
+        ? "bg-icon-green-soft"
+        : hasUnseen
+          ? "bg-danger-soft"
+          : isUnknown
+            ? "bg-warning-soft"
+            : "";
+  return (
+    <li
+      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-surface active:bg-surface transition-colors ${open ? "bg-surface-2" : rowBg}`}
+    >
+      {/* 1201: rote 4px-Akzent-Linie bei Ungelesen/Verpasst (Card 4.2). */}
+      {/* 1146b: orange 4px-Linie bei Fremd-Einträgen — rot überschreibt orange. */}
+      {/* 343a: violette 4px-Linie bei Kontakt-Anfragen — hat Vorrang. */}
+      {/* 343b: sky-blaue 4px-Linie bei Empfehlungen — nach Anfrage, vor Unbekannt. */}
+      {isRequest ? (
+        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-violet-solid" />
+      ) : isShare ? (
+        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-cyan-solid" />
+      ) : isPendingShare ? (
+        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-icon-green-solid" />
+      ) : hasUnseen ? (
+        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-danger" />
+      ) : isUnknown ? (
+        <span aria-hidden="true" className="absolute start-0 top-0 bottom-0 w-1 bg-warning" />
+      ) : null}
+      {/* Avatar */}
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+          aria-label={isBitte ? t("childLock.bitteOpenAria", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
+          style={avatarStyle}
+          className={`w-12 h-12 rounded-full overflow-hidden ${avatarSurface} flex items-center justify-center border-2 border-transparent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+        >
+          {entry.avatar ? (
+            <ImageWithFallback src={entry.avatar} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <span className="text-sm font-bold select-none">{initials}</span>
+          )}
+        </button>
+        {/* 2955bx: the corner markers carry role="img" — an
+            aria-label on a roleless span is not exposed, so a
+            screen reader never said „Haus“, „Stumm“ or the
+            missed call. */}
+        {isRoom && (
+          <span
+            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-icon-violet-solid text-white border-2 border-line flex items-center justify-center"
+            role="img"
+            title={t("menschen.roomMarker")}
+            aria-label={t("menschen.roomMarker")}
+          >
+            <Users size={10} aria-hidden="true" />
+          </span>
+        )}
+        {roomMuted && (
+          <span
+            className="absolute -top-0.5 -end-0.5 w-4 h-4 rounded-full bg-surface-2 border-2 border-line flex items-center justify-center"
+            role="img"
+            title={t("menschen.roomMuted")}
+            aria-label={t("menschen.roomMuted")}
+          >
+            <BellOff size={8} className="text-fg-muted" aria-hidden="true" />
+          </span>
+        )}
+        {/* 1201/448u: Zähler-Schildchen (0.1.39) mit 99+-Kappung —
+            nur ungelesene Nachrichten. */}
+        <Badge
+          form="count"
+          tone="danger"
+          count={entry.unreadCount}
+          ariaLabel={t("menschen.unseenBadge", { count: entry.unreadCount })}
+          className="absolute -top-1 -end-1 border-2 border-line"
+        />
+        {/* 448u: Eigener Verpasst-Anruf-Marker (Telefon-Icon, rot) am
+            unteren Avatar-Rand — getrennt vom Nachrichten-Zähler, damit
+            ein verpasster Anruf als Anruf erkennbar bleibt. Nur Personen
+            haben verpasste Anrufe; Räume belegen die Ecke (Users-Icon)
+            ohnehin nicht mit Anruf-Markern. */}
+        {hasMissedCall && (
+          <span
+            className="absolute -bottom-0.5 -end-0.5 w-5 h-5 rounded-full bg-danger text-danger-fg border-2 border-line flex items-center justify-center"
+            role="img"
+            aria-label={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
+            title={t("menschen.missedCallBadge", { n: entry.missedCallCount })}
+          >
+            <PhoneMissed size={10} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+
+      {/* Name + last activity — der Mitte-Tap öffnet den Chat (echter Knopf).
+           343a: Bei Kontakt-Anfragen öffnet er stattdessen den Antwort-Dialog. */}
+      {/* A Bitte, request, recommendation or share row is named
+          by what it shows (name, its badge word, the line
+          below) — a label of its own would not contain those
+          words (WCAG 2.5.3). */}
+      <button
+        type="button"
+        onClick={() => (isRequest || isShare || isPendingShare || isBitte ? onAvatarTap(entry) : onSelectEntry?.(entry))}
+        aria-current={open ? "true" : undefined}
+        aria-label={isBitte || isRequest || isShare || isPendingShare ? undefined : t("menschen.openChat", { name: entry.name })}
+        aria-describedby={isBitte || isRequest || isShare || isPendingShare ? undefined : `${nameId}-mark ${nameId}-lines`}
+        className="flex-1 min-w-0 text-start rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <div className={hasWord ? "flex flex-col items-start" : "flex items-center gap-2"}>
+          <h3 id={nameId} className={`text-base font-semibold text-fg ${hasWord ? "min-w-0 max-w-full line-clamp-2 wrap-anywhere" : "truncate"}`}>{entry.name}</h3>
+          {/* Merkmal-Schildchen (0.1.39) — ein Wort unter dem Namen (6807). */}
+          {isRequest && (
+            <Badge tone="violet" className="mt-0.5 mb-0.5">{t("menschen.contactRequestLabel")}</Badge>
+          )}
+          {isShare && (
+            <Badge tone="cyan" className="mt-0.5 mb-0.5">{t("menschen.contactShareLabel")}</Badge>
+          )}
+          {isPendingShare && (
+            <Badge tone="green" className="mt-0.5 mb-0.5">{t("menschen.pendingShareLabel")}</Badge>
+          )}
+          {isUnknown && (
+            <span id={`${nameId}-mark`} className="contents"><Badge tone="warning" className="mt-0.5 mb-0.5">{t("menschen.unknownLabel")}</Badge></span>
+          )}
+          {/* 2758: „Verwalter gefragt" statt „Angefragt" —
+              gefragt wurde nicht der Mensch, sondern der
+              Verwalter. Das Wort macht die Zustands-Zeile
+              darunter erst wahr. */}
+          {isBitte && (
+            <Badge tone="neutral" className="mt-0.5 mb-0.5">{t("spaces.joinWaitingGuardian")}</Badge>
+          )}
+        </div>
+        <div id={`${nameId}-lines`}>
+        {/* 3301 (U4): a conversation under a Haus profile carries
+            „über Haus X" — never while the profile is hidden. */}
+        {(() => {
+          const place = shownPlaceOf(entry.identityId ?? identityIdOfConversation(entry.id));
+          return place ? (
+            <div className="mt-0.5 mb-0.5">
+              <Badge tone="amber" icon={Home}>{t("ownProfiles.placeTag", { haus: place.spaceName })}</Badge>
+            </div>
+          ) : null;
+        })()}
+        <div className={`text-sm text-fg-muted flex items-center ${waitsForMe ? "" : "truncate"}`}>
+          {isBitte ? <GuardianBitteStateLine sign={bitteSign} size="sm" />
+            : entry.kind === "person" && !undelivered && (callback || absence)
+              ? <PersonStateLine callback={callback} absence={absence} t={t} twoLines={waitsForMe} />
+              : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} twoLines={waitsForMe} undelivered={entry.kind === "person" && undelivered} /> : <span className="text-fg-muted">—</span>}
+        </div>
+        </div>
+      </button>
+
+      {/* 343a: Kontakt-Anfragen bekommen statt Anruf-Knöpfen die
+           Inline-Aktion „Antworten" — öffnet den Ja/Nein/Blockieren-Dialog.
+           Alle drei Inline-Aktionen sind Neben-Aktionen am
+           Listen-Eintrag: Standard-Knopf, grau (0.1.7). Der Ton
+           der Zeile (Streifen, Fläche, Schildchen) sagt schon,
+           worum es geht — der Knopf malt ihn nicht nach, sonst
+           trüge er eine Farbe, die die Akzent-Wahl des Nutzers
+           nicht mitnimmt. */}
+      {isRequest ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+          title={t("menschen.contactRequestAnswer")}
+          aria-label={t("menschen.contactRequestAnswer")}
+          aria-describedby={nameId}
+        >
+          <UserPlus size={16} aria-hidden="true" />
+          <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
+        </Button>
+      ) : isShare ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+          title={t("menschen.contactShareView")}
+          aria-label={t("menschen.contactShareView")}
+          aria-describedby={nameId}
+        >
+          <UserPlus size={16} aria-hidden="true" />
+          <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
+        </Button>
+      ) : isPendingShare ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
+          title={t("menschen.pendingShareView")}
+          aria-label={t("menschen.pendingShareView")}
+          aria-describedby={nameId}
+        >
+          <Share2 size={16} aria-hidden="true" />
+          <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
+        </Button>
+      ) : isBitte ? (
+        /* 2758: kein Knopf an der Zeile — es gibt kein X, also
+           kein „nochmal fragen"; der Weg hinaus steht im Blatt. */
+        null
+      ) : entry.deletedAccount && onRemove ? (
+        <Button
+          variant="soft"
+          tone="warning"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); onRemove(entry); }}
+          title={t("common.delete")}
+          aria-label={t("common.delete")}
+          aria-describedby={nameId}
+        >
+          <Trash2 size={14} aria-hidden="true" />
+          <span className="max-[420px]:hidden">{t("common.delete")}</span>
+        </Button>
+      ) : isUnknown ? (
+        <Button
+          variant="soft"
+          tone="warning"
+          size="sm"
+          onClick={(e) => { e.stopPropagation(); onBlock?.(entry); }}
+          title={t("menschen.blockBtn")}
+          aria-label={t("menschen.blockBtn")}
+        >
+          <Ban size={14} aria-hidden="true" />
+          <span className="max-[420px]:hidden">{t("menschen.blockBtn")}</span>
+        </Button>
+      ) : (
+        /* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */
+        !isRoom && !hideCalls && (
+          /* 1172e: Waren zwei Eigenbau-`<button>` mit `p-2.5` —
+             18 px Symbol plus 2 × 10 px Polsterung = 38 × 38,
+             also unter dem EAA-Ziel (R5), und am Baustein
+             vorbei (P3). Der Icon-Knopf (0.1.7) ist genau diese
+             Form und haelt seine 44 selbst. Gefunden vom
+             Ansichts-Modus des UI-Standard-Pruefers; in einem
+             Dialog stand diese Zeile nie, also sah sie bis
+             dahin keine Messung. */
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
+              title={t("menschen.callBtn")}
+              aria-label={t("menschen.callBtn")}
+            >
+              <Phone size={18} aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
+              title={t("menschen.videoBtn")}
+              aria-label={t("menschen.videoBtn")}
+            >
+              <Video size={18} aria-hidden="true" />
+            </Button>
+          </div>
+        )
+      )}
+    </li>
   );
 }
 

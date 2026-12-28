@@ -339,22 +339,25 @@ internal fun PeopleRowView(row: PeopleRow, onAvatar: (PeopleRow) -> Unit = {}, o
         ) {
             Avatar(row, onAvatar)
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        row.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    markWord(row.mark)?.let { word -> WordBadge(word, row.mark) }
-                }
-                ActivityLine(row.activity)
+                // 6807: the name first, a row's word below it, so the word never takes the name's room.
+                val word = markWord(row.mark)
+                Text(
+                    row.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (word != null) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (word != null) WordBadge(word, row.mark, Modifier.padding(vertical = 2.dp))
+                ActivityLine(row.activity, lines = if (row.mark.waitsForMe) 2 else 1)
             }
         }
     }
 }
+
+/** Rows that wait for my answer: their sentence may take two lines (6807). */
+private val RowMark.waitsForMe: Boolean
+    get() = this == RowMark.REQUEST || this == RowMark.SHARE || this == RowMark.PENDING_SHARE
 
 @Composable
 private fun markWord(mark: RowMark): String? = when (mark) {
@@ -365,9 +368,9 @@ private fun markWord(mark: RowMark): String? = when (mark) {
     RowMark.UNSEEN, RowMark.NONE -> null
 }
 
-/** The word at the name (0.1.39 label badge) in the row's tone. */
+/** The word below the name (0.1.39 label badge) in the row's tone. */
 @Composable
-private fun WordBadge(word: String, mark: RowMark) {
+private fun WordBadge(word: String, mark: RowMark, modifier: Modifier = Modifier) {
     val c = Aregoland.colors
     val (ink, ground) = when (mark) {
         RowMark.REQUEST -> c.iconViolet to c.iconVioletSoft
@@ -380,7 +383,7 @@ private fun WordBadge(word: String, mark: RowMark) {
         style = MaterialTheme.typography.labelSmall,
         color = ink,
         maxLines = 1,
-        modifier = Modifier.background(ground, RoundedCornerShape(50)).border(1.dp, ink.copy(alpha = 0.3f), RoundedCornerShape(50))
+        modifier = modifier.background(ground, RoundedCornerShape(50)).border(1.dp, ink.copy(alpha = 0.3f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
@@ -438,12 +441,12 @@ private fun CornerMark(glyph: Int, name: String, ground: Color, modifier: Modifi
 }
 
 @Composable
-private fun ActivityLine(activity: Activity?) {
+private fun ActivityLine(activity: Activity?, lines: Int) {
     val muted = Aregoland.colors.textMuted
     val style = MaterialTheme.typography.bodyMedium
     when (activity) {
         null -> Text("—", style = style, color = muted)
-        is Activity.Message -> Text(activity.preview, style = style, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        is Activity.Message -> Text(activity.preview, style = style, color = muted, maxLines = lines, overflow = TextOverflow.Ellipsis)
         is Activity.Call -> {
             val locale = appFormatLocale()
             val ink = if (activity.missed) Aregoland.colors.danger else muted
@@ -461,7 +464,7 @@ private fun ActivityLine(activity: Activity?) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(glyph, contentDescription = null, tint = ink, size = 12.dp)
-                Text(text, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text, style = style, color = ink, maxLines = lines, overflow = TextOverflow.Ellipsis)
             }
         }
     }
