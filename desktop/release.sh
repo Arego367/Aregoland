@@ -268,6 +268,10 @@ if [[ "${build_linux}" == true ]]; then
     # call closes a line — the patch's own trace text is in the library.
     strings -n 6 "${wk}" | grep AREGOLAND-LIVE-NO-WAIT >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch live-no-wait nicht (ohne ihn kann die Seite einfrieren, wenn ein Anruf eine Leitung schließt; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    # 7127: without our one-clock patch a call recorded in the Linux app has sound
+    # only — the patch's own trace text is in the library.
+    strings -n 6 "${wk}" | grep AREGOLAND-ONE-CLOCK >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch one-clock nicht (ohne ihn hat ein in der Linux-App aufgenommener Videoanruf kein Bild; Cache von linux-webkit/build-webkit.sh zu alt?)"
     # 7125: with Ubuntu's own PulseAudio plugin a sound that ends while it starts
     # can end the page; ours carries this name (desktop/linux-pulse/build-pulse.sh).
     strings -n 6 "${root}/usr/lib/gstreamer-1.0/libgstpulseaudio.so" | grep AREGOLAND-PULSE-RACES >/dev/null \
