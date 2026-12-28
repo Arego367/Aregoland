@@ -82,21 +82,6 @@ export interface DelegationGrant {
 }
 
 /**
- * Kanonischer String, über den der Gründer signiert. An EINER Stelle definiert
- * (Ausstellen und {@link verifyDelegationGrant}), damit die Signatur nie
- * auseinanderläuft.
- * `capsCsv` = Capabilities sortiert, komma-getrennt — die Reihenfolge im Array
- * darf die Signatur nicht beeinflussen.
- *
- * Format: `space-cloud-delegation|<space_id>|<grantee_device_id>|<capsCsv>|<issued_at>|<expires_at>`
- */
-export function grantCanonical(
-  grant: Pick<DelegationGrant, 'space_id' | 'grantee_device_id' | 'capabilities' | 'issued_at' | 'expires_at'>,
-): string {
-  return askHouseProofs({ q: 'grantCanonical', grant: houseProofText(grant) });
-}
-
-/**
  * Gründer-Pfad. Baut einen Grant für genau einen Empfänger (`granteeDeviceId`),
  * setzt `issued_at`/`expires_at` aus `now` + `ttlDays` und signiert den Canonical
  * mit dem Gründer-Schlüssel. Der `founderPublicKeyJwk` reist inline mit, damit der

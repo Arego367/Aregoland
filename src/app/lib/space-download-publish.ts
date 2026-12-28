@@ -29,7 +29,7 @@
  *
  * DIE ÖFFENTLICHE ADRESSE ist keine Erfindung von uns: sie wird aus dem
  * Speicher-Geheimnis abgeleitet, das ohnehin nur auf den Brücken-Geräten liegt
- * ({@link derivePublicDownloadUrl}). Ob das Objekt dort wirklich offen lesbar
+ * (im Kern). Ob das Objekt dort wirklich offen lesbar
  * ist, entscheidet der Gründer in SEINEM Speicher — wir behaupten es nicht,
  * wir verlinken nur (**S7**). Kommt keine Adresse heraus, steht der Eintrag
  * trotzdem auf der Seite, und daneben steht ehrlich, dass er nur in der App zu
@@ -40,8 +40,8 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import type { UserIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { isFounderDevice } from "@/app/lib/founder-acting";
-import { DOWNLOAD_RULES, type SpaceIndexDownloadRecord } from "@/app/lib/space-downloads";
-import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+import { DOWNLOAD_RULES } from "@/app/lib/space-downloads";
+import { houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
 // 4015d: the link, the row and the list run on the core
 // (`core/src/cards/house/download_records.rs`, card 6 6.141 part 8d).
@@ -67,37 +67,11 @@ export interface PublicDownloadWire {
   updated_at: string;
 }
 
-/**
- * Die öffentliche Adresse einer Download-Datei im Speicher des Hauses —
- * abgeleitet, nicht eingetippt. Nur ein Brücken-Gerät kommt hier zu einem
- * Ergebnis: allein dort liegt die Anbieter-Konfiguration (Endpunkt, Eimer).
- *
- * `null` heißt „hier nicht ableitbar" — kein Fehler, sondern der Normalfall auf
- * jedem Gerät, das keine Brücke ist, und bei jedem Anbieter ohne feste
- * Objekt-Adresse.
- *
- * Wir prüfen die Adresse NICHT nach: ein Abruf von uns aus scheitert an den
- * Herkunfts-Regeln des Browsers, auch wenn das Objekt offen lesbar ist. Ein
- * solcher Test lieferte also falsche Nein-Antworten — und ein falsches Nein
- * wäre schlimmer als gar keine Prüfung.
- *
- * GILT NUR FÜR EINEN EINTRAG AM STÜCK. Wer gestückelt abgelegt ist, hat kein
- * einzelnes Objekt — der Aufrufer fragt hier gar nicht erst (siehe `toWire`).
- */
-export function derivePublicDownloadUrl(spaceId: string, storageKey: string): string | null {
-  return houseRoles<string | null>('derivePublicDownloadUrl', { spaceId: T(spaceId), storageKey: T(storageKey) }, DOWNLOAD_RULES);
-}
-
 
 /** Bin ich ein Gerät des Gründers dieses Hauses? Nur er darf pushen (3510ab: von jedem seiner Geräte). */
 function amFounder(spaceId: string, identity: UserIdentity | null): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
   return isFounderDevice(space, identity);
-}
-
-/** Aus einem Eintrag die Wire-Zeile bauen. */
-export function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
-  return houseRoles<PublicDownloadWire>('toWire', { entry: T(entry) }, DOWNLOAD_RULES);
 }
 
 /**

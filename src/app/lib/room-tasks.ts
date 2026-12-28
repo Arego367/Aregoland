@@ -265,16 +265,6 @@ export function addRoomTask(spaceId: string, input: RoomTaskInput): RoomTask {
 }
 
 /**
- * Stabile ID des Vorkommens, das gerade erledigt wird — der Dedup-Schlüssel des
- * Belohnungs-Ledgers (`RoomTaskAward`). Bei einer Serie identifiziert erst
- * `dueDate` das einzelne Vorkommen, bei einer einfachen Aufgabe reicht die `id`.
- * Muss VOR dem Vorrücken gebildet werden.
- */
-export function roomTaskOccurrenceId(task: RoomTask): string {
-  return read<string>('roomTaskOccurrenceId', { task });
-}
-
-/**
  * 1172b — Erledigen eines Vorkommens: eine Serie rückt auf das nächste
  * Vorkommen (`advanced: true`, Status `open`, Nachweis verworfen — den
  * S3-Cleanup macht der Caller), sonst `status === 'done'`. `awarded` sagt, ob
@@ -315,11 +305,6 @@ export function updateRoomTask(
  */
 export function removeRoomTask(spaceId: string, taskId: string, deletedAt?: string): void {
   act<void>('removeRoomTask', { spaceId, taskId, deletedAt });
-}
-
-/** Was this task deleted in this house (on this device's knowledge)? Deletion wins over any later edit. */
-export function isRoomTaskTombstoned(spaceId: string, taskId: string): boolean {
-  return read<boolean>('isRoomTaskTombstoned', { spaceId, taskId });
 }
 
 // ── Receive rules (who may change what) ─────────────────────────────────────
@@ -364,11 +349,6 @@ export function applyIncomingRoomTaskRemove(
 
 export function loadRoomTaskComments(spaceId: string): RoomTaskComment[] {
   return read<RoomTaskComment[]>('loadRoomTaskComments', { spaceId });
-}
-
-/** `false` = the list lies nowhere (neither stored nor on the shelf). */
-export function saveRoomTaskComments(spaceId: string, comments: RoomTaskComment[]): boolean {
-  return act<boolean>('saveRoomTaskComments', { spaceId, comments });
 }
 
 export interface RoomTaskCommentInput {
@@ -488,12 +468,7 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
 // house, today and a day's start in local time — and the house version and
 // the event after a booking.
 
-// Sterne-Konvertierung (10 Punkte = 1 Stern): the core's (`pointsToStars`); its
-// unused copy here went with 5202g.
-
-export function pointsToStars(points: number | undefined): number {
-  return read<number>('pointsToStars', { points });
-}
+// Sterne-Konvertierung (10 Punkte = 1 Stern): the core's `pointsToStars`.
 
 /** YYYY-MM-DD aus Date in lokaler Zeit. */
 function todayDayString(): string {

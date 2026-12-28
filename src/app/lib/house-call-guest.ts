@@ -95,23 +95,6 @@ function state(): HouseCallState | null {
   return active ? { spaceId: active.spaceId, guestIds: [...active.guestIds], asGuest: active.asGuest } : null;
 }
 
-/** {@link mayFileHouseCallKey} over the call handed in. */
-export function mayFileHouseCallKeyIn(call: HouseCallState | null, channelId: string, senderDeviceId: string): boolean {
-  return ask<boolean>("mayFileHouseCallKeyIn", { call, channelId, senderDeviceId });
-}
-
-/**
- * May a call key that came over a 1:1 line be filed for a HOUSE call channel?
- * Only for the call running here right now, and only along the guest line:
- * on a member's device from a guest in this call, on the guest's device from
- * anyone in it. A member's own key reaches members through the house mailbox,
- * never this way. The transport check (`isSenderAccountProven`) is the
- * caller's — here only the call.
- */
-export function mayFileHouseCallKey(channelId: string, senderDeviceId: string): boolean {
-  return mayFileHouseCallKeyIn(state(), channelId, senderDeviceId);
-}
-
 /**
  * A guest's key can overtake the server's word that he is a guest (the 1:1
  * line is faster than the call's roster frame). Such a key for the house call
@@ -144,10 +127,6 @@ function flushParkedKeys(): void {
     parkedKeys.delete(sender);
     if (fate === "file") parked.file();
   }
-}
-
-export function isActiveHouseCallGuest(deviceId: string): boolean {
-  return !!active && active.guestIds.has(deviceId);
 }
 
 /**

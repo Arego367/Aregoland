@@ -34,12 +34,8 @@
  */
 
 import type { RoomTaskAttachment } from '@/app/types';
-import { stripMediaMetadata } from '@/app/lib/media-metadata';
 import { houseRoles, houseText } from '@/app/lib/core/house-core';
 import {
-  attachmentStorageKey,
-  spaceHasAttachmentStorage,
-  uploadAttachmentDirect,
   downloadAttachmentDirect,
   deleteAttachmentDirect,
   attachmentFolderMissing,
@@ -55,25 +51,11 @@ export type StoredRoomTaskAttachment = RoomTaskAttachment & { folderId?: string 
 
 // ── Whitelist ─────────────────────────────────────────────────────────────────
 
-export const ACCEPTED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/heic',
-  'image/heif',
-  'image/webp',
-  'image/gif',
-  'application/pdf',
-] as const;
-
 // 4013d (N2, 3642s): the record rules below run in the core
 // (`core/src/cards/house/room_attachments.rs`, part `roles`), which holds the
 // same whitelist; this list stays for the file picker's accepted types.
 function ask<T>(op: string, args: Record<string, unknown>): T {
   return houseRoles<T>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])));
-}
-
-export function isAcceptedMimeType(mime: string): boolean {
-  return ask<boolean>('isAcceptedMimeType', { mime });
 }
 
 /**
@@ -159,9 +141,6 @@ export async function decryptBlob(
 
 // ── Public API ──────────────────────────────────────────────────────────────
 
-export class UnsupportedMimeTypeError extends Error {
-  constructor(public mime: string) { super('unsupported_mime_type'); this.name = 'UnsupportedMimeTypeError'; }
-}
 /**
  * 536d: Ein im Haus-Speicher liegender Anhang (`provider` gesetzt) ist gerade nicht
  * abrufbar, weil dieses Gerät kein Speicher-Geheimnis hat UND keine Brücke (Gründer/
@@ -206,65 +185,6 @@ export class AttachmentTooLargeError extends Error {
  */
 export class AttachmentFolderMissingError extends Error {
   constructor() { super('attachment_folder_missing'); this.name = 'AttachmentFolderMissingError'; }
-}
-
-export interface UploadAttachmentOptions {
-  spaceId: string;
-  file: File;
-  uploadedBy: string;
-}
-
-/**
- * Lädt die Datei verschlüsselt in den Haus-Speicher und liefert das RoomTaskAttachment-
- * Metadatum, das dann in den RoomTask geschrieben + via Sync verteilt wird.
- */
-export async function uploadRoomTaskAttachment(
-  opts: UploadAttachmentOptions,
-): Promise<StoredRoomTaskAttachment> {
-  const { spaceId, uploadedBy } = opts;
-  if (!isAcceptedMimeType(opts.file.type)) throw new UnsupportedMimeTypeError(opts.file.type);
-  // 3475: no house storage → refuse before the file is even read.
-  if (!spaceHasAttachmentStorage(spaceId)) throw new HouseStorageMissingError();
-  // 3405b: a proof photo goes to the task's readers (with `whole_space` every
-  // member) — the camera's position (often a child's home), capture time and
-  // device are taken out before it is encrypted. A broken picture throws
-  // `MediaMetadataError` and is not sent raw instead.
-  const file = await stripMediaMetadata(opts.file);
-  // 536d/524ci: keine harte Größengrenze mehr — der client-direkte Weg stückelt
-  // (cloud-transfer-engine), damit auch große Dateien speicherschonend laufen.
-
-  const attachmentId = crypto.randomUUID();
-  const key = await generateKey();
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-
-  const ciphertext = await encryptBlob(file, key, iv);
-  // Client-seitig gemintet (kein Server-Mint).
-  const storageKey = attachmentStorageKey(spaceId, attachmentId);
-
-  // Weg A/B: client-direkt in den Haus-Anhang-Speicher (kein Byte über den Server).
-  const direct = await uploadAttachmentDirect({
-    spaceId,
-    storageKey,
-    encrypted: new Blob([ciphertext], { type: 'application/octet-stream' }),
-    contentType: 'application/octet-stream',
-    requesterDeviceId: uploadedBy,
-  });
-  // Storage set up, but no bridge reachable: say so — nothing is stored elsewhere.
-  if (!direct) throw new AttachmentBridgeUnavailableError();
-
-  return {
-    id: attachmentId,
-    s3Key: direct.storageKey,
-    provider: direct.provider,
-    folderId: direct.folderId,
-    fileName: file.name,
-    mimeType: file.type,
-    size: ciphertext.byteLength,
-    keyB64: await exportKeyB64(key),
-    ivB64: bytesToBase64(iv),
-    uploadedBy,
-    uploadedAt: new Date().toISOString(),
-  };
 }
 
 /**
@@ -348,16 +268,3 @@ export function isPdfAttachment(attachment: RoomTaskAttachment): boolean {
   return ask<boolean>('isPdfAttachment', { attachment });
 }
 
-/**
- * Shape check for an attachment record that arrived from another device
- * (room_task_upsert). Returns a clean copy or `undefined` (= drop the
- * attachment). Checks: string fields with sane lengths, s3Key exactly
- * `room-task-attachments/<spaceId>/<id>` of THIS house, whitelisted mimeType,
- * positive finite size, key/iv lengths. `spaceId` = the house the task belongs to.
- */
-export function sanitizeIncomingRoomTaskAttachment(
-  raw: unknown,
-  spaceId: string,
-): StoredRoomTaskAttachment | undefined {
-  return ask<StoredRoomTaskAttachment | undefined>('sanitizeIncomingRoomTaskAttachment', { raw, spaceId });
-}

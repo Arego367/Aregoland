@@ -132,13 +132,6 @@ export interface SignedFolderSharePolicy {
   account_signature: string;
 }
 
-/** The signed string. JSON form, so a role name with `|` or `,` cannot shift fields. */
-export function folderSharePolicyCanonical(
-  p: Pick<SignedFolderSharePolicy, 'space_id' | 'folder_id' | 'founder_id' | 'issued_at' | 'mode' | 'roles' | 'member_device_ids'>,
-): string {
-  return askHouseProofs({ q: 'shareCanonical', policy: houseProofText(p) });
-}
-
 /**
  * Founder path: signs the policy of one folder (touch-free by default, like
  * the FSK grant). `null` when this device is not `founderId`, the lists are

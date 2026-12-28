@@ -96,17 +96,6 @@ export interface SpaceBan {
   objection_contact: string;
 }
 
-/**
- * What the banned person learns (1286/3299): THAT and where, until when, and
- * where the house takes objections — no `id`, no setter.
- */
-export interface SpaceBanForAffected {
-  space_id: string;
-  banned_since: string;
-  banned_until: string | null;
-  objection_contact: string | null;
-}
-
 /** Why a ban action did not go through. */
 export type SpaceBanFailure = 'not_space_founder' | 'target_no_anchor' | 'failed';
 
@@ -118,18 +107,6 @@ export interface SetSpaceBanInput {
   /** The house's contact for objections (text or AL-ID); '' = none. */
   objection_contact: string;
   set_by: string;
-}
-
-/**
- * The signed string of a ban (v3, 3299) — **word for word as in
- * `signaling-server/server.js` POST /space-ban**. The end goes in as sent
- * ('' = open-ended), the contact URI-encoded.
- */
-export function spaceBanSetCanonical(callerId: string, input: SetSpaceBanInput, timestamp: number): string {
-  const out = houseServerSync<string | null>('spaceBanSetCanonical', { callerId: houseText(callerId), input: houseText(input), timestamp: houseText(timestamp) });
-  // `null`: encodeURIComponent threw on the contact (a lone surrogate).
-  if (out === null) throw new URIError('URI malformed');
-  return out;
 }
 
 /**
@@ -145,35 +122,6 @@ export async function setSpaceBan(
   // 5202av: the core's rule (`banRefusesSelf`, `few_rules.rs`).
   if (houseRoles<boolean>('banRefusesSelf', { target: houseText(input.device_id), callerId: houseText(auth.callerId) })) return Promise.resolve({ error: 'failed' });
   return houseServer('setSpaceBan', { ...banArgs(auth), input: houseText(input) }, banRules(auth));
-}
-
-/**
- * Live bans of a house (founder view). Signed query (246b); the server gives
- * the list to the founder only (1286). 3299: lifted bans are deleted, so
- * `includeRevoked` changes nothing any more.
- *
- * 2945: `null` heißt „nicht abrufbar" (Netz, Signatur, Server-Absage, kaputte
- * Antwort) — und ist damit etwas anderes als `[]` „es gibt keine". Vorher kam
- * bei jedem Fehler `[]` zurück, und eine Liste wäre als „keine Sperren"
- * erschienen, obwohl sie nur nicht geladen werden konnte.
- */
-export async function listSpaceBansForSpace(
-  spaceId: string,
-  auth: SpaceBanAuth,
-  opts: { includeRevoked?: boolean } = {},
-): Promise<SpaceBan[] | null> {
-  return houseServer('listSpaceBansForSpace', { ...banArgs(auth), spaceId: houseText(spaceId), opts: houseText(opts) }, banRules(auth));
-}
-
-/**
- * Aktive Banns für die eigene Aregoland-ID — sowohl direkt verknüpft als auch
- * über den EUDI-Hash gespiegelt. Wird in der „Aktive Sperren"-Sektion in den
- * Einstellungen gerendert (Card 2.4.32). Signierte Abfrage (246b): die
- * Einträge bekommt nur der Betroffene selbst (callerId == deviceId), ohne
- * `id` und `set_by` (1286). `null` = nicht abrufbar, nicht „keine" (2945).
- */
-export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBanForAffected[] | null> {
-  return houseServer('listSpaceBansForUser', { ...banArgs(auth), deviceId: houseText(deviceId) }, banRules(auth));
 }
 
 /**

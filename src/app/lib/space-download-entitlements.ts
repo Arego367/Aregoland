@@ -218,11 +218,6 @@ export function loadDownloadEntryKey(spaceId: string, entryId: string, keyId?: s
   return folderKey(ask('loadDownloadEntryKey', { spaceId: T(spaceId), entryId: T(entryId), keyId: T(keyId) }));
 }
 
-/** The entries of this house with key material here — key, ledger or held entitlement. */
-export function listDownloadEntryIdsWithLocalMaterial(spaceId: string): string[] {
-  return ask('listDownloadEntryIdsWithLocalMaterial', { spaceId: T(spaceId) });
-}
-
 /** On removing an entry: its key, its ledger and what is held go with it. */
 export function forgetDownloadEntry(spaceId: string, entryId: string): void {
   act('forgetDownloadEntry', { spaceId: T(spaceId), entryId: T(entryId) });
@@ -267,15 +262,6 @@ export function listDownloadGrants(spaceId: string, entryId: string): LedgerEntr
 /** Every entitlement MY account holds in this house. */
 export function listHeldEntitlements(spaceId: string): SpaceDownloadEntitlement[] {
   return ask('listHeldEntitlements', { spaceId: T(spaceId) });
-}
-
-/** The held entitlement for one entry (with `keyId`: only of THAT generation), or `null`. */
-export function loadHeldEntitlement(
-  spaceId: string,
-  entryId: string,
-  keyId?: string | null,
-): SpaceDownloadEntitlement | null {
-  return ask('loadHeldEntitlement', { spaceId: T(spaceId), entryId: T(entryId), keyId: T(keyId) });
 }
 
 /**

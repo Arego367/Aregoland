@@ -56,9 +56,6 @@ export const askHouseProofs = <T>(q: Record<string, unknown>): T => queryCard<T>
 /** A value as the core reads it: JSON text (`undefined` = absent). */
 export const houseProofText = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v) ?? null);
 
-/** Feldname des Nachweises IM Datensatz — aus der kanonischen Form ausgenommen. */
-export const WRITE_PROOF_FIELD = "writeProof";
-
 /**
  * Selbst-tragender Nachweis über GENAU einen Datensatz des Wolke-Index. Reist als
  * Feld `writeProof` im Datensatz mit (Push wie Schnappschuss) und bleibt dort
@@ -142,31 +139,6 @@ export async function createSpaceIndexWriteProof(args: {
   };
 }
 
-/**
- * Empfänger-Prüfung: Form, Bindung an Haus/Art/Id des Datensatzes, die
- * Zukunfts-Grenze am `updatedAt` und die volle Konto-Schlüssel-Kette über den
- * GANZEN Datensatz. Sagt NUR, dass `signer_id` genau diesen Datensatz so
- * ausgestellt hat — ob dieses Gerät dort schreiben DARF, entscheidet der Aufrufer
- * mit seiner eigenen Rechte-Lage (`mayDeviceWriteIndexRecord`).
- */
-export async function verifySpaceIndexWriteProof(
-  record: SpaceIndexRecord | null | undefined,
-  expected: {
-    spaceId: string;
-    kind: SpaceIndexKind;
-    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
-    now?: number;
-  },
-): Promise<SpaceIndexWriteProof | null> {
-  if (!cardsReady()) await whenCards();
-  const rec = record as (SpaceIndexRecord & { writeProof?: SpaceIndexWriteProof }) | null | undefined;
-  const now = typeof expected.now === "number" ? expected.now : Date.now();
-  const held = askHouseProofs<string | null>({
-    q: 'verifyWrite', record: houseProofText(rec), spaceId: expected.spaceId, kind: expected.kind, now,
-  });
-  return held === null ? null : (rec as { writeProof: SpaceIndexWriteProof }).writeProof;
-}
-
 // ── Creation proof (3005c) ───────────────────────────────────────────────────
 //
 // The write proof names the LAST writer, never the creator: a file W1 made and
@@ -187,9 +159,6 @@ export async function verifySpaceIndexWriteProof(
 // No storage key in the proof: every new version / restore rewrites the file's
 // `storageKey` (by any writer), so binding it would break the proof on the first
 // new version. The client-minted record id already pins it to one record.
-
-/** Field of the creation proof IN the record. */
-export const CREATE_PROOF_FIELD = "createProof";
 
 // The record kinds whose creator signs a creation proof of their own (folder,
 // file, download) and the cut-off before which a record may lack one
@@ -258,19 +227,3 @@ export async function createSpaceIndexCreateProof(args: {
   };
 }
 
-/**
- * Does the record's `createProof` show that its claimed creator really created
- * it? For folder/file/download: a proof over exactly this record (kind, id,
- * `createdAt`). For a file version: the proof of its FILE (an archived version
- * keeps the file's creator, whoever uploaded the newer content — `space-cloud-api`
- * copies the file's proof into it); its own `createdAt` is the content time and
- * not compared. The chain is checked against the CLAIMED creator, so a proof
- * copied from another record or person never fits.
- */
-export async function verifySpaceIndexCreateProof(
-  record: SpaceIndexRecord | null | undefined,
-  expected: { spaceId: string; kind: SpaceIndexKind },
-): Promise<boolean> {
-  if (!cardsReady()) await whenCards();
-  return askHouseProofs<boolean>({ q: 'verifyCreate', record: houseProofText(record), spaceId: expected.spaceId, kind: expected.kind });
-}

@@ -24,10 +24,6 @@ import {
   computePayStatusFromExpiry,
   graceDaysRemaining as graceDaysFromExpiry,
   deleteDaysRemaining as deleteDaysFromExpiry,
-  extendPaidUntil,
-  isPayInGrace,
-  isPayRestricted,
-  isPayUnrestricted,
   makeTrialPaidUntil,
   type PayStatus,
 } from "@/app/lib/pay-status";
@@ -81,34 +77,6 @@ export function spaceDeleteDaysRemaining(
   now: number = Date.now(),
 ): number {
   return deleteDaysFromExpiry(state.paidUntil, now);
-}
-
-/** Banner für den Gründer? Karenz-Status zeigt die Aufforderung an. */
-export function spaceShowsGraceBanner(state: Pick<SpacePayState, "payStatus" | "paidUntil">): boolean {
-  return isPayInGrace(effectiveSpacePayStatus(state));
-}
-
-/** Mitglieder sehen Sperr-Overlay sobald der Raum gesperrt oder vor Löschung ist. */
-export function spaceShowsSuspendedOverlay(state: Pick<SpacePayState, "payStatus" | "paidUntil">): boolean {
-  return isPayRestricted(effectiveSpacePayStatus(state));
-}
-
-/** True wenn Schreib-Operationen erlaubt sind (Posten, Anrufen, Mitglied-Einladen). */
-export function spaceWritesAllowed(state: Pick<SpacePayState, "payStatus" | "paidUntil">): boolean {
-  const status = effectiveSpacePayStatus(state);
-  return isPayUnrestricted(status) || isPayInGrace(status);
-}
-
-/**
- * Lokal-Update nach erfolgreichem Top-Up: paidUntil 30 Tage weiter, Status active.
- * Server-Persistenz läuft über `paySpaceSubscription` in `lib/spaces-api.ts`.
- */
-export function applyTopUpToSpacePayState(state: SpacePayState, now: number = Date.now()): SpacePayState {
-  return {
-    paidUntil: extendPaidUntil(state.paidUntil, now),
-    autoRenew: state.autoRenew,
-    payStatus: "active",
-  };
 }
 
 /**

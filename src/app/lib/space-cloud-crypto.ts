@@ -55,8 +55,6 @@ import {
   type CachedEpochSecret,
 } from '@/app/lib/mls/cloud-exporter-cache';
 import {
-  SPACE_NAME_FOLDER_ID,
-  decryptNameWithFolderKey,
   generateFolderKey,
   decryptFileWithFolderKey,
   type FolderKey,
@@ -268,137 +266,8 @@ export function plaintextSizeFromEncrypted(encryptedSize: number): number {
   return queryCardOr<number, number>(CoreCard.Cloud, { houseCrypto: { q: 'plainSize', size: encryptedSize } }, encryptedSize);
 }
 
-// 366e — Haus-Wolke-Namen-Verschlüsselung (Grundsatz „Server sieht nur
-// Ciphertext"). Datei-/Ordner-Namen werden mit demselben Per-Epoch-MLS-
-// Schlüssel wie der Inhalt verschlüsselt. Die Epoch wird im String mitgeführt
-// (Ordner haben keine `mls_epoch`-Spalte), sodass der Lesepfad den richtigen
-// Schlüssel ableiten kann.
-//
-// Format: `enc:sn1:` + <epoch> + `:` + base64( IV(12) || ciphertext+GCM-Tag ).
-//
-// 418m — Kleine Räume (unter der MLS-Schwelle, kein Group-State) haben keinen
-// Epoch-Schlüssel. Statt des früheren Klartext-Fallbacks nutzen sie jetzt den
-// Space-Namens-Schlüssel (`SPACE_NAME_FOLDER_ID`, ein Ordner-Schlüssel in der
-// 418f-Infrastruktur), Format `enc:fn1:<keyId>:<base64>`. Damit sieht der Server
-// auch in kleinen Räumen keine Namen mehr — das letzte Klartext-Loch der Wolke.
-// Echter Klartext bleibt nur noch für Alt-Daten ohne Präfix. Der Schlüssel wird
-// vom Gründer über die Haus-Sync verteilt (`ensureSpaceNameKey`, Aufrufer-Seite);
-// ist er beim Verschlüsseln nicht da, wirft `encryptSpaceCloudName` einen
-// Fehler (`space_cloud_crypto_no_name_key`, fail-closed) — sollte nie feuern,
-// weil der Aufrufer vorher `ensureSpaceNameKey` abwartet.
-// 2957 D2: The bound name forms `enc:sn2:` / `enc:fn2:` — same layout as
-// `enc:sn1:` / `enc:fn1:`, but the AES-GCM additional data carries
-// `bindingAad` (space, folder, record id). A name copied onto another record no
-// longer opens. New names are written this way; sn1/fn1 names keep decrypting
-// without AAD. 3835dp: reading and writing the forms is the core's.
-
-function b64Encode(bytes: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-  return btoa(s);
-}
-
-function b64Decode(s: string): Uint8Array {
-  const bin = atob(s);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-export function isEncryptedSpaceCloudName(stored: string): boolean {
-  // While the cards module loads, a name counts as sealed: no ciphertext is shown as a name.
-  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseCrypto: { q: 'isEncryptedName', stored: J(stored) } }, true);
-}
-
-export async function encryptSpaceCloudName(spaceId: string, name: string, bind: SpaceCloudBinding): Promise<string> {
-  await ready();
-  const registrationId = await getMlsRegistrationId(spaceId);
-  const rec = await loadMlsGroupRecord(spaceId, registrationId);
-  if (!rec) {
-    // 418m: Kleiner Raum ohne MLS → Space-Namens-Schlüssel (fn1). Der Aufrufer
-    // (`ensureSpaceNameKey`) hat ihn vorher erzeugt + verteilt; ist er trotzdem
-    // nicht da, wird geworfen (fail-closed) — nie still einen Klartext-Namen
-    // zum Server schicken (660j-Härtung, ersetzt den alten Klartext-Fallback).
-    const nameKey = await loadLatestFolderKey(spaceId, SPACE_NAME_FOLDER_ID);
-    if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
-    // 2957 D2: bound form `enc:fn2:<keyId>:` (the key id travels as in fn1).
-    if (!nameKeyIdUsable(nameKey.keyId)) throw new Error('space_cloud_folder_key_id_has_colon');
-    const key = await importFolderAesKey(nameKey);
-    const sealed = await sealBound(key, new TextEncoder().encode(name) as BufferSource, bindingAad(spaceId, bind));
-    return composeName('fn2', nameKey.keyId, b64Encode(sealed));
-  }
-  const epoch = rec.epoch;
-  let cached = await loadEpochSecret(spaceId, epoch);
-  if (!cached) {
-    const refreshed = await reCacheCurrentExporterFromState(spaceId, registrationId);
-    if (!refreshed) throw new Error('space_cloud_crypto_no_exporter_cached');
-    cached = refreshed;
-  }
-  const key = await deriveAesKey(
-    base64ToBytes(cached.exporterSecretBase64), spaceId, epoch, cached.ciphersuiteName,
-  );
-  // 2957 D2: bound form `enc:sn2:<epoch>:`.
-  const sealed = await sealBound(key, new TextEncoder().encode(name) as BufferSource, bindingAad(spaceId, bind));
-  return composeName('sn2', String(epoch), b64Encode(sealed));
-}
-
-export async function decryptSpaceCloudName(spaceId: string, stored: string, bind: SpaceCloudBinding): Promise<string> {
-  await ready();
-  const parsed = parseStoredName(stored);
-  if (parsed.form === 'error') throw new Error(parsed.error);
-  if (parsed.form === 'fn2') {
-    // 2957 D2: bound small-room name.
-    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, parsed.keyId);
-    if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
-    const raw = b64Decode(parsed.payload);
-    if (!sealedNameOk(raw.length)) throw new Error('space_cloud_crypto_name_too_small');
-    const key = await importFolderAesKey(nameKey);
-    return new TextDecoder().decode(await openSealed(key, raw, bindingAad(spaceId, bind)));
-  }
-  if (parsed.form === 'fn1') {
-    // 418m: kleiner Raum, Name mit dem Space-Namens-Schlüssel verschlüsselt.
-    const nameKey = await loadFolderKey(spaceId, SPACE_NAME_FOLDER_ID, parsed.keyId);
-    if (!nameKey) throw new Error('space_cloud_crypto_no_name_key');
-    return decryptNameWithFolderKey(nameKey, stored);
-  }
-  if (parsed.form === 'plain') return stored; // Klartext-Fallback / Alt-Daten
-  const raw = b64Decode(parsed.payload);
-  if (!sealedNameOk(raw.length)) throw new Error('space_cloud_crypto_name_too_small');
-  const cached = await loadEpochSecret(spaceId, parsed.epoch);
-  if (!cached) throw new Error('space_cloud_crypto_no_exporter_for_epoch');
-  const key = await deriveAesKey(
-    base64ToBytes(cached.exporterSecretBase64), spaceId, parsed.epoch, cached.ciphersuiteName,
-  );
-  const ptBuf = await openSealed(key, raw, parsed.form === 'sn2' ? bindingAad(spaceId, bind) : null);
-  return new TextDecoder().decode(ptBuf);
-}
-
-/** 5201f: a sealed name holds at least the IV and the GCM tag (the core's). */
-function sealedNameOk(length: number): boolean {
-  return ask<boolean>({ q: 'sealedNameOk', length });
-}
-
-/** 3835dp: what a stored name is — its form and the parts its reader needs. */
-type StoredName =
-  | { form: 'fn2'; keyId: string; payload: string }
-  | { form: 'fn1'; keyId: string }
-  | { form: 'sn2' | 'sn1'; epoch: number; payload: string }
-  | { form: 'plain' }
-  | { form: 'error'; error: string };
-
-function parseStoredName(stored: string): StoredName {
-  return JSON.parse(ask<string>({ q: 'parseName', stored: J(stored) })) as StoredName;
-}
-
-/** 3835dp: a bound stored name, `enc:fn2:<keyId>:` or `enc:sn2:<epoch>:` before the payload. */
-function composeName(form: 'fn2' | 'sn2', id: string, payload: string): string {
-  return JSON.parse(ask<string>({ q: 'composeName', form, id: J(id), payload: J(payload) })) as string;
-}
-
-/** 3835dp: a key id travels in a name only without a colon. */
-function nameKeyIdUsable(keyId: string): boolean {
-  return ask<boolean>({ q: 'nameKeyIdUsable', keyId: J(keyId) });
-}
+// File and folder names are not sealed here: they live in the house cloud index
+// and travel only over member-to-member channels, see `space-cloud-folder-key-sync.ts`.
 
 // Selbstheilung: Wenn der Exporter-Cache leer ist (IDB-Reset o. ä.) versucht
 // dieser Pfad, das Secret aus dem aktuellen Group-State zu rekonstruieren.

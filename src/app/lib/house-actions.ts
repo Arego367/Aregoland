@@ -113,45 +113,6 @@ async function inviteFetch(text: string): Promise<{ status: number; text: string
 // Code abgeleiteten Schlüssel sealen kann. 4009v: the charset and the drawing
 // are the core's (`invite_actions.rs`); the web gives the random bytes.
 
-export function generateInviteCode(): string {
-  return houseServerSync<string>('generateInviteCode', {}, { random: randomHex });
-}
-
-/**
- * 1133i — der Vor-Ort-QR eines Kinder-Hauses.
- *
- * In ein Haus, dessen oberste Stufe unter FSK 16 liegt, kommt man nur über einen
- * QR, den Gründer oder Admin in Person zeigt. Sechs Zeichen kann man vorlesen,
- * abtippen und in einen Link legen — genau das darf bei einem Haus voller Kinder
- * unter 16 nicht sein. An seine Stelle tritt ein langes Zufallswort: dasselbe
- * Alphabet (der Server hebt beim Nachschlagen auf Großschreibung an, und der
- * Code bleibt der Schlüssel zum Entsiegeln der Namen), aber 26 Zeichen aus 32
- * ≈ 130 Bit. Abtippen wird niemand.
- *
- * Der Riegel selbst steht im Server (`spaceNeedsQrInvite`), nicht hier — diese
- * Seite entscheidet nur, was sie anbietet.
- */
-export function generateQrInviteToken(): string {
-  return houseServerSync<string>('generateQrInviteToken', {}, { random: randomHex });
-}
-
-/**
- * 1133i — Braucht dieses Haus den Vor-Ort-QR statt des Kurzcodes?
- *
- * Maßgeblich ist die OBERSTE Stufe der Menge: ein Haus `{0,6,12}` ist ein reines
- * Kinder-Haus, in das seit 1133h ohnehin kein Erwachsener hineinkommt. Steht 16
- * oder 18 in der Menge, hat das Haus erwachsene Mitglieder und bleibt beim
- * Kurzcode.
- *
- * Das ist nur die Vorab-Vermutung fürs Anzeigen. Kennt dieses Gerät die Menge
- * noch nicht, steht in `spaceFskLevels` die nach oben offene Ersatzmenge und die
- * Vermutung fällt auf „normales Haus" — dann korrigiert der Server mit
- * `qr_only`, und `issueHouseInvite` stellt den QR trotzdem aus.
- */
-export function spaceNeedsQrInvite(space: Pick<Space, "fsk" | "fskLevels">): boolean {
-  return houseServerSync<boolean>('spaceNeedsQrInvite', { space: houseText({ fsk: space.fsk, fskLevels: space.fskLevels }) });
-}
-
 /**
  * What issuing a code ended in. `sign`: the owner's signature was not given
  * (a cancelled fingerprint is not a dead network, 1173); `offline`: the

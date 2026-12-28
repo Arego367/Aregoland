@@ -51,18 +51,9 @@ export function subscribeAbsenceChanged(handler: () => void): () => void {
 // 4026: the store and its rules run in the core's cards module (part
 // `absence`, `core/src/cards/day/absence.rs`); this file asks it.
 
-export function loadAbsenceStatuses(): MemberAbsenceStatus[] {
-  return askDay("absence", "load", {});
-}
-
 /** The absence with this id, if one is stored. */
 export function findAbsenceStatus(id: string): MemberAbsenceStatus | undefined {
   return askDay("absence", "find", { id });
-}
-
-/** Lay the whole list; `false` = the store refused it (nothing changed). */
-export function writeAbsenceStatuses(statuses: MemberAbsenceStatus[]): boolean {
-  return actDay("absence", "save", { statuses });
 }
 
 /** One record in by id (a record with that id is replaced); `false` = the store refused it. */

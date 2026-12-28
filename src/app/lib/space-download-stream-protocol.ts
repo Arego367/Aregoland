@@ -17,17 +17,6 @@ export const STREAM_RANGE_MESSAGE = 'aregoland-regal-range';
 /** So lange wartet der Worker auf die Seite, bevor er aufgibt. */
 export const STREAM_ANSWER_TIMEOUT_MS = 15_000;
 
-/** Frage des Workers: entweder der Kopf einer Anfrage oder das nächste Häppchen. */
-export interface StreamAsk {
-  type: typeof STREAM_RANGE_MESSAGE;
-  token: string;
-  /** true = Kopf-Anfrage (mit `rangeHeader`), sonst Folge-Häppchen (`start`/`end`). */
-  head?: boolean;
-  rangeHeader?: string | null;
-  start?: number;
-  end?: number;
-}
-
 /** Antwort der Seite auf eine Kopf-Anfrage. */
 export interface StreamHeadAnswer {
   ok: true;

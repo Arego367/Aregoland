@@ -45,11 +45,6 @@ import { evaluateRoomCloudAccess, markFileDeleted, RoomCloudAccessDeniedError, s
 import { relayUploadViaBridge, relayDownloadViaBridge, NoBridgeOnlineError, bridgeSlotConfig } from '@/app/lib/space-cloud-relay';
 import { decryptSpaceFileBlob } from '@/app/lib/space-cloud-crypto';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
-import {
-  isTauri,
-  parseBridgeUrl,
-  writeBlob as tauriWriteBlob,
-} from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
 import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
 
@@ -59,7 +54,6 @@ import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/l
 // Schreibwege spiegeln den Effekt in den lokalen Index und pushen ihn an die
 // Mitglieder. Bis A6 (Server-Abbau) laufen die Server-Aufrufe parallel weiter.
 import {
-  readSpaceRecords,
   readSpaceRecord,
   spaceChainFolderId,
   saveAndBroadcastSpaceRecord,
@@ -160,11 +154,6 @@ export interface SpaceFileVersionsResponse {
   current: SpaceCloudFile;
   versions: SpaceCloudFileVersion[];
   retention: { mode: SpaceRetentionMode; value: number | null; source: 'file' | 'default' };
-}
-
-export interface SpaceCloudSettings {
-  default_retention_mode: SpaceRetentionMode;
-  default_retention_value: number | null;
 }
 
 export interface SpaceVersionUploadUrlResponse {
@@ -321,11 +310,6 @@ function chainOf(spaceId: string, folderId: string, desktopShell: boolean): Spac
 /** A chain just set: positions from the input order, the non-secret config. */
 function chainResult(spaceId: string, folderId: string, bound: Array<{ provider: string; config?: Record<string, unknown> }>, desktopShell: boolean): SpaceFolderProviderChainResponse {
   return J2(ask<string>({ q: 'chainResult', spaceId, folderId, bound: J(bound), desktopShell }));
-}
-
-/** The house's default retention (all versions when none was set). */
-function settingsOf(spaceId: string): SpaceCloudSettings {
-  return J2(ask<string>({ q: 'settings', spaceId }));
 }
 
 /** A file's current state, its versions newest first and the retention it follows; null when unknown. */
@@ -752,22 +736,6 @@ export async function setSpaceFileTags(
 // normaler Haus-Index-Record (kind 'fileDeleteRequest'): er wandert P2P über die
 // Haus-Sync (space_sync_enc) wie Ordner/Dateien, mergt per LWW und überlebt
 // Offline-Phasen lokal. Kein Byte und kein Index läuft über den Server.
-
-/** Index-Record → API-Form (für die bestehende UI in SpaceCloudTab). */
-function deleteRequestIndexToApi(r: SpaceIndexFileDeleteRequestRecord): SpaceCloudFileDeleteRequest {
-  return {
-    id: r.id,
-    space_file_id: r.spaceFileId,
-    owner_space_id: r.spaceId,
-    requested_by_device_id: r.requestedByDeviceId,
-    reason: r.reason,
-    status: r.status,
-    decided_by_device_id: r.decidedByDeviceId,
-    decided_at: r.decidedAt,
-    decided_reason: r.decidedReason,
-    created_at: r.createdAt,
-  };
-}
 
 /**
  * 548f: Ein Mitglied stellt einen Lösch-Antrag ans Absender-Haus (DSGVO). Der
@@ -1339,38 +1307,6 @@ export async function emptySpaceTrash(
 }
 
 // ── 1243: Versionierung Haus-Wolke (Card 10.17) ─────────────────────────────
-
-export async function getSpaceCloudSettings(
-  actor: string,
-  spaceId: string,
-): Promise<SpaceCloudSettings> {
-  await ready();
-  // 524a A6a: index-only (Singleton-Record id = spaceId). Ohne lokalen Record
-  // gilt der Default „alles behalten"; der Record entsteht beim ersten Setzen.
-  return settingsOf(spaceId);
-}
-
-export async function setSpaceCloudSettings(
-  signingKey: SigningKey,
-  actor: string,
-  spaceId: string,
-  mode: SpaceRetentionMode,
-  value: number | null,
-): Promise<SpaceCloudSettings> {
-  await ready();
-  // 524a A6a: kein Server-PUT mehr — Einstellungen nur lokal in den Haus-Wolke-
-  // Index spiegeln + an die Mitglieder pushen (Haus-Sync, A5).
-  const settings = {
-    default_retention_mode: mode,
-    default_retention_value: value,
-  };
-  saveAndBroadcastSpaceRecord('settings', stampSpaceIndex({
-    spaceId, id: spaceId, updatedAt: '',
-    defaultRetentionMode: settings.default_retention_mode,
-    defaultRetentionValue: settings.default_retention_value,
-  }));
-  return settings;
-}
 
 export async function getSpaceFileVersions(
   signingKey: SigningKey,

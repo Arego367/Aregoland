@@ -52,13 +52,7 @@ function wire(args: Record<string, unknown>): Record<string, string | undefined>
 // ── CRUD ────────────────────────────────────────────────────────────────────
 
 export function loadTemplatesForSpace(spaceId: string): RoomTaskTemplate[] {
-  // Through the same door `saveTemplates` writes through (P16 shelf).
   return houseRoles<RoomTaskTemplate[]>('loadTemplatesForSpace', wire({ spaceId }));
-}
-
-export function saveTemplates(spaceId: string, templates: RoomTaskTemplate[]): void {
-  houseRolesAct<void>('saveTemplates', wire({ spaceId, templates }));
-  notifyTemplatesChanged(spaceId);
 }
 
 export function getTemplate(spaceId: string, templateId: string): RoomTaskTemplate | undefined {

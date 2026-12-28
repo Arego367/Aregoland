@@ -61,18 +61,6 @@ import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/hous
 // core's (`member_records.rs`); 5202h dropped the unused copies here.
 
 /**
- * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben.
- *
- * Ein Haus trägt immer die `AL-H-`-Form; die Personen-Form bleibt zugelassen,
- * damit die beiden Prüfungen nicht auseinanderlaufen. Die Form selbst steht
- * seit 1187f an EINER Stelle ({@link normalizeAlId} in `auth/identity.ts`) —
- * dieselbe Prüfung greift für das geteilte Kontakt-Profil.
- */
-export function normalizeSpaceAlId(raw: unknown): string | null {
-  return houseRoles("normalizeSpaceAlId", { raw: T(raw) });
-}
-
-/**
  * Vom GRÜNDER unterschriebene Aussage „Haus S trägt die Kennung AL-H-…".
  * Selbst-tragend: jeder Empfänger prüft sie eigenständig gegen den ihm lokal
  * bekannten `founderId`.
@@ -90,21 +78,6 @@ export interface SpaceAlIdGrant {
   founder_account_key_jwk: JsonWebKey;
   founder_account_key_cert: string;
   account_signature: string;
-}
-
-/**
- * Kanonischer Signier-String. Eigenes Präfix (`space-al-id`) — verschieden von
- * allen anderen Nachweisen derselben Kette (`space-role-grant`,
- * `space-founder-transfer`, `space-role-delegation`, `space-role-matrix`,
- * `space-room-rights`, `space-death`), damit keine echte Unterschrift aus einem
- * anderen Verfahren als Kennungs-Nachweis umgedeutet werden kann
- * (Cross-Protocol-Schutz). Die Kennung steht als LETZTES Feld, alle davor haben
- * ein festes Format (IDs, Zahl) — es gibt also keine verschiebbare Feld-Grenze.
- */
-export function spaceAlIdCanonical(
-  g: Pick<SpaceAlIdGrant, "space_id" | "founder_id" | "issued_at" | "al_id">,
-): string {
-  return houseRoles("spaceAlIdCanonical", { g: T(g) });
 }
 
 /**
@@ -130,23 +103,6 @@ export async function createSpaceAlIdGrant(args: {
   allowTouch?: boolean;
 }): Promise<SpaceAlIdGrant | null> {
   return houseRolesAsync("createSpaceAlIdGrant", { args: T(args) }, roleRules);
-}
-
-/**
- * Empfänger-Prüfung gegen das ERWARTETE Haus und den lokal vertrauten Gründer.
- * `expected.founderId` ist immer der Gründer aus dem eigenen Haus-Stand — nie
- * einer, der mit dem Nachweis mitreist. Ein leerer/fehlender erwarteter Gründer
- * lässt die Prüfung fail-closed durchfallen (wir kennen das Haus nicht).
- *
- * Eine Kennung ist unveränderlich, ein Tausch ist ein NEUERER Nachweis (LWW
- * über `issued_at`). 2943: ein EINGEHENDER Nachweis hat dennoch ein Höchstalter
- * (`SPACE_AL_ID_GRANT_MAX_AGE_MS` of the core, `member_records.rs`: 180 days) — gegen das Weiterreichen alter Nachweise.
- */
-export async function verifySpaceAlIdGrant(
-  grant: SpaceAlIdGrant | null | undefined,
-  expected: { spaceId: string; founderId: string | undefined; now?: number },
-): Promise<boolean> {
-  return houseRolesAsync("verifySpaceAlIdGrant", { grant: T(grant), expected: T(expected) }, roleRules);
 }
 
 /**

@@ -152,7 +152,7 @@ export class BoundContentUnreachableError extends Error {
  *
  * Es ist die eine harte Grenze, die nach dem Umbau übrig bleibt: ohne
  * Service Worker gibt es keinen Bereichs-Server, also muss der Inhalt als EIN
- * Blob zusammengesetzt werden — und ein Blob ab {@link BLOB_VIEW_MAX_BYTES} ist
+ * Blob zusammengesetzt werden — und ein Blob ab der Grenze des Kerns ist
  * nicht mehr lesbar, samt jedem Ausschnitt daraus (gemessen). Früher lief die
  * App in genau diese Wand und starb dabei ohne Fehler. Jetzt steht es VORHER da,
  * mit Grund und mit dem, was hilft.
@@ -166,14 +166,6 @@ export class ContentTooLargeError extends Error {
     this.name = 'ContentTooLargeError';
   }
 }
-
-/**
- * Die gemessene Grenze eines Blobs: ab hier lässt er sich nicht mehr lesen —
- * auch ein 8-MB-Ausschnitt daraus nicht (`NotReadableError`). Keine Zahl von
- * uns, sondern eine feste Grenze des Browsers; ein größeres Gerät hebt sie
- * nicht auf. Sie ist aber nur die ZWEITE Wand.
- */
-export const BLOB_VIEW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
  * Die ERSTE Wand, und die eigentliche: der Blob-Weg braucht die Datei am Stück
@@ -200,19 +192,6 @@ export const BLOB_VIEW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
  * stiller Tod — genau das ist der Sinn der ganzen Sache (**P14**).
  */
 // const BLOB_VIEW_UNKNOWN_MAX_BYTES = 1 GiB — on the core since 4015f.
-
-/**
- * Was DIESES Gerät auf dem Blob-Weg noch anzeigen kann. Fragt den Speicher des
- * Geräts (`navigator.deviceMemory`, gerundete GB — genau die Browser, die den
- * Weg überhaupt noch nehmen, melden ihn) und rechnet den gemessenen Aufschlag
- * heraus. Die feste Browser-Wand bleibt die Obergrenze.
- *
- * Exportiert, damit die Oberfläche dieselbe Zahl nennen kann, gegen die geprüft
- * wurde — eine Meldung mit einer anderen Zahl wäre schlimmer als keine.
- */
-export function blobViewLimitBytes(): number {
-  return houseRoles('blobViewLimitBytes', { deviceMemory: T(deviceMemory()) });
-}
 
 /** Warum ein Inhalt nicht auf dem Gerät bleiben konnte (1215c). */
 export interface StoreIssue {

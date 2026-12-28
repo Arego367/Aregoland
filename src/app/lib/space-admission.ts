@@ -59,8 +59,3 @@ export async function spaceAdmissionTicket(spaceId: string, nowMs: number = Date
   try { return await ask; } finally { pending.delete(spaceId); }
 }
 
-/** Test runs only: forget every held ticket. */
-export function forgetSpaceAdmissionTickets(): void {
-  cache.clear();
-  pending.clear();
-}

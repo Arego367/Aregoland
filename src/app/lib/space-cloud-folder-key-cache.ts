@@ -279,17 +279,6 @@ export async function loadLatestFolderKeyGenerationsForSpace(spaceId: string): P
   return out;
 }
 
-/** 418n — Enumeriert die JÜNGSTE Schlüssel-Generation JEDES Ordners eines Raums.
- *  Map `folderId → jüngster FolderKey`. Grundlage der Nachverteilung an ein neu
- *  beigetretenes Mitglied (`redistributeFolderKeysToMember`): der Annehmende
- *  reicht dem Neuen die geltenden raum-weiten Ordner-Schlüssel nach, damit er
- *  bereits abgelegte verschlüsselte Dateien (und Namen, 418m) lesen kann. */
-export async function loadLatestFolderKeysForSpace(spaceId: string): Promise<Map<string, FolderKey>> {
-  const out = new Map<string, FolderKey>();
-  for (const [folderId, g] of await loadLatestFolderKeyGenerationsForSpace(spaceId)) out.set(folderId, g.folderKey);
-  return out;
-}
-
 /**
  * 1197t: ALLE Schlüssel-Generationen eines Hauses vom Gerät nehmen. Gehört zum
  * Räumen nach einem Rauswurf (`space-purge.ts`, Card 6.98) — und ist dort der

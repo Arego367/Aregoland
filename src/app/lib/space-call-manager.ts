@@ -104,13 +104,6 @@ const SFU_TOKEN_TIMEOUT_MS = 10_000;
 const SFU_RETRY_PAUSES_MS = [1_000, 3_000];
 const SFU_RETRY_WITHIN_MS = 20_000;
 
-/**
- * 3005j: how long a sealed SDP/ICE waits for the key that opens it. A rejoin's
- * offer and the rotated key land in the same second; a minute is far past any
- * real delay, and a signal no key opens is dropped at the next flush after it.
- */
-export const SEALED_SIGNAL_MAX_AGE_MS = 60_000;
-
 // ── The manager's own decisions beside the machine (4014f) ──
 //
 // They run in the core (`core/src/cards/house/call_signals.rs`, part `roles`):
@@ -751,7 +744,7 @@ export class SpaceCallManager {
   // versucht. Begrenzt, damit ein dauerhaft fehlender Key nicht unbegrenzt wächst.
   // 3005j: also when the key we hold does not open it — see `resolveIncoming`.
   // Each entry carries its arrival time; a flush drops what is older than
-  // `SEALED_SIGNAL_MAX_AGE_MS`, so a signal no key will ever open dies there.
+  // the core's `SEALED_SIGNAL_MAX_AGE_MS`, so a signal no key will ever open dies there.
   private pendingSealedSignals: { msg: any; at: number }[] = [];
   /** 5019: senders whose missing key was already named in the diagnostics. */
   private keyWaitLogged = new Set<string>();
@@ -1750,7 +1743,7 @@ export class SpaceCallManager {
   private async newLiveKit(): Promise<LiveKitManager> {
     // Die SFU-Bibliothek wird erst hier geholt statt beim App-Start: sie ist
     // das groesste Fremd-Paket der App und wird nur gebraucht, wenn ein
-    // Gruppen-Anruf ueber die Schwelle waechst (DEFAULT_SFU_THRESHOLD). Der
+    // Gruppen-Anruf ueber die Schwelle waechst (im Kern). Der
     // Normal-Anruf laeuft im Mesh und fasst sie nie an.
     const { LiveKitManager } = await import('@/app/lib/livekit-manager');
     let made: LiveKitManager | null = null;

@@ -63,17 +63,6 @@ const J = (v: unknown): string | null => (v === undefined ? null : JSON.stringif
 /** The house record (card 6) the bridge rules read. */
 const houseOf = (spaceId: string): string | null => J(loadSpaces().find((sp) => sp.id === spaceId) ?? null);
 
-/**
- * The key spaces a member may relay an upload into — the house's own objects
- * (`<prefix>/<spaceId>/<id>[...]`): cloud files and versions, task attachments,
- * download entries, images. Anything else (another house, the owner's personal
- * cloud in the same bucket, a path with `..`) is refused before any adapter call.
- * While the cards module loads, no key is taken.
- */
-export function isRelayUploadKeyForSpace(spaceId: string, storageKey: unknown): boolean {
-  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseRelay: { q: 'uploadKey', spaceId: J(spaceId), storageKey: J(storageKey) } }, false);
-}
-
 // ── Fehler ───────────────────────────────────────────────────────────────────
 
 /**

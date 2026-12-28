@@ -61,11 +61,6 @@ export function dropHouseMemberWait(key: string): void {
   waiting.delete(key);
 }
 
-/** How many messages are held — for the smoke. */
-export function houseMemberWaitCount(): number {
-  return waiting.size;
-}
-
 let running: Promise<void> | null = null;
 
 /**

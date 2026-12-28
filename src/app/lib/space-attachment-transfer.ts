@@ -37,7 +37,7 @@
  * `false`, und die Aufrufer lehnen VOR dem Speichern ab (HouseStorageMissingError).
  *
  * SELBST-SAAT (A6b-pre): Der Speicher-Schlüssel wird hier rein client-seitig
- * gemintet (`attachmentStorageKey`, kein Server-Mint) — wie das Haus-Wolke-Seeding.
+ * gemintet (kein Server-Mint) — wie das Haus-Wolke-Seeding.
  *
  * KRYPTO bleibt unangetastet: Die Anhang-E2E-Verschlüsselung (AES-GCM-256,
  * Schlüssel im Räume-Sync) liegt weiterhin in room-task-attachments.ts. Dieses
@@ -62,17 +62,6 @@ import { houseRoles, houseText } from '@/app/lib/core/house-core';
 // the cloud calls, the house store's loader and the transfers stay here.
 function aask<R>(op: string, args: Record<string, unknown>, direct?: (p: string) => boolean): R {
   return houseRoles<R>(op, Object.fromEntries(Object.entries(args).map(([k, v]) => [k, houseText(v)])), direct ? { direct: (p: string) => direct(p) } : {});
-}
-
-/** Schlüssel-Namensraum der Anhänge im Eimer — getrennt von den Wolke-Dateien. */
-export const ATTACHMENT_STORAGE_PREFIX = 'room-task-attachments';
-
-/**
- * Client-seitig gemintet (kein Server-Mint, A6b-pre-Muster). Gleiches Format wie
- * der bisherige Server-Key, damit Alt-Anhänge unverändert weiter auflösbar sind.
- */
-export function attachmentStorageKey(spaceId: string, attachmentId: string): string {
-  return aask('attachmentStorageKey', { spaceId, attachmentId });
 }
 
 // ── Per-Haus-Anhang-Speicher (Modell 2): Zeiger + nicht-geheime Kette am Space ──
@@ -179,7 +168,7 @@ export interface AttachmentUploadResult {
 
 export interface AttachmentDirectUploadArgs {
   spaceId: string;
-  /** Client-gemintet via `attachmentStorageKey`. */
+  /** Client-gemintet (kein Server-Mint). */
   storageKey: string;
   /** BEREITS verschlüsselter Anhang (AES-GCM, room-task-attachments.ts). */
   encrypted: Blob;

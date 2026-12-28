@@ -36,7 +36,7 @@
 // ganzen Empfangspfads. Wer eine echte Nachricht mit frischer `id` zurückwirft,
 // bekommt sie darum ein zweites Mal in den fremden Verlauf. Dagegen steht der
 // Replay-Riegel: wiedererkannt wird über die Signatur-Bytes, nicht über die
-// `id` (`spaceChatMessageKey` / `isSpaceChatMessageStored`).
+// `id` (`isSpaceChatMessageStored`).
 
 import { type ShareableName } from "@/app/lib/shareable-name";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -52,7 +52,7 @@ import {
   loadReceivedSenderKey,
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
-import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
+import { noteChatStorageTrimmed, noteChatStorageUnsaved } from "@/app/lib/chat-storage-state";
 import { localKey } from "@/app/lib/local-store";
 import { largeEntryKept, largeWritesSettled } from "@/app/lib/vault/local-vault";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
@@ -75,7 +75,7 @@ export interface SpaceChatMessage {
    * einer anderen Id.
    *
    * Steht nicht in `WIRE_FIELDS` und fällt damit auf BEIDEN Seiten von selbst
-   * weg — ausgehend baut `toWireForm` die Wire-Form nur aus der Liste, eingehend
+   * weg — ausgehend baut der Kern die Wire-Form nur aus der Liste, eingehend
    * nimmt `acceptIncomingWire` nur die Liste an. Das Feld ist weder von der
    * Signatur noch vom Ciphertext gedeckt, ein Wert von draußen ist also nie
    * vertrauenswürdig.
@@ -232,51 +232,6 @@ export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
   return ask("loadSpaceChatMessages", { channelId });
 }
 
-/**
- * Der ganze Verlauf aller Kanäle auf einmal — für Aufräum-Läufe, die über den
- * gesamten Bestand gehen müssen.
- *
- * Bewusst EIN Aufruf statt „Kanal-Liste holen und dann je Kanal laden": alle
- * Kanäle liegen unter EINEM Schlüssel, jedes `loadSpaceChatMessages` liest also
- * den ganzen Blob (bis ~5 MB) neu ein und zerlegt ihn. Bei zwanzig Kanälen wären
- * das einundzwanzig Zerlegungen desselben Textes beim App-Start.
- */
-export function loadAllSpaceChatMessages(): Record<string, SpaceChatMessage[]> {
-  return ask("loadAllSpaceChatMessages");
-}
-
-/**
- * Der Wiedererkennungs-Schlüssel einer Nachricht — die Antwort auf „ist das
- * dieselbe Nachricht?". Bewusst NICHT `msg.id`: die ist frei setzbar und von
- * KEINER Signatur gedeckt (`signaturePayload` deckt senderDeviceId, channelId,
- * timestamp und contentHash — die `id` kennt es nicht). Ein Nur-Lese-Mitglied
- * darf den WS-Raum betreten und sieht darum jeden Frame; es kann eine fremde,
- * ECHT signierte Nachricht mit frischer `id` zurückwerfen, und beim Empfänger
- * lief sie durch den ganzen Pfad (SeenSet blind, Autor schreibberechtigt,
- * Signatur gültig) ein zweites Mal in den Verlauf.
- *
- * Die Signatur-BYTES sind die einzige Kennung, die eine Nachricht über jeden
- * Replay hinweg behält: kopieren kann ein Weiterleiter sie, neu erzeugen nicht
- * (dafür bräuchte er den Private-Key des Autors). Derselbe Gedanke wie
- * `gossipForwardKey` (gossip.ts) — dort für die Weiterleitung, hier für den
- * Verlauf.
- *
- * Als Kennung zählt nur eine Signatur, die auch WIRKLICH GEPRÜFT wurde, also
- * `sig` UND `senderPublicKeyJwk` (genau das, was `verifySpaceChatMessage` zu
- * `valid`/`invalid` führt statt zu `unsigned`). Ein `sig` ohne Public-Key gilt
- * hier als unsigniert — sonst entstünde aus dem Riegel eine Sperre: jemand
- * schöbe eine unsignierte Nachricht mit der `sig` einer noch nicht
- * eingetroffenen echten vor und sperrte diese damit dauerhaft aus dem Verlauf
- * (sie sähe von da an wie ihr eigener Replay aus).
- *
- * Unsignierte Bestands- und WebAuthn-Nachrichten fallen auf die `id` zurück.
- * Mehr ist bei ihnen nicht zu holen — sie sind ohnehin komplett frei formbar;
- * es ist dieselbe Dämpfung, die ihnen der SeenSet schon gibt.
- */
-export function spaceChatMessageKey(msg: SpaceChatMessage): string {
-  return ask("spaceChatMessageKey", { msg });
-}
-
 // ── Abgewiesene Kopien (2912w) ──────────────────────────────────────────────
 //
 // Der SeenSet des Empfangs-Pfads ist nach `msg.id` geschlüsselt — und die ist
@@ -288,48 +243,6 @@ export function spaceChatMessageKey(msg: SpaceChatMessage): string {
 // gesehen" und fiele weg. Darum merkt sich der Pfad eine abgewiesene Kopie
 // unter Id UND Abdruck ihrer Wire-Bytes — dieselbe Kopie kostet beim
 // Re-Flood keine zweite Prüfung, jede andere mit derselben Id kommt durch.
-
-/** Was der Pfad sich merken muss — der SeenSet aus `gossip.ts`. */
-interface SeenMarks {
-  has(id: string): boolean;
-  add(id: string): void;
-}
-
-/** The marks of a rejected copy — `probe` (any copy of this id) and `exact` (this copy) — on the core. */
-function rejectedMarks(id: unknown, fingerprint?: string): { probe: string; exact: string | null } {
-  return ask("rejectedMarks", { id, fingerprint: fingerprint ?? null });
-}
-
-/** SHA-256 (hex) über die Wire-Form der Nachricht. */
-async function wireFingerprint(msg: SpaceChatMessage): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(toWireForm(msg)));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Diese Kopie (genau diese Wire-Bytes) wurde abgewiesen. */
-export async function markSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<void> {
-  try {
-    const marks = rejectedMarks(wire.id, await wireFingerprint(wire));
-    seen.add(marks.probe);
-    seen.add(marks.exact!);
-  } catch {
-    // Kein Abdruck → kein Merker. Dann kostet ein Re-Flood eine zweite Prüfung.
-  }
-}
-
-/**
- * Wurde GENAU diese Kopie schon einmal abgewiesen? Der Abdruck wird nur
- * berechnet, wenn zu dieser Id überhaupt schon eine Kopie abgewiesen wurde.
- */
-export async function wasSpaceChatWireRejected(seen: SeenMarks, wire: SpaceChatMessage): Promise<boolean> {
-  if (!seen.has(rejectedMarks(wire.id).probe)) return false;
-  try {
-    return seen.has(rejectedMarks(wire.id, await wireFingerprint(wire)).exact!);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Steht diese Nachricht schon im Verlauf des Kanals? Der Replay-Riegel für den
@@ -511,9 +424,6 @@ export function canonicalContentV1(msg: SpaceChatMessage): string {
   return ask("canonicalContentV1", { msg });
 }
 
-/** 2957 D1: Version tag inside the v2 canonical form (`sig2`). */
-export const SPACE_CHAT_SIG_VERSION = 2 as const;
-
 /**
  * 2957g: messages written from this moment on must carry `sig2`. Every client
  * signs it since 2957d (06.10.2026); the live app has carried it since
@@ -590,7 +500,7 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
   // the author id (1949: the canonical answer — a raw comparison of the
   // derived string would read a mere format difference in the author id as a
   // forged signature), then `sig` hold over the v1 form, then the second
-  // signature as `sig2Check` says (2957 D1/2957g: present it must hold over
+  // signature as the core's `sig2Check` says (2957 D1/2957g: present it must hold over
   // the v2 form; absent only before {@link SPACE_CHAT_SIG2_REQUIRED_FROM}).
   // Here the checks themselves.
   const payloadFor = async (canonical: string) => signaturePayload({
@@ -614,15 +524,6 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
   } catch {
     return "invalid";
   }
-}
-
-/**
- * What the second signature asks of a message whose `sig` holds: `verify` it,
- * `ok` — absent on a message written before the cut-over, `invalid` — absent
- * on a later one (or no readable time), or no text.
- */
-export function sig2Check(msg: SpaceChatMessage): "ok" | "verify" | "invalid" {
-  return ask("sig2Check", { msg });
 }
 
 /** True wenn die Nachricht ohne `sig` ankam (Bestands- oder WebAuthn-Absender). */
@@ -660,7 +561,7 @@ export function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
 /**
  * Die Wire-Huelle: die EINZIGEN Felder, die eine Haus-Chat-Nachricht ueber den
  * Relay tragen darf. Eine Liste fuer beide Richtungen — ausgehend baut
- * `toWireForm` die Wire-Form daraus, eingehend nimmt `acceptIncomingWire` nur
+ * der Kern die Wire-Form daraus, eingehend nimmt `acceptIncomingWire` nur
  * sie an. Zwei getrennte Listen waeren zwei Wahrheiten, die auseinanderlaufen.
  *
  * Klartext bleibt im Wire nur, was der Transport wirklich braucht:
@@ -711,11 +612,6 @@ export function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
 // The allowlist itself — `id`, `channelId`, `authorId`, `timestamp`, `text`,
 // `authorName`, `sig`, `sig2`, `senderPublicKeyJwk`, `enc`, `mls`, in this
 // order — stands in the core (`WIRE_FIELDS`, `space_chats.rs`).
-
-/** Nimmt aus einer Nachricht genau die Wire-Felder — nichts sonst. */
-export function toWireForm(msg: SpaceChatMessage): SpaceChatMessage {
-  return ask("toWireForm", { msg });
-}
 
 // Why the two budgets are what they are — the numbers themselves stand in the
 // core since 4014b (`MAX_STORED_CHARS` 64 KB, `MAX_SEALED_CHARS` 90 MB,
@@ -769,7 +665,7 @@ export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
  *
  * Drei Dinge, die verschiedene Loecher decken — eins allein waere ein Teil-Fix:
  *
- *  1. **Allowlist** (`toWireForm`): jedes unbekannte Feld faellt weg. Ohne sie
+ *  1. **Allowlist** (im Kern): jedes unbekannte Feld faellt weg. Ohne sie
  *     ueberlebt es bis in `saveSpaceChatMessage` und damit in den localStorage.
  *     Ein Peer haengt an eine FREMDE, gueltig signierte Nachricht ein Feld
  *     `junk: "<5 MB>"` und flutet sie per Gossip weiter: die Signatur bleibt

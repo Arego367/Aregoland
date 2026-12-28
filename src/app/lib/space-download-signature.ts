@@ -54,21 +54,10 @@
  * founder's other device, the certificate and the signature (`roleRules`).
  */
 
-import { type RoleDelegation, ownRecord, roleRules } from "@/app/lib/space-role-signature";
-import { houseRoles, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
+import { type RoleDelegation } from "@/app/lib/space-role-signature";
 
 /** Die beiden Sorten Eintrag (Achse 2). Siehe Card 6.94. */
 export type SpaceDownloadAccess = 'open' | 'bound';
-
-/** The canonical form of a public account key: `kty`, `crv`, `x`, `y` in this order (`""` for none). */
-export function canonicalAccountPub(jwk: JsonWebKey | null | undefined): string {
-  return houseRoles('canonicalAccountPub', { jwk: T(jwk) });
-}
-
-/** The ACCOUNT ID: the fingerprint of the public account key, like an Arego-ID; `""` where none. */
-export async function accountIdFromAccountKey(jwk: JsonWebKey | null | undefined): Promise<string> {
-  return houseRoles('accountIdFromAccountKey', { jwk: T(jwk) });
-}
 
 // ── 1) the seal over one entry ───────────────────────────────────────────────
 
@@ -111,66 +100,6 @@ export interface SpaceDownloadSeal {
   delegation?: RoleDelegation;
 }
 
-/** The seal's canonical signing string (name and version as JSON, so a `|` keeps the fields apart). */
-export function spaceDownloadSealCanonical(
-  s: Pick<
-    SpaceDownloadSeal,
-    | "space_id" | "entry_id" | "content_hash" | "size_bytes" | "file_name"
-    | "version" | "access" | "sealed_at" | "founder_id" | "issuer_id"
-  >,
-): string {
-  return houseRoles('spaceDownloadSealCanonical', { s: T(s) });
-}
-
-/**
- * Issues a seal: without `delegation` as the FOUNDER (or his other device), with
- * it as a delegate. `allowTouch` is ON by default (sealing is a deliberate act).
- * `null` when it cannot be signed — the entry then goes in WITHOUT a seal.
- */
-export async function createSpaceDownloadSeal(args: {
-  spaceId: string;
-  entryId: string;
-  contentHash: string;
-  sizeBytes: number;
-  fileName: string;
-  version: string;
-  access: SpaceDownloadAccess;
-  founderId: string;
-  sealedAt?: string;
-  delegation?: RoleDelegation | null;
-  allowTouch?: boolean;
-}): Promise<SpaceDownloadSeal | null> {
-  const out = await houseRolesAsync<SpaceDownloadSeal | null>('createSpaceDownloadSeal', { args: T(args) }, roleRules);
-  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
-  return out;
-}
-
-/**
- * The receiver's check of a seal against the EXPECTED founder: form, the binding
- * to house, entry and content, the delegation at `sealed_at` and — unless it is
- * kept already (`grandfathered`) — now, and the full account key chain.
- */
-export async function verifySpaceDownloadSeal(
-  seal: SpaceDownloadSeal | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string;
-    entryId?: string;
-    /** The expected content hash (the record's `contentHash`). */
-    contentHash?: string;
-    sizeBytes?: number;
-    access?: SpaceDownloadAccess;
-    /** The expected file name and version (the record's); not compared when absent. */
-    fileName?: string;
-    version?: string;
-    knownDelegations?: readonly RoleDelegation[];
-    now?: number;
-    grandfathered?: boolean;
-  },
-): Promise<boolean> {
-  return houseRolesAsync('verifySpaceDownloadSeal', { seal: T(seal), expected: T(expected) }, roleRules);
-}
-
 // ── 2) the entitlement to a bound entry ──────────────────────────────────────
 
 /**
@@ -205,74 +134,5 @@ export interface SpaceDownloadEntitlement {
   delegation?: RoleDelegation;
 }
 
-/** The entitlement's canonical signing string (the wrapped key and the account key bound in it). */
-export function spaceDownloadEntitlementCanonical(
-  e: Pick<
-    SpaceDownloadEntitlement,
-    | "space_id" | "entry_id" | "account_id" | "key_id" | "wrapped_key"
-    | "granted_at" | "expires_at" | "founder_id" | "issuer_id"
-  > & { account_public_key_jwk: JsonWebKey },
-): string {
-  return houseRoles('spaceDownloadEntitlementCanonical', { e: T(e) });
-}
-
-/**
- * Issues an entitlement, as the founder or a delegate like the seal. The caller
- * has wrapped the entry key for the account (`wrappedKey`); no key material in
- * the clear passes here.
- */
-export async function createSpaceDownloadEntitlement(args: {
-  spaceId: string;
-  entryId: string;
-  accountId: string;
-  accountPublicKeyJwk: JsonWebKey;
-  keyId: string;
-  wrappedKey: string;
-  grantedAt?: string;
-  expiresAt?: string | null;
-  founderId: string;
-  delegation?: RoleDelegation | null;
-  allowTouch?: boolean;
-}): Promise<SpaceDownloadEntitlement | null> {
-  const out = await houseRolesAsync<SpaceDownloadEntitlement | null>('createSpaceDownloadEntitlement', { args: T(args) }, roleRules);
-  if (out?.delegation && args.delegation) out.delegation = ownRecord(out.delegation, [args.delegation]);
-  return out;
-}
-
-/**
- * The receiver's check of an entitlement: as the seal's, plus the account id
- * that must be the carried key's fingerprint and the expiry (`null` = unlimited).
- */
-export async function verifySpaceDownloadEntitlement(
-  ent: SpaceDownloadEntitlement | null | undefined,
-  expected: {
-    spaceId: string;
-    founderId: string;
-    entryId?: string;
-    accountId?: string;
-    knownDelegations?: readonly RoleDelegation[];
-    now?: number;
-    grandfathered?: boolean;
-  },
-): Promise<boolean> {
-  return houseRolesAsync('verifySpaceDownloadEntitlement', { ent: T(ent), expected: T(expected) }, roleRules);
-}
-
 // ── who may sign here ────────────────────────────────────────────────────────
 
-/**
- * May I seal and grant in this house, and with what? The founder gets
- * `delegation: null`, a delegate his delegation that carries the room-rights
- * power NOW; everyone else `allowed: false`. The same circle as
- * `resolveRoomRightsSigner` (898).
- */
-export async function resolveSpaceDownloadSigner(args: {
-  spaceId: string;
-  founderId: string;
-  roleDelegations: unknown;
-  myDeviceId: string;
-  now?: number;
-}): Promise<{ allowed: boolean; delegation: RoleDelegation | null }> {
-  const out = await houseRolesAsync<{ allowed: boolean; delegation: RoleDelegation | null }>('resolveSpaceDownloadSigner', { args: T(args) }, roleRules);
-  return { ...out, delegation: ownRecord(out.delegation, Array.isArray(args.roleDelegations) ? args.roleDelegations : []) };
-}

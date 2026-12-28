@@ -36,27 +36,11 @@ export interface RoomWithPrivacy extends RoomLike {
   visibleRoles?: (string)[];
 }
 
-/** Mitglied-Form, die `getRoomPrivacyMaskIntersection` für die Rollen-Sicht braucht. */
+/** Mitglied-Form, die die Rollen-Sicht braucht. */
 export interface MemberWithRoles {
   deviceId: string;
   role?: string;
   roles?: (string)[];
-}
-
-/**
- * Schnittmenge der Privacy-Masken vom Raum bis zur Wurzel. Eine leere Menge
- * heißt: niemand darf rein (außer Creator/Moderator über den Bypass in
- * `canAccessRoom`). Unbekannte Raum-ID → leere Menge. Ein Mitglied zählt über
- * `visibleRoles` nur, wenn `members` übergeben ist.
- */
-export function getRoomPrivacyMaskIntersection<T extends RoomWithPrivacy>(
-  rooms: T[],
-  roomId: string,
-  members?: ReadonlyArray<MemberWithRoles>,
-): Set<string> {
-  return new Set(houseSyncValue<string[]>("getRoomPrivacyMaskIntersection", {
-    rooms: houseText(rooms), roomId: houseText(roomId), members: houseText(members),
-  }));
 }
 
 /**

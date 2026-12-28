@@ -352,11 +352,6 @@ function readState(): OwnHouseItem[] {
   return items.map((i) => (i.left || i.ended ? i : { ...i, payload: states.get(i.id) }));
 }
 
-/** What the own devices get from this one right now (the pot's full state). */
-export function offeredOwnHouseItems(): OwnHouseItem[] {
-  return readState();
-}
-
 /** Does a house entry leave this device (pot registered, not kept here by „Nur dieses Gerät")? */
 export function ownHouseTravels(): boolean {
   return potTravels(POT_OWN_HOUSE);

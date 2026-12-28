@@ -64,7 +64,6 @@ import {
 import {
   attachSpaceChatMedia,
   findSpaceChatMessage,
-  loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
 import { localKey } from "@/app/lib/local-store";
@@ -94,15 +93,6 @@ export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
  * KEINE OBERGRENZE — das hier ist eine Weiche, keine Schranke.
  */
 export const CHUNKED_MIN_BYTES = 8 * 1024 * 1024;
-
-/**
- * Decke für den versiegelten Teil EINES Stück-Frames. Ein Stück sind 14 000
- * Base64-Zeichen; versiegelt und noch einmal Base64-kodiert wird daraus rund
- * das 1,4-fache. 64 KB lässt jedes echte Stück durch und macht aus dem
- * Stück-Kanal keinen Weg, über den jemand Megabyte am Verlaufs-Budget vorbei
- * schiebt.
- */
-export const MAX_CHUNK_SEALED_CHARS = 64 * 1024;
 
 /** Geräte-Ids und Nachrichten-Ids sind kurz — alles darüber ist Müll. */
 
@@ -300,11 +290,6 @@ export function isChunkedFileMessage(msg: SpaceChatMessage): boolean {
   return fask("isChunkedFileMessage", { msg });
 }
 
-/** Liegen die Bytes dieser Nachricht schon auf diesem Gerät? */
-export function hasLocalBytes(msg: SpaceChatMessage): boolean {
-  return fask("hasLocalBytes", { msg });
-}
-
 /**
  * Wie viel dieser Datei schon auf der Platte liegt (0 = noch gar nichts).
  * Bewusst mit Id und Größe statt der ganzen Nachricht: der Aufrufer ist eine
@@ -358,11 +343,6 @@ void CONSENT_KEY;
 /** Merkt sich, dass der Nutzer diese Datei haben will. */
 export function rememberFileConsent(channelId: string, msgId: string): void {
   fact("rememberFileConsent", { channelId, msgId });
-}
-
-/** Hat der Nutzer diese Datei schon einmal angefordert? */
-export function hasFileConsent(channelId: string, msgId: string): boolean {
-  return fask("hasFileConsent", { channelId, msgId });
 }
 
 /** Zusage abräumen — die Datei ist da (oder soll nicht mehr geholt werden). */

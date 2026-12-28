@@ -177,20 +177,6 @@ export function spaceFolderProviderSecretId(spaceId: string, folderId: string, p
 }
 
 
-/**
- * 524bv: Komplement zu `extractProviderSecrets` — alle Config-Felder OHNE die
- * geheimen. Diese non-secret Felder darf ein Brücken-Gerät behalten, um den
- * Direkt-Adapter zu bauen; sie sind kein Geheimnis, reisen aber trotzdem nur an
- * Brücken (selber ECIES-Blob), weil nur Brücken überhaupt einen Adapter brauchen.
- */
-export function extractNonSecretConfig(
-  provider: string,
-  config: Record<string, unknown> | null | undefined,
-): Record<string, unknown> | undefined {
-  const t = ask<string | null>({ q: 'nonSecret', provider, config: J(config ?? null) });
-  return t === null ? undefined : JSON.parse(t);
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
@@ -297,16 +283,6 @@ export function isEligibleBridgeRequester(
 
 // ── Lese-Seite (für das Wiring) ───────────────────────────────────────────────
 
-/** Die geheimen Felder eines Haus-Ordner-Provider-Slots, oder `null`. */
-export function getSpaceFolderProviderSecret(
-  spaceId: string,
-  folderId: string,
-  position: number,
-): Record<string, unknown> | null {
-  const t = askOr<string | null>({ q: 'secret', id: spaceFolderProviderSecretId(spaceId, folderId, position) }, null);
-  return t === null ? null : JSON.parse(t);
-}
-
 /**
  * 524bv: Die VOLLE Provider-Config (non-secret + secret) eines Haus-Ordner-Slots,
  * fertig für `resolveStorageAdapter`. `null`, wenn dieses Gerät keine Brücke ist
@@ -320,11 +296,6 @@ export function getSpaceFolderProviderFullConfig(
 ): Record<string, unknown> | null {
   const t = askOr<string | null>({ q: 'fullConfig', id: spaceFolderProviderSecretId(spaceId, folderId, position) }, null);
   return t === null ? null : JSON.parse(t);
-}
-
-/** Alle gespeicherten Haus-Anbieter-Geheimnisse (Export/Debug). */
-export function readSpaceFolderProviderSecrets(): SpaceFolderProviderSecretRecord[] {
-  return safeRead();
 }
 
 // ── Verteilung an die Brücken-Geräte (Gründer-Pfad, live-P2P) ─────────────────
@@ -416,53 +387,7 @@ async function pushRemovalToBridge(
   if (!res.ok) throw new Error(`space_folder_secret_send_${res.reason ?? 'failed'}`);
 }
 
-/**
- * Verteilt einen lokal vorhandenen Geheimnis-Record an die übrigen Brücken-Geräte.
- * Wird vom Gründer/Verwalter-Gerät aufgerufen, das das Geheimnis selbst gesetzt hat.
- */
-export async function distributeSpaceFolderProviderSecret(args: {
-  record: SpaceFolderProviderSecretRecord;
-  bridgeDeviceIds: string[];
-  setByDeviceId: string;
-}): Promise<DistributeSpaceSecretResult> {
-  const { record, setByDeviceId } = args;
-  if (!cardsReady()) await whenCards();
-  const recipients = ask<string[]>({ q: 'recipients', ids: [...args.bridgeDeviceIds], setBy: setByDeviceId });
-  const delivered: string[] = [];
-  const skippedNoKey: string[] = [];
-  for (const recipient of recipients) {
-    try {
-      const key = await wrapKeyOf(record.spaceId, recipient);
-      noteGiven(record.spaceId, recipient);
-      await pushSecretToBridge(record, recipient, key, setByDeviceId);
-      delivered.push(recipient);
-    } catch {
-      // P-256-Schlüssel noch nicht gelernt o. ä. — kein harter Fehler; folgt, sobald
-      // beide einmal online waren (gleiche Semantik wie Ordner-Schlüssel-Verteilung).
-      skippedNoKey.push(recipient);
-    }
-  }
-  return { delivered, skippedNoKey };
-}
-
 // ── Capture (vom Setzen der Provider-Kette aufgerufen) ────────────────────────
-
-/**
- * Trägt das Geheimnis eines Haus-Ordner-Provider-Slots LOKAL ein (Brücken-Gerät)
- * und gibt den Record zurück (oder `null`, wenn der Provider keine Secrets kennt
- * bzw. kein Secret-Feld befüllt ist — leeres Editor-Feld = bestehendes behalten).
- * Verteilt NICHT von selbst — der Aufrufer entscheidet über die Brücken-Fan-out.
- */
-export function setSpaceFolderProviderSecret(
-  spaceId: string,
-  folderId: string,
-  position: number,
-  provider: string,
-  config: Record<string, unknown> | null | undefined,
-): SpaceFolderProviderSecretRecord | null {
-  const t = act<string | null>({ op: 'set', spaceId, folderId, position: J(position), provider, config: J(config ?? null) });
-  return t === null ? null : JSON.parse(t);
-}
 
 /**
  * A secret set HERE by the person at this device. Unlike a received copy it is
@@ -471,19 +396,6 @@ export function setSpaceFolderProviderSecret(
  * deliberate local save wins anyway. Its time is lifted just past the stored
  * one, so the copy also wins on the other bridges. `false` = not stored.
  */
-
-/** Entfernt das Geheimnis eines Slots lokal (kein Broadcast — siehe prune). */
-export function removeSpaceFolderProviderSecret(spaceId: string, folderId: string, position: number): void {
-  internalRemove(spaceFolderProviderSecretId(spaceId, folderId, position));
-}
-
-/**
- * Entfernt alle Geheimnisse eines Haus-Ordners, deren id NICHT in `keepIds` ist —
- * für den Fall, dass die Provider-Kette gekürzt/umsortiert wurde.
- */
-export function pruneSpaceFolderProviderSecrets(spaceId: string, folderId: string, keepIds: Set<string>): void {
-  act({ op: 'prune', spaceId, folderId, keep: [...keepIds] });
-}
 
 /** Ergebnis der synchronen lokalen Capture — Eingabe für die Brücken-Verteilung. */
 export interface SpaceProviderChainCaptureResult {
@@ -497,64 +409,12 @@ export interface SpaceProviderChainCaptureResult {
 }
 
 /**
- * 524ct: Identitäts-Schlüssel eines Anbieters aus seiner NON-SECRET Config —
- * `custom-s3` über endpoint/region/bucket/accessKey, `webdav` über url/username.
- * Über einen Reorder hinweg folgt ein NICHT neu eingetipptes Geheimnis dieser
- * Identität auf die neue Position, statt an der alten Position liegen zu bleiben.
- * Anders als die Nutzer-Wolke (die einen unbedingt geschriebenen
- * providerAccountRef-Index hat) ist der Geheimnis-Store hier die EINZIGE
- * client-seitige Quelle der Haus-Kette, darum muss die Zuordnung beim Umsortieren
- * mitwandern (Befund Review 524cs).
- */
-export function spaceProviderIdentity(
-  provider: string,
-  config: Record<string, unknown> | null | undefined,
-): string {
-  return ask({ q: 'identity', provider, config: J(config ?? null) });
-}
-
-/**
  * 524ct: Den bestehenden Geheimnis-Record finden, der zur neuen Position gehört —
  * primär über die Anbieter-IDENTITÄT (reorder-robust), als Rückfall über die
  * gleiche Position (gleicher Provider; deckt fehlende Identitäts-Felder ab, etwa
  * wenn die Config nicht mitgesendet wurde). Bereits zugeordnete Records (`consumed`)
  * werden nicht ein zweites Mal vergeben.
  */
-
-/** Plan-Ergebnis der reinen Capture-Logik (kein localStorage, kein Netz). */
-export interface SpaceChainSecretPlan {
-  /** Soll-Records (unbedingt zu schreiben — auch reines Umsortieren). */
-  save: SpaceFolderProviderSecretRecord[];
-  /** Record-ids, die zu entfernen sind (weggefallene Positionen). */
-  removeIds: string[];
-  /** Lösch-Push-Liste für die Brücken-Verteilung. */
-  removed: Array<{ folderId: string; position: number }>;
-}
-
-/**
- * 524ct: REINE Planung (kein localStorage, kein Netz, deterministisch testbar) —
- * bildet aus den bestehenden Geheimnis-Records eines Ordners + der neuen Eingabe-
- * Kette die Soll-Records. Reorder-robust: ein nicht neu eingetipptes Geheimnis
- * FOLGT seinem Anbieter (Identität) auf die neue Position. Die non-secret Config
- * wird bei JEDEM Save aktualisiert (unbedingt), damit `getSpaceFolderProviderChain`
- * und das Seeding auch nach reinem Umsortieren die richtige Kette lesen — der frühere
- * Bug war, dass beim Reorder ohne Secret-Eingabe gar nicht geschrieben wurde und die
- * Position↔Anbieter-Zuordnung stale blieb.
- */
-export function planSpaceProviderChainSecrets(args: {
-  spaceId: string;
-  folderId: string;
-  /** Bestehende Records NUR dieses Ordners (Snapshot vor der Mutation). */
-  existing: SpaceFolderProviderSecretRecord[];
-  inputProviders: Array<{ provider: string; config?: Record<string, unknown> }>;
-  resultProviders: Array<{ position: number; provider: string }>;
-  nowIso: string;
-}): SpaceChainSecretPlan {
-  return JSON.parse(ask<string>({
-    q: 'plan', spaceId: J(args.spaceId), folderId: J(args.folderId), existing: J(args.existing),
-    input: J(args.inputProviders), result: J(args.resultProviders), nowIso: args.nowIso,
-  }));
-}
 
 /**
  * SYNCHRON, KEIN Netz: trägt die Geheimnisse der gesetzten Kette lokal ein und

@@ -735,14 +735,6 @@ export async function flushHeldSends(): Promise<void> {
   }
 }
 
-/** How many sends wait for the line, to one recipient or to all (for the smoke). */
-export function heldSendCount(recipient?: string): number {
-  if (!recipient) return heldSends.size;
-  let n = 0;
-  for (const h of heldSends.values()) if (h.recipient === recipient) n++;
-  return n;
-}
-
 // ── Schreib-Helfer für Konsumenten (space-cloud-api) ──────────────────────────
 
 /**

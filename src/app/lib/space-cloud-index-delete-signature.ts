@@ -135,26 +135,3 @@ export async function createSpaceIndexDeleteProof(args: {
   };
 }
 
-/**
- * Empfänger-Prüfung: Form, Bindung an das erwartete Haus (und, wo bekannt, an
- * Art/Id des Eintrags) und die volle Konto-Schlüssel-Kette. Sagt NUR, dass
- * `signer_id` diesen Nachweis wirklich ausgestellt hat — ob dieses Gerät dort
- * löschen DARF, entscheidet der Aufrufer mit seiner eigenen Rechte-Lage.
- */
-export async function verifySpaceIndexDeleteProof(
-  proof: SpaceIndexDeleteProof | null | undefined,
-  expected: {
-    spaceId: string;
-    kind?: SpaceIndexKind;
-    recordId?: string;
-    /** „Jetzt" für die Zukunfts-Grenze; Default `Date.now()`. */
-    now?: number;
-  },
-): Promise<boolean> {
-  if (!cardsReady()) await whenCards();
-  const now = typeof expected.now === 'number' ? expected.now : Date.now();
-  return askHouseProofs<boolean>({
-    q: 'verifyDelete', proof: houseProofText(proof), spaceId: expected.spaceId,
-    kind: expected.kind || null, recordId: expected.recordId || null, now,
-  });
-}

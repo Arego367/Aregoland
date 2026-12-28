@@ -30,12 +30,8 @@ export type SpaceCallState = 'idle' | 'joining' | 'active' | 'leaving';
 export type SpaceCallMode = 'mesh' | 'sfu';
 export type CallMediaType = 'audio' | 'video';
 
-/** Default threshold above which (with an SFU node) the call goes over the SFU. */
-export const DEFAULT_SFU_THRESHOLD = 6;
 /** 3278: how many the mesh carries — the server's cap without an SFU. */
 export const MESH_PARTICIPANT_CAP = 8;
-/** Backoff of the signaling reconnect in a running call; the last value repeats. */
-export const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15000];
 
 /** 1197: a call error is a code plus its data; the screen builds the sentence. */
 export interface SpaceCallError {

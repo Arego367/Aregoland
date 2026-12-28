@@ -81,11 +81,6 @@ export function markChannelRead(channelId: string, upTo?: string): void {
   act("markChannelRead", { channelId, upTo });
 }
 
-/** Wann wurde dieser Kanal zuletzt gelesen? (ms, 0 = noch nie) */
-export function channelReadAt(channelId: string): number {
-  return ask("channelReadAt", { channelId });
-}
-
 /**
  * Hat dieser Kanal Neues seit dem letzten Lesen? Eine bekannte Lücke zuerst
  * (1646bg, **P16**), dann der mit-gesyncte `lastMessageTime` gegen die lokale

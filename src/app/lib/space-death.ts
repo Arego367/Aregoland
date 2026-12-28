@@ -115,19 +115,6 @@ export interface SpaceDeath {
 }
 
 /**
- * Kanonischer Signier-String. Eigenes Präfix (`space-death`) — verschieden von
- * allen anderen Nachweisen derselben Kette (`space-role-grant`,
- * `space-founder-transfer`, `space-role-delegation`, `space-role-matrix`, …),
- * damit keine echte Unterschrift aus einem anderen Verfahren als Todesnachricht
- * umgedeutet werden kann (Cross-Protocol-Schutz).
- */
-export function spaceDeathCanonical(
-  d: Pick<SpaceDeath, "space_id" | "founder_id" | "died_at">,
-): string {
-  return houseRoles<string>("spaceDeathCanonical", { d: T(d) });
-}
-
-/**
  * Gründer-Pfad: unterschreibt „Haus S ist geschlossen". `allowTouch` ist hier
  * IMMER angebracht — das Löschen ist eine bewusste, mehrstufig bestätigte
  * Bedien-Aktion, der einmalige Beglaubigungs-Touch auf einem Fingerabdruck-Konto
@@ -173,72 +160,6 @@ export async function verifySpaceDeath(
 }
 
 // ── Das Toten-Buch (lokal) ────────────────────────────────────────────────────
-
-/** Ein Eintrag im Toten-Buch: der Nachweis + ob wir ihn schon weitergetragen haben (its form; the core reads and writes it). */
-export interface DeathRecord {
-  death: SpaceDeath;
-  /** ISO-Stempel des einmaligen Weitertragens an die anderen Mitglieder. */
-  forwardedAt?: string;
-  /**
-   * 1213 — DIE ZUSTELL-OUTBOX: wem wir den Tod noch schulden. Geräte-IDs der
-   * Mitglieder, von denen noch keine Empfangs-Quittung da ist.
-   *
-   * Warum es sie geben MUSS: der Server hält keinen Offline-Puffer (379a,
-   * „Empfänger offline heißt: Sender hält lokal und versucht später erneut").
-   * Wer gerade nicht verbunden ist, bekommt vom `POST /space-sync` nur einen
-   * inhaltsleeren Weck-Ruf — die Nachricht selbst ist weg. Ohne diese Liste war
-   * der Tod also ein einziger Zuruf in die Sekunde des Löschens: wer da nicht
-   * online war, erfuhr es nie, und der Gründer merkte davon nichts (der
-   * Rückgabewert wurde weggeworfen, der Weitertrage-Merker VOR dem Senden
-   * gesetzt). Genau dieser Zustand ist Deckblatt 1213.
-   *
-   * Die Liste leert sich NUR gegen die Quittung des Empfängers
-   * (`space-death-ack`) — nicht gegen ein „der Server hat's angenommen" und
-   * nicht gegen „an einen offenen Socket übergeben". Beides sagt nichts darüber,
-   * ob der Tod im Buch der Gegenseite steht: ein Umschlag, den der Empfänger
-   * nicht aufbekommt (Sitzung neu aufgesetzt), wäre sonst still verbucht.
-   *
-   * Kein Ablauf und kein Deckel — dieselbe Haltung wie bei der Verwalter→Kind-
-   * Outbox (483h): die Zustellung kommt an, sobald sich beide Geräte einmal
-   * gleichzeitig sehen, und sei es Monate später. Ein Ablauf wäre nichts als
-   * eine Frist, nach der ein geschlossenes Haus bei jemandem weiterlebt.
-   */
-  pending?: string[];
-  /**
-   * 2096 — THE SERVER TEARDOWN IS HELD TOO. Only on the founder's device: set
-   * when it closes, cleared once the server has confirmed the teardown or does
-   * not know the space (any more).
-   *
-   * Why it matters for the member who never gets the death: the teardown
-   * removes the founder anchor and the published member list, and with them
-   * `space-meta:`, `space-chat:` and the call line shut for everybody (1535). A
-   * member the death cannot reach still ends up in the SAFE state: the space
-   * stands still at their end. `purgeSpaceOnServer` was sent only once,
-   * though, and its answer was discarded. A founder who closed while offline
-   * left the server holding a live space, and the members who never heard went
-   * on chatting in it. That is the freer state, and the death was meant to
-   * prevent exactly that.
-   */
-  purgePending?: true;
-  /**
-   * 2096 (card 0.1.90): what the founder's list needs to keep the row of a
-   * close that is not over there yet. The local clearing takes the space
-   * record, so the name is kept here, and only the name. The picture is the
-   * initials circle out of it. `listIndex` is where the tile stood in the
-   * founder's own order, so the row stays at its spot. Set only on the
-   * founder's device, at the close.
-   */
-  closedName?: string;
-  listIndex?: number;
-  /**
-   * 3305: this device made the close. The founder's other device signs in the
-   * founder's name (`founder_id` is not its own id), so the row needs its own
-   * mark of where the close was made.
-   */
-  closedHere?: true;
-  /** „Aus meiner Liste entfernen": hides the row. Outbox and teardown keep running. */
-  hidden?: true;
-}
 
 /**
  * The book's rules (the core's, `death.rs`): rows under a house id that give
@@ -328,20 +249,6 @@ export function recordSpaceDeath(death: SpaceDeath): boolean {
   return bookAct<boolean>("recordSpaceDeath", { death: T(death) }, death?.space_id);
 }
 
-/**
- * Steht das Weitertragen an? Jedes Gerät trägt einen frisch gelernten Tod GENAU
- * EINMAL an die übrigen Mitglieder weiter (epidemisch) — der Merker liegt
- * dauerhaft im Buch, damit nicht jeder App-Start eine neue Runde auslöst.
- */
-export function needsDeathForward(spaceId: string): boolean {
-  return houseRoles<boolean>("needsDeathForward", { spaceId: T(spaceId) });
-}
-
-/** Merkt, dass wir diesen Tod weitergetragen haben. */
-export function markDeathForwarded(spaceId: string, nowIso?: string): void {
-  bookAct("markDeathForwarded", { spaceId: T(spaceId), nowIso: T(nowIso) });
-}
-
 // ── Die Zustell-Outbox (1213) ─────────────────────────────────────────────────
 //
 // `forwardedAt` beantwortet „haben wir unsere Runde angestoßen?" — genau einmal
@@ -350,34 +257,9 @@ export function markDeathForwarded(spaceId: string, nowIso?: string): void {
 // wiederholen (sonst startet jeder App-Start eine neue Verteil-Runde), das
 // Zustellen dagegen MUSS sich wiederholen, bis es geklappt hat.
 
-/**
- * Nimmt Empfänger in die Outbox auf (Vereinigung mit dem, was schon offen ist).
- *
- * Nur für ein Haus, das im Buch steht: die Outbox ohne Nachweis wäre eine Liste
- * von Geräte-IDs ohne etwas zu senden. Sich selbst und den Systemeintrag lassen
- * wir gar nicht erst hinein.
- */
-export function setDeathPending(spaceId: string, recipients: readonly string[]): void {
-  bookAct("setDeathPending", { spaceId: T(spaceId), recipients: T(recipients) });
-}
-
 /** Wem wir den Tod dieses Hauses noch schulden. */
 export function getDeathPending(spaceId: string | undefined | null): string[] {
   return houseRoles<string[]>("getDeathPending", { spaceId: T(spaceId) });
-}
-
-/**
- * Streicht Empfänger aus der Outbox — aufgerufen ausschließlich mit einer
- * eingegangenen Empfangs-Quittung (`space-death-ack`), deren Absender der
- * Olm-Umschlag beglaubigt hat. Nie mit einer selbst behaupteten ID (S17).
- */
-export function clearDeathPending(spaceId: string, recipients: readonly string[]): void {
-  bookAct("clearDeathPending", { spaceId: T(spaceId), recipients: T(recipients) });
-}
-
-/** Alle offenen Zustellungen — die Arbeitsliste des Wiederhol-Takts. */
-export function pendingDeathDeliveries(): { spaceId: string; death: SpaceDeath; pending: string[] }[] {
-  return houseRoles<{ spaceId: string; death: SpaceDeath; pending: string[] }[]>("pendingDeathDeliveries", {});
 }
 
 /**

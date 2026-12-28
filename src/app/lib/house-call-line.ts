@@ -367,7 +367,3 @@ export async function houseRelayFor(spaceId: string | null, now: () => number = 
   });
 }
 
-/** Test seam: forget every kept relay answer. */
-export function forgetHouseRelays(): void {
-  relayHeld.clear();
-}

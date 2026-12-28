@@ -16,7 +16,7 @@
  *  1. **Der Gründer sendet an alle** ({@link broadcastSpaceDeath}), sobald er
  *     schließt — und HÄLT, was nicht quittiert wurde ({@link flushSpaceDeaths}).
  *  2. **Jedes Mitglied trägt EINMAL weiter** ({@link applyIncomingSpaceDeath}
- *     → `needsDeathForward`) und hält seinerseits, bis quittiert ist. Aus dem
+ *     → `needsDeathForward` im Kern) und hält seinerseits, bis quittiert ist. Aus dem
  *     einen Sender werden so viele — wer beim Schließen offline war, hört es
  *     später von einem anderen Mitglied. Angestoßen genau einmal pro Gerät,
  *     dauerhaft gemerkt: sonst startete jeder App-Start eine neue Runde.
@@ -108,13 +108,6 @@ function carryOut(events: readonly DeathEvent[], spaceId: string, senderDeviceId
   }
   return flush;
 }
-
-/**
- * Mindestabstand zwischen zwei Todes-Antworten an DENSELBEN Peer für DASSELBE
- * Haus. Ein ehrliches Gerät braucht genau eine; die Bremse ist gegen eines, das
- * uns weiter mit Paketen für ein totes Haus bewirft.
- */
-export const ANSWER_THROTTLE_MS = 60 * 1000;
 
 /** Nachricht „dieses Haus ist geschlossen" — reist im Haus-Sync-Umschlag. */
 export interface SpaceDeathMessage {
