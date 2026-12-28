@@ -13,13 +13,14 @@
  * (catalogue rule 1: hidden, not greyed).
  */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Share2, RotateCcw, Download, Clock, Loader2, QrCode, Pencil } from "lucide-react";
+import { AlertCircle, Share2, RotateCcw, Download, Clock, Loader2, QrCode, Pencil } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import QrCodeTile from "./QrCodeTile";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import LiveRegion from "./LiveRegion";
+import { ERROR_KIND_KEY } from "./notice-tone";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import { stampAregoCode } from "@/app/lib/arego-code";
@@ -294,8 +295,12 @@ export default function OwnQrCodeCard({ code, isOpen, onToggle, onOpenProfile }:
               0.1.19) und kippt nicht mit dem Theme — die Schrift darauf darf es
               dann auch nicht (`text-danger` stand im Dunkel-Modus bei 2,68 : 1).
             */
-            <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm text-center px-4">
-              {shortCodeError}
+            <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm px-4">
+              {/* The form of `InlineErrorCore` in the tile's own fixed red (4477ajt). */}
+              <p className="flex items-start gap-1.5">
+                <AlertCircle size={14} aria-hidden="true" className="shrink-0 mt-0.5" />
+                <span className="min-w-0"><span className="font-bold">{t(ERROR_KIND_KEY)}</span> {shortCodeError}</span>
+              </p>
             </div>
           ) : null}
           </LiveRegion>

@@ -522,6 +522,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         }
         (Part::Events, "saveFormDefaults") => Some(form_defaults::save(cx, a)?),
         (Part::Events, "rsvp") => Some(events::rsvp(cx, g("eventId"), g("status"), g("proven"))?),
+        (Part::Frame, "room") => Some(Jv::Bool(cx.store.need_room())),
         (Part::Labels, "save") => {
             frame::labels_save(cx, g("labels"))?;
             None
@@ -538,10 +539,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::WeekPlan, "handle") => Some(week_plan::handle(cx, g("day"), g("today"))?),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
         (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
-        (Part::Days, "saveConfig") => {
-            frame::days_save(cx, g("cfg"))?;
-            None
-        }
+        (Part::Days, "set") => Some(frame::days_set(cx, g("set").unwrap_or(&Jv::Null))?),
         (Part::Days, "saveWidgetFilter") => {
             frame::widget_save(cx, g("value"))?;
             None

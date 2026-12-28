@@ -52,6 +52,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
@@ -61,6 +63,7 @@ import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.day.AlltagWeekSettings
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -135,17 +138,24 @@ private enum class MenschenPage(@StringRes val label: Int, @DrawableRes val glyp
     CALLS(R.string.settings__menschenPage__pageCalls, R.drawable.ic_phone),
 }
 
+/** The pages of Einstellungen › Alltag that exist natively, in the web's order (ALLTAG_SETTINGS_PAGES); the others come with their own page (4477acs). */
+private enum class AlltagPage(@StringRes val label: Int, @DrawableRes val glyph: Int) {
+    WEEK(R.string.calendarSettings__pageWeek, R.drawable.ic_calendar_range),
+}
+
 /** What the settings list knows when it opens (read off the main thread); [requestsRow] as [SettingsFacts.requestsRow]. */
 private class ListFacts(val modules: Set<SettingsRow>, val levelLine: SettingsFacts.LevelLine, val childLocked: Boolean, val requestsRow: Boolean?)
 
 /**
  * Einstellungen with its pages. The open pages are a saveable stack of keys:
- * `row:<row>`, `menschen`, `menschen:<page>`, `add`.
+ * `row:<row>`, `menschen`, `menschen:<page>`, `alltag`, `alltag:<page>`, `add`.
  */
 @Composable
 fun SettingsHost(
     facts: SettingsFacts,
     app: AppSettings? = null,
+    day: DayView? = null,
+    paint: DayPaint? = null,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     addContact: @Composable (onBack: () -> Unit) -> Unit,
@@ -175,11 +185,14 @@ fun SettingsHost(
             when (row) {
                 SettingsRow.PROFILES -> onMenu(MenuEntry.PROFILE)
                 SettingsRow.MENSCHEN -> open("menschen")
+                SettingsRow.CALENDAR -> open(if (day != null && paint != null) "alltag" else "row:${row.name}")
                 else -> open("row:${row.name}")
             }
         }
         top == "menschen" -> MenschenList(back, menu) { page -> open("menschen:${page.name}") }
         top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, facts.requests?.takeIf { known?.requestsRow != null }, known?.requestsRow == true, back, menu) { open("add") }
+        top == "alltag" -> AlltagList(back, menu) { page -> open("alltag:${page.name}") }
+        top == "alltag:${AlltagPage.WEEK.name}" && day != null && paint != null -> AlltagWeekSettings(day, paint, onBack = back, onMenu = menu)
         top == "add" -> addContact(back)
         // 6422f: „App Einstellungen" — the language and the start screen.
         top == "row:${SettingsRow.APP.name}" && app != null -> AppSettingsPage(app, back, menu)
@@ -318,6 +331,16 @@ private fun MenschenList(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: 
     HelpPageFrame(label(R.string.dashboard__menschen), onBack, onMenu) {
         MenuCard {
             MenschenPage.entries.forEach { page -> ToneRow(label(page.label), page.glyph, ModuleTones["menschen"], null) { open(page) } }
+        }
+    }
+}
+
+/** Einstellungen › Alltag: one card of the page rows (5812), each the page its gear in Alltag opens. */
+@Composable
+private fun AlltagList(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: (AlltagPage) -> Unit) {
+    HelpPageFrame(label(R.string.dashboard__calendar), onBack, onMenu) {
+        MenuCard {
+            AlltagPage.entries.forEach { page -> ToneRow(label(page.label), page.glyph, ModuleTones["calendar"], null) { open(page) } }
         }
     }
 }

@@ -89,7 +89,9 @@ class OwnSession(
     /**
      * A short code redeemed (route `code-redeem`, `GET /code/<code>`), with a
      * contact QR's presence proof as `x-arego-presence` where the code was
-     * scanned (1349e, 4477ex); a typed code passes none.
+     * scanned (1349e, 4477ex); a typed code passes none. Without a line to the
+     * server after the wait it is `Net`, as for any call that found none
+     * (4477ajt): `Refused("session")` stays for a login the server did not give.
      */
     fun redeemCode(code: String, presence: String?, waitMs: Long = LOGIN_WAIT_MS): ServerAnswer {
         val s = ensure() ?: throw notSent("code-redeem", "no identity")
@@ -103,7 +105,9 @@ class OwnSession(
             // a typed code with „no connection".
             if (f.rule != "session" || waitMs <= 0) throw f
             s.waitToken(waitMs.toULong())
-            if (s.token() == null) throw f
+            if (s.token() == null) {
+                throw if (s.state() is SessionState.Down || s.state() is SessionState.Connecting) CoreFault.Net("code-redeem: no line, ${word(s)}") else f
+            }
             NetProbe.timed("code-redeem", JSONArray()) { s.redeemCode(code, presence) }
         }
     }

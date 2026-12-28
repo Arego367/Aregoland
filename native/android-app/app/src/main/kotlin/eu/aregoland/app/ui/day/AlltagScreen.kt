@@ -139,7 +139,11 @@ import java.util.Locale
  * A tap on a done task opens its day in „Tag", one on a contact's birthday
  * the contact, one on a deleted appointment's Nachklang its card (4477jk).
  *
- * Not yet on this screen (each its own step of cover 4477): the gear, with it the tap on a birthday entered by hand; the tap on
+ * The gear before the avatar opens the settings of the week view (4477ahd,
+ * [AlltagWeekSettings]).
+ *
+ * Not yet on this screen (each its own step of cover 4477): the gear of Monat
+ * and Tag, with it the tap on a birthday entered by hand; the tap on
  * a house's task.
  */
 
@@ -297,6 +301,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var listAt by rememberSaveable(stateSaver = ListStartSaver) { mutableStateOf<ListStart?>(null) }
     // 4477zl: „Woche planen" for the week of this day.
     var weekPlanAt by rememberSaveable { mutableStateOf<String?>(null) }
+    // 4477ahd: the settings of the week view, behind the gear.
+    var weekSettings by rememberSaveable { mutableStateOf(false) }
     // 4477zk: the shopping list's page.
     var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
@@ -337,6 +343,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             onBack = { searchDate = null },
             onMenu = onMenu,
         )
+        return
+    }
+    if (weekSettings) {
+        // Whoever sets the days while one day stands alone sees what was set.
+        AlltagWeekSettings(day, paint, onDays = { oneDay = false }, onBack = { weekSettings = false }, onMenu = onMenu)
         return
     }
     val formStart = form
@@ -520,10 +531,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             day, id, member,
             onDecide = { approved, why ->
                 keep {
-                    // The reason goes into the member's chat after the answer: with no room for both, neither is written.
-                    val room = why.isBlank() || day.storageRefusal() == null
-                    if (room) day.tasks.decide(id, member, approved, why)
-                    room
+                    day.tasks.decide(id, member, approved, why)
+                    true
                 }
             },
             onBack = { checking = null },
@@ -716,6 +725,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         clashes = clashes.size,
         counters = counters.size,
         onConflicts = { conflictsOpen = true },
+        // A view gets its gear once its page stands (0.1.61).
+        gear = if (view == VIEW_WEEK) MenuAction(R.string.calendar__gearWeek, R.drawable.ic_settings) { weekSettings = true } else null,
         searchOpen = search.open,
         onSearch = {
             search = DaySearchAsk(open = !search.open)
@@ -877,6 +888,8 @@ private fun AlltagScreen(
     clashes: Int,
     counters: Int,
     onConflicts: () -> Unit,
+    /** The settings of the shown view (5.3); null while it has no page yet. */
+    gear: MenuAction?,
     searchOpen: Boolean,
     onSearch: () -> Unit,
     search: @Composable () -> Unit,
@@ -895,6 +908,7 @@ private fun AlltagScreen(
                 },
                 actions = {
                     SearchToggle(searchOpen, onSearch)
+                    if (gear != null) IconButton(onClick = gear.run) { Glyph(gear.glyph, label(gear.label)) }
                     AvatarMenu(onMenu, action = action)
                 },
             )

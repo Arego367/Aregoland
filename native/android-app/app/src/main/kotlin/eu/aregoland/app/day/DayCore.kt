@@ -1,5 +1,6 @@
 package eu.aregoland.app.day
 
+import android.os.Environment
 import eu.aregoland.app.core.CARD_DAY
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -20,8 +21,36 @@ fun AppCore.askDay(part: String, q: String, args: JSONObject = JSONObject()): An
     return dayAnswer(query(CARD_DAY, question.toString()), part, q)
 }
 
-/** One action of a part of card 5 (the web's `actDay`); its answer `v` (null when absent or `undefined`). */
+/** Below this many free bytes an action first asks whether there is room at all. */
+private const val LOW_ROOM = 32L * 1024 * 1024
+
+/** The one action that comes with reading the day, not with a press: it mostly writes nothing and answers a refusal itself. */
+private const val SETTLE_WEEKS = "rwSettleWeeks"
+
+/**
+ * One action of a part of card 5 (the web's `actDay`); its answer `v` (null
+ * when absent or `undefined`). Throws when the store refused it, and on a full
+ * device before it wrote anything ([needRoom]).
+ */
 fun AppCore.actDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
+    if (q != SETTLE_WEEKS) needRoom()
+    return acted(part, q, args)
+}
+
+/**
+ * Throws when this device has no room left (core `frame` `room`); the card of
+ * the full storage stands from then on. What a press does lies in more than
+ * one place (the task, the chat, the queue out): on a full device the first
+ * write can still go through, and the packet to the other person was lost
+ * without a word (4477ajr). Free space is only looked at here; whether
+ * something still goes in the store tries itself.
+ */
+fun AppCore.needRoom() {
+    val free = runCatching { Environment.getDataDirectory().usableSpace }.getOrNull() ?: return
+    if (free < LOW_ROOM) acted("frame", "room", JSONObject())
+}
+
+private fun AppCore.acted(part: String, q: String, args: JSONObject): Any? {
     val action = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
     return dayAnswer(act(CARD_DAY, action.toString()), part, q)
 }

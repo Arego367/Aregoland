@@ -222,7 +222,7 @@ internal class Refusal(reason: String? = null) {
 
     /** The press was refused: what was typed stays, the line at the button says why. */
     suspend fun tell(day: DayView) {
-        reason = storage(day) ?: NOT_THE_STORAGE
+        reason = withContext(Dispatchers.Default) { runCatching { day.storageRefusalNow() }.getOrNull() } ?: NOT_THE_STORAGE
         press.tell()
     }
 

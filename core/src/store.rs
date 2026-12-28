@@ -88,6 +88,15 @@ pub trait Store: Send + Sync {
     fn refusals(&self) -> u64 {
         0
     }
+    /// Whether there is room for a piece of work that writes in more than one
+    /// place, asked before its first write: on a full device the first one
+    /// can still go through and the rest is lost (4477ajr). With no room it
+    /// counts as a refused write ([`Store::refusals`]) and as the state of
+    /// every key ([`Store::refused`]) until there is some again. `true` where
+    /// the store cannot tell.
+    fn need_room(&self) -> bool {
+        true
+    }
 }
 
 /// A store in memory — for tests and for a profile that must leave no trace.
@@ -149,7 +158,8 @@ pub mod sqlite {
     const SEAL_V1: u8 = 1;
 
     /// The row [`SqliteStore::has_room`] writes and removes again. No declared
-    /// key and no family starts with this character.
+    /// key and no family starts with this character. In `refused` it stands
+    /// for the device itself ([`Store::need_room`]).
     const TRY_ROW: &str = "\u{0}room";
 
     /// What a try writes beyond the refused value. The refused size alone can
@@ -287,7 +297,7 @@ pub mod sqlite {
 
         fn refused(&self, keys: &[&LocalKey]) -> Option<Refusal> {
             let ours = |all: &BTreeMap<String, (Refusal, usize)>| -> Option<(Refusal, usize)> {
-                let hits: Vec<(Refusal, usize)> = keys.iter().filter_map(|k| all.get(k.name()).copied()).collect();
+                let hits: Vec<(Refusal, usize)> = keys.iter().map(|k| k.name()).chain([TRY_ROW]).filter_map(|k| all.get(k).copied()).collect();
                 let size = hits.iter().map(|h| h.1).max()?;
                 Some((if hits.iter().any(|h| h.0 == Refusal::Full) { Refusal::Full } else { Refusal::Other }, size))
             };
@@ -303,6 +313,18 @@ pub mod sqlite {
 
         fn refusals(&self) -> u64 {
             REFUSED.with(Cell::get)
+        }
+
+        fn need_room(&self) -> bool {
+            let room = self.has_room(0);
+            let mut refused = self.refused.lock().unwrap_or_else(|p| p.into_inner());
+            if room {
+                refused.remove(TRY_ROW);
+            } else {
+                refused.insert(TRY_ROW.to_string(), (Refusal::Full, 0));
+                REFUSED.with(|n| n.set(n.get() + 1));
+            }
+            room
         }
 
         fn members(&self, family: &KeyFamily) -> Result<Vec<LocalKey>, StoreError> {

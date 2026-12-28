@@ -290,7 +290,6 @@ export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
   const full = t("calendar.weekdaysFull", { returnObjects: true }) as string[];
   const [editor, setEditor] = useState<null | { adding: boolean }>(null);
 
-  const save = (next: DaysConfig) => saveDaysConfig(next);
   const hour = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
   return (
@@ -299,7 +298,7 @@ export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
         <ChoicePills
           ariaLabel={t("daySettings.daysCount")}
           value={String(cfg.count)}
-          onChange={(v) => save({ ...cfg, count: Number(v) })}
+          onChange={(v) => saveDaysConfig({ count: Number(v) })}
           options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ value: String(n), label: String(n) }))}
         />
       </Row>
@@ -311,7 +310,7 @@ export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
           form="pills"
           requireOne
           value={cfg.selectedDays}
-          onChange={(selectedDays) => save({ ...cfg, selectedDays: [...selectedDays].sort((a, b) => a - b) })}
+          onChange={(selectedDays) => saveDaysConfig({ selectedDays })}
           options={full.map((name, i) => ({ value: i, label: name, shortLabel: short[i] }))}
           summary={compactWeekdays(cfg.selectedDays, short, t("calendar.daysEveryDay"))}
         />
@@ -322,7 +321,7 @@ export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
           <SelectField<number>
             ariaLabel={t("calendar.from")}
             value={cfg.startHour}
-            onChange={(startHour) => save({ ...cfg, startHour, endHour: Math.max(startHour + 1, cfg.endHour) })}
+            onChange={(startHour) => saveDaysConfig({ startHour })}
             size="sm"
             className="flex-1 min-w-0"
             options={Array.from({ length: 24 }, (_, h) => ({ value: h, label: hour(h) }))}
@@ -331,14 +330,14 @@ export function WeekViewRows({ header = {} }: { header?: RowsHeader } = {}) {
           <SelectField<number>
             ariaLabel={t("calendar.to")}
             value={cfg.endHour}
-            onChange={(endHour) => save({ ...cfg, endHour, startHour: Math.min(endHour - 1, cfg.startHour) })}
+            onChange={(endHour) => saveDaysConfig({ endHour })}
             size="sm"
             className="flex-1 min-w-0"
             options={Array.from({ length: 24 }, (_, i) => i + 1).map((h) => ({ value: h, label: hour(h) }))}
           />
         </div>
         {(cfg.startHour !== 0 || cfg.endHour !== 24) && (
-          <Button variant="ghost" size="sm" className="-ms-3 text-accent" onClick={() => save({ ...cfg, startHour: 0, endHour: 24 })}>
+          <Button variant="ghost" size="sm" className="-ms-3 text-accent" onClick={() => saveDaysConfig({ startHour: 0, endHour: 24 })}>
             {t("calendar.daysHoursReset")}
           </Button>
         )}

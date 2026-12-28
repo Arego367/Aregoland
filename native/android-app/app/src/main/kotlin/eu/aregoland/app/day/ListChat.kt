@@ -46,8 +46,9 @@ class ListChats internal constructor(private val core: AppCore, private val day:
         return if (at < 0) said.takeLast(SHOWN) else said.drop(minOf(at, maxOf(0, said.size - SHOWN)))
     }
 
-    /** Writes [text] into the 1:1 chat of the list [id]; false when it could not be stored. Waits for the way out — off the main thread. */
+    /** Writes [text] into the 1:1 chat of the list [id]; false when it could not be stored, thrown when there is no room for it and its way out. Waits for the way out — off the main thread. */
     fun comment(id: String, text: String): Boolean {
+        core.needRoom()
         val list = tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray).firstOrNull { it.optString("id") == id } ?: return false
         val (peer, name) = others(list, tasks.ownIds(core.myDeviceId())).entries.singleOrNull() ?: return false
         return send?.discussion(peer, name, text, id to (list.member("title") as? String).orEmpty()) == true

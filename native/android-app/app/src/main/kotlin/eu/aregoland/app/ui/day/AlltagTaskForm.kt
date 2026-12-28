@@ -240,6 +240,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     // Kept while a page of a choice stands in front.
     val scroll = rememberScrollState()
     val refusal = rememberRefusal(day)
+    val photoRefusal = rememberRefusal(day)
 
     // The last whole date: while one is typed the field holds none.
     var anchor by rememberSaveable { mutableStateOf(due) }
@@ -263,11 +264,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) make {
-            // An unreadable picture adds nothing.
-            withContext(Dispatchers.IO) { day.tasks.photos.take(context.applicationContext, uri) }?.let {
-                picked = picked + it.id
-                photos = photos + it
-            }
+            photoRefusal.clear()
+            val photo = withContext(Dispatchers.IO) { day.tasks.photos.take(context.applicationContext, uri) }
+            if (photo == null) return@make photoRefusal.tell(day)
+            picked = picked + photo.id
+            photos = photos + photo
         }
     }
 
@@ -439,7 +440,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     }
 
     fun duplicate() = make {
-        val own = withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) }
+        refusal.clear()
+        val own = withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) } ?: return@make refusal.tell(day)
         picked = picked + own.map { it.id }
         photos = own
         title = "${title.trim().ifEmpty { untitled }} ${context.getString(R.string.calendar__copySuffix)}"
@@ -552,6 +554,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         // A device without the system's picker and without a files app adds nothing.
                         runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     }
+                    RefusalLine(photoRefusal)
                     HorizontalDivider(color = colors.line)
                     Text(label(R.string.day__taskCard__color), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
                     ColourRow(paint, colourRow, color, onColor = { color = it }, onMore = { colourPageOpen = true })

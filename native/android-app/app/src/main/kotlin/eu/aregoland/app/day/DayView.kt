@@ -177,6 +177,9 @@ class DayView(
     /** What stays of a deleted appointment until its cancellation is over there (4477jk). */
     val echoes = DayEchoes(core, taskSend, calendar)
 
+    /** What Alltag's settings of the week view show and write (4477ahd). */
+    val weekSettings = DayWeekSettings(core, this)
+
     /** Clashing appointments and the counter-proposals that came in (4477acl). */
     val conflicts = DayConflicts(core, this, names, unknownName, calendar)
 
@@ -759,6 +762,12 @@ class DayView(
      * through. A write the store refused throws at its action ([actDay]).
      */
     fun storageRefusal(): String? = core.askDay("frame", "storage") as? String
+
+    /** The same after something that is none of Alltag's own stores was refused (a photo, a chat message): the store tries first ([AppCore.needRoom]). */
+    fun storageRefusalNow(): String? {
+        runCatching { core.needRoom() }
+        return storageRefusal()
+    }
 
     /** Calls [onChange] whenever a card the views read or the state of a calendar sending changed; returns the unsubscribe. */
     fun subscribe(onChange: () -> Unit): () -> Unit {

@@ -85,11 +85,13 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: suspend (TaskPho
     var making by remember { mutableStateOf<Job?>(null) }
     var leaving by remember { mutableStateOf(false) }
     val refusal = rememberRefusal(day)
+    val photoRefusal = rememberRefusal(day)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null && making == null && !leaving) {
+            photoRefusal.clear()
             making = scope.launch {
-                // An unreadable picture adds nothing.
-                withContext(Dispatchers.IO) { day.tasks.photos.take(context.applicationContext, uri) }?.let { photos = listOf(it) }
+                val photo = withContext(Dispatchers.IO) { day.tasks.photos.take(context.applicationContext, uri) }
+                if (photo != null) photos = listOf(photo) else photoRefusal.tell(day)
                 making = null
             }
         }
@@ -178,6 +180,7 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: suspend (TaskPho
                         Glyph(R.drawable.ic_camera, null, size = 16.dp)
                         Text(" " + label(if (making != null) R.string.day__approvalPhotoCompressing else R.string.day__approvalPhotoAdd))
                     }
+                    RefusalLine(photoRefusal)
                 }
             }
         }

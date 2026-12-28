@@ -279,7 +279,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
-        SettingsHost(settings, appSettings, onBack, onMenu) { back ->
+        SettingsHost(settings, appSettings, day, dayPaint, onBack, onMenu) { back ->
             // 4477eb: „Kontakt hinzufügen"; its scan button opens the QR screen on „Scannen" (4477ew).
             if (redeem != null) AddContactScreen(redeem, myCode, back, onMenu, onScan = { onOpen(Place.QrScan) })
         }

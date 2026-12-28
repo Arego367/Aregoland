@@ -30,6 +30,9 @@
 //! * `storage` — why what Alltag keeps is not stored right now (4477aeq,
 //!   0.48): `full`, `other`, absent when everything goes through. Asked by the
 //!   native app; the web's door answers it itself, for the same `storageKeys`.
+//! * `room` — asked by the native app on a nearly full device before an
+//!   action that writes in more than one place (4477ajr): with no room it is
+//!   refused like a write, and `storage` says `full` from then on.
 //! * `shown` — the `day` probe's count lines (3634; `day-shown-diag.ts`):
 //!   counts only, no titles, no ids.
 //! * `weekdays` — the short spoken form of a weekday choice for a collapsed
@@ -479,8 +482,40 @@ pub fn days_config(cx: &Context) -> Jv {
     obj(vec![("count", Jv::Num(count)), ("selectedDays", Jv::Arr(days)), ("startHour", Jv::Num(start)), ("endHour", Jv::Num(end))])
 }
 
-pub fn days_save(cx: &Context, cfg: Option<&Jv>) -> R<bool> {
-    write(cx, &keys::AREGOLAND_CALENDAR_DAYS_CONFIG, cfg)
+/// One change of the „Tage" view over what is stored (4477ahd): what `set`
+/// does not name stays. `toggleDay` takes one weekday in or out, the last one
+/// stays; an hour that would pass the other one takes it along, so the window
+/// is never empty. Answers the settings as they read afterwards.
+pub fn days_set(cx: &Context, set: &Jv) -> R<Jv> {
+    let now = days_config(cx);
+    let part = |k: &str| num(set.get(k)).filter(|n| n.is_finite());
+    let stored = |k: &str| num(now.get(k)).unwrap_or(0.0);
+    let count = part("count").map_or(stored("count"), |n| clamp_round(n, 1.0, 7.0));
+    let mut days: Vec<Jv> = match def(set.get("selectedDays")) {
+        Some(Jv::Arr(a)) if !a.is_empty() => a.clone(),
+        _ => array_or_empty(now.get("selectedDays"), "selectedDays")?.into_owned(),
+    };
+    if let Some(day) = part("toggleDay") {
+        let day = Jv::Num(day);
+        let rest: Vec<Jv> = days.iter().filter(|d| !same(Some(d), Some(&day))).cloned().collect();
+        if rest.len() == days.len() {
+            days.push(day);
+        } else if !rest.is_empty() {
+            days = rest;
+        }
+    }
+    let (mut start, mut end) = (stored("startHour"), stored("endHour"));
+    if let Some(n) = part("startHour") {
+        start = clamp_round(n, 0.0, 23.0);
+        end = js::max(start + 1.0, end);
+    }
+    if let Some(n) = part("endHour") {
+        end = clamp_round(n, 1.0, 24.0);
+        start = js::min(end - 1.0, start);
+    }
+    let next = obj(vec![("count", Jv::Num(count)), ("selectedDays", Jv::Arr(days)), ("startHour", Jv::Num(start)), ("endHour", Jv::Num(end))]);
+    write(cx, &keys::AREGOLAND_CALENDAR_DAYS_CONFIG, Some(&next))?;
+    Ok(days_config(cx))
 }
 
 /// `loadDayWidgetFilter()`.

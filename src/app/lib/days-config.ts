@@ -33,8 +33,9 @@ export function loadDaysConfig(): DaysConfig {
   return askDay<DaysConfig>("days", "config", {});
 }
 
-export function saveDaysConfig(cfg: DaysConfig) {
-  actDay("days", "saveConfig", { cfg });
+/** One change; what it does not name stays. The core keeps the hours apart and one weekday on (4477ahd). */
+export function saveDaysConfig(change: Partial<DaysConfig>) {
+  actDay("days", "set", { set: change });
   // 2944d #14: das Alltag-Widget zeigt dieselbe Tage-Anzahl — neu spiegeln.
   try { window.dispatchEvent(new Event(DAYS_CONFIG_CHANGED_EVENT)); } catch { /* kein window */ }
 }

@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.semantics.Role
@@ -194,10 +196,11 @@ private const val ALL_DAYS = 7
 /**
  * The page; [onStand] hears the blocks after each change, [onPicked] the
  * block just added here (it is what the task page wanted), and "" when that
- * one was deleted again.
+ * one was deleted again. With [startAdding] it opens at the fields of a new
+ * one (4477ahd).
  */
 @Composable
-internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<BlockRow>) -> Unit, onPicked: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<BlockRow>) -> Unit, onPicked: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, startAdding: Boolean = false) {
     val colors = Aregoland.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -230,6 +233,14 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
     var typing by rememberSaveable { mutableStateOf(false) }
     // Kept while „Farbe wählen", „Tag wählen" or „Typen verwalten" stands in front.
     val scroll = rememberScrollState()
+    var addingAt by remember { mutableStateOf<Int?>(null) }
+    var broughtThere by rememberSaveable { mutableStateOf(!startAdding) }
+    LaunchedEffect(addingAt) {
+        val at = addingAt
+        if (at == null || broughtThere) return@LaunchedEffect
+        broughtThere = true
+        scroll.scrollTo(at)
+    }
     // The bar's button and the one inside the open block, each says its own.
     val refusal = rememberRefusal(day)
     val openRefusal = rememberRefusal(day)
@@ -462,7 +473,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                         )
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.onGloballyPositioned { addingAt = it.positionInParent().y.toInt() }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlocksHeading(label(R.string.calendar__addTimeBlock))
                     Column(
                         Modifier.fillMaxWidth().background(colors.surface, CARD).border(1.dp, colors.line, CARD).padding(12.dp),

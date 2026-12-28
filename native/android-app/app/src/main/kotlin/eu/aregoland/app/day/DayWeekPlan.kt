@@ -53,6 +53,9 @@ class DayWeekPlan internal constructor(private val core: AppCore, private val da
         return WeekPlanTask(id, said, day.tasks.blockOf(JSONObject().put("timeBlockId", block), lazy { day.timeBlocks() }))
     }
 
+    /** Whether „Neue Woche – kurz planen?" comes at all („Wochenplanung vorschlagen", 5.71). */
+    fun suggest(on: Boolean) = day.tasks.answers.store.layoutChange { it.put("weekPlan", on) }
+
     /** „Kochen in Alltag einschalten". */
     fun useCooking() = day.tasks.answers.store.layoutChange { l -> l.put("cooking", (l.optJSONObject("cooking") ?: JSONObject()).put("use", true)) }
 

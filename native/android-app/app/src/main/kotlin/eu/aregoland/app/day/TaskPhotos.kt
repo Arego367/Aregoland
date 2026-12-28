@@ -44,8 +44,20 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
     /** Shrinks the picture at [uri] and stores it; null when it cannot be read or stored. */
     fun take(context: Context, uri: Uri): TaskPhoto? = runCatching { shrink(context, uri) }.getOrNull()?.let { keep(it, JPEG) }
 
-    /** The same pictures under ids of their own; one that is not on this device is left out. */
-    fun copies(of: List<TaskPhoto>): List<TaskPhoto> = of.mapNotNull { p -> bytes(p.id)?.let { keep(it, p.mime) } }
+    /** The same pictures under ids of their own; one that is not on this device is left out. Null when one could not be stored: then none is kept. */
+    fun copies(of: List<TaskPhoto>): List<TaskPhoto>? {
+        val made = ArrayList<TaskPhoto>()
+        for (p in of) {
+            val bytes = bytes(p.id) ?: continue
+            val copy = keep(bytes, p.mime)
+            if (copy == null) {
+                made.forEach { runCatching { core.mediaDrop(it.id) } }
+                return null
+            }
+            made += copy
+        }
+        return made
+    }
 
     private fun keep(bytes: ByteArray, mime: String): TaskPhoto? {
         // The shape of `newAttachmentId`: „att-" and 20 hex digits.

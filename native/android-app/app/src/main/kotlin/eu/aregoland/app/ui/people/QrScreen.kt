@@ -420,9 +420,9 @@ private fun QrCard(
                 is CodeState.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // Fixed dark red on the fixed white tile (1172m): the tile does not turn with the theme.
                     WhiteTile(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
-                        Text(
+                        ErrorLine(
                             label(if (state.retryLater) R.string.addContact__serverRetryLater else R.string.addContact__serverUnreachable),
-                            color = Color(0xFFB91C1C), fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp),
+                            color = Color(0xFFB91C1C),
                         )
                     }
                     RenewButton(onRenew, Modifier.padding(bottom = 24.dp))
