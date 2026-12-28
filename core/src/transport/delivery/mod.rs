@@ -55,6 +55,7 @@ pub mod outbound;
 pub mod send_room;
 pub mod stall;
 pub mod wake_back;
+pub mod wake_series;
 pub mod resend_wake;
 pub mod tap;
 pub mod sending_read;

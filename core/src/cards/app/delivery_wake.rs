@@ -35,6 +35,7 @@ use serde_json::Value;
 
 use crate::formats::account::is_device_id;
 use crate::js::{js_num, js_str};
+use crate::transport::delivery::wake_series as ws;
 use crate::transport::delivery::wake_back::{grace_ms, peer_of, should_wake_back, Arm, Request, Result_, Send, WakeBack};
 use crate::viewmodel::CoreError;
 
@@ -472,4 +473,156 @@ pub fn resend_act(ws: &mut ResendWakers, what: &str, o: &O) -> Result<Option<Str
         }
         _ => return Ok(None),
     }))
+}
+
+/// The wake series and the own devices' silent wakes of this page (3998f).
+#[derive(Debug, Default)]
+pub struct WakeSeries {
+    book: ws::WakeBook,
+    sync: ws::SyncWakes,
+}
+
+/// `null` = not known: the wake-up goes untagged.
+fn chats(o: &O, k: &str) -> Result<ws::Chats, CoreError> {
+    match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(a)) => a.iter().map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(k))).collect::<Result<_, _>>().map(Some),
+        _ => Err(bad(k)),
+    }
+}
+
+fn chats_text(c: &ws::Chats) -> String {
+    c.as_ref().map_or("null".to_string(), |c| list(c))
+}
+
+fn catch_up_text(c: &ws::CatchUp) -> String {
+    format!("{{\"target\":{},\"kind\":{},\"chats\":{}}}", js_str(&c.target), js_str(&c.kind), chats_text(&c.chats))
+}
+
+fn timer_text(t: ws::Timer) -> String {
+    match t {
+        ws::Timer::Keep => "\"keep\"".to_string(),
+        ws::Timer::Clear => "\"clear\"".to_string(),
+        ws::Timer::At(at) => js_num(at),
+    }
+}
+
+fn snapshot_text(s: Option<ws::Snapshot>) -> String {
+    s.map_or("null".to_string(), |s| {
+        format!("{{\"sent\":{},\"held\":{},\"sinceFirstMs\":{},\"pauseNo\":{},\"inPause\":{}}}", s.sent, s.held, js_num(s.since_first_ms), s.pause_no, s.in_pause)
+    })
+}
+
+/// A made-up series; a member left out is as in a fresh one.
+fn made_up(o: &O) -> Result<ws::MadeUp, CoreError> {
+    let s = o.get("series").and_then(Value::as_object).ok_or_else(|| bad("series"))?;
+    only(s, &["firstAt", "lastAt", "lastAnyAt", "lastSoundAt", "paused", "lastChats", "lastChatKind", "lastChatAt"], "a series")?;
+    let at = |k: &str| if s.contains_key(k) { num(s, k) } else { Ok(0.0) };
+    Ok(ws::MadeUp {
+        first_at: at("firstAt")?,
+        last_at: at("lastAt")?,
+        last_any_at: at("lastAnyAt")?,
+        last_sound_at: at("lastSoundAt")?,
+        paused: at("paused")? as u32,
+        last_chats: if s.contains_key("lastChats") { Some(chats(s, "lastChats")?) } else { None },
+        last_chat_kind: if s.contains_key("lastChatKind") { Some(text(s, "lastChatKind")?) } else { None },
+        last_chat_at: at("lastChatAt")?,
+    })
+}
+
+impl WakeSeries {
+    pub fn query(&self, what: &str, o: &O) -> Result<Option<String>, CoreError> {
+        Ok(Some(match what {
+            "wsSeries" => {
+                only(o, &["q", "target", "now"], "wsSeries")?;
+                snapshot_text(self.book.snapshot(&text(o, "target")?, num(o, "now")?))
+            }
+            "wsNext" => {
+                only(o, &["q", "target", "now"], "wsNext")?;
+                js_num(self.book.next_for(&text(o, "target")?, num(o, "now")?))
+            }
+            "wsSpaceFree" => {
+                only(o, &["q", "now"], "wsSpaceFree")?;
+                self.book.space_free(num(o, "now")?).to_string()
+            }
+            "wsFields" => {
+                only(o, &["q", "chats"], "wsFields")?;
+                fields_text(ws::chat_fields(&chats(o, "chats")?))
+            }
+            "wsPauseHold" => {
+                only(o, &["q", "series", "kind", "chats", "now", "flushed"], "wsPauseHold")?;
+                js_num(made_up(o)?.pause_hold(&text(o, "kind")?, &chats(o, "chats")?, num(o, "now")?, flag(o, "flushed")?))
+            }
+            "wsRhythmHold" => {
+                only(o, &["q", "series", "kind", "chats", "now", "leaving"], "wsRhythmHold")?;
+                let (until, keep) = made_up(o)?.rhythm_hold(&text(o, "kind")?, &chats(o, "chats")?, num(o, "now")?, flag(o, "leaving")?);
+                format!("{{\"until\":{},\"keep\":{keep}}}", js_num(until))
+            }
+            "wsSyncFresh" => {
+                only(o, &["q", "stampedAt", "now"], "wsSyncFresh")?;
+                ws::sync_stamp_fresh(num(o, "stampedAt")?, num(o, "now")?).to_string()
+            }
+            "wsCallAgain" => {
+                only(o, &["q", "attempt", "leftMs"], "wsCallAgain")?;
+                ws::call_push_again(num(o, "attempt")? as u32, num(o, "leftMs")?).map_or("null".to_string(), js_num)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    pub fn act(&mut self, what: &str, o: &O) -> Result<Option<String>, CoreError> {
+        Ok(Some(match what {
+            "wsAsk" => {
+                only(o, &["op", "target", "kind", "chats", "catchUp", "hidden", "now"], "wsAsk")?;
+                let a = self.book.ask_as(&text(o, "target")?, &text(o, "kind")?, chats(o, "chats")?, flag(o, "catchUp")?, flag(o, "hidden")?, num(o, "now")?);
+                let timer = timer_text(a.timer);
+                match a.what {
+                    ws::WakeDo::Send { chat_nonce, chat_tags, .. } => {
+                        format!("{{\"do\":\"send\",\"no\":{},\"fields\":{},\"timer\":{timer}}}", a.no, fields_text(chat_nonce.map(|n| (n, chat_tags))))
+                    }
+                    ws::WakeDo::Held { why } => format!("{{\"do\":\"held\",\"why\":{},\"timer\":{timer}}}", js_str(&why)),
+                }
+            }
+            "wsAnswered" => {
+                only(o, &["op", "target", "kind", "chats", "no", "status", "now"], "wsAnswered")?;
+                let no = o.get("no").and_then(Value::as_u64).ok_or_else(|| bad("no"))?;
+                let status = match o.get("status") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_u64().and_then(|n| u16::try_from(n).ok()).ok_or_else(|| bad("status"))?),
+                };
+                timer_text(self.book.answered(&text(o, "target")?, &text(o, "kind")?, chats(o, "chats")?, Some(no), status, num(o, "now")?))
+            }
+            "wsTake" => {
+                only(o, &["op", "target"], "wsTake")?;
+                self.book.take(&text(o, "target")?).map_or("null".to_string(), |c| catch_up_text(&c))
+            }
+            "wsFlush" => {
+                only(o, &["op"], "wsFlush")?;
+                format!("[{}]", self.book.flush().iter().map(catch_up_text).collect::<Vec<_>>().join(","))
+            }
+            "wsAlive" => {
+                only(o, &["op", "target", "wakeHeld", "now"], "wsAlive")?;
+                let target = text(o, "target")?;
+                // A series that never sent has no end to tell.
+                let ended = self.book.snapshot(&target, num(o, "now")?).filter(|s| s.sent > 0);
+                let c = self.book.alive(&target, flag(o, "wakeHeld")?);
+                format!("{{\"catchUp\":{},\"ended\":{}}}", c.map_or("null".to_string(), |c| catch_up_text(&c)), snapshot_text(ended))
+            }
+            "wsSync" => {
+                only(o, &["op", "target", "seen", "hidden", "now"], "wsSync")?;
+                self.sync.begin(&text(o, "target")?, flag(o, "seen")?, flag(o, "hidden")?, num(o, "now")?).to_string()
+            }
+            "wsSyncDone" => {
+                only(o, &["op", "target", "seen", "answered", "timedOut", "hidden"], "wsSyncDone")?;
+                self.sync.done(&text(o, "target")?, flag(o, "seen")?, flag(o, "answered")?, flag(o, "timedOut")?, flag(o, "hidden")?);
+                "null".to_string()
+            }
+            _ => return Ok(None),
+        }))
+    }
+}
+
+/// The request's chat fields, or none.
+fn fields_text(f: Option<(String, Vec<String>)>) -> String {
+    f.map_or("{}".to_string(), |(nonce, tags)| format!("{{\"chat_nonce\":{},\"chat_tags\":{}}}", js_str(&nonce), list(&tags)))
 }

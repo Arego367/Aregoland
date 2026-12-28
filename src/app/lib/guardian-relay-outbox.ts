@@ -153,7 +153,8 @@ import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/
 import { isChildAccount } from "@/app/lib/child-lock";
 import { signData } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
+import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { ownAccountDeviceCount } from "@/app/lib/account-devices";
@@ -1195,7 +1196,7 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
  * Inhaltsfreier Weck-Ruf an Verwalter-Geräte — nur bis FSK 6 (873s), best-effort.
  *
  * 1824i — EIN GESCHLUCKTER WECK-RUF WIRD NACHGEHOLT. `sendWakeup` drosselt je
- * ZIEL auf einen Ruf in {@link MESSAGE_WAKEUP_THROTTLE_MS} und antwortet sonst
+ * ZIEL auf einen Ruf in `wakeThrottleMs` (delivery-rest-rules.ts) und antwortet sonst
  * mit `'gedrosselt'`. Für diese Warteschlange war das ein stiller Ausfall:
  * gemessen (1824i) fiel der Ruf nach Ablauf der Quittungs-Frist ganz aus, wenn
  * dasselbe Gerät kurz zuvor schon einmal gerufen worden war — und ein zweiter
@@ -1227,7 +1228,7 @@ function wakeGuardianDevices(
         if (verdict !== "again") return;
         // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat —
         // `unwokenRelayIds` asks that again when the catch-up runs.
-        setTimeout(() => wakeGuardianDevices(identity, [id], false), MESSAGE_WAKEUP_THROTTLE_MS);
+        setTimeout(() => wakeGuardianDevices(identity, [id], false), deliveryNumbers().wakeThrottleMs);
       }).catch(() => { /* Wecken ist best-effort */ });
     }
   } catch {

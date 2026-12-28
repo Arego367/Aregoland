@@ -1605,7 +1605,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    *  • Der Weck-Deckel wird beim Haus NACH einer Vorlieben-Auswahl angewandt
    *    (wer will überhaupt geweckt werden), die diese Tür nicht kennt.
    *  • Und er IST keine feste Zahl je Sendung mehr (1296): gedeckelt wird an
-   *    dem, was das laufende Minuten-Fenster noch trägt (`SPACE_WAKE_BUDGET`,
+   *    dem, was das laufende Minuten-Fenster noch trägt (`spaceWakeBudget`,
    *    frisch gelesen), weil ein Empfänger seit 1221b mehrere Geräte kostet.
    *    Beides sitzt in `space-wake.ts`, nicht hier.
    */

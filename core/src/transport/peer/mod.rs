@@ -37,7 +37,8 @@
 
 pub mod olm;
 pub mod send;
-pub mod wake;
+/// The wake series, one for every platform (3998f).
+pub use crate::transport::delivery::wake_series as wake;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};

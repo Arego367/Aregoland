@@ -53,6 +53,8 @@ pub struct Delivery {
     pub contact: crate::transport::delivery::contact::ContactMemory,
     /// The wake-back: its entries, block, pacing, drain timer and nonces (4454aw).
     pub wake: crate::transport::delivery::wake_back::WakeBack,
+    /// The wake series of every target and the silent wakes of the own devices (3998f).
+    pub series: super::delivery_wake::WakeSeries,
     /// The resend wakers: their minute budget and knock counts (4454ax).
     pub resend: super::delivery_wake::ResendWakers,
     /// The tapped notifications' reservations (4454ay).
@@ -63,7 +65,7 @@ pub struct Delivery {
 
 impl Default for Delivery {
     fn default() -> Delivery {
-        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default(), resend: Default::default(), taps: Default::default(), stored_yes: Default::default() }
+        Delivery { spacing: ResendSpacing::default(), ledger: Ledger::with_write_behind(), queue: OrderQueue::new(""), rosters: RosterIntros::default(), doors: Default::default(), rooms: Default::default(), contact: Default::default(), wake: Default::default(), series: Default::default(), resend: Default::default(), taps: Default::default(), stored_yes: Default::default() }
     }
 }
 
@@ -420,6 +422,10 @@ impl Delivery {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },
+            other if other.starts_with("ws") => match self.series.query(other, o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             other if other.starts_with("stall") => match super::delivery_stall::query(other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
@@ -615,6 +621,10 @@ impl Delivery {
                 None => return Err(bad("unknown action")),
             },
             "wbRequest" | "wbSend" | "wbResult" | "wbDrain" | "wbArm" | "wbPace" | "wbReset" | "wbNonce" | "wbNonceDone" => match super::delivery_wake::act(&mut self.wake, op.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown action")),
+            },
+            other if other.starts_with("ws") => match self.series.act(other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),
             },

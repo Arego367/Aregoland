@@ -47,7 +47,7 @@ class LineWake(
         if (!d.send) {
             log(target, "wake $kind ${d.why}")
             if (stopped) sendHeld() else arm()
-            answered?.let { a -> runCatching { a(if (d.why == "paused") "pausiert" else "gedrosselt") } }
+            answered?.let { a -> runCatching { a(when (d.why) { "paused" -> "pausiert"; "houseBudget" -> "Haus-Kontingent"; else -> "gedrosselt" }) } }
             return false
         }
         thread.execute { post(target, kind, chats, d.chatNonce, d.chatTags, answered) }

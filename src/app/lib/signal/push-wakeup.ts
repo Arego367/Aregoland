@@ -11,7 +11,8 @@ import { isDeviceLockedSignError } from '@/app/auth/sign-unlock';
 import { wakeOverLine } from '@/app/lib/signal/line-wake';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { noteCallRoom } from '@/app/lib/signal/call-room-token';
-import { mergeWakeChats, wakeChatFields, wakeChatsCovered, type WakeChats } from '@/app/lib/signal/wake-chat-tag';
+import type { WakeChatFields, WakeChats } from '@/app/lib/signal/wake-chat-tag';
+import { deliveryAct, deliveryAsk } from '@/app/lib/core/delivery-core';
 
 const SIGNALING_BASE_URL = signalingBaseUrl();
 
@@ -115,19 +116,17 @@ export async function sendCallPush(
   for (let attempt = 0; ; attempt++) {
     const left = CALL_PUSH_FETCH_TIMEOUT_MS - (Date.now() - startedAt);
     const result = await ringOnce(deviceId, signingKey, targetDeviceId, room, publicKeyJwk, callType, kind, left);
-    const leftAfter = CALL_PUSH_FETCH_TIMEOUT_MS - (Date.now() - startedAt) - CALL_PUSH_RETRY_PAUSE_MS;
-    if (result !== CALL_PUSH_NETWORK_ERROR || attempt >= CALL_PUSH_RETRIES || leftAfter < CALL_PUSH_RETRY_MIN_LEFT_MS) {
+    // One more try when the network carried nothing and enough time is left (the core's rule).
+    const pause = result === CALL_PUSH_NETWORK_ERROR
+      ? deliveryAsk<number | null>({ q: 'wsCallAgain', attempt, leftMs: CALL_PUSH_FETCH_TIMEOUT_MS - (Date.now() - startedAt) })
+      : null;
+    if (pause === null) {
       noteWakeupSend('call', result);
       return;
     }
-    await new Promise((r) => setTimeout(r, CALL_PUSH_RETRY_PAUSE_MS));
+    await new Promise((r) => setTimeout(r, pause));
   }
 }
-
-/** 5028: how often a thrown ring push is sent again, the pause before it, and the least time left for it. */
-export const CALL_PUSH_RETRIES = 1;
-const CALL_PUSH_RETRY_PAUSE_MS = 1_000;
-const CALL_PUSH_RETRY_MIN_LEFT_MS = 3_000;
 
 /** One ring POST; answers its HTTP status, CALL_PUSH_NO_ANSWER or CALL_PUSH_NETWORK_ERROR. */
 async function ringOnce(
@@ -314,273 +313,122 @@ export async function sendCallAcceptPush(
   }
 }
 
-// Pro Empfänger gedrosselt, damit eine schnelle Nachrichten-Folge an dieselbe
-// offline Person das server-seitige Rate-Limit von /push/wakeup (5/min per
-// sender AND target, 15/min per sender since 6728) nicht ausreizt.
-//
-// 448s — Fenster von 60 s auf 20 s verkürzt: 60 s war zu grob. Weckte der erste
-// Push das Gerät nur kurz (Doze/OEM-Akku-Manager) und es schlief wieder ein,
-// BEVOR die P2P-Verbindung stand, blieb jede weitere Nachricht innerhalb der
-// 60 s ohne Weckruf — das Gerät schlief durch und der Nutzer sah nichts (genau
-// Aras' Schmerz „kommt nichts an"). 20 s (server erlaubt 12 s) gibt mehr
-// Weckversuche, solange das Ziel offline bleibt. Folge-Wecksignale fallen über
-// den FCM-notification-Tag `aregoland-message` (459f) bzw. den Web-Push-Tag zu
-// EINER Benachrichtigung zusammen — also kein Ton-/Vibrations-Spam.
-//
-// 1924: Die 20 s gelten weiter — aber nur in den ersten fünf Minuten. Wer nicht
-// aufwacht, wird danach seltener angeklopft; siehe {@link WAKE_FIRST_WINDOW_MS}.
-/**
- * 1824i: exportiert, weil ein Aufrufer wissen muss, WANN ein `'gedrosselt'`
- * wieder einen Versuch wert ist. `guardian-relay-outbox.ts` holt damit den einen
- * Weck-Ruf nach, den diese Drossel geschluckt hat — sonst bliebe ein
- * Verwalter-Gerät ungeweckt, das die Meldung nachweislich nicht hat.
- */
-export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
-
 /*
- * ── DAS NACHLASSEN (Deckblatt 1924, Form von Aras aus 1845ae, umgeformt 1924i) ─
- *
- * WAS ES IST. Ein Absender klopft ein Ziel, das nicht aufwacht, nach den ersten
- * fünf Minuten seltener an statt flach alle 20 s, unbegrenzt lange. Die Kurve
- * mit den Werten unten:
- *
- *     0 – 5 min      alle 20 s (genau der Stand vor 1924)
- *     danach         je Weckruf eine Pause: 1, 2, 4 min, dann 5 min — dabei bleibt es
- *
- * Die Pause zählt ab dem LETZTEN GESENDETEN Weckruf, nicht nach einem festen
- * Raster: ein Anlass, der nach Ablauf der laufenden Pause kommt, klopft sofort.
- * Seltener Verkehr (etwa stündlich) wartet darum nie. Geklopft wird nur, wenn es
- * einen Anlass gibt (eine Sendung) — die Zeiten sind Höchsttakte, keine
- * Zeitgeber. Fällt ein Anlass IN eine Pause, klopft ein einziger Nachschlag, wenn
- * sie abläuft (`scheduleCatchUp`). Eine Meldung wartet darum höchstens eine
- * Pause länger als vor 1924 — im schlimmsten Fall 5 min.
- *
- * WARUM DIESE ZAHLEN (1924i, nach der Messung 1924h). Die erste Fassung ließ bis
- * zu 60 min Pause zu, in Fenstern auf einem festen Raster. Gemessen kostete das
- * bei 95 % der Anlässe bis zu 60 min Wartezeit und sparte bei seltenem Verkehr
- * fast nichts. Schnell geht vor gespartem Verkehr: mit 5 min Obergrenze ist die
- * Mehr-Wartezeit auf 5 min begrenzt, und an ein totes Ziel gehen bei dichtem
- * Verkehr trotzdem rund 300 statt 4321 Weckrufe am Tag.
- *
- * JEDES LEBENSZEICHEN des Ziels setzt sofort auf den Anfang zurück
- * ({@link clearMessageWakeupThrottle}: die Paar-Leitung steht, das Ziel weckt
- * uns selbst, oder ein Haus-Umschlag von ihm kommt live an). Wer aus dem
- * Funkloch kommt, wartet also nicht auf eine Pause.
- *
- * WARUM SO SPÄT. 448s hat die 20 s ausdrücklich von 60 s HERUNTERgesetzt: ein
- * kurz geweckter Android-Bildschirm schlief wieder ein, bevor die P2P-Leitung
- * stand, und jede weitere Nachricht blieb ohne Weckruf. Ein Nachlassen, das
- * diesen Fall trifft, holt „kommt nichts an" zurück. Darum bleiben die ersten
- * fünf Minuten flach (15 Anläufe) statt Aras' einer Minute: kurz wach und wieder
- * eingeschlafen geschieht in Sekunden, nicht in Minuten. Sendet ein kurz
- * geweckter Android den Rück-Weckruf nicht, bevor er wieder einschläft, greift
- * die Kurve dort nach 5 min doch — das ist auf echten Geräten noch nicht
- * gemessen, und die 5 min Obergrenze ist die bewusst angenommene Schranke
- * (1924i). Wer diese Zahlen anfasst, kennt jetzt BEIDE Richtungen: 448s zog
- * nach unten, 1924 zieht nach oben.
- *
- * WAS DER PUSH-DIENST SELBST TUT — nachgelesen im Server-Code, NICHT gefahren
- * (1924c): `/push/wakeup` schickt an FCM eine reine Daten-Nachricht
- * (`sendFcmWakeup` in `signaling-server/server.js`, `notify` ist dort `null`)
- * mit `android.priority: 'HIGH'` und OHNE `android.ttl` und OHNE `collapse_key`.
- * Nach FCM-Dokumentation heißt das: Lebensdauer 4 Wochen, nicht zusammengefasst
- * — Google hält für ein ausgeschaltetes Gerät JEDEN Weckruf bereit und stellt
- * ihn beim Wiederverbinden zu. Für Android bringt Weiterklopfen an ein
- * ausgeschaltetes Gerät also nichts; es stapelt nur. Web-Push dagegen
- * (`sendWebPush` in `signaling-server/web-push.js`) geht mit `TTL: 60` und ohne
- * `Topic` raus — der Dienst verwirft jeden Weckruf nach einer Minute, dort hilft
- * nur der nächste. APNs spricht der Server nicht an. Die Kurve gilt für beide
- * Wege gleich.
- *
- * WAS ES NICHT IST: KEIN SCHUTZ. Ein Angreifer benutzt unsere App nicht, er
- * spricht den Server direkt an — dort gelten die Grenze je Ziel (1890) und der
- * Deckel je Adresse (1845e). Das Nachlassen spart Verkehr, sonst nichts. Wer es
- * als Sicherheitsmaßnahme zitiert, zitiert falsch.
- *
- * Ausgenommen ist der Rück-Weckruf `'deliver'` (956): er antwortet auf ein
- * Lebenszeichen, hat seine eigene Obergrenze (`delivery-wake.ts`, 6 Anläufe in
- * 15 min) und ist der Schritt, der die Zustellung erst möglich macht. Für ihn
- * gilt nur der 20-s-Takt, und er nimmt keinem zurückgehaltenen Anlass seinen
- * Nachschlag.
+ * THE WAKE SERIES (1924, on the core since 3998f). When a wake-up to a target
+ * goes out, waits or is covered, what a held occasion's catch-up carries, how
+ * a refusal is taken back, the house's share of the minute: all decided by
+ * `core/src/transport/delivery/wake_series.rs`, asked through card 0's part
+ * `delivery` (`ws…`, card 0 §0.134.8 „The wake rhythm") — one series for web
+ * and native. Here stays what only the page can do: signing, the request, the
+ * one timer per target and the moment the page goes out of sight.
  */
 
-/** Wie lange ab dem ersten Weckruf flach im 20-s-Takt geklopft wird — der Stand vor 1924 (448s). */
-export const WAKE_FIRST_WINDOW_MS = 5 * 60_000;
-/** Die erste Pause nach den ersten fünf Minuten. */
-export const WAKE_FIRST_PAUSE_MS = 60_000;
-/** Um diesen Faktor wächst jede weitere Pause. */
-export const WAKE_PAUSE_GROWTH = 2;
-/** Die Obergrenze: länger wird keine Pause (1924i) — höchstens so viel Mehr-Wartezeit. */
-export const WAKE_MAX_PAUSE_MS = 5 * 60_000;
+/** What the page's one timer for a target does now: leave it, end it, or ring at this time. */
+type WakeTimer = 'keep' | 'clear' | number;
+/** A held occasion that knocks now. */
+interface WakeCatchUp { target: string; kind: WakeupKind; chats: WakeChats }
+type WakeAsked =
+  | { do: 'send'; no: number; fields: WakeChatFields; timer: WakeTimer }
+  | { do: 'held'; why: 'paused' | 'throttled' | 'houseBudget'; timer: WakeTimer };
+/** Who sends: this device and its keys. */
+interface WakeSender { deviceId: string; signingKey: SigningKey; publicKeyJwk: JsonWebKey }
 
-/** Die `pauseNo`-te Pause (1-basiert). */
-export function wakePause(pauseNo: number): number {
-  return Math.min(WAKE_MAX_PAUSE_MS, WAKE_FIRST_PAUSE_MS * WAKE_PAUSE_GROWTH ** (pauseNo - 1));
+/** How a held occasion reads in the wake probe. */
+const HELD_RESULT = { paused: 'pausiert', throttled: 'gedrosselt', houseBudget: 'Haus-Kontingent' } as const;
+
+/** The running catch-up timers, each with the sender whose occasion set it. */
+interface CatchUpTimer { timer: ReturnType<typeof setTimeout>; sender: WakeSender }
+const catchUpTimers = new Map<string, CatchUpTimer>();
+
+function setCatchUpTimer(target: string, sender: WakeSender, timer: WakeTimer): void {
+  if (timer === 'keep') return;
+  const running = catchUpTimers.get(target);
+  if (running) clearTimeout(running.timer);
+  catchUpTimers.delete(target);
+  if (timer === 'clear') return;
+  watchPageHide();
+  const mine: CatchUpTimer = {
+    sender,
+    timer: setTimeout(() => {
+      if (catchUpTimers.get(target) !== mine) return;
+      catchUpTimers.delete(target);
+      const due = deliveryAct<WakeCatchUp | null>({ op: 'wsTake', target });
+      if (due) knockAgain(sender, due);
+    }, Math.max(0, timer - Date.now())),
+  };
+  catchUpTimers.set(target, mine);
 }
 
-/**
- * Die laufende Serie an EIN Ziel: vom ersten Weckruf bis zum nächsten
- * Lebenszeichen. Nur im Arbeitsspeicher — ein Neustart der App beginnt wieder
- * vorn (die sichere Richtung).
- */
-interface WakeSeries {
-  /** Wann der erste Weckruf dieser Serie rausging. */
-  firstAt: number;
-  /** Wann zuletzt ein Weckruf rausging, der die Kurve bewegt (alle außer `deliver`). */
-  lastAt: number;
-  /** Wann zuletzt irgendein Weckruf rausging — dagegen gilt der 20-s-Takt. */
-  lastAnyAt: number;
-  /** Wie viele Weckrufe nach den ersten fünf Minuten rausgingen — je einer beginnt eine Pause. */
-  paused: number;
-  /** Wie viele Weckrufe rausgingen. */
-  sent: number;
-  /** Wie viele Anlässe in eine Pause fielen und darum nicht sofort klopften. */
-  held: number;
-  /** Der Weck-Typ, den der Nachschlag trägt (`space` nur, wenn nichts anderes wartet). */
-  heldKind: WakeupKind | null;
-  /**
-   * 3495cd: the chats the held occasions are about (`undefined` = none held,
-   * `null` = one of them is not known) — the catch-up carries their tags.
-   */
-  heldChats?: WakeChats;
-  /**
-   * 3495cd: the chats the last message/file wake-up named. A receiver stays
-   * silent for a wake-up that names only muted chats, so a later occasion for
-   * ANOTHER chat inside the 20-s rhythm is no longer covered by that one's
-   * notice — it is held and knocks as the catch-up instead of being dropped.
-   */
-  lastChats?: WakeChats;
-  /**
-   * 3522am: the kind of that last message/file wake-up. The receiver posts one
-   * notice per kind („Neue Nachricht", „Neue Datei"), so a text's wake-up does
-   * not cover a file for the same chat: P98 measured the file's „Neue Datei"
-   * never showing when a resend's text wake-up had gone out seconds before.
-   */
-  lastChatKind?: WakeupKind;
-  /** 6469: when that last message/file wake-up went out. */
-  lastChatAt?: number;
-  /** 6469: when the last wake-up that can show a notice went out (not `revoke`/`deliver`). */
-  lastSoundAt?: number;
-  /** 6469: counts the sends — a refusal takes back only the newest one's state. */
-  sendNo?: number;
-  /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
-  catchUp: ReturnType<typeof setTimeout> | null;
-  /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
-  catchUpFire?: (flush?: boolean) => void;
+function knockAgain(sender: WakeSender, c: WakeCatchUp): void {
+  void wakeTarget(sender, c.target, c.kind, true, c.chats);
 }
 
-/** Wo eine Serie gerade steht — für die Zustell-Sonde, nur Zeiten und Zähler. */
+/** Where a series stands — for the delivery probe, times and counts only. */
 export interface WakeSeriesSnapshot {
-  /** Wie viele Weckrufe bisher rausgingen. */
+  /** Wake-ups sent so far. */
   sent: number;
-  /** In Pausen zurückgehaltene Anlässe. */
+  /** Occasions held back in pauses. */
   held: number;
-  /** Zeit seit dem ersten Weckruf der Serie. */
+  /** Time since the series' first wake-up. */
   sinceFirstMs: number;
-  /** 0 = in den ersten fünf Minuten; sonst die Nummer der laufenden bzw. letzten Pause. */
+  /** 0 = in the first five minutes; else the number of the running or last pause. */
   pauseNo: number;
-  /** Liegt der Zeitpunkt in einer Pause? */
+  /** Does the moment lie in a pause? */
   inPause: boolean;
 }
 
-const wakeSeriesByTarget = new Map<string, WakeSeries>();
-
-/** Bis wann die Serie pausiert (0 = keine Pause, nur der 20-s-Takt). */
-function pausedUntil(s: Pick<WakeSeries, 'firstAt' | 'lastAt' | 'paused'>, now: number): number {
-  if (now - s.firstAt < WAKE_FIRST_WINDOW_MS) return 0;
-  return s.lastAt + wakePause(s.paused + 1);
+/** A made-up series, as the scenario `connection.held-wake-hidden` builds it. */
+export interface MadeUpWakeSeries {
+  firstAt?: number;
+  lastAt?: number;
+  lastAnyAt?: number;
+  lastSoundAt?: number;
+  paused?: number;
+  lastChats?: WakeChats;
+  lastChatKind?: WakeupKind;
+  lastChatAt?: number;
 }
-
-/**
- * 6469: does the series' last chat notice stand for this occasion? Same kind,
- * its chats, and not older than the longest pause. A chat wake it does not
- * cover never waits out a pause (#414: a text held behind a `revoke` knock
- * whose catch-up timer died with the frozen page, 17 h late).
- */
-function chatNoticeCovers(s: WakePauseState, kind: WakeupKind, chats: WakeChats, now: number): boolean {
-  return kind === s.lastChatKind && wakeChatsCovered(s.lastChats, chats)
-    && s.lastChatAt !== undefined && now - s.lastChatAt < WAKE_MAX_PAUSE_MS;
-}
-
-/** 6469: what of a series decides whether an occasion waits out a pause. */
-export type WakePauseState = Pick<WakeSeries, 'firstAt' | 'lastAt' | 'paused' | 'lastChats' | 'lastChatKind' | 'lastChatAt'>;
 
 /**
  * 6469: until when an occasion of `kind` (naming `chats`) is held in the
  * series' pause — `0` when it may knock now (the 20-s rhythm still applies).
- * `deliver`, a chat occasion the last chat notice does not cover and a
- * catch-up flushed at hiding never wait out a pause. Pure: the scenario
- * `connection.held-wake-hidden` reads it on made-up series.
+ * The core's rule on a made-up series; nothing runs or is sent.
  */
 export function wakePauseHoldUntil(
-  s: WakePauseState, kind: WakeupKind, chats: WakeChats, now: number, flushedCatchUp = false,
+  series: MadeUpWakeSeries, kind: WakeupKind, chats: WakeChats, now: number, flushed = false,
 ): number {
-  if (kind === 'deliver' || flushedCatchUp) return 0;
-  const c: WakeChats = CHAT_WAKE_KINDS.has(kind) ? chats : null;
-  if (CHAT_WAKE_KINDS.has(kind) && !chatNoticeCovers(s, kind, c, now)) return 0;
-  const until = pausedUntil(s, now);
-  return now < until ? until : 0;
+  return deliveryAsk({ q: 'wsPauseHold', series, kind, chats, now, flushed });
 }
-
-/** 6469: the kinds that never show a notice; the server counts them in a pot of their own (3536c). */
-const SILENT_WAKE_KINDS: ReadonlySet<WakeupKind> = new Set<WakeupKind>(['revoke', 'deliver']);
-
-/** 6469: what of a series decides whether an occasion waits for the 20-s rhythm. */
-export type WakeRhythmState = Pick<WakeSeries, 'lastAnyAt' | 'lastSoundAt' | 'lastChats' | 'lastChatKind' | 'lastChatAt'>;
 
 /**
  * 6469: until when the 20-s rhythm holds an occasion back (`until`, 0 = knock
  * now), and whether it knocks then as the catch-up (`keep`) or is covered by a
- * knock a moment ago. For a chat occasion only a chat wake-up INSIDE the
- * rhythm covers — same kind, its chats (3495cd, 3522am) — never an older one
- * behind a silent knock: P341 swallowed a text 7 s after a `revoke`, its last
- * notice 7 min old. Such a text also does not wait for the silent knock's 20 s
- * (another pot on the server), because the page may be hidden by then. `leaving`
- * = no timer may be trusted (a catch-up flushed at hiding, a chat occasion on
- * a page already hidden): it knocks now. Pure: the scenario
- * `connection.held-wake-hidden` reads it on made-up series.
+ * knock a moment ago. The core's rule on a made-up series, as above.
  */
 export function wakeRhythmHold(
-  s: WakeRhythmState, kind: WakeupKind, chats: WakeChats, now: number, leaving = false,
+  series: MadeUpWakeSeries, kind: WakeupKind, chats: WakeChats, now: number, leaving = false,
 ): { until: number; keep: boolean } {
-  const chat = CHAT_WAKE_KINDS.has(kind);
-  if (chat && kind === s.lastChatKind && wakeChatsCovered(s.lastChats, chats)
-    && s.lastChatAt !== undefined && now - s.lastChatAt < MESSAGE_WAKEUP_THROTTLE_MS) {
-    return { until: s.lastChatAt + MESSAGE_WAKEUP_THROTTLE_MS, keep: false };
-  }
-  if (leaving) return { until: 0, keep: false };
-  const until = (chat ? (s.lastSoundAt ?? 0) : s.lastAnyAt) + MESSAGE_WAKEUP_THROTTLE_MS;
-  return now < until ? { until, keep: kind !== 'deliver' } : { until: 0, keep: false };
-}
-
-function seriesSnapshot(s: WakeSeries, now: number): WakeSeriesSnapshot {
-  const inPause = now < pausedUntil(s, now);
-  return {
-    sent: s.sent,
-    held: s.held,
-    sinceFirstMs: now - s.firstAt,
-    pauseNo: now - s.firstAt < WAKE_FIRST_WINDOW_MS ? 0 : s.paused + (inPause ? 1 : 0),
-    inPause,
-  };
+  return deliveryAsk({ q: 'wsRhythmHold', series, kind, chats, now, leaving });
 }
 
 /**
  * 2076v: When does the curve let the next knock at this target through? `now`
- * when no series runs; otherwise the later of the running pause's end and the
- * 20-s rhythm. Read by the resend wake (`resend-wake.ts`) so that it knocks ON
- * this curve and never beside it (one curve, not two) — and never into a pause,
- * where the call would only leave a catch-up behind.
+ * when no series runs. Read by the resend wake (`resend-wake.ts`) so that it
+ * knocks ON this curve and never beside it — and never into a pause, where the
+ * call would only leave a catch-up behind.
  */
 export function nextWakeDueAt(targetDeviceId: string, now: number = Date.now()): number {
-  const s = wakeSeriesByTarget.get(targetDeviceId);
-  if (!s) return now;
-  return Math.max(now, pausedUntil(s, now), s.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+  return deliveryAsk({ q: 'wsNext', target: targetDeviceId, now });
 }
 
-/** Wo die Serie an dieses Ziel gerade steht, oder `null`, wenn keine läuft. */
+/** Where the series at this target stands, or `null` when none runs. */
 export function wakeSeriesOf(targetDeviceId: string, now: number = Date.now()): WakeSeriesSnapshot | null {
-  const s = wakeSeriesByTarget.get(targetDeviceId);
-  return s ? seriesSnapshot(s, now) : null;
+  return deliveryAsk({ q: 'wsSeries', target: targetDeviceId, now });
+}
+
+/** The fields a wake-up request carries for `chats` (3495cd, see wake-chat-tag.ts), or none. */
+export async function wakeChatFields(chats: WakeChats): Promise<WakeChatFields> {
+  return deliveryAsk<WakeChatFields>({ q: 'wsFields', chats });
 }
 
 type SeriesEndListener = (targetDeviceId: string, snapshot: WakeSeriesSnapshot) => void;
@@ -615,45 +463,10 @@ export function onWakeSeriesEnd(fn: SeriesEndListener | null): void {
  */
 export const WAKEUP_FETCH_TIMEOUT_MS = 15_000;
 
-/** 3630d: after a 429 the server's sender minute is full; the held call tries again after it. */
-export const WAKE_RATE_LIMIT_RETRY_MS = 60_000;
-
 /**
- * 880: HOUSE QUOTA — a house fan-out must never displace the same user's
- * 1:1 message.
- *
- * The server allows 5 wake-up calls per minute and SENDER (ARE-345), across ALL
- * kinds. Whoever writes in a house fans out to several members — without a brake
- * the minute budget would be spent, and the same user's next direct message
- * would run silently into the 429. That failure weighs heavier than a house
- * notice that did not arrive: the direct message is addressed to ONE person who
- * is waiting for it.
- *
- * So `space` wake-up calls take at most {@link SPACE_WAKE_BUDGET} of the five
- * slots per minute; the rest stay safe for direct delivery. The count is local
- * and therefore only an approximation of the server window — deliberately
- * conservative: it can brake the house call too early, never too late.
- *
- * 1296: this number is now also the only cap on a house event. A wake-up call
- * reaches the PERSON, so one member can cost several sends (their devices), and
- * a second cap counted in members would have been a number measured against
- * nothing — what it protects against is the send limit, and that is this budget.
- * {@link freeSpaceWakeSlots} is what the selection in `space-wake.ts` reads.
- */
-export const SPACE_WAKE_BUDGET = 2;
-const SPACE_WAKE_WINDOW_MS = 60_000;
-const spaceWakeSends: number[] = [];
-
-/** How many house wake-up calls are still sitting in the running minute window? */
-function spaceWakesInWindow(now: number): number {
-  while (spaceWakeSends.length > 0 && now - spaceWakeSends[0] >= SPACE_WAKE_WINDOW_MS) {
-    spaceWakeSends.shift();
-  }
-  return spaceWakeSends.length;
-}
-
-/**
- * How many house wake-up calls the running minute window still carries.
+ * 880: how many house wake-ups the running minute still carries — the house's
+ * own share of the server's five a minute and sender, so a house fan-out never
+ * displaces the same user's direct message.
  *
  * Read BEFORE the selection instead of letting the refused ones fall out at the
  * door: a call turned away by the quota used to still move the roaming pointer,
@@ -661,12 +474,7 @@ function spaceWakesInWindow(now: number): number {
  * plans only what fits also advances the pointer by what really went out.
  */
 export function freeSpaceWakeSlots(now: number = Date.now()): number {
-  return Math.max(0, SPACE_WAKE_BUDGET - spaceWakesInWindow(now));
-}
-
-/** Tests only: reset the house quota. */
-export function resetSpaceWakeBudgetForTests(): void {
-  spaceWakeSends.length = 0;
+  return deliveryAsk({ q: 'wsSpaceFree', now });
 }
 
 /**
@@ -688,64 +496,27 @@ export function resetSpaceWakeBudgetForTests(): void {
  * entfällt.
  */
 export function clearMessageWakeupThrottle(targetDeviceId: string, opts?: { wakeHeld?: boolean }): void {
-  const s = wakeSeriesByTarget.get(targetDeviceId);
-  if (!s) return;
-  wakeSeriesByTarget.delete(targetDeviceId);
-  if (s.catchUp) {
-    clearTimeout(s.catchUp);
-    if (opts?.wakeHeld) s.catchUpFire?.();
+  const { catchUp, ended } = deliveryAct<{ catchUp: WakeCatchUp | null; ended: WakeSeriesSnapshot | null }>(
+    { op: 'wsAlive', target: targetDeviceId, wakeHeld: opts?.wakeHeld === true, now: Date.now() });
+  const waiting = catchUpTimers.get(targetDeviceId);
+  if (waiting) {
+    setCatchUpTimer(targetDeviceId, waiting.sender, 'clear');
+    if (catchUp) knockAgain(waiting.sender, catchUp);
   }
-  if (s.sent > 0 && seriesEndListener) {
+  if (ended && seriesEndListener) {
     try {
-      seriesEndListener(targetDeviceId, seriesSnapshot(s, Date.now()));
+      seriesEndListener(targetDeviceId, ended);
     } catch {
       /* Diagnose ist Beiwerk — nie den Weck-Pfad gefährden. */
     }
   }
 }
 
-/** Nur für Tests: alle Serien vergessen, ohne ein Ende zu melden. */
-export function resetWakeSeriesForTests(): void {
-  for (const s of wakeSeriesByTarget.values()) if (s.catchUp) clearTimeout(s.catchUp);
-  wakeSeriesByTarget.clear();
-}
-
-// Stiller Geräte-Abgleich-Weckruf (483g), pro Ziel-Gerät gedrosselt. Ein rascher
-// Änderungs-Schwung (mehrere Profil-/Kontakt-Edits) soll das Server-Rate-Limit
-// von /push/sync-wakeup (5/min pro Sender) nicht ausreizen.
-const SYNC_WAKEUP_THROTTLE_MS = 15_000;
-const lastSyncWakeupByTarget = new Map<string, number>();
-// 3358: at most ONE request per sibling on the way. A frozen Android WebView
-// still runs JS on plugin events but holds its network requests; each wake-up
-// started meanwhile waited in that queue with its stamp and went out at the
-// thaw all at once — ~33 POSTs to the same 3 siblings, the first ~30 refused as
-// `timestamp_expired` (server: ±5 min), the rest into the 5/min pair pot
-// (diagnose reports #14/#22, 17.10.). Now a sibling with a request still open
-// gets no second one, and the open one ends after SYNC_WAKEUP_FETCH_TIMEOUT_MS.
-const syncWakeupInFlight = new Set<string>();
+/** 3358: an open sync wake-up ends after this, so its target gets a next one. */
 const SYNC_WAKEUP_FETCH_TIMEOUT_MS = 20_000;
-// 3358: the stamp is taken right before the signature; if the signature came
-// back later than this (the WebView froze in between), stamp and sign anew.
-const SYNC_WAKEUP_SIGN_FRESH_MS = 30_000;
-// 3471: the timeout ends the request for THIS code, not for the frozen WebView —
-// it still holds the request and sends it at the thaw, stamp and all. #75 (a
-// build with 3358) sent ~33 to its 3 siblings in one moment of a thaw, most of
-// them refused `timestamp_expired`, the rest into the pair pot (429): one per
-// timeout, while JS ran on plugin events and the network did not. A sibling
-// whose request ran into its timeout while the app was hidden gets no next one
-// until a request comes back again (the network releases them) or the app is
-// in front.
-const syncWakeupStalled = new Set<string>();
 
 function appHidden(): boolean {
   return typeof document !== "undefined" && document.visibilityState === "hidden";
-}
-
-/** Nur für Tests: Drossel und offene Anfragen des Sync-Weckrufs vergessen. */
-export function resetSyncWakeupForTests(): void {
-  lastSyncWakeupByTarget.clear();
-  syncWakeupInFlight.clear();
-  syncWakeupStalled.clear();
 }
 
 /**
@@ -764,17 +535,14 @@ export async function sendSyncWakeup(
   publicKeyJwk: JsonWebKey,
   opts: { seen?: boolean } = {},
 ): Promise<void> {
-  const now = Date.now();
-  // 3495j: the „seen" wake has its own throttle and slot — a sync wake a moment
-  // earlier must not swallow it, or the sibling's notice stays.
-  const slot = opts.seen ? `${targetDeviceId}|seen` : targetDeviceId;
-  const last = lastSyncWakeupByTarget.get(slot) ?? 0;
-  if (now - last < SYNC_WAKEUP_THROTTLE_MS) return;
-  if (syncWakeupInFlight.has(slot)) return;
-  if (syncWakeupStalled.has(targetDeviceId) && appHidden()) return;
-  syncWakeupStalled.delete(targetDeviceId);
-  lastSyncWakeupByTarget.set(slot, now);
-  syncWakeupInFlight.add(slot);
+  // Which one may go out is the core's (`SyncWakes`): one per target in 15 s and
+  // at most one open (3358: a frozen WebView holds them all and lets them go at
+  // the thaw, stale), none behind one that ran out while hidden (3471); the
+  // „seen" wake has a slot of its own (3495j).
+  const slot = { target: targetDeviceId, seen: opts.seen === true };
+  if (!deliveryAct<boolean>({ op: 'wsSync', ...slot, hidden: appHidden(), now: Date.now() })) return;
+  let answered = false;
+  let timedOut = false;
   try {
     const sign = async () => {
       const stampedAt = Date.now();
@@ -784,8 +552,10 @@ export async function sendSyncWakeup(
       return { stampedAt, timestamp, signature: await signData(signingKey, dataToSign) };
     };
     let signed = await sign();
-    if (Date.now() - signed.stampedAt > SYNC_WAKEUP_SIGN_FRESH_MS) signed = await sign();
-    if (Date.now() - signed.stampedAt > SYNC_WAKEUP_SIGN_FRESH_MS) return;
+    // 3358: the WebView may have frozen in between — stamp and sign anew, once.
+    const fresh = () => deliveryAsk<boolean>({ q: 'wsSyncFresh', stampedAt: signed.stampedAt, now: Date.now() });
+    if (!fresh()) signed = await sign();
+    if (!fresh()) return;
     const { timestamp, signature } = signed;
     await fetch(`${SIGNALING_BASE_URL}/push/sync-wakeup`, {
       method: "POST",
@@ -806,12 +576,12 @@ export async function sendSyncWakeup(
       }),
     });
     // 3471: an answer came back — whatever the frozen WebView held is out.
-    syncWakeupStalled.clear();
+    answered = true;
   } catch (e) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
-    if ((e as { name?: unknown } | null)?.name === "TimeoutError" && appHidden()) syncWakeupStalled.add(targetDeviceId);
+    timedOut = (e as { name?: unknown } | null)?.name === "TimeoutError";
   } finally {
-    syncWakeupInFlight.delete(slot);
+    deliveryAct({ op: 'wsSyncDone', ...slot, answered, timedOut, hidden: appHidden() });
   }
 }
 
@@ -881,115 +651,21 @@ export async function sendWakeup(
   // 3495cd: the chat(s) a message/file wake-up is about — pair room or group id.
   opts: { chats?: WakeChats } = {},
 ): Promise<string> {
-  return wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, kind, false, opts);
+  return wakeTarget({ deviceId, signingKey, publicKeyJwk }, targetDeviceId, kind, false, opts.chats ?? null);
 }
 
-/** 3495cd: the kinds that name their chat — the ones a muted chat silences. */
-const CHAT_WAKE_KINDS: ReadonlySet<WakeupKind> = new Set<WakeupKind>(['message', 'file']);
-
-/** Der eigentliche Weckruf; `isCatchUp` = der Nachschlag am Ende einer Pause. */
+/** The wake-up itself; `catchUp` = a held occasion's knock. */
 async function wakeTarget(
-  deviceId: string,
-  signingKey: SigningKey,
-  targetDeviceId: string,
-  publicKeyJwk: JsonWebKey,
-  kind: WakeupKind,
-  isCatchUp: boolean,
-  // 6469: `flush` = a catch-up fired as the page goes hidden — it skips the pause.
-  opts: { chats?: WakeChats; flush?: boolean } = {},
+  sender: WakeSender, targetDeviceId: string, kind: WakeupKind, catchUp: boolean, chats: WakeChats,
 ): Promise<string> {
-  const now = Date.now();
-  // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
-  // abgewiesener Ruf darf den 20-s-Platz des Ziels nicht verbrauchen, sonst
-  // bliebe das Ziel auch für den nächsten, erlaubten Ruf gesperrt.
-  if (kind === 'space' && spaceWakesInWindow(now) >= SPACE_WAKE_BUDGET) {
-    return noteWakeupSend(kind, 'Haus-Kontingent');
-  }
-  // 1924: das Nachlassen — Pause oder 20-s-Takt (siehe WAKE_FIRST_WINDOW_MS).
-  const running = wakeSeriesByTarget.get(targetDeviceId);
-  const series: WakeSeries = running
-    ?? { firstAt: now, lastAt: 0, lastAnyAt: 0, paused: 0, sent: 0, held: 0, heldKind: null, catchUp: null };
-  // 3495cd: only a message or a file names its chat — a muted chat silences only those.
-  const chats: WakeChats = CHAT_WAKE_KINDS.has(kind) ? (opts.chats ?? null) : null;
-  if (!running) wakeSeriesByTarget.set(targetDeviceId, series);
-  const retry = (at: number, flushed = false) => scheduleCatchUp(series, at - Date.now(), (flush?: boolean) =>
-    void wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, series.heldKind ?? kind, true,
-      { chats: series.heldChats === undefined ? chats : series.heldChats, flush: flushed || flush }));
-  // 6469: a chat occasion the last chat notice does not cover, and a catch-up
-  // flushed at hiding, knock in the 20-s rhythm only — never into a pause.
-  const pauseUntil = wakePauseHoldUntil(series, kind, chats, now, isCatchUp && opts.flush === true);
-  if (pauseUntil > 0) {
-    if (!isCatchUp) series.held++;
-    holdKind(series, kind, chats);
-    retry(Math.max(pauseUntil, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
-    return noteWakeupSend(kind, 'pausiert');
-  }
-  // 6469: a flushed catch-up, and a chat occasion on a page already hidden,
-  // cannot trust a timer — the page may be frozen before it fires.
-  const flushed = isCatchUp && opts.flush === true;
-  const rhythm = wakeRhythmHold(series, kind, chats, now, flushed || (CHAT_WAKE_KINDS.has(kind) && appHidden()));
-  if (rhythm.until > 0) {
-    // Held for the catch-up when the rhythm opens:
-    // - the catch-up itself (a `deliver` may just have taken the slot);
-    // - 3495cd/3522am: a chat occasion the wake-up a moment ago does not stand
-    //   for — other chats (perhaps only muted ones), or the other kind;
-    // - 5523ad: a house report, booking, appointment, task … — the wake-up a
-    //   moment ago had not brought the line up (a line clears the series,
-    //   `clearMessageWakeupThrottle`), and nothing else knocks for it (P203: a
-    //   „Krank" never reached the board).
-    // `deliver` never knocks again (956).
-    if (isCatchUp || rhythm.keep) {
-      holdKind(series, kind, chats);
-      retry(rhythm.until, flushed);
-    }
-    return noteWakeupSend(kind, 'gedrosselt');
-  }
-  const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
-    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats, lastChatKind: series.lastChatKind,
-    lastChatAt: series.lastChatAt, lastSoundAt: series.lastSoundAt };
-  const sendNo = series.sendNo = (series.sendNo ?? 0) + 1;
-  series.lastAnyAt = now;
-  if (!SILENT_WAKE_KINDS.has(kind)) series.lastSoundAt = now;
-  series.sent++;
-  if (kind !== 'deliver') {
-    if (now - series.firstAt >= WAKE_FIRST_WINDOW_MS) series.paused++;
-    series.lastAt = now;
-    // Dieser Ruf deckt, was zurückgehalten war: der Nachschlag entfällt.
-    series.heldKind = null;
-    series.heldChats = undefined;
-    if (CHAT_WAKE_KINDS.has(kind)) { series.lastChats = chats; series.lastChatKind = kind; series.lastChatAt = now; }
-    if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
-  }
-  // 876v: Ein Ruf, den der Server nicht angenommen hat, zählt nicht — weder für
-  // den 20-s-Platz noch als Weckruf der Serie.
-  const unsend = () => {
-    if (wakeSeriesByTarget.get(targetDeviceId) !== series) return;
-    // 6469: a text may go out while a silent knock's answer is still open — the
-    // older call's refusal must not take back what the newer one recorded.
-    if (series.sendNo !== sendNo) { series.sent--; return; }
-    series.lastAt = prev.lastAt;
-    series.lastAnyAt = prev.lastAnyAt;
-    series.paused = prev.paused;
-    series.sent--;
-    // Was dieser Ruf decken sollte, wartet wieder — samt seinem Nachschlag.
-    series.lastChats = prev.lastChats;
-    series.lastChatKind = prev.lastChatKind;
-    series.lastChatAt = prev.lastChatAt;
-    series.lastSoundAt = prev.lastSoundAt;
-    if (prev.heldKind && kind !== 'deliver') {
-      series.heldKind = prev.heldKind;
-      series.heldChats = prev.heldChats;
-      const t = Date.now();
-      retry(Math.max(pausedUntil(series, t), series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
-    }
-    // Kam noch KEIN Ruf an, gab es auch keine Serie: sie beginnt mit dem ersten,
-    // der ankommt — sonst liefe die Kurve, ohne dass je geklopft wurde.
-    if (series.sent === 0) {
-      if (series.catchUp) clearTimeout(series.catchUp);
-      wakeSeriesByTarget.delete(targetDeviceId);
-    }
-  };
-  if (kind === 'space') spaceWakeSends.push(now);
+  const { deviceId, signingKey, publicKeyJwk } = sender;
+  const asked = deliveryAct<WakeAsked>(
+    { op: 'wsAsk', target: targetDeviceId, kind, chats, catchUp, hidden: appHidden(), now: Date.now() });
+  setCatchUpTimer(targetDeviceId, sender, asked.timer);
+  if (asked.do === 'held') return noteWakeupSend(kind, HELD_RESULT[asked.why]);
+  /** The server's answer (`null`: none came) — the core takes a refused call back. */
+  const answered = (status: number | null) => setCatchUpTimer(targetDeviceId, sender, deliveryAct<WakeTimer>(
+    { op: 'wsAnswered', target: targetDeviceId, kind, chats, no: asked.no, status, now: Date.now() }));
   try {
     const timestamp = new Date().toISOString();
     // 2955 (B): v2 covers `kind` (the server ignores an unsigned one); not a test, no delay.
@@ -998,7 +674,7 @@ async function wakeTarget(
     // string: a tag can only silence a notice on the receiver, which the server
     // could do anyway by not pushing; signing it would make every older server
     // refuse the wake-up (403) until it is updated.
-    const chatFields = await wakeChatFields(chats);
+    const chatFields = asked.fields;
     let signature: string | null = null;
     let status = 0;
     try {
@@ -1038,80 +714,15 @@ async function wakeTarget(
       status = resp.status;
     }
     const overLine = signature === null;
-    if (status < 200 || status > 299) {
-      // 876v: Ein fehlgeschlagener Weck-Ruf darf den Drossel-Platz nicht
-      // verbrauchen — sonst schluckt die 20-s-Sperre den nächsten Versuch als
-      // `gedrosselt` und der Empfänger wird gar nicht geweckt (genau das steht
-      // in Aras' Log direkt hinter jedem 403). Bei 429 (Server-Rate-Limit)
-      // bleibt die Sperre bewusst stehen — dort ist Zurückhalten richtig.
-      if (status !== 429) unsend();
-      // 3630d: … but the occasion is not dropped. The server counts 5 wake-ups
-      // a minute per SENDER, so a second group file to three targets ran into
-      // it 20 s after the first (#124, 22.10.); that target got no wake for it.
-      // The refused call is not counted as sent and comes back as the catch-up
-      // once the minute is free.
-      else if (kind !== 'deliver' && kind !== 'space' && wakeSeriesByTarget.get(targetDeviceId) === series) {
-        series.sent--;
-        // 6469: a refused call posted no notice — it covers no later occasion,
-        // or its own catch-up would wait out a pause behind it.
-        if (series.sendNo === sendNo) {
-          series.lastChats = prev.lastChats;
-          series.lastChatKind = prev.lastChatKind;
-          series.lastChatAt = prev.lastChatAt;
-        }
-        holdKind(series, kind, chats);
-        retry(Date.now() + WAKE_RATE_LIMIT_RETRY_MS);
-      }
-      // 880: Dasselbe für das Haus-Kontingent — was der Server nicht angenommen
-      // hat, zählt dort auch nicht gegen die 5/Minute. Bei 429 bleibt der Platz
-      // belegt: dann war das Budget ja tatsächlich schon voll.
-      if (kind === 'space' && status !== 429) releaseSpaceWakeSlot(now);
-    }
+    answered(status);
     return noteWakeupSend(kind, String(status), overLine ? 'line' : undefined);
   } catch (err) {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
-    unsend();
-    if (kind === 'space') releaseSpaceWakeSlot(now);
+    answered(null);
     // 5102e: the result stays „Netzfehler" (= not sent: the core gives the
     // count back); the trail names a locked phone that could not sign.
     return noteWakeupSend(kind, 'Netzfehler', isDeviceLockedSignError(err) ? 'device_locked' : undefined);
   }
-}
-
-/**
- * Welchen Typ der Nachschlag trägt (1924i): der zuletzt zurückgehaltene — außer
- * `space`, das nur gilt, wenn nichts anderes wartet. Eine Nachricht verliert
- * ihren Weckruf so nie an das Haus-Kontingent, weil ein späterer Haus-Anlass
- * ihren Typ überschrieben hätte.
- */
-function holdKind(series: WakeSeries, kind: WakeupKind, chats: WakeChats = null): void {
-  if (kind === 'deliver') return;
-  // 3522am: a held file is not turned into a text by a later text — the one
-  // catch-up says „Neue Datei", and the woken page posts the text itself.
-  const keepFile = series.heldKind === 'file' && kind === 'message';
-  if ((kind !== 'space' || !series.heldKind) && !keepFile) series.heldKind = kind;
-  // 3495cd: the catch-up names every held chat — a held occasion without one
-  // makes it untagged, and an untagged wake-up always shows its notice.
-  if (CHAT_WAKE_KINDS.has(kind)) series.heldChats = mergeWakeChats(series.heldChats, chats);
-}
-
-/**
- * Ein Anlass fiel in die Pause (1924): EIN Nachschlag klopft, wenn sie abläuft.
- * Ohne ihn hinge die Meldung am nächsten Anlass, der vielleicht nie kommt — so
- * wartet sie höchstens eine Pause. Mehrere Anlässe in derselben Pause ergeben
- * einen Nachschlag (Typ: {@link holdKind}). Ein Lebenszeichen oder ein
- * regulärer Weckruf davor nimmt ihn zurück; ein `deliver` nicht.
- */
-function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: (flush?: boolean) => void): void {
-  watchPageHide();
-  if (series.catchUp) clearTimeout(series.catchUp);
-  const timer = setTimeout(() => {
-    if (series.catchUp !== timer) return;
-    series.catchUp = null;
-    fire();
-  }, Math.max(0, delayMs));
-  series.catchUp = timer;
-  series.catchUpFire = fire;
 }
 
 /**
@@ -1121,11 +732,11 @@ function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: (flush?: boo
  * It does not wait for the 20-s rhythm either (P341): those seconds are a timer too.
  */
 export function flushHeldWakes(): void {
-  for (const s of wakeSeriesByTarget.values()) {
-    if (!s.catchUp) continue;
-    clearTimeout(s.catchUp);
-    s.catchUp = null;
-    s.catchUpFire?.(true);
+  for (const c of deliveryAct<WakeCatchUp[]>({ op: 'wsFlush' })) {
+    const waiting = catchUpTimers.get(c.target);
+    if (!waiting) continue;
+    setCatchUpTimer(c.target, waiting.sender, 'clear');
+    knockAgain(waiting.sender, c);
   }
 }
 
@@ -1137,14 +748,6 @@ function watchPageHide(): void {
     if (document.visibilityState === 'hidden') flushHeldWakes();
   });
   window.addEventListener('pagehide', () => flushHeldWakes());
-}
-
-/** Einen nicht angekommenen Haus-Weck-Ruf wieder aus dem Minuten-Fenster nehmen.
- * Gezielt über den Zeitstempel statt `pop()` — zwischen Absenden und Antwort
- * können weitere Rufe dazugekommen sein, dann läge der eigene nicht mehr hinten. */
-function releaseSpaceWakeSlot(stamp: number): void {
-  const at = spaceWakeSends.indexOf(stamp);
-  if (at >= 0) spaceWakeSends.splice(at, 1);
 }
 
 /**

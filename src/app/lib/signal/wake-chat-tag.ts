@@ -20,13 +20,17 @@
  * `NotifShared`, the service worker) holds the keys of the muted chats
  * (`muted-wake-mirror.ts`) and posts nothing when EVERY tag of the wake-up
  * belongs to a muted chat. No tag — an older sender, or a wake-up standing for
- * more chats than {@link MAX_WAKE_CHATS} — is an unknown chat, and the notice
+ * more chats than the core names (`MAX_WAKE_CHATS`) — is an unknown chat, and the notice
  * stays as before. The wake-up itself always goes on: the app still wakes and
  * the message still arrives, it just arrives silently.
  *
  * Reference vector (TS, Kotlin, Swift, service worker): nonce `Tk9OQ0UtMTIzNA`,
  * key `aaaa1111:bbbb2222` → `qe_BWPB6cTFZ9HriNnxw2w`, key `group-abc` →
  * `bn8BCLY1k83gBFz0RTRSxQ`.
+ *
+ * The sender's half — which chats a wake-up names, its nonce and tags — is the
+ * core's (`transport::delivery::wake_series`, 3998f). This file is what the
+ * service worker needs too, which runs without the core: keep it free of it.
  */
 
 import { callRoomTag } from "@/app/lib/signal/call-room-token";
@@ -35,58 +39,17 @@ import { callRoomTag } from "@/app/lib/signal/call-room-token";
 export const WAKE_CHAT_LABEL = "chat";
 
 /**
- * At most this many chat tags on one wake-up. A wake-up that stands for more
- * goes untagged, and an untagged one always shows its notice.
- */
-export const MAX_WAKE_CHATS = 4;
-
-const NONCE_BYTES = 12;
-
-/**
  * The chats one wake-up stands for. `null` = not known (an occasion without a
  * chat, or too many) — such a wake-up goes untagged and is never silenced.
  */
 export type WakeChats = readonly string[] | null;
 
+/** What a wake-up request carries for its chats: a fresh nonce and the sorted tags, or nothing. */
+export type WakeChatFields = { chat_nonce: string; chat_tags: string[] } | Record<string, never>;
+
 /** The tag of one chat key under `nonce`. */
 export function wakeChatTag(nonce: string, key: string): Promise<string> {
   return callRoomTag(nonce, `${WAKE_CHAT_LABEL}\u0000${key}`);
-}
-
-/** Two sets of chats as one wake-up: unknown wins, more than the cap is unknown. */
-export function mergeWakeChats(a: WakeChats | undefined, b: WakeChats | undefined): WakeChats {
-  if (a === undefined) return b ?? null;
-  if (b === undefined) return a;
-  if (a === null || b === null) return null;
-  const all = [...new Set([...a, ...b])];
-  return all.length > MAX_WAKE_CHATS ? null : all;
-}
-
-/** Does `sent` already cover every chat of `chats`? Unknown covers everything. */
-export function wakeChatsCovered(sent: WakeChats | undefined, chats: WakeChats): boolean {
-  if (sent === undefined) return false;
-  if (sent === null) return true;
-  if (chats === null) return false;
-  return chats.every((c) => sent.includes(c));
-}
-
-function toBase64Url(bytes: Uint8Array): string {
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-/**
- * The fields a wake-up request carries for `chats`, or nothing. One nonce per
- * wake-up; the tags in sorted order, so their order says nothing either.
- */
-export async function wakeChatFields(chats: WakeChats): Promise<{ chat_nonce: string; chat_tags: string[] } | Record<string, never>> {
-  if (!chats || chats.length === 0 || chats.length > MAX_WAKE_CHATS) return {};
-  const raw = new Uint8Array(NONCE_BYTES);
-  crypto.getRandomValues(raw);
-  const nonce = toBase64Url(raw);
-  const tags = await Promise.all(chats.map((c) => wakeChatTag(nonce, c)));
-  return { chat_nonce: nonce, chat_tags: tags.sort() };
 }
 
 /**

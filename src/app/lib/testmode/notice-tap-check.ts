@@ -12,7 +12,7 @@ import { kreisNewsKeys, noteKreisNews, takeKreisNews } from '@/app/lib/kreis-new
 import { resolveTargetChat } from '@/app/lib/notification-start';
 import { claimNotificationTapFor, decodeNotificationTarget, dropNotificationTap, noteNotificationTap } from '@/app/lib/notification-tap';
 import { coarseWakeTarget, encodeNotificationTarget, NOTICE_LEAD_MS, type NotificationTarget } from '@/app/lib/notification-target';
-import { wakeChatFields } from '@/app/lib/signal/wake-chat-tag';
+import { wakeChatFields } from '@/app/lib/signal/push-wakeup';
 
 const MIN = 60_000;
 

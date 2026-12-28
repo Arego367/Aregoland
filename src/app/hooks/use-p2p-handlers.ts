@@ -188,7 +188,7 @@ import { loadWelcomePending, addWelcomePending, removeWelcomePending, WELCOME_AD
 import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
-import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt } from "@/app/lib/signal/push-wakeup";
 import { createResendWaker, resendSpentLocalStore } from "@/app/lib/resend-wake";
 import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 import { firePushTrigger } from "@/app/lib/push-triggers";
@@ -2527,7 +2527,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 3642x: plus the rooms of a circle entry still being tried — two of the
       // circle queues are not in `getRoomsWithPending`'s list at all.
       listWaitingRooms: async () => [...new Set([...(await getRoomsWithPending({ live: true })), ...circleQueueLiveRooms()])].filter((r) => !manager.isConnected(r)),
-      minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
+      minGapMs: deliveryNumbers().wakeThrottleMs,
       // The stagger has asked the room to join by then, and the server's answer
       // to the join says whether the other side is there.
       firstLookMs: staggerNumbers().windowMs + 2_000,

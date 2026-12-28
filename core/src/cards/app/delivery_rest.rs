@@ -15,7 +15,7 @@
 use serde_json::Value;
 
 use crate::js::{js_num, js_str};
-use crate::transport::delivery::{ended, ledger, order, resend_wake as rw, stall};
+use crate::transport::delivery::{ended, ledger, order, resend_wake as rw, stall, wake_series as ws};
 use crate::viewmodel::CoreError;
 
 type O = serde_json::Map<String, Value>;
@@ -58,7 +58,7 @@ fn list(items: &[String]) -> String {
 
 /// The delivery's named numbers, in one answer.
 fn numbers() -> String {
-    let rows: [(&str, f64); 18] = [
+    let rows: [(&str, f64); 21] = [
         ("resendWakePerMinute", rw::RESEND_WAKE_PER_MINUTE as f64),
         ("resendKnocksPerAbsence", rw::RESEND_KNOCKS_PER_ABSENCE),
         ("resendCountKeepMs", rw::RESEND_COUNT_KEEP_MS),
@@ -77,6 +77,9 @@ fn numbers() -> String {
         ("stallAfterMs", stall::STALL_AFTER_MS),
         ("recheckAfterMs", stall::RECHECK_AFTER_MS),
         ("giveUpSessionGraceMs", stall::GIVE_UP_SESSION_GRACE_MS),
+        ("wakeThrottleMs", ws::THROTTLE_MS),
+        ("wakeFirstWindowMs", ws::FIRST_WINDOW_MS),
+        ("spaceWakeBudget", ws::SPACE_BUDGET as f64),
     ];
     format!("{{{}}}", rows.iter().map(|(k, v)| format!("\"{k}\":{}", js_num(*v))).collect::<Vec<_>>().join(","))
 }

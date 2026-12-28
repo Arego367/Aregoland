@@ -55,7 +55,8 @@
 import { isProbeEnabled, logDiag, shortId } from "@/app/lib/diagnostics";
 import { connectionTypeLabel, networkTypeLabel, NETWORK_UNKNOWN } from "@/app/lib/network-type";
 import { loadIdentity } from "@/app/auth/identity";
-import { onWakeSeriesEnd, wakeSeriesOf, WAKE_FIRST_WINDOW_MS, type WakeSeriesSnapshot } from "@/app/lib/signal/push-wakeup";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
+import { onWakeSeriesEnd, wakeSeriesOf, type WakeSeriesSnapshot } from "@/app/lib/signal/push-wakeup";
 // Nur Typen — die Tür importiert dieses Modul, ein Wert-Import zurück wäre ein Kreis.
 import type { AskOutcome } from "@/app/lib/contact-delivery";
 import type {
@@ -474,7 +475,7 @@ export function wakeSeriesText(s: WakeSeriesSnapshot): string { // test seam (29
   // after them (no occasion came) — #260 read „31 h 9 min … in den ersten
   // fünf Minuten" for a target that was back only after a day and a half.
   const where = s.pauseNo === 0
-    ? (s.sinceFirstMs < WAKE_FIRST_WINDOW_MS ? "in den ersten fünf Minuten" : "nach den ersten fünf Minuten, ohne weiteren Anlass")
+    ? (s.sinceFirstMs < deliveryNumbers().wakeFirstWindowMs ? "in den ersten fünf Minuten" : "nach den ersten fünf Minuten, ohne weiteren Anlass")
     : s.inPause ? `in Pause ${s.pauseNo}` : `nach Pause ${s.pauseNo}`;
   return `${s.sent} Weckrufe gesendet · ${s.held} in Pausen zurückgehalten · ${fmtMs(s.sinceFirstMs)} seit dem ersten · ${where}`;
 }

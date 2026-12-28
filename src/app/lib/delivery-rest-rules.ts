@@ -32,6 +32,12 @@ export interface DeliveryNumbers {
   stallAfterMs: number;
   recheckAfterMs: number;
   giveUpSessionGraceMs: number;
+  /** 448s: one wake-up per target in this rhythm (`transport::delivery::wake_series`). */
+  wakeThrottleMs: number;
+  /** 1924: how long a wake series knocks in that rhythm before its pauses begin. */
+  wakeFirstWindowMs: number;
+  /** 880: the house's share of the wake-ups of one minute. */
+  spaceWakeBudget: number;
 }
 
 let numbers: DeliveryNumbers | null = null;

@@ -37,7 +37,7 @@
  *
  * WHAT THE FAN-OUT COSTS, and where the cap therefore sits now. The server
  * allows 5 wake-up calls per minute and sender across all kinds; `push-wakeup.ts`
- * keeps {@link SPACE_WAKE_BUDGET} = 2 of them for the house so a house fan-out
+ * keeps `spaceWakeBudget` = 2 of them for the house so a house fan-out
  * never displaces the same user's 1:1 message. That budget counts SENDS, and
  * with several devices per person a member is no longer one send. A second cap
  * counted in members would therefore promise what the budget does not carry —
@@ -61,7 +61,8 @@
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { getSigningKey } from '@/app/auth/identity';
-import { SPACE_WAKE_BUDGET, freeSpaceWakeSlots, sendWakeup } from '@/app/lib/signal/push-wakeup';
+import { deliveryNumbers } from '@/app/lib/delivery-rest-rules';
+import { freeSpaceWakeSlots, sendWakeup } from '@/app/lib/signal/push-wakeup';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import type { SpaceMember, SpaceWakePref } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
@@ -72,7 +73,7 @@ import { houseLine, houseLineAct, houseText, type HouseSyncRules } from '@/app/l
 // There used to be a second cap here, `SPACE_WAKEUP_CAP` = 3 recipients per
 // event (1296 removed it). It counted the thing, not what the cap protects
 // against: the server limit of 5 wake-up calls per minute and sender, of which
-// `SPACE_WAKE_BUDGET` = 2 are the house's. Three planned against two carried
+// `spaceWakeBudget` = 2 are the house's. Three planned against two carried
 // meant the third was turned away at the door as `Haus-Kontingent` while the
 // pointer had already moved past that member — so every round skipped somebody
 // silently. And counted in members it would have broken outright as soon as one
@@ -155,7 +156,7 @@ export interface SpaceWakeSelection {
  *  5. Hand the slots out BREADTH-FIRST over the people: one device each first,
  *     only then the second one. Depth-first, a person with three devices would
  *     eat the whole event.
- *  6. Cut at `cap` — by default the whole {@link SPACE_WAKE_BUDGET}; the sender
+ *  6. Cut at `cap` — by default the whole `spaceWakeBudget`; the sender
  *     passes what the running minute still carries.
  */
 export function selectSpaceWakeTargets(
@@ -163,7 +164,7 @@ export function selectSpaceWakeTargets(
   selfDeviceId: string,
   targets: SpaceWakeTargets,
   cursor: number,
-  cap: number = SPACE_WAKE_BUDGET,
+  cap: number = deliveryNumbers().spaceWakeBudget,
 ): SpaceWakeSelection {
   return JSON.parse(houseLine<string>("selectSpaceWakeTargets", {
     space: houseText(space), selfDeviceId: houseText(selfDeviceId), targets: houseText(targets),

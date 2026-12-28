@@ -646,7 +646,7 @@ impl PeerWake {
     }
 
     pub fn answered(&self, target: String, kind: String, chats: Option<Vec<String>>, status: Option<u16>, now: f64) {
-        self.book.lock().unwrap_or_else(|p| p.into_inner()).answered(&target, &kind, chats, status, now)
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).answered(&target, &kind, chats, None, status, now);
     }
 
     pub fn due(&self, now: f64) -> Vec<PeerCatchUp> {
