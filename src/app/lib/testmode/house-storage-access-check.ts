@@ -57,9 +57,8 @@ const allow = (roles: string[], expiresAt = Date.now() + 3_600_000, manager = MA
 function asFounder(p: StorageProbe, how: { managerDevices?: string[]; managerRole?: string } = {}): void {
   const me = p.who.deviceId;
   layMadeUpHouse({
-    id: HOUSE, me, role: 'founder', founder: me,
+    id: HOUSE, me, role: 'founder', founder: me, further: [second(FOUNDER)],
     others: [
-      { deviceId: me, devices: [second(FOUNDER)] },
       { deviceId: MANAGER, devices: how.managerDevices ?? [second(MANAGER)], role: how.managerRole ?? 'admin' },
       { deviceId: MEMBER, devices: [second(MEMBER)] },
     ],
