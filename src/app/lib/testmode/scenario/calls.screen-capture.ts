@@ -9,7 +9,8 @@ import { pictureDrawn, pollFor, HOUSE_CALL_WAIT_MS } from '@/app/lib/testmode/sc
 /**
  * 6842 (card 4 4.126, 4.135; card 6 6.25): the Linux app's REAL screen capture
  * — the desktop's picker, answered by the test app's shell (screen-capture-check.ts),
- * and the captured screen at the other end of a call. `kind2` stands at 12, where
+ * one still window in the sharer's own view, and the captured screen at the other
+ * end of a call. `kind2` stands at 12, where
  * a call refuses the share, so the picture goes onto A's picture line of the
  * group call engine; the share's own line is `calls.screen-share`'s. Two calls of
  * this page over the stand-in line, as in `calls.mid-call-media`.
@@ -23,6 +24,7 @@ export default scenarioOf({
     steps: {
       free: 'Mikrofon frei',
       cancel: 'Auswahl des Systems kommt, Abbrechen gilt nicht als Fehler',
+      window: 'Ein stilles Fenster gewählt: die eigene Ansicht zeigt es, auch wenn sie erst später entsteht',
       share: 'Bildschirm gewählt: die Aufnahme liefert ein Bild',
       seen: 'Die Gegenseite sieht den Bildschirm',
       stop: 'Nach dem Beenden ist das Bild weg',
@@ -34,7 +36,7 @@ export default scenarioOf({
     const check = await import('@/app/lib/testmode/screen-capture-check');
     const cannot = await check.whyNoPicker();
     if (cannot) {
-      for (const step of ['free', 'cancel', 'share', 'seen', 'stop']) ctx.skip(step, cannot);
+      for (const step of ['free', 'cancel', 'window', 'share', 'seen', 'stop']) ctx.skip(step, cannot);
       return;
     }
     await ctx.step('free', async () => {
@@ -46,11 +48,15 @@ export default scenarioOf({
     let a: SpaceCallManager | null = null;
     let b: SpaceCallManager | null = null;
     let screen: MediaStream | null = null;
-    const still = check.keepScreenMoving();
+    let still = () => {};
     try {
       await ctx.step('cancel', async () => {
         ctx.figures?.({ cancelPickerMs: await check.checkCancel() });
       });
+      await ctx.step('window', async () => {
+        ctx.figures?.({ windowPickerMs: await check.checkStillWindow(ctx.signal) });
+      });
+      still = check.keepScreenMoving();
       await ctx.step('share', async () => {
         const got = await check.captureScreen();
         screen = got.stream;

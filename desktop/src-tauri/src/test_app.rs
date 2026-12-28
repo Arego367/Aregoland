@@ -283,24 +283,78 @@ const CAPTURE_EVENT: &str = "window.dispatchEvent(new Event('aregoland-test-capt
 /// Only the Linux app: elsewhere the system's picker is no window a program may answer.
 #[cfg(target_os = "linux")]
 pub async fn screen_picker(window: tauri::WebviewWindow, answer: String) -> Result<u64, String> {
-    let share = match answer.as_str() {
-        "share" => true,
-        "cancel" => false,
+    let pick = match answer.as_str() {
+        "share" => Pick::Screen,
+        "cancel" => Pick::Cancel,
         "probe" => return Ok(0), // can this shell do it at all?
-        other => return Err(format!("answer is share or cancel, not {other}")),
+        "window" => Pick::Window,
+        "window-close" => {
+            window.run_on_main_thread(close_still_window).map_err(|e| e.to_string())?;
+            return Ok(0);
+        }
+        other => return Err(format!("answer is share, window, window-close or cancel, not {other}")),
     };
     // An old picker would take the answer meant for the new one.
     if picker_window()?.is_some() {
         xdotool(&["key", "Escape"])?;
         return Err("a picker stood open already".into());
     }
+    if matches!(pick, Pick::Window) {
+        window.run_on_main_thread(open_still_window).map_err(|e| e.to_string())?;
+        // The picker lists the windows that stand when it opens.
+        let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(1000))).await;
+    }
     window.eval(CAPTURE_EVENT).map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || answer_picker(share)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || answer_picker(pick)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(not(target_os = "linux"))]
 pub async fn screen_picker(_window: tauri::WebviewWindow, _answer: String) -> Result<u64, String> {
     Err("unsupported: only the Linux app".into())
+}
+
+/// What the picker is answered with.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+enum Pick {
+    Screen,
+    /// One window: the first of the tab „Application Window".
+    Window,
+    Cancel,
+}
+
+#[cfg(target_os = "linux")]
+thread_local! {
+    /// The window to share, on the main thread: GTK's things stay there.
+    static STILL_WINDOW: std::cell::RefCell<Option<gtk::Window>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A window that never changes: the desktop sends ONE picture of it. Just opened, it is as a
+/// rule the picker's first row; green, so it is easy to find on a screenshot.
+#[cfg(target_os = "linux")]
+fn open_still_window() {
+    use gtk::prelude::*;
+    STILL_WINDOW.with(|still| {
+        if still.borrow().is_some() {
+            return;
+        }
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_title("Aregoland Still Window");
+        window.set_default_size(480, 320);
+        let label = gtk::Label::new(None);
+        label.set_markup("<span size='90000' background='#00aa00' foreground='#00aa00'>MMMM</span>");
+        window.add(&label);
+        window.show_all();
+        *still.borrow_mut() = Some(window);
+    });
+}
+
+#[cfg(target_os = "linux")]
+fn close_still_window() {
+    use gtk::prelude::*;
+    if let Some(window) = STILL_WINDOW.with(|still| still.borrow_mut().take()) {
+        window.close();
+    }
 }
 
 /// `xdotool`, the computer's own: without the AppImage's library path.
@@ -328,7 +382,7 @@ fn shell_width(geometry: &str) -> Option<i64> {
 }
 
 #[cfg(target_os = "linux")]
-fn answer_picker(share: bool) -> Result<u64, String> {
+fn answer_picker(pick: Pick) -> Result<u64, String> {
     use std::time::{Duration, Instant};
     let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
     let asked = Instant::now();
@@ -359,24 +413,34 @@ fn answer_picker(share: bool) -> Result<u64, String> {
     };
     // A desktop that has just started shows the picker before it hears anything
     // (measured: one Escape was lost), so the answer is given again until it is gone.
-    for _ in 0..4 {
+    for attempt in 0..4 {
         xdotool(&["windowactivate", &picker])?;
         pause(300);
-        if share {
-            click(width - 103, 78)?;
-        } else {
-            xdotool(&["key", "Escape"])?;
+        if matches!(pick, Pick::Window) {
+            click(297, 190)?; // the tab „Application Window"
+            pause(700);
+            // A click on a chosen row takes it away again, so every second try leaves the row alone.
+            if attempt % 2 == 0 {
+                click(width / 2, 270)?;
+                pause(700);
+            }
+        }
+        match pick {
+            Pick::Screen | Pick::Window => click(width - 103, 78)?,
+            Pick::Cancel => {
+                xdotool(&["key", "Escape"])?;
+            }
         }
         if gone()? {
             return Ok(stood);
         }
         // The only screen is often chosen already, and a click would take it away again:
         // so „Share" first, the screen only when that did nothing.
-        if share {
+        if matches!(pick, Pick::Screen) {
             click(width / 2, 373)?;
             pause(600);
         }
     }
     xdotool(&["key", "Escape"])?;
-    Err(format!("the picker stayed open after {}", if share { "Share" } else { "Escape" }))
+    Err(format!("the picker stayed open after {}", if matches!(pick, Pick::Cancel) { "Escape" } else { "Share" }))
 }

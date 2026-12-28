@@ -10,13 +10,14 @@
  * own second call.
  */
 import { isScreenCaptureCancel, openScreenCapture, screenCaptureErrorText } from '@/app/lib/screen-capture';
+import { pictureDrawn } from '@/app/lib/testmode/scenario-shared';
 
 /** The event the shell sends; inside it `getDisplayMedia` counts as tapped. */
 const CAPTURE_EVENT = 'aregoland-test-capture';
 /** Longer than the shell waits for the picker (25 s) plus its answer (up to 18 s). */
 const CAPTURE_WAIT_MS = 60_000;
 
-async function askShell(answer: 'probe' | 'share' | 'cancel'): Promise<number> {
+async function askShell(answer: 'probe' | 'share' | 'cancel' | 'window' | 'window-close'): Promise<number> {
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<number>('screen_picker', { answer });
 }
@@ -34,7 +35,7 @@ export async function whyNoPicker(): Promise<string | null> {
 type Opened = { stream: MediaStream } | { error: unknown };
 
 /** Opens the capture and has the picker answered. The capture's own error goes before the shell's. */
-async function capture(answer: 'share' | 'cancel'): Promise<{ opened: Opened; pickerMs: number }> {
+async function capture(answer: 'share' | 'cancel' | 'window'): Promise<{ opened: Opened; pickerMs: number }> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let late = false;
   let onAsk = () => {};
@@ -73,16 +74,43 @@ export async function checkCancel(): Promise<number> {
   return pickerMs;
 }
 
-/** The screen is chosen: a live picture track comes. */
-export async function captureScreen(): Promise<{ stream: MediaStream; pickerMs: number }> {
-  const { opened, pickerMs } = await capture('share');
-  if ('error' in opened) throw new Error(`der Bildschirm wurde nicht aufgenommen: ${screenCaptureErrorText(opened.error)}`);
+/** The screen (or one window) is chosen: a live picture track comes. */
+export async function captureScreen(answer: 'share' | 'window' = 'share'): Promise<{ stream: MediaStream; pickerMs: number }> {
+  const { opened, pickerMs } = await capture(answer);
+  if ('error' in opened) throw new Error(`${answer === 'share' ? 'der Bildschirm' : 'das Fenster'} wurde nicht aufgenommen: ${screenCaptureErrorText(opened.error)}`);
   const track = opened.stream.getVideoTracks()[0];
   if (track?.readyState !== 'live') {
     opened.stream.getTracks().forEach((t) => t.stop());
     throw new Error(`die Aufnahme hat keine laufende Bildspur (${track?.readyState ?? 'keine'})`);
   }
   return { stream: opened.stream, pickerMs };
+}
+
+/** The sharer's own view is attached this late in a call. */
+const LATE_VIEW_MS = 2_500;
+const LATE_PICTURE_MS = 5_000;
+
+/**
+ * ONE window is shared, one that stands still: the desktop sends one picture of
+ * it, before the sharer's own view exists, and notes without a picture when the
+ * pointer moves. A view attached later must show it all the same; in the Linux
+ * app up to 0.0.58 it stayed without a size for good. What the view shows is not
+ * read: a canvas gets nothing from a live screen capture in the Linux app.
+ */
+export async function checkStillWindow(signal: AbortSignal): Promise<number> {
+  try {
+    const { stream, pickerMs } = await captureScreen('window');
+    try {
+      await new Promise((r) => setTimeout(r, LATE_VIEW_MS));
+      const seen = await pictureDrawn(() => stream.getVideoTracks()[0], LATE_PICTURE_MS, signal);
+      if (!seen) throw new Error('ein einzelnes Fenster ist gewählt, die eigene Ansicht bleibt leer');
+      return pickerMs;
+    } finally {
+      stream.getTracks().forEach((t) => t.stop());
+    }
+  } finally {
+    await askShell('window-close').catch(() => {});
+  }
 }
 
 /** A desktop sends pictures only when something on it changes: a small mark that blinks. */
