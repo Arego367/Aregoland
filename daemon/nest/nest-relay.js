@@ -160,7 +160,9 @@ export const isSecret = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
  * addresses must be announced with the public address (`external-ip`); on a
  * machine that owns its public address the line is left out.
  * No log at all (`log-file=/dev/null`) — coturn sees every caller's address
- * and writes it nowhere. No user database on disk: `--userdb` points into the
+ * and writes it nowhere. `simple-log` keeps the name as it stands: without it
+ * coturn appends the date, cannot open `/dev/null_<date>.log` and puts an
+ * ERROR into the journal at every start (5679f). No user database on disk: `--userdb` points into the
  * runtime folder (memory) in the unit.
  */
 export function coturnConf({ choice, secret, publicIp = null, localIp = null }) {
@@ -186,6 +188,7 @@ export function coturnConf({ choice, secret, publicIp = null, localIp = null }) 
     'no-tlsv1',
     'no-tlsv1_1',
     'no-stdout-log',
+    'simple-log',
     'log-file=/dev/null',
     ...DENIED_PEER_RANGES.map((r) => `denied-peer-ip=${r}`),
   );

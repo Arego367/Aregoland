@@ -826,7 +826,8 @@ fi
 # Its own unit, never the distro's coturn.service (its default config would
 # listen without anybody's choice). DynamicUser + LoadCredential: the config
 # with the secret and the certificate stay root's; coturn reads them from its
-# credentials folder. No log at all; no relay into private ranges (the list
+# credentials folder. No log at all (simple-log: else coturn appends the date to
+# /dev/null and reports an ERROR at every start, 5679f); no relay into private ranges (the list
 # is daemon/house-relay.js DENIED_PEER_RANGES — house-relay.smoke.mjs holds
 # both alike). The address it announces: the name's (name-check.js), with this
 # machine's own one behind a router.
@@ -858,6 +859,7 @@ no-multicast-peers
 no-tlsv1
 no-tlsv1_1
 no-stdout-log
+simple-log
 log-file=/dev/null
 denied-peer-ip=0.0.0.0-0.255.255.255
 denied-peer-ip=10.0.0.0-10.255.255.255
