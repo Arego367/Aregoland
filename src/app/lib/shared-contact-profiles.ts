@@ -51,7 +51,7 @@ export const MY_UPDATED_AT_KEY = localKey("aregoland_profile_updated_at", {
   stays: "transport",
   why: "Stempel fürs Teilen des eigenen Profils an Kontakte.",
 });
-const MY_DELETED_AT_KEY = localKey("aregoland_profile_deleted_at", {
+export const MY_DELETED_AT_KEY = localKey("aregoland_profile_deleted_at", {
   stays: "transport",
   why: "Stempel für das Versenden der eigenen Profil-Löschung an Kontakte.",
 });
