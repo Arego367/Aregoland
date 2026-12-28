@@ -241,6 +241,8 @@ export class CallManager {
   private timers = new Map<CallTimer, () => void>();
   // 3766 — this call's ICE candidates by type, logged once at cleanup.
   private iceTally = newIceTally();
+  /** 7142: how the last line of this manager stood when it was taken down, for `iceReport`. */
+  private lastLine: string | null = null;
   /** 6169: the other side's candidates this call's connection refused. */
   private iceRefused = 0;
   /** The error a setup run threw, for the machine's `error` command. */
@@ -350,7 +352,8 @@ export class CallManager {
    */
   async iceReport(): Promise<string> {
     const pc = this.pc;
-    if (!pc) return 'keine Verbindung';
+    // 7142: a call that gave up has no line left; how it stood says why.
+    if (!pc) return this.lastLine ? `keine Verbindung mehr, zuletzt: ${this.lastLine}` : 'keine Verbindung';
     const pairs: Record<string, number> = {};
     const dtls: string[] = [];
     try {
@@ -965,6 +968,7 @@ export class CallManager {
 
     this.sendSignal = send;
     this.cameraProblem = null;
+    this.lastLine = null;
     logCallDiag('startCall (Anrufer)', `type=${type}${this.peerTag}`);
     this.act({ e: 'start', callType: type });
     // 2943 — setup token: hangup/reject/timeout (cleanup) or a glare takeover
@@ -1084,6 +1088,7 @@ export class CallManager {
 
   /** The callee's setup run for one offer (its token): ICE servers, the connection, the offer set. */
   private async setupIncoming(token: number, sdp: string): Promise<void> {
+    this.lastLine = null;
     try {
       // PC erstellen und Offer setzen — Media erst bei acceptCall()
       // 5285: relay-only at the start; the relay candidate is gathered while it rings.
@@ -2207,7 +2212,10 @@ export class CallManager {
     // (CallOverlay tut dasselbe beim Unmount — idempotent). No-Op auf Web/Desktop.
     void nativeSetCallAudioMode(false);
     this.media.cleanup();
-    if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState));
+    if (this.pc) {
+      this.lastLine = iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState);
+      logCallDiag(ICE_TALLY_EVENT, this.lastLine);
+    }
     this.iceTally = newIceTally();
     this.iceRefused = 0;
     if (this.pc) closeLine(this.pc);
