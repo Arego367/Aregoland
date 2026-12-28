@@ -58,7 +58,7 @@ const NON_TYPING_INPUT = new Set([
 ]);
 
 /** Steht der Fokus in etwas, in das man tippt? */
-function isTyping(node: Element | null): boolean {
+export function isTyping(node: Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
   if (node.isContentEditable) return true;
   if (node.tagName === 'TEXTAREA') return true;

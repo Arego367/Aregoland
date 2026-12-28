@@ -330,7 +330,7 @@ function DialogBody(props: DialogShellProps): JSX.Element | null {
     // nicht-schließbaren Dialog den, aus dem er aufgegangen ist.
     onEscape: escapable ? onClose : null,
   });
-  useReturnFocus(overlayOpen, layer === 'top');
+  useReturnFocus(overlayOpen);
 
   // Beim Öffnen scharf stellen: im Warn-Dialog „Abbrechen" (der harmlose
   // Ausgang), sonst das erste Bedienelement — und wenn es keines gibt, die

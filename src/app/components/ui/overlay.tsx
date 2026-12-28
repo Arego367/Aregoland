@@ -36,6 +36,7 @@ import {
   type RefObject,
 } from "react";
 import { bannerRowBottom } from "@/app/lib/banner-row-inset";
+import { isTyping } from "@/app/lib/keyboard-inset";
 import { callCovers, coverApp, OverCallContext, subscribeCallCover } from "@/app/components/ui/call-cover";
 
 /** Marke jeder Portal-Ebene — daran findet der UI-Standard-Prüfer sie (0.1.8). */
@@ -547,24 +548,69 @@ export function focusableAbove(doc: Document = document): HTMLElement[] {
 }
 
 /**
+ * 7165: where the focus may go when a layer closes, best place first. A dialog
+ * opened from a menu or from another dialog starts at a button that is gone by
+ * then, so it carries on the places of the layer it came from.
+ */
+type FocusTrail = HTMLElement[];
+
+/** The trails of all open layers, the newest last. */
+const openTrails: FocusTrail[] = [];
+
+/** What just closed and has not given the focus back yet (one picture). */
+let returning: FocusTrail = [];
+
+/** WebKit leaves the focus where it was when a button is pressed: the press itself says where one was. */
+let lastPressed: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "click",
+    (event) => {
+      const pressed = (event.target as Element | null)?.closest?.<HTMLElement>(
+        'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (pressed) lastPressed = pressed;
+    },
+    true,
+  );
+}
+
+/** Inside a dialog that fades out: it holds the focus it is about to lose. */
+function isLeaving(el: Element): boolean {
+  return !!el.closest('[role="dialog"][data-state="closed"], [role="alertdialog"][data-state="closed"]');
+}
+
+/** On a touch screen the focus in a text field brings the keyboard back up, over what the person wants to see. */
+function opensKeyboard(el: HTMLElement): boolean {
+  return isTyping(el) && !(el as HTMLInputElement).readOnly && window.matchMedia("(pointer: coarse)").matches;
+}
+
+function takeFocus(el: HTMLElement): boolean {
+  if (!el.isConnected || isLeaving(el) || opensKeyboard(el)) return false;
+  el.focus({ preventScroll: true });
+  return el.ownerDocument.activeElement === el;
+}
+
+/**
  * Fokus zurückgeben — aber erst im nächsten Bild und nur, wenn ihn in der
  * Zwischenzeit niemand anders genommen hat: ein Menü-Eintrag, der einen Dialog
  * öffnet, soll den Fokus dem Dialog lassen und ihn ihm nicht wieder wegziehen.
  */
-function restoreFocusSoon(target: HTMLElement | null, evenWhileFading = false): void {
-  if (!target) return;
+function restoreFocusSoon(trail: FocusTrail): void {
+  const first = returning.length === 0;
+  returning = [...returning, ...trail];
+  if (!first || returning.length === 0) return;
   requestAnimationFrame(() => {
+    const places = returning;
+    returning = [];
     const current = document.activeElement;
-    // 7136: a dialog that fades out still holds the focus it is about to lose.
-    const fading = evenWhileFading && !!current?.closest('[role="dialog"][data-state="closed"]');
-    if (current && current !== document.body && !fading) return;
-    if (target.isConnected) {
-      target.focus({ preventScroll: true });
-      return;
-    }
-    // 7136: the button is gone meanwhile — then into the window still open below.
+    if (current && current !== document.body && !isLeaving(current)) return;
+    // With a window still open below, only a place in it (or above all windows) counts.
     const below = topLayer()?.container();
-    if (below) (focusableIn(below)[0] ?? below).focus({ preventScroll: true });
+    const reachable = (el: HTMLElement) => !below || below.contains(el) || !!el.closest(`[${ABOVE_DIALOGS_ATTR}]`);
+    if (places.some((el) => reachable(el) && takeFocus(el))) return;
+    // 7136: the button is gone meanwhile — then into the window still open below.
+    if (below) (focusableIn(below).find((el) => !opensKeyboard(el)) ?? below).focus({ preventScroll: true });
   });
 }
 
@@ -573,21 +619,14 @@ function restoreFocusSoon(target: HTMLElement | null, evenWhileFading = false): 
  * Schließen dorthin zurück — sonst landet die Tastatur-Bedienung nach jedem
  * Dialog wieder ganz am Anfang der Seite (WCAG 2.4.3).
  */
-export function useReturnFocus(active: boolean, evenWhileFading = false): void {
-  const previous = useRef<HTMLElement | null>(null);
-  const fading = useRef(evenWhileFading);
-  fading.current = evenWhileFading;
-
+export function useReturnFocus(active: boolean): void {
   useEffect(() => {
     if (!active) return;
     const had = document.activeElement as HTMLElement | null;
-    // Der Rumpf ist kein Ziel: „niemand hatte den Fokus" heißt niemand bekommt ihn zurück.
-    previous.current = had && had !== document.body ? had : null;
-    return () => {
-      const target = previous.current;
-      previous.current = null;
-      restoreFocusSoon(target, fading.current);
-    };
+    // The body is no place, and neither is a box around the button that was pressed.
+    const holder = had && had !== document.body && !(lastPressed && had !== lastPressed && had.contains(lastPressed)) ? had : null;
+    const trail = [holder, lastPressed, ...returning, ...(openTrails[openTrails.length - 1] ?? [])].filter((el): el is HTMLElement => !!el);
+    return keepTrail(trail, () => trail);
   }, [active]);
 }
 
@@ -602,8 +641,19 @@ export function useReturnFocusTo(active: boolean, target: HTMLElement | null): v
 
   useEffect(() => {
     if (!active) return;
-    return () => restoreFocusSoon(targetRef.current);
+    const own = targetRef.current ? [targetRef.current] : [];
+    const trail = [...own, ...(openTrails[openTrails.length - 1] ?? [])];
+    return keepTrail(trail, () => (targetRef.current ? [targetRef.current, ...trail] : trail));
   }, [active]);
+}
+
+/** Holds the trail while the layer is open; the returned function closes it and gives the focus back. */
+function keepTrail(trail: FocusTrail, atClose: () => FocusTrail): () => void {
+  openTrails.push(trail);
+  return () => {
+    openTrails.splice(openTrails.indexOf(trail), 1);
+    restoreFocusSoon(atClose());
+  };
 }
 
 // ------------------------------------------------------------ Positionieren -
