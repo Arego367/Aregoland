@@ -46,7 +46,7 @@ pub fn js_string(v: &Value) -> String {
 }
 
 /// ECMA-262 StringToNumber: whitespace trimmed, empty is 0.
-fn string_to_number(s: &str) -> f64 {
+pub(crate) fn string_to_number(s: &str) -> f64 {
     let t = s.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
     if t.is_empty() {
         return 0.0;

@@ -1,8 +1,6 @@
 // 5230: small audio files the scenario media.moment-audio builds in memory —
 // nothing is recorded, stored or sent.
 
-import { oggCrc } from '@/app/lib/media-metadata';
-
 const enc = (text: string) => new TextEncoder().encode(text);
 const le32 = (n: number) => new Uint8Array([n & 0xff, (n >> 8) & 0xff, (n >> 16) & 0xff, (n >>> 24) & 0xff]);
 
@@ -11,6 +9,16 @@ function cat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }
   return out;
+}
+
+/** The Ogg page checksum (CRC-32, polynomial 0x04c11db7, no reflection), its own field counted as zero. */
+function oggCrc(page: Uint8Array): number {
+  let c = 0;
+  page.forEach((byte, i) => {
+    c ^= (i >= 22 && i < 26 ? 0 : byte) << 24;
+    for (let k = 0; k < 8; k++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1;
+  });
+  return c >>> 0;
 }
 
 /** One Ogg page holding exactly one packet (under 255 bytes per lace run, any length). */

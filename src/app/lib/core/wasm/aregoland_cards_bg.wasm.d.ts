@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const memory: WebAssembly.Memory;
 export const __wbg_appcore_free: (a: number, b: number) => void;
+export const __wbg_mediacleaner_free: (a: number, b: number) => void;
 export const __wbg_sha256stream_free: (a: number, b: number) => void;
 export const appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
 export const appcore_actText: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -23,6 +24,9 @@ export const cloud_file_v3_layout: (a: number, b: number, c: number, d: number) 
 export const cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
 export const cloud_file_v3_parse: (a: number, b: number, c: number) => void;
 export const cloud_file_v3_plain_size: (a: number) => number;
+export const mediacleaner_new: (a: number) => number;
+export const mediacleaner_next: (a: number, b: number, c: number, d: number) => void;
+export const mediacleaner_piece: (a: number, b: number, c: number) => void;
 export const nest_envelope_body_at: (a: number, b: number, c: number) => number;
 export const nest_envelope_front: (a: number, b: number, c: number) => void;
 export const nest_iv: (a: number) => void;

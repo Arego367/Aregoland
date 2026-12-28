@@ -212,6 +212,58 @@ impl Default for Sha256Stream {
 }
 
 
+// ── a picked medium without its embedded metadata (5988bv) ──────────────────
+
+/// `formats::media_clean`: one file on its way through the cleaning. The web
+/// reads what `next` asks for and joins what it answers.
+#[wasm_bindgen]
+pub struct MediaCleaner {
+    inner: crate::formats::media_clean::MediaCleaner,
+    made: Vec<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl MediaCleaner {
+    #[wasm_bindgen(constructor)]
+    pub fn new(size: f64) -> MediaCleaner {
+        MediaCleaner { inner: crate::formats::media_clean::MediaCleaner::new(size.max(0.0) as u64), made: Vec::new() }
+    }
+
+    /// First without bytes, then with those just asked for. As JSON:
+    /// `{"read": [from, to]}`, `{"asIs": true}`, `{"refused": "<why>"}` or
+    /// `{"parts": […]}` — a range `[from, to]` of the file, `{"zeros": n}` or
+    /// `{"made": n}` (`piece(n)`).
+    pub fn next(&mut self, bytes: Option<Vec<u8>>) -> String {
+        use crate::formats::media_clean::{Part, Step};
+        let v = match self.inner.next(bytes) {
+            Step::Read(from, to) => serde_json::json!({ "read": [from, to] }),
+            Step::AsIs => serde_json::json!({ "asIs": true }),
+            Step::Refused(why) => serde_json::json!({ "refused": why }),
+            Step::Done(parts) => {
+                let made = &mut self.made;
+                let list: Vec<serde_json::Value> = parts
+                    .into_iter()
+                    .map(|p| match p {
+                        Part::Range(from, to) => serde_json::json!([from, to]),
+                        Part::Zeros(n) => serde_json::json!({ "zeros": n }),
+                        Part::Made(b) => {
+                            made.push(b);
+                            serde_json::json!({ "made": made.len() - 1 })
+                        }
+                    })
+                    .collect();
+                serde_json::json!({ "parts": list })
+            }
+        };
+        v.to_string()
+    }
+
+    /// The bytes of a made piece; it is handed over once.
+    pub fn piece(&mut self, n: usize) -> Vec<u8> {
+        self.made.get_mut(n).map(std::mem::take).unwrap_or_default()
+    }
+}
+
 // ── content sealed at rest in the Nest (4307, `formats::nest_rest`) ─────────
 // The keys never reach the Nest. Bulk AES of the pieces stays WebCrypto on
 // `nest_rest_piece_nonce` / `nest_rest_piece_aad` (CEO 3835w); the rest here.

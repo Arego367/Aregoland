@@ -199,6 +199,77 @@ export class AppCore {
 if (Symbol.dispose) AppCore.prototype[Symbol.dispose] = AppCore.prototype.free;
 
 /**
+ * `formats::media_clean`: one file on its way through the cleaning. The web
+ * reads what `next` asks for and joins what it answers.
+ */
+export class MediaCleaner {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        MediaCleanerFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_mediacleaner_free(ptr, 0);
+    }
+    /**
+     * @param {number} size
+     */
+    constructor(size) {
+        const ret = wasm.mediacleaner_new(size);
+        this.__wbg_ptr = ret;
+        MediaCleanerFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * First without bytes, then with those just asked for. As JSON:
+     * `{"read": [from, to]}`, `{"asIs": true}`, `{"refused": "<why>"}` or
+     * `{"parts": […]}` — a range `[from, to]` of the file, `{"zeros": n}` or
+     * `{"made": n}` (`piece(n)`).
+     * @param {Uint8Array | null} [bytes]
+     * @returns {string}
+     */
+    next(bytes) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            var ptr0 = isLikeNone(bytes) ? 0 : passArray8ToWasm0(bytes, wasm.__wbindgen_export);
+            var len0 = WASM_VECTOR_LEN;
+            wasm.mediacleaner_next(retptr, this.__wbg_ptr, ptr0, len0);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            deferred2_0 = r0;
+            deferred2_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_export4(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * The bytes of a made piece; it is handed over once.
+     * @param {number} n
+     * @returns {Uint8Array}
+     */
+    piece(n) {
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.mediacleaner_piece(retptr, this.__wbg_ptr, n);
+            var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
+            var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
+            var v1 = getArrayU8FromWasm0(r0, r1).slice();
+            wasm.__wbindgen_export4(r0, r1 * 1, 1);
+            return v1;
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+        }
+    }
+}
+if (Symbol.dispose) MediaCleaner.prototype[Symbol.dispose] = MediaCleaner.prototype.free;
+
+/**
  * The SHA-256 that runs along with a large file's pieces (3835aj, card 10
  * 10.59): the record's and the seal's whole-content hash without the whole
  * file in memory. One value, then it is spent (`sha256_stream_already_finished`).
@@ -1900,6 +1971,9 @@ function __wbg_get_imports() {
 const AppCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_appcore_free(ptr, 1));
+const MediaCleanerFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_mediacleaner_free(ptr, 1));
 const Sha256StreamFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_sha256stream_free(ptr, 1));

@@ -11,6 +11,8 @@ pub mod cross_owner;
 pub mod device_sync;
 pub mod guardian;
 pub mod handover;
+// Place, time and device data out of a picked medium (5988bv).
+pub mod media_clean;
 pub mod media_frame;
 pub mod nest;
 pub mod nest_rest;

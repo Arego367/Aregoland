@@ -39,6 +39,27 @@ export class AppCore {
 }
 
 /**
+ * `formats::media_clean`: one file on its way through the cleaning. The web
+ * reads what `next` asks for and joins what it answers.
+ */
+export class MediaCleaner {
+    free(): void;
+    [Symbol.dispose](): void;
+    constructor(size: number);
+    /**
+     * First without bytes, then with those just asked for. As JSON:
+     * `{"read": [from, to]}`, `{"asIs": true}`, `{"refused": "<why>"}` or
+     * `{"parts": […]}` — a range `[from, to]` of the file, `{"zeros": n}` or
+     * `{"made": n}` (`piece(n)`).
+     */
+    next(bytes?: Uint8Array | null): string;
+    /**
+     * The bytes of a made piece; it is handed over once.
+     */
+    piece(n: number): Uint8Array;
+}
+
+/**
  * The SHA-256 that runs along with a large file's pieces (3835aj, card 10
  * 10.59): the record's and the seal's whole-content hash without the whole
  * file in memory. One value, then it is spent (`sha256_stream_already_finished`).
@@ -342,6 +363,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_appcore_free: (a: number, b: number) => void;
+    readonly __wbg_mediacleaner_free: (a: number, b: number) => void;
     readonly __wbg_sha256stream_free: (a: number, b: number) => void;
     readonly appcore_act: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly appcore_actText: (a: number, b: number, c: number, d: number, e: number) => void;
@@ -363,6 +385,9 @@ export interface InitOutput {
     readonly cloud_file_v3_nonce: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly cloud_file_v3_parse: (a: number, b: number, c: number) => void;
     readonly cloud_file_v3_plain_size: (a: number) => number;
+    readonly mediacleaner_new: (a: number) => number;
+    readonly mediacleaner_next: (a: number, b: number, c: number, d: number) => void;
+    readonly mediacleaner_piece: (a: number, b: number, c: number) => void;
     readonly nest_envelope_body_at: (a: number, b: number, c: number) => number;
     readonly nest_envelope_front: (a: number, b: number, c: number) => void;
     readonly nest_iv: (a: number) => void;
