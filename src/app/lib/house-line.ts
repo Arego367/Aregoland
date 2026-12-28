@@ -15,8 +15,8 @@
  *    (a wrong address is never talked to). `not_member` stops the line until
  *    the house changes or half an hour has passed — knocking again at once
  *    would only be refused again.
- *  - KEPT like the server line: an own `ping` every 25 s; no `pong` within
- *    10 s closes it, and every close dials again after the core's reconnect
+ *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
+ *    `line-beat.ts`, about every 15 s); nothing heard within 10 s closes it, and every close dials again after the core's reconnect
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
  *    signaling line).
  *  - WHAT TRAVELS is not decided here: the house kinds hang on
@@ -34,14 +34,13 @@ import { requiresTouchToSign } from '@/app/auth/identity';
 import { getLineProof } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
+import { onLineBeat } from '@/app/lib/line-beat';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { houseLineMissing, houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 
-/** Own heartbeat; the node pings too, but a dead line must be noticed here. */
-export const HOUSE_LINE_PING_MS = 25_000;
-/** No `pong` by then: the line is gone. */
+/** Nothing heard this long after a ping: the line is gone. The node pings too, but a dead line must be noticed here. */
 export const HOUSE_LINE_PONG_WAIT_MS = 10_000;
 /** A line not logged in by then is closed and dialled again (the node allows 30 s). */
 export const HOUSE_LINE_LOGIN_WAIT_MS = 20_000;
@@ -64,7 +63,8 @@ interface Line {
   state: HouseLineState;
   attempts: number;
   timer: ReturnType<typeof setTimeout> | null;
-  ping: ReturnType<typeof setInterval> | null;
+  /** Takes the line's ping off the shared beat. */
+  ping: (() => void) | null;
   pongTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
   /** 5528c: what went wrong since the line was last open, told to the node at the next open. */
@@ -117,7 +117,7 @@ let started = false;
 
 function clearTimers(line: Line): void {
   if (line.timer) clearTimeout(line.timer);
-  if (line.ping) clearInterval(line.ping);
+  line.ping?.();
   if (line.pongTimer) clearTimeout(line.pongTimer);
   line.timer = null;
   line.ping = null;
@@ -193,6 +193,8 @@ function dial(line: Line): void {
     let msg: HouseLineFrame;
     try { msg = JSON.parse(e.data) as HouseLineFrame; } catch { return; }
     if (!msg || typeof msg !== 'object') return;
+    // 7184: any frame proves the line alive, not the `pong` alone.
+    if (line.pongTimer) { clearTimeout(line.pongTimer); line.pongTimer = null; }
     switch (msg.type) {
       case 'auth_challenge': return; // the proof's own listener reads it
       case 'auth_ok':
@@ -215,14 +217,15 @@ function dial(line: Line): void {
         for (const h of openHandlers) {
           try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
         }
-        line.ping = setInterval(() => {
+        line.ping?.();
+        line.ping = onLineBeat(() => {
           try { ws.send(JSON.stringify({ type: 'ping' })); } catch { return; }
           if (!line.pongTimer) line.pongTimer = setTimeout(() => {
             logDiag('connection', 'house-line:no-pong', houseLineDetail(line.spaceId, line.nodeId));
             noteTrouble(line, 'dropped');
             plan(line);
           }, HOUSE_LINE_PONG_WAIT_MS);
-        }, HOUSE_LINE_PING_MS);
+        });
         return;
       case 'auth_error':
         if (msg.error === 'not_member') {
@@ -230,9 +233,7 @@ function dial(line: Line): void {
           setState(line, 'refused', 'not_member');
         }
         return;
-      case 'pong':
-        if (line.pongTimer) { clearTimeout(line.pongTimer); line.pongTimer = null; }
-        return;
+      case 'pong': return;
       default:
         if (line.state !== 'open') return;
         for (const h of handlers) {

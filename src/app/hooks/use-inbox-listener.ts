@@ -221,6 +221,7 @@ import { readLocal, readLocalList, writeLocal, placeLocal, localKey } from "@/ap
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { lineBeat } from "@/app/lib/line-beat";
 import { noteMembersDropped } from "@/app/lib/space-member-drop-diag";
 import { noteProvenLine } from "@/app/lib/signal/line-wake";
 import { logIncomingRoleGrants } from "@/app/lib/space-role-diag";
@@ -5201,6 +5202,8 @@ export function useInboxListener(args: InboxListenerArgs) {
       stopBeat();
       beatTimer = setInterval(() => {
         if (unmounted || currentWs !== ws) { stopBeat(); return; }
+        // 7184: the house's lines ping in this same moment — one radio wake-up for all.
+        lineBeat();
         // 6674: WebKit (iPhone) left the line CLOSED without its close event —
         // nothing planned a reconnect and the beat skipped it as „not open":
         // elternteil's inbox line stood shut for 15 h (20.–21.12), every live

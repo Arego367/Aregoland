@@ -7293,6 +7293,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         wsRef.current = ws;
         return ws;
       },
+      name: `space-chat ${shortId(channel.id)}`,
       socketOf: (line) => line,
       // **P14**: For as long as it is gone, it stands above the history.
       onStateChange: (state) => setChannelLineDown(state === "down"),
@@ -7748,6 +7749,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         metaWsRef.current = ws;
         return ws;
       },
+      name: `space-meta ${shortId(spaceId)}`,
       socketOf: (leitung) => leitung,
       // **P14**: Solange sie weg ist, steht es im Haus (siehe Kasten im Detail).
       onStateChange: (zustand) => setMetaLineDown(zustand === "down"),

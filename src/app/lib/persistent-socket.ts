@@ -56,6 +56,21 @@
  * pending retry goes at once (beat kept, as on visible). The main line's own
  * beat has its jitter, so devices still do not come back all in one moment.
  *
+ * ── DEAD WITHOUT A CLOSE (7184) ────────────────────────────────────────────
+ *
+ * A socket can die and still read OPEN; then no `close` comes and nothing here
+ * was ever rebuilt. Each line is therefore watched (`line-beat.ts`): a ping on
+ * the app's shared beat, and no answer means dead. A silent line is replaced at
+ * once, without a pause — it had worked. One whose connect hangs, or that shut
+ * without its event, takes the ordinary pause.
+ *
+ * SILENT IS NOT ALWAYS DEAD: a file up to 8 MB travels inside ONE frame, and
+ * while it comes in over a slow network no pong gets through. Cutting there
+ * would lose the frame and, asked for again, lose it again, for ever. So the
+ * replaced line may still hand in what is on its way: it is closed after its
+ * next frame, at the latest after {@link LAST_FRAME_MS}. Its caller has been
+ * told `close` before, so the new line alone is the current one.
+ *
  * ── WHAT THIS DOES NOT DO ──────────────────────────────────────────────────
  *
  * It never reads the close CODE. The reason stands in `reconnect-plan.ts` and
@@ -63,6 +78,7 @@
  * on purpose, and giving up on it would leave a freshly accepted member outside.
  */
 
+import { watchLine, type DeadLineWhy } from './line-beat';
 import { SERVER_BACK_EVENT } from './server-back-event';
 import {
   erzeugeWiederverbindePlan,
@@ -71,6 +87,9 @@ import {
 } from './reconnect-plan';
 
 export { SERVER_BACK_EVENT };
+
+/** 7184: how long a replaced silent line may still hand in the frame on its way. */
+export const LAST_FRAME_MS = 2 * 60_000;
 
 /**
  * `connecting` — the first line is being built, nothing has failed yet. Not a
@@ -86,6 +105,8 @@ export type PersistentSocketState = 'connecting' | 'up' | 'down';
 export interface PersistentSocketOptions<T> {
   /** Builds ONE line and wires it up. May throw — that is caught (see head). */
   open: () => T;
+  /** 7184: what the diagnosis calls this line when it is found dead. */
+  name?: string;
   /** Where the `close` event of that line sits. */
   socketOf: (line: T) => WebSocket;
   /** How that line is torn down for good. Default: close its socket. */
@@ -118,6 +139,9 @@ export interface PersistentSocketOptions<T> {
    *  returns the unhook. Default: window `online` (fresh beat) and document
    *  `visibilitychange` to visible, or {@link SERVER_BACK_EVENT}. Check runs pass their own or none. */
   wakeOn?: (onOnline: () => void, onVisible: () => void) => () => void;
+  /** 7184: the beat the liveness ping hangs on. Default: the app's shared one
+   *  (`onLineBeat`). Check runs pass their own. */
+  beatOn?: (fn: () => void) => () => void;
 }
 
 export interface PersistentSocket<T> {
@@ -142,6 +166,22 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
   let stopped = false;
   let attempt = 0;
   let state: PersistentSocketState = 'connecting';
+  let endWatch: (() => void) | null = null;
+  /** 7184: replaced silent lines that may still hand in their last frame. */
+  const leaving = new Set<() => void>();
+
+  const letLeave = (old: T) => {
+    const sock = opts.socketOf(old);
+    const gone = () => {
+      if (!leaving.delete(gone)) return;
+      clearTimer(limit);
+      sock.removeEventListener('message', gone);
+      closeLine(old);
+    };
+    const limit = setTimer(gone, LAST_FRAME_MS);
+    leaving.add(gone);
+    sock.addEventListener('message', gone);
+  };
 
   const report = (next: PersistentSocketState) => {
     if (stopped || state === next) return;
@@ -182,23 +222,62 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
     // Only armed when somebody is watching: an unwatched timer would show up in
     // a check run's clock as a demanded pause that nobody demanded.
     if (opts.onStateChange) {
-      stableTimer = setTimer(() => {
+      const judge = () => {
         stableTimer = null;
-        if (!stopped && line === fresh) report('up');
-      }, stableMs);
+        if (stopped || line !== fresh) return;
+        // 7184: a connect that still hangs has not stood for a moment.
+        if (opts.socketOf(fresh).readyState === WebSocket.CONNECTING) { stableTimer = setTimer(judge, stableMs); return; }
+        report('up');
+      };
+      stableTimer = setTimer(judge, stableMs);
     }
 
     // `close` comes in EVERY situation exactly once: after an error, after the
     // join gate refuses, and on the ordinary network break. That is why the
     // rebuild hangs here and not on an error callback — otherwise an error that
     // takes the line with it would count twice.
-    opts.socketOf(fresh).addEventListener('close', () => {
-      if (stopped || line !== fresh) return;
+    const sock = opts.socketOf(fresh);
+    const lost = (lifetimeMs: number) => {
       line = null;
+      endWatch?.();
+      endWatch = null;
       dropStableTimer();
       report('down');
-      const wait = plan.nachAbbruch(now() - startedAt);
+      const wait = plan.nachAbbruch(lifetimeMs);
       retryTimer = setTimer(() => { retryTimer = null; build(wait); }, wait);
+    };
+    sock.addEventListener('close', () => {
+      if (stopped || line !== fresh) return;
+      lost(now() - startedAt);
+    });
+
+    // 7184: the same for a line that dies without ever saying `close`. Its
+    // caller hears the event it hangs its teardown on; the guard above keeps
+    // that from counting as a second loss.
+    endWatch = watchLine({
+      socket: sock,
+      name: opts.name ?? 'line',
+      beatOn: opts.beatOn,
+      setTimer,
+      clearTimer,
+      now,
+      onDead: (why: DeadLineWhy) => {
+        if (stopped || line !== fresh) return;
+        line = null;
+        sock.dispatchEvent(new CloseEvent('close', { code: 4800, reason: why }));
+        if (stopped) return;
+        if (why === 'silent') {
+          endWatch = null;
+          dropStableTimer();
+          report('down');
+          letLeave(fresh);
+          build(0);
+          return;
+        }
+        // A connect that hung has not worked — lifetime 0.
+        lost(why === 'not-open' ? 0 : now() - startedAt);
+        closeLine(fresh);
+      },
     });
   };
 
@@ -224,6 +303,9 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
       unhookWake();
       if (retryTimer !== null) { clearTimer(retryTimer); retryTimer = null; }
       dropStableTimer();
+      endWatch?.();
+      endWatch = null;
+      for (const gone of [...leaving]) gone();
       if (line !== null) { closeLine(line); line = null; }
     },
   };

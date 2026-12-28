@@ -30,6 +30,7 @@ import { getSigningKey } from '@/app/auth/identity';
 import { signData } from '@/app/auth/crypto';
 import { loadFsk } from '@/app/auth/fsk';
 import { signalingWsUrl } from '@/app/lib/server-base';
+import { watchLine } from '@/app/lib/line-beat';
 import { isOnCellular } from '@/app/lib/network-type';
 import { localKey } from "@/app/lib/local-store";
 import { houseAct, houseAsk, houseRights, houseRoles, houseText } from "@/app/lib/core/house-core";
@@ -149,6 +150,7 @@ export function buildHelperUnsubMessage(spaceId: string): string {
 // Call-Manager, damit der Helfer-Verkehr isoliert bleibt (analog Knoten-Daemon).
 
 let conn: WebSocket | null = null;
+let endWatch: (() => void) | null = null; // 7184: the liveness watch of `conn`
 let currentIdentity: UserIdentity | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let stopped = true;
@@ -184,6 +186,8 @@ function closeConn(): void {
   clearSubRetry();
   authed = false;
   subscribed.clear();
+  endWatch?.();
+  endWatch = null;
   if (conn) {
     try { conn.onopen = conn.onmessage = conn.onclose = conn.onerror = null; } catch { /* ignore */ }
     try { conn.close(); } catch { /* ignore */ }
@@ -268,12 +272,23 @@ function connect(): void {
   ws.onmessage = (ev) => handleFrame(typeof ev.data === 'string' ? ev.data : '');
   ws.onerror = () => { /* onclose übernimmt den Reconnect */ };
   ws.onclose = () => {
-    if (conn === ws) conn = null;
+    if (conn === ws) { conn = null; endWatch?.(); endWatch = null; }
     authed = false;
     clearSubRetry();
     subscribed.clear();
     scheduleReconnect();
   };
+  // 7184: this line stands for as long as the app runs and rebuilt only on
+  // `close` — one that died while reading open left the houses without a helper.
+  endWatch = watchLine({
+    socket: ws,
+    name: 'helper',
+    onDead: () => {
+      if (conn !== ws) return;
+      closeConn();
+      scheduleReconnect();
+    },
+  });
 }
 
 function scheduleReconnect(): void {

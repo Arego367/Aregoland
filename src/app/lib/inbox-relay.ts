@@ -12,6 +12,9 @@
  * Eigenes Mini-Modul (statt in contact-grants.ts), damit sowohl `contact-grants.ts`
  * als auch `guardian-delivery-outbox.ts` es nutzen können, ohne sich gegenseitig
  * zu importieren (Zyklus-frei).
+ *
+ * 7184: no liveness check here on purpose. The line is not kept: it closes 1.5 s
+ * after its last send (10.5 s at most), before a silent one could be told dead.
  */
 
 import { signalingWsUrl } from "@/app/lib/server-base";

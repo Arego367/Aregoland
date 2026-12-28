@@ -54,6 +54,7 @@ import { signalingWsUrl } from '@/app/lib/server-base';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 import { sendToHouseRoom, tapHouseRoom } from '@/app/lib/house-rooms';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
+import { shortId } from '@/app/lib/diagnostics';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
 import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
@@ -281,6 +282,7 @@ export function subscribeMlsBroadcastPersistent(
         opts.onJoined?.(newestEpoch);
       },
     }),
+    name: `space-mls ${shortId(opts.spaceId)}`,
     socketOf: (s) => s.ws,
     closeLine: (s) => s.close(),
     plan: opts.plan,
