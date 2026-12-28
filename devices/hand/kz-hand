@@ -63,7 +63,10 @@ window's height (a sheet's list, not its header), at that element
 inside the window — over the list of an open sheet, since the page behind a
 sheet is locked; a tap by label wheels near the edge its target lies beyond. `swipe left|right` at an element or point is
 the sideways wheel (6405: for a box that scrolls sideways; a labelled target is wheeled into the window first). `swipe <x1> <y1> <x2> <y2>` stays a
-mouse drag there: it selects, it scrolls no web page or list. macOS's privacy questions
+mouse drag there: it selects, it scrolls no web page or list. A page just
+started is read again until it lies in its window (7133, up to 8 s); a line
+„frames: not valid yet …" says it still does not — judge no frame by that read,
+a labelled tap refuses then. macOS's privacy questions
 („… möchte Zugriff auf …") are dialogs of `--app questions`; `alert Erlauben`
 finds them as well. The test app opens on
 „Testlauf“: `tap Anhalten`, then `tap Zurück` — paused, it stays on the app
@@ -340,7 +343,7 @@ def show(answer, out_dir, device=None):
         head.append(f"{answer['size'][0]}x{answer['size'][1]} {answer.get('unit', '')}".strip())
     if answer.get("ok"):
         lines.append(" · ".join(h for h in head if h))
-    for k in ("note", "state", "pressed", "at", "hit", "snapshot"):
+    for k in ("note", "state", "pressed", "at", "hit", "snapshot", "frames"):
         if k in answer:
             lines.append(f"{k}: {answer[k]}")
     if answer.get("element"):

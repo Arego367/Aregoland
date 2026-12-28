@@ -91,6 +91,7 @@ final class Hand {
     private var stopped = false
     private var used: [String] = []
     private var snapshotError: String?
+    private var pageOff: String?
 
     init(test: HandTests) { self.test = test }
 
@@ -130,6 +131,7 @@ final class Hand {
     private func run(_ c: [String: Any]) -> [String: Any] {
         test?.lastIssue = nil
         snapshotError = nil
+        pageOff = nil
         let began = Date()
         let cmd = c["cmd"] as? String ?? ""
         var answer: [String: Any]
@@ -163,6 +165,7 @@ final class Hand {
             answer["error"] = issue
         }
         if let e = snapshotError { answer["snapshot"] = e }
+        if let e = pageOff { answer["frames"] = e }
         answer["cmd"] = cmd
         let ms = Int(Date().timeIntervalSince(began) * 1000)
         answer["ms"] = ms
@@ -248,8 +251,45 @@ final class Hand {
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(1.5))
             seen = walkOnce(app, limit: limit)
         }
+        #if os(macOS)
+        // 7133: a freshly started page's first snapshot came without the page
+        // (the window's own buttons passed the check above), or with every
+        // frame of it counted from the screen's corner instead of the window's
+        // (window [703,30 705x774], page [0,913 705x742]); the next read was
+        // right. Read again until the page lies in its window, up to ~8 s;
+        // after that the answer says the frames are not valid (`frames`).
+        let until = Date().addingTimeInterval(8)
+        while limit > 0, pageOff != nil, Date() < until {
+            print("KZHAND read again: \(pageOff ?? "")")
+            _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.4))
+            seen = walkOnce(app, limit: limit)
+        }
+        #endif
         return seen
     }
+
+    #if os(macOS)
+    /// Why the page's frames do not count yet, nil when they do: a web view
+    /// that reaches out of its window, or an app window made of a web view
+    /// (its id names it: „…ShellWebView…") that shows none.
+    private static func pageOff(_ root: XCUIElementSnapshot) -> String? {
+        func text(_ f: CGRect) -> String { "[\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))]" }
+        for window in root.children where window.elementType == .window {
+            var pages = 0
+            var stack = window.children
+            while let s = stack.popLast() {
+                // the outermost web view only: a frame inside a page may be larger
+                guard s.elementType == .webView else { stack.append(contentsOf: s.children); continue }
+                pages += 1
+                if !window.frame.insetBy(dx: -4, dy: -4).contains(s.frame) {
+                    return "not valid yet: the page \(text(s.frame)) does not lie in its window \(text(window.frame))"
+                }
+            }
+            if pages == 0, window.identifier.contains("WebView") { return "not valid yet: the window shows no page" }
+        }
+        return nil
+    }
+    #endif
 
     private func walkOnce(_ app: XCUIApplication, limit: Int) -> (elements: [[String: Any]], alerts: [[String: Any]], size: CGSize) {
         let root: XCUIElementSnapshot
@@ -258,6 +298,9 @@ final class Hand {
             snapshotError = "no snapshot of \(app.description): \(error.localizedDescription)"
             return ([], [], .zero)
         }
+        #if os(macOS)
+        pageOff = Hand.pageOff(root)
+        #endif
         var out: [[String: Any]] = []
         var alerts: [[String: Any]] = []
         var stack: [XCUIElementSnapshot] = [root]
@@ -307,8 +350,11 @@ final class Hand {
 
     /// The element a label names: `a|b` either form, `~part` any label holding
     /// it; exact first, then a label ending with it (a badge before the name).
-    private func find(_ want: String, in app: XCUIApplication, nth: Int) -> [String: Any]? {
+    /// 7133: no element while the page's frames are not valid — a press there
+    /// would land beside it; `placed: false` asks only whether it is there.
+    private func find(_ want: String, in app: XCUIApplication, nth: Int, placed: Bool = true) -> [String: Any]? {
         let all = walk(app, limit: 2000).elements
+        if placed, pageOff != nil { return nil }
         for pass in 0..<2 {
             var hits: [[String: Any]] = []
             for e in all {
@@ -540,7 +586,7 @@ final class Hand {
         let text = c["text"] as? String ?? ""
         if let into = c["into"] as? String, !into.isEmpty {
             guard let e = find(into, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
-                return ["ok": false, "app": bundle, "error": "no element '\(into)'"]
+                return ["ok": false, "app": bundle, "error": pageOff.map { "frames \($0)" } ?? "no element '\(into)'"]
             }
             Hand.press(point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2))
         }
@@ -645,7 +691,7 @@ final class Hand {
         let gone = c["gone"] as? Bool == true
         let until = Date().addingTimeInterval(min(c["secs"] as? Double ?? 20, 120))
         repeat {
-            let there = find(label, in: app, nth: 0) != nil
+            let there = find(label, in: app, nth: 0, placed: false) != nil
             if there != gone { return ["ok": true, "app": bundle] }
             _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.7))
         } while Date() < until
@@ -653,6 +699,7 @@ final class Hand {
     }
 
     private func notFound(_ c: [String: Any]) -> String {
+        if let e = pageOff { return "frames \(e)" }
         if let label = c["label"] as? String, !label.isEmpty { return "no element '\(label)' (screen lists what there is)" }
         return "give a label or x y"
     }
