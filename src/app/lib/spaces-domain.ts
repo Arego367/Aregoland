@@ -15,7 +15,7 @@
 // the receive path's in-place strip of the succession fields (the house sync,
 // 3901ak) stay here.
 
-import { ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
+import { hausDeviceId, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { Home, School, Heart, Briefcase, Landmark, Globe, Wrench } from "lucide-react";
 import i18n from "@/i18n/i18n";
@@ -29,7 +29,7 @@ import { localGuardiansOfChild } from "@/app/lib/space-child-guardians";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import type { SpaceMemberBundle } from "@/app/lib/space-member-bundles";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
+import { loadLocalSignalBundle, siblingBundleOffer } from "@/app/lib/signal/local-bundle-mirror";
 import { ownBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
@@ -1800,11 +1800,16 @@ export function filterChildConfigsForRecipient(
   return houseSyncValue("filterChildConfigsForRecipient", childArgs(ctx, { configs: houseText(configs), recipientId: houseText(recipientId) }), childRules(ctx));
 }
 
-/** 3404: The audience of this device's own house data — what both send paths use. */
-export function localChildDataAudience(space: Pick<Space, "members">): ChildDataAudience {
+/**
+ * 3404: The audience of this device's own house data — what both send paths use.
+ * 7107: „me" is the id this Haus knows the device by. With the main id a member
+ * under a separate profile did not find its own row: neither its other devices'
+ * bundles nor what only they may hold went out.
+ */
+export function localChildDataAudience(space: Pick<Space, "id" | "members">): ChildDataAudience {
   return {
     members: space.members,
-    myDeviceId: loadIdentity()?.deviceId,
+    myDeviceId: hausDeviceId(space.id) ?? undefined,
     guardiansOf: localGuardiansOfChild,
   };
 }
@@ -2160,7 +2165,7 @@ const STORE_FUNCTION = { "\u0000f": 1 } as const;
  * bundles (`payload.rs`): `ownOffer(id)` — `null` when the id is not one of
  * my identities, else the JSON text of that identity's own offer;
  * `rosterOffer(id)` — the JSON text of the offer the account roster learned
- * checked (3305), or `null`. Offers cross as text to keep their member order.
+ * checked (3305) or, for a profile's device, the kept one (7107), or `null`. Offers cross as text to keep their member order.
  */
 function bundleRules(): HouseSyncRules {
   let roster: Map<string, ReturnType<typeof getAccountRoster>[number]> | undefined;
@@ -2172,7 +2177,10 @@ function bundleRules(): HouseSyncRules {
     rosterOffer: (id: string) => {
       roster ??= new Map(getAccountRoster().map((d) => [d.deviceId, d]));
       const d = roster.get(id);
-      return d?.signalBundle && d.publicKeyJwk ? JSON.stringify({ publicKeyJwk: d.publicKeyJwk, bundle: d.signalBundle }) : null;
+      if (d?.signalBundle && d.publicKeyJwk) return JSON.stringify({ publicKeyJwk: d.publicKeyJwk, bundle: d.signalBundle });
+      // 7107: a further identity's devices are not in the account roster.
+      const sibling = d ? null : siblingBundleOffer(id);
+      return sibling ? JSON.stringify(sibling) : null;
     },
   };
 }

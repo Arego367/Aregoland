@@ -24,6 +24,10 @@
  *     device's identity key (`key`) — a device that does not carry the identity
  *     never gets it, it cannot open the seal and is not addressed.
  *   - The device that took the older key certifies it anew and says hello again.
+ * 7107: a hello also brings the device's public Signal bundle for the identity.
+ * The receiver checks it, keeps it and hands it to the members of the
+ * identity's Häuser in the roster, so they reach that device before it has
+ * opened the Haus itself.
  * A hidden identity (2.7.4) says nothing by itself and takes nothing.
  *
  * 5457: the rules — the canonical key form, which cert and binding belong to
@@ -37,10 +41,15 @@ import { exportKeyPairAsJWK, generateIdentityKeyPair, signData } from '@/app/aut
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { hereText, num } from '@/app/lib/core/identity-places-core';
 import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
+import type { PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
+import { loadLocalSignalBundle, saveSiblingBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { readIdentityKeys, writeIdentityKeys, type IdentityAccountKey, type IdentityKeys, type IdentitySiblingCert } from './keys';
 
 /** Fired when an identity's account key or its siblings' certs changed here. */
 export const IDENTITY_ACCOUNT_CHANGED_EVENT = 'aregoland-identity-account-changed';
+
+/** 7107: another device of an identity sent Signal keys the others do not know yet (detail `{ deviceId }`). */
+export const IDENTITY_SIBLING_BUNDLE_EVENT = 'aregoland-identity-sibling-bundle';
 
 function changed(): void {
   try { if (typeof window !== 'undefined') window.dispatchEvent(new Event(IDENTITY_ACCOUNT_CHANGED_EVENT)); } catch { /* no window */ }
@@ -159,6 +168,8 @@ export interface IdentityAccountHello {
   accountKeyJwk: JsonWebKey;
   createdAt: string;
   cert: string;
+  /** 7107: the sender's signed Signal bundle for the identity — absent from an older app or before its keys are up. */
+  bundle?: PeerBundleOffer['bundle'];
   /** An answer to a hello — never answered again. */
   reply?: boolean;
 }
@@ -189,9 +200,11 @@ async function buildHello(identityId: string, reply: boolean): Promise<IdentityA
   const cert = await ensureIdentityAccountKeyCert(identityId);
   const keys = readIdentityKeys(identityId);
   if (!cert || !keys?.accountKey) return null;
+  const bundle = loadLocalSignalBundle(keys.deviceId);
   return {
     kind: 'hello', identityId, deviceId: keys.deviceId, publicKeyJwk: keys.publicKeyJwk,
     accountKeyJwk: keys.accountKey.publicKeyJwk, createdAt: keys.accountKey.createdAt, cert,
+    ...(bundle ? { bundle } : {}),
     ...(reply ? { reply: true } : {}),
   };
 }
@@ -210,6 +223,19 @@ function eventKind(v: unknown): 'hello' | 'key' | null {
   return registryAsk<'hello' | 'key' | null>('event', { payload: asText(v) });
 }
 
+/**
+ * 7107: learn and keep the sibling's bundle (`learnPeerBundleOffer` checks it
+ * against the device id the cert was checked for). `true` when the Haus
+ * members have to hear of it.
+ */
+async function keepSiblingBundle(hello: IdentityAccountHello): Promise<boolean> {
+  if (!hello.bundle) return false;
+  const offer: PeerBundleOffer = { publicKeyJwk: hello.publicKeyJwk, bundle: hello.bundle };
+  const { learnPeerBundleOffer } = await import('@/app/lib/space-bundle-exchange');
+  if (!(await learnPeerBundleOffer(hello.deviceId, offer)).ok) return false;
+  return !!readIdentityKeys(hello.identityId) && saveSiblingBundle(hello.identityId, hello.deviceId, offer);
+}
+
 /** A hello from another own device. */
 export async function takeIdentityAccountHello(hello: IdentityAccountHello, fromDeviceId: string): Promise<'kept' | 'gave' | 'waits' | 'ignored'> {
   if (!speaks(hello.identityId)) return 'ignored';
@@ -222,13 +248,20 @@ export async function takeIdentityAccountHello(hello: IdentityAccountHello, from
     deviceId: hello.deviceId, identityPublicKeyJwk: hello.publicKeyJwk,
     accountKeyJwk: hello.accountKeyJwk, accountKeyCert: hello.cert,
   }))) return 'ignored';
+  // Before the plan: the Haus push that `changed()` starts must find it kept.
+  const newBundle = await keepSiblingBundle(hello);
+  const now = readIdentityKeys(hello.identityId);
+  if (!now) return 'ignored';
   const plan = registryAsk<{ outcome: 'kept'; keys: string; changed: boolean } | { outcome: 'gave' | 'waits' }>('hello', {
-    keys: asText(keys), local: asText(local), hello: asText(hello),
+    keys: asText(now), local: asText(local), hello: asText(hello),
     helloAt: num(Date.parse(hello.createdAt)), localAt: num(Date.parse(local.createdAt)),
   });
   if (plan.outcome === 'kept') {
     writeIdentityKeys(JSON.parse(plan.keys) as IdentityKeys);
     if (plan.changed) changed();
+    if (newBundle) {
+      try { window.dispatchEvent(new CustomEvent(IDENTITY_SIBLING_BUNDLE_EVENT, { detail: { deviceId: hello.deviceId } })); } catch { /* no window */ }
+    }
   } else if (plan.outcome === 'gave') {
     // Mine is older: it goes to that device, sealed to its key for the identity.
     const sealed = await encryptStringForRecipient(hello.deviceId, hello.publicKeyJwk, JSON.stringify(local));

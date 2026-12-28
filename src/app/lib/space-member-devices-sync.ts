@@ -23,7 +23,7 @@
  * App-Start selbst zu (Fan-Out-Grenzen, Card 6.23).
  */
 
-import { IDENTITY_ACCOUNT_CHANGED_EVENT } from "@/app/lib/identities/identity-account-key";
+import { IDENTITY_ACCOUNT_CHANGED_EVENT, IDENTITY_SIBLING_BUNDLE_EVENT } from "@/app/lib/identities/identity-account-key";
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadIdentity } from "@/app/auth/identity";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -176,6 +176,21 @@ export function pushOwnSpacesToDevice(deviceId: string): Promise<void> {
   });
 }
 
+/**
+ * 7107: a profile's other device sent Signal keys the members of its Häuser do
+ * not know yet. The reconcile pushes only when the device SET changes, and the
+ * set is usually known before the keys are — so everything the members sealed
+ * for that device failed until both had the Haus open. Every Haus that lists the
+ * device goes once to all members now, with its keys in the roster.
+ */
+export function pushSiblingBundleToMembers(deviceId: string): Promise<void> {
+  return enqueueReconcile(async () => {
+    for (const [, space] of houseRoles<Array<[string, Space]>>("pushTargets", { deviceId: T(deviceId) }, RULES)) {
+      pushSpaceToAllMemberDevices(space);
+    }
+  });
+}
+
 let wired = false;
 
 /**
@@ -202,6 +217,12 @@ export function initSpaceMemberDevices(): void {
     window.addEventListener(OWN_DEVICE_BUNDLE_LEARNED_EVENT, (e: Event) => {
       const deviceId = (e as CustomEvent<{ deviceId?: string }>).detail?.deviceId;
       if (deviceId) void pushOwnSpacesToDevice(deviceId).catch(() => {});
+    });
+  } catch { /* SSR/Tests */ }
+  try {
+    window.addEventListener(IDENTITY_SIBLING_BUNDLE_EVENT, (e: Event) => {
+      const deviceId = (e as CustomEvent<{ deviceId?: string }>).detail?.deviceId;
+      if (deviceId) void pushSiblingBundleToMembers(deviceId).catch(() => {});
     });
   } catch { /* SSR/Tests */ }
   // 3301 (H2b): a profile's account key or its siblings' certs changed — its

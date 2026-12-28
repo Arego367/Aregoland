@@ -100,8 +100,8 @@ export const IDENTITY_BINDINGS_KEY_NAME = 'aregoland_identity_bindings';
 // 3301 (F3): both travel among the person's own devices in the pot
 // `own_identities` (identities/identity-list-sync.ts) — hidden identities and
 // their bindings excepted (2.7.4). The kind of a binding never goes to the server.
-const IDENTITIES_KEY = localKey(IDENTITIES_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
-const IDENTITY_BINDINGS_KEY = localKey(IDENTITY_BINDINGS_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
+export const IDENTITIES_KEY = localKey(IDENTITIES_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
+export const IDENTITY_BINDINGS_KEY = localKey(IDENTITY_BINDINGS_KEY_NAME, { travels: 'pot', pot: 'own_identities' });
 
 /** Fired on every change of the list or the bindings (the pot sends from it). */
 export const IDENTITIES_CHANGED_EVENT = 'aregoland-identities-changed';

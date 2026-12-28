@@ -16,7 +16,7 @@
 
 import type { LocalSignalBundle } from "./key-manager";
 import { writeLocal, localKey, localKeyFamily, readLocal, dropLocal } from "@/app/lib/local-store";
-import { IDENTITY_SIGNAL_BUNDLE_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
+import { IDENTITY_SIBLING_BUNDLES_PREFIX, IDENTITY_SIGNAL_BUNDLE_PREFIX, furtherIdentityOfDevice, listIdentityKeyIds } from "@/app/lib/identities/keys";
 
 const KEY = localKey("aregoland_local_signal_bundle", {
   stays: "cache",
@@ -47,6 +47,48 @@ export function saveIdentitySignalBundle(identityId: string, bundle: LocalSignal
   if (!identityId) return;
   if (bundle) writeLocal(identityBundleKey(identityId), JSON.stringify(bundle));
   else dropLocal(IDENTITY_SIGNAL_BUNDLE_PREFIX + identityId);
+}
+
+// 7107: what the account roster is for the main identity's devices (3305), this
+// is for a further identity's: the bundles its other devices sent over the
+// device sync, kept only after the check. The Haus roster hands them to the
+// other members (`bundleRules`, spaces-domain.ts) — without them nobody could
+// seal to such a device before both had the Haus open at the same time.
+const siblingBundlesKey = localKeyFamily(IDENTITY_SIBLING_BUNDLES_PREFIX, {
+  stays: "cache",
+  why: "Geprüfte öffentliche Signal-Bündel der anderen eigenen Geräte einer weiteren Identität; jedes Gerät schickt seines bei jedem Start neu.",
+});
+
+interface SiblingBundleOffer { publicKeyJwk: JsonWebKey; bundle: LocalSignalBundle }
+
+function siblingBundles(identityId: string): Record<string, SiblingBundleOffer> {
+  try {
+    const kept = JSON.parse(readLocal(IDENTITY_SIBLING_BUNDLES_PREFIX + identityId) ?? "{}") as unknown;
+    return kept && typeof kept === "object" && !Array.isArray(kept) ? kept as Record<string, SiblingBundleOffer> : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Keep the CHECKED offer of another own device of a further identity. `true`
+ * when the others do not know its keys yet: none was kept, or its Olm identity
+ * key is another one. A mere rotation of the fallback key is no news to them.
+ */
+export function saveSiblingBundle(identityId: string, deviceId: string, offer: SiblingBundleOffer): boolean {
+  const all = siblingBundles(identityId);
+  const before = Object.hasOwn(all, deviceId) ? all[deviceId] : undefined;
+  const stored = writeLocal(siblingBundlesKey(identityId), JSON.stringify({ ...all, [deviceId]: offer }));
+  return stored && before?.bundle?.olm?.identityKey !== offer.bundle.olm.identityKey;
+}
+
+/** The checked offer of an own device standing under `deviceId` for a further identity, or `null`. */
+export function siblingBundleOffer(deviceId: string): SiblingBundleOffer | null {
+  for (const identityId of listIdentityKeyIds()) {
+    const all = siblingBundles(identityId);
+    if (Object.hasOwn(all, deviceId)) return all[deviceId];
+  }
+  return null;
 }
 
 /**

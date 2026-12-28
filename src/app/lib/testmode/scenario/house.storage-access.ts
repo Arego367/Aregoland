@@ -14,6 +14,8 @@ import { getOpeningKey } from '@/app/lib/device-seal-key';
  * access sealed for it and accepts a delete request; the file goes at the
  * storage. `withdrawn`: the founder's word takes it, a later one gives it
  * again. `member`: asks for nothing, and hands nobody a storage.
+ * `profile-second`: a separate profile's second device is named to the house
+ * with its keys before it opens it (house-profile-device-check.ts).
  * That two real devices hand it over stays with the tester.
  */
 export default scenarioOf({
@@ -28,6 +30,7 @@ export default scenarioOf({
       withdrawn: 'Nach dem Entzug hat das zweite Gerät keinen Zugang, mit neuem Recht wieder',
       member: 'Ein einfaches Mitglied fragt nicht danach und kann keinen Zugang unterschieben',
       claimed: 'Ein Mitglied, das fremde Geräte als eigene ausgibt, bekommt keinen Zugang',
+      'profile-second': 'Das zweite Gerät eines getrennten Profils ist dem Haus sofort bekannt',
     },
   },
   timeoutMs: 45_000,
@@ -46,6 +49,8 @@ export default scenarioOf({
       await ctx.step('withdrawn', () => check.withdrawnHere(p));
       await ctx.step('member', () => check.memberNever(p));
       await ctx.step('claimed', () => check.claimedDevices(p));
+      const profile = await import('@/app/lib/testmode/house-profile-device-check');
+      await ctx.step('profile-second', () => profile.profileDeviceIsKnown());
     } finally {
       p.done();
     }

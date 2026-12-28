@@ -118,9 +118,12 @@ export const IDENTITY_MLS_POOL_PREFIX = 'aregoland_identity_mls_pool_';
 /** 3301 (F6): where versions before 3359 kept a further identity's session token — now held in memory only (`inbox-identities.ts`). */
 export const IDENTITY_SESSION_TOKEN_PREFIX = 'aregoland_identity_session_token_';
 export const IDENTITY_SIGNAL_BUNDLE_PREFIX = 'aregoland_identity_signal_bundle_';
+/** 7107: the checked bundles of the identity's other devices (`signal/local-bundle-mirror.ts`). */
+export const IDENTITY_SIBLING_BUNDLES_PREFIX = 'aregoland_identity_sibling_bundles_';
 /** Every per-identity device family (`profiles.ts` keeps them out of a put-away stand). */
 export const IDENTITY_DEVICE_PREFIXES: readonly string[] = [
-  IDENTITY_KEYS_PREFIX, IDENTITY_MLS_POOL_PREFIX, IDENTITY_SIGNAL_BUNDLE_PREFIX, IDENTITY_SESSION_TOKEN_PREFIX,
+  IDENTITY_KEYS_PREFIX, IDENTITY_MLS_POOL_PREFIX, IDENTITY_SIGNAL_BUNDLE_PREFIX, IDENTITY_SIBLING_BUNDLES_PREFIX,
+  IDENTITY_SESSION_TOKEN_PREFIX,
 ];
 
 export function dropIdentityKeys(identityId: string): void {
