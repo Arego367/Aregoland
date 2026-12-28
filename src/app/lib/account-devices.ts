@@ -338,7 +338,7 @@ export async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // the future — 2943 —, something newer than the list holds) is the core's;
   // 3347c: a stale entry is skipped before any bundle is learned off it.
   const forgotten = typeof device === "object" && forgottenDevices.has(device.deviceId);
-  if (!rosterAsk<boolean>({ q: "admit", device: asText(device), forgotten })) return false;
+  if (!rosterAsk<boolean>({ q: "admit", device: asText(device), forgotten, selfId: loadIdentity()?.deviceId ?? "" })) return false;
   // 1949: through the canonical answer (`isKeySelfCertifying`). The raw
   // comparison that stood here judged the FORMAT of the id, so a stock device
   // whose id carries the same hash bytes in `AC-` groups could never enter its
@@ -367,8 +367,12 @@ export async function mergeDevice(device: AccountDevice): Promise<boolean> {
   // sibling merged in the meantime is not overwritten by a stale copy. The
   // two lanes (941), the kept certificates and bundle (1221k, 2952, 3305) and
   // this device's own profile and name (renamed by a sibling) are its rules.
-  const changed = rosterAct<boolean>({ op: "merge", device: asText(device), selfId: loadIdentity()?.deviceId ?? "" });
+  const selfId = loadIdentity()?.deviceId ?? "";
+  const changed = rosterAct<boolean>({ op: "merge", device: asText(device), selfId });
   if (changed) notifyRosterChanged();
+  // 7180: a sibling held only its pairing note about THIS device (or renamed
+  // it): it gets this device's own entry, with its certificates and bundle.
+  if (changed && device.deviceId === selfId) announceSelfDevice();
   return changed;
 }
 
@@ -491,6 +495,20 @@ export function announceSelfDevice(): void {
   syncUpsert(POT_ACCOUNT_DEVICE, self);
 }
 
+/**
+ * 7180: a device of which this one holds only the note of its pairing — key
+ * and id, no certificate, no bundle — stands in no house and gets none. It was
+ * refused for good when this device's clock ran ahead at the pairing. Its note
+ * goes out once per state; the device it names answers with its own entry
+ * (`mergeDevice`), and that one counts now whatever its stamp.
+ */
+function askBareSiblings(): void {
+  const notes = JSON.parse(rosterAsk<string>({ q: "bare", selfId: loadIdentity()?.deviceId ?? "" })) as AccountDevice[];
+  for (const note of notes) {
+    if (shouldAnnounceOwn(`${POT_ACCOUNT_DEVICE}:${note.deviceId}`, JSON.stringify(note))) syncUpsert(POT_ACCOUNT_DEVICE, note);
+  }
+}
+
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
 
 let accountDevicesWired = false;
@@ -515,6 +533,7 @@ export function initAccountDevices(): void {
 
   // Eigenen Eintrag sicherstellen + ankündigen, danach veraltete Geräte prüfen.
   announceSelfDevice();
+  askBareSiblings();
   // 2952: Hardware-Gerät → Siegel-Beglaubigung anlegen (still, einmalig) und den
   // Eintrag mit ihr neu ankündigen; die Liste reist dann zu Kontakten und Geräten.
   void ensureSealCert().then((c) => { if (c) announceSelfDevice(); }).catch(() => {});

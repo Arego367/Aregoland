@@ -90,12 +90,14 @@ pub enum Action {
 pub enum Query {
     /// `getAccountRoster` as JSON text.
     List,
+    /// The entries that are only a pairing's note (7180), this device left out, as JSON text.
+    Bare { self_id: String },
     /// The truthy device ids of the list (`ownAccountDeviceCount`'s own half).
     Ids,
     /// `getOwnDeviceProfile` as JSON text.
     OwnProfile,
     /// The first look of `mergeDevice` (all but the key's self-certification).
-    Admit { device: Jv, forgotten: bool },
+    Admit { device: Jv, forgotten: bool, self_id: String },
     /// TS `sanitizeDeviceProfile` of any value (the contact rosters and the
     /// names given to a contact's devices read profiles by the same rule).
     Sanitize { raw: Jv },
@@ -166,8 +168,9 @@ impl Query {
         let out = match q.as_str() {
             "list" => Query::List,
             "ids" => Query::Ids,
+            "bare" => Query::Bare { self_id: m.string("selfId")? },
             "ownProfile" => Query::OwnProfile,
-            "admit" => Query::Admit { device: text(&mut m, "device")?, forgotten: m.bool("forgotten")? },
+            "admit" => Query::Admit { device: text(&mut m, "device")?, forgotten: m.bool("forgotten")?, self_id: m.string("selfId")? },
             "sanitize" => Query::Sanitize { raw: text(&mut m, "raw")? },
             "suggest" => Query::Suggest { base: m.string("base")?, taken: m.strings("taken")? },
             "count" => Query::Count { cluster: opt_text(&mut m, "cluster")? },
@@ -509,8 +512,16 @@ fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
     for (k, v) in own_profile(io).iter() {
         base.set(k, v.clone());
     }
+    let existing = map.get(&p.device_id).filter(|e| e.truthy());
+    // 7180: the stamp only rises. After the clock went back (or after a
+    // sibling's faster clock was answered in `merge`), a stamp of „now" would
+    // lie below the one the siblings hold, and they would refuse the change.
+    let held = stamp(member(existing, "updatedAt"));
+    if held >= io.now && held <= io.now + FUTURE_SLACK_MS {
+        base.set("updatedAt", Jv::s(&iso(held + 1)));
+    }
     let base = Jv::Obj(base);
-    if let Some(existing) = map.get(&p.device_id).filter(|e| same_content(Some(e), &base)) {
+    if let Some(existing) = existing.filter(|e| same_content(Some(e), &base)) {
         return Ok((json!(existing.text()), settled));
     }
     map.set(&p.device_id, base.clone());
@@ -522,19 +533,50 @@ fn ensure(io: &mut Io, p: SelfParts) -> Result<(Value, bool), CoreError> {
     Ok((json!(base.text()), saved || settled))
 }
 
+/// 7180: an entry that carries nothing only its device can make — no account
+/// key certificate, seal certificate or Signal bundle. That is the note the
+/// pairing device writes about the new one (`recordPairedAccountDevice`),
+/// stamped with ITS clock.
+fn bare(v: Option<&Jv>) -> bool {
+    !["accountKeyCert", "sealCert", "signalBundle"].iter().any(|k| truthy(member(v, k)))
+}
+
+/// Is `device`'s core newer than the one held? What the device says about
+/// itself beats a bare note whatever the stamps, and a bare note never beats
+/// it (7180): the two stamps come from two clocks. With the pairing device's
+/// clock ahead, the new device's own entry was refused for good, no house
+/// listed it, and no house ever reached it.
+fn core_is_newer(existing: Option<&Jv>, device: &Jv) -> bool {
+    if !truthy(existing) {
+        return true;
+    }
+    match (bare(existing), bare(Some(device))) {
+        (true, false) => true,
+        (false, true) => false,
+        _ => stamp(device.get("updatedAt")) > stamp(member(existing, "updatedAt")),
+    }
+}
+
 /// TS `entryIsNewer`: a newer core or a newer profile.
 fn entry_is_newer(existing: Option<&Jv>, device: &Jv, now: i64) -> bool {
-    if !truthy(existing) || stamp(device.get("updatedAt")) > stamp(member(existing, "updatedAt")) {
+    if core_is_newer(existing, device) {
         return true;
     }
     let incoming = sanitize(Some(device), now);
     incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(existing, "profileAt")))
 }
 
+/// A sibling's bare note about this device, not older than the own full entry:
+/// it does not hold what this device said about itself, and an app before 7180
+/// would refuse it at that stamp.
+fn note_about_me(existing: Option<&Jv>, device: &Jv) -> bool {
+    truthy(existing) && !bare(existing) && bare(Some(device)) && stamp(device.get("updatedAt")) >= stamp(member(existing, "updatedAt"))
+}
+
 /// `mergeDevice`'s first look: the members it needs, not forgotten this run,
 /// no core stamp far ahead (2943: it would freeze the entry), and something
 /// newer than what the list holds.
-fn admit(io: &Io, device: &Jv, forgotten: bool) -> bool {
+fn admit(io: &Io, device: &Jv, forgotten: bool, self_id: &str) -> bool {
     if !device.truthy() || !["deviceId", "publicKeyJwk", "updatedAt"].iter().all(|k| truthy(device.get(k))) || forgotten {
         return false;
     }
@@ -542,7 +584,10 @@ fn admit(io: &Io, device: &Jv, forgotten: bool) -> bool {
         return false;
     }
     let map = load(io);
-    entry_is_newer(map.get(&key_of(device.get("deviceId").expect("checked"))), device, io.now)
+    let id = key_of(device.get("deviceId").expect("checked"));
+    let existing = map.get(&id);
+    // 7180: a sibling holds only a bare note about THIS device — `merge` answers it.
+    (id == self_id && note_about_me(existing, device)) || entry_is_newer(existing, device, io.now)
 }
 
 /// TS `mergeDevice`, after the key's self-certification and the learning:
@@ -558,7 +603,18 @@ fn merge(io: &mut Io, device: &Jv, self_id: &str) -> Result<bool, CoreError> {
     let mut map = load_to_save(io);
     let existing = map.get(&id).filter(|e| e.truthy()).cloned();
     let ex = existing.as_ref();
-    let core_newer = ex.is_none() || stamp(device.get("updatedAt")) > stamp(member(ex, "updatedAt"));
+    if id == self_id && note_about_me(ex, device) {
+        // 7180: the own entry, stamped past the note — the web announces it.
+        let mut own = existing.as_ref().map(Jv::spread).unwrap_or_default();
+        own.set("updatedAt", Jv::s(&iso(stamp(device.get("updatedAt")) + 1)));
+        map.set(&id, Jv::Obj(own));
+        if !save(io, &map) {
+            return Ok(settled);
+        }
+        notify(io)?;
+        return Ok(true);
+    }
+    let core_newer = core_is_newer(ex, device);
     let incoming = sanitize(Some(device), io.now);
     let profile_newer = incoming.get("profileAt").is_some_and(|at| stamp(Some(at)) > stamp(member(ex, "profileAt")));
     if !core_newer && !profile_newer {
@@ -951,9 +1007,13 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
     let io = Io { cx, now: cx.clock.now(), wrote: false };
     Ok(match q {
         Query::List => json!(Jv::Arr(load(&io).values()).text()),
+        Query::Bare { self_id } => {
+            let notes = load(&io).values().into_iter().filter(|d| truthy(d.get("deviceId")) && !d.get("deviceId").is_some_and(|x| x.is_str(&self_id)) && bare(Some(d)));
+            json!(Jv::Arr(notes.collect()).text())
+        }
         Query::Ids => json!(Jv::Arr(own_ids(&io)).text()),
         Query::OwnProfile => json!(Jv::Obj(own_profile(&io)).text()),
-        Query::Admit { device, forgotten } => json!(admit(&io, &device, forgotten)),
+        Query::Admit { device, forgotten, self_id } => json!(admit(&io, &device, forgotten, &self_id)),
         Query::Sanitize { raw } => json!(Jv::Obj(sanitize(Some(&raw), io.now)).text()),
         Query::Suggest { base, taken } => json!(lossy(&suggest_name(&base, &taken.iter().map(|t| u16s(t)).collect::<Vec<_>>()))),
         Query::Count { cluster } => count(&io, cluster.as_ref()),
