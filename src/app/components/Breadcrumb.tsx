@@ -36,6 +36,23 @@ const KEEP_TAIL = 2;
 
 const STEP_BASE = "inline-flex items-center min-h-[44px] px-2 rounded-lg text-sm whitespace-nowrap";
 
+/**
+ * 6879: the widest a step may be so that all shown ones fit `room`. Short names
+ * stay whole and only the longer ones give way, all to the same width. Shrinking
+ * every step in proportion left a five-letter parent beside a long current name
+ * with its padding and no letter.
+ */
+export function stepCap(widths: readonly number[], room: number): number | null {
+  let left = room;
+  const sorted = [...widths].sort((a, b) => a - b);
+  for (let i = 0; i < sorted.length; i++) {
+    const share = left / (sorted.length - i);
+    if (sorted[i] > share) return Math.max(0, Math.floor(share));
+    left -= sorted[i];
+  }
+  return null;
+}
+
 export default function Breadcrumb({
   items,
   onNavigate,
@@ -45,7 +62,9 @@ export default function Breadcrumb({
 }: BreadcrumbProps) {
   const navRef = useRef<HTMLElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
+  const dotsRef = useRef<HTMLSpanElement | null>(null);
   const [fits, setFits] = useState(true);
+  const [cap, setCap] = useState<number | null>(null);
 
   // Gemessen wird an einer unsichtbaren Zweitschrift der VOLLEN Kette, nicht an
   // der sichtbaren: sonst passt die gekürzte Kette wieder, die Leiste klappt
@@ -58,7 +77,18 @@ export default function Breadcrumb({
     // Bei Breite 0 (noch nicht im Layout) nichts entscheiden — sonst kürzt die
     // Leiste beim ersten Bild grundlos.
     if (available <= 0) return;
-    setFits(probe.scrollWidth <= available);
+    const whole = probe.scrollWidth <= available;
+    setFits(whole);
+    if (whole) { setCap(null); return; }
+    const widths = [...probe.querySelectorAll<HTMLElement>("[data-step]")].map((el) => el.getBoundingClientRect().width);
+    const between = widths.length > 1
+      ? (probe.getBoundingClientRect().width - widths.reduce((sum, w) => sum + w, 0)) / (widths.length - 1)
+      : 0;
+    const short = widths.length > KEEP_TAIL + 1;
+    const kept = short ? [widths[0], ...widths.slice(-KEEP_TAIL)] : widths;
+    // The „…" stands between two separators of its own.
+    const dots = short ? (dotsRef.current?.getBoundingClientRect().width ?? 0) + between : 0;
+    setCap(stepCap(kept, available - between * (kept.length - 1) - dots));
   }, []);
 
   useLayoutEffect(measure, [measure, items]);
@@ -68,6 +98,8 @@ export default function Breadcrumb({
     if (!nav || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => measure());
     ro.observe(nav);
+    // The names change width too: a larger text size, a font that arrives late.
+    if (probeRef.current) ro.observe(probeRef.current);
     return () => ro.disconnect();
   }, [measure]);
 
@@ -85,11 +117,13 @@ export default function Breadcrumb({
     mustShorten && shownIndex > 0 ? items.length - KEEP_TAIL + (shownIndex - 1) : shownIndex;
 
   const Current = currentAs;
+  const capStyle = cap === null ? undefined : { maxWidth: cap };
 
   const step = (item: BreadcrumbItem, index: number, isCurrent: boolean) =>
     isCurrent ? (
       <Current
         aria-current="page"
+        style={capStyle}
         className={cn(STEP_BASE, "min-w-0 max-w-full font-semibold text-fg")}
       >
         {/* 5201cy: cut inside its own element — on the flex box itself the „…" never showed. */}
@@ -99,6 +133,7 @@ export default function Breadcrumb({
       <button
         type="button"
         onClick={() => onNavigate(index, item)}
+        style={capStyle}
         className={cn(
           STEP_BASE,
           "min-w-0 text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors",
@@ -173,11 +208,12 @@ export default function Breadcrumb({
             {/* Der aktuelle Ort steht fett — die Zweitschrift muss dieselbe
                 Schrift tragen, sonst misst sie ein paar Pixel zu schmal und die
                 Leiste kürzt im Grenzfall nicht. */}
-            <span className={cn(STEP_BASE, i === items.length - 1 && "font-semibold")}>
+            <span data-step className={cn(STEP_BASE, i === items.length - 1 && "font-semibold")}>
               {item.label}
             </span>
           </div>
         ))}
+        <span ref={dotsRef} className="absolute top-0 start-0 px-1 text-sm">…</span>
       </div>
     </nav>
   );
