@@ -8,6 +8,7 @@ import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import { FullScreenDialog } from "@/app/components/ui/AppDialog";
+import { callCovers, OverCallContext } from "@/app/components/ui/call-cover";
 import { writeBannerRowBottom } from "@/app/lib/banner-row-inset";
 
 /**
@@ -205,6 +206,8 @@ export default function BannerRow({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [standing, setStanding] = useState<Standing[]>([]);
   const [listOpen, setListOpen] = useState(false);
+  /** Opened over a running call's window: then the list belongs above it, else a call covers it like any dialog. */
+  const [listOverCall, setListOverCall] = useState(false);
   const [slots, setSlots] = useState<Partial<Record<BannerId, HTMLElement | null>>>({});
   /**
    * Je Zustand EIN gleichbleibender Ref-Griff. Eine bei jedem Rendern neu
@@ -296,13 +299,16 @@ export default function BannerRow({ children }: { children: ReactNode }) {
         ref={rowRef}
         data-banner-row=""
         data-above-call=""
+        // 7136: it stands bright above every dialog, menu and full-screen page, so it
+        // works there, too (`overlay.tsx`); `pointer-events-auto` against the body's block.
+        data-above-dialogs=""
         // Gefüllt: Deckel (40 % — die EINE Stelle, an der die Zahl steht),
         // 12 px rundum, Haarstrich gegen den Bildschirm-Bereich. Leer: nichts,
         // 0 px hoch. `overflow-clip` statt `hidden`: die Zeile selbst rollt nie
         // (1966af — ein `hidden`-Kasten lässt sich von Code rollen), gerollt
         // wird nur in der Karte darin.
         className={filled
-          ? "shrink-0 max-h-[40%] overflow-clip p-3 border-b border-line flex flex-col"
+          ? "shrink-0 pointer-events-auto max-h-[40%] overflow-clip p-3 border-b border-line flex flex-col"
           : "shrink-0"}
       >
         <div className={filled ? "mx-auto w-full max-w-2xl flex flex-col min-h-0" : "contents"}>
@@ -348,7 +354,13 @@ export default function BannerRow({ children }: { children: ReactNode }) {
                 size="sm"
                 data-banner-more=""
                 className="w-full justify-between min-h-[44px]"
-                onClick={() => setListOpen(true)}
+                aria-expanded={listOpen}
+                onClick={(event) => {
+                  // Safari gives a pressed button no focus, and the list returns it here.
+                  event.currentTarget.focus({ preventScroll: true });
+                  setListOverCall(callCovers());
+                  setListOpen((was) => !was);
+                }}
                 aria-label={t("bannerRow.moreLabel", {
                   count: others.length,
                   titles: others.map((s) => s.title).join(", "),
@@ -372,7 +384,9 @@ export default function BannerRow({ children }: { children: ReactNode }) {
           Trennstrich hängt am Behälter (`divide-y`), nicht an jedem Kind: ein
           Kind, das gerade nichts rendert, gäbe dem ersten SICHTBAREN sonst einen
           Strich über sich (0.1.64). */}
+      <OverCallContext.Provider value={listOverCall}>
       <FullScreenDialog
+        layer="top"
         open={listOpen && others.length > 0}
         onClose={() => setListOpen(false)}
         title={t("bannerRow.allTitle")}
@@ -384,6 +398,7 @@ export default function BannerRow({ children }: { children: ReactNode }) {
           ))}
         </div>
       </FullScreenDialog>
+      </OverCallContext.Provider>
     </Ctx.Provider>
   );
 }

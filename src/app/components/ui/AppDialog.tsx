@@ -80,7 +80,8 @@ import {
 } from './overlay';
 
 /** Exportiert, damit ein Dialog, der einen anderen öffnet, die Ebene durchreichen kann. */
-export type Layer = 'base' | 'stacked' | 'call';
+/** `top` (7136): the banner row's own list — above whatever is open, the row lies above it all, too. */
+export type Layer = 'base' | 'stacked' | 'call' | 'top';
 type Size = 'sm' | 'md' | 'lg' | 'xl';
 
 /**
@@ -209,10 +210,11 @@ const SIZE_MAX_WIDTH_SM: Record<Size, string> = {
 };
 
 function overlayZ(layer: Layer): string {
+  if (layer === 'top') return 'z-[105]';
   return layer === 'base' ? 'z-40' : 'z-[60]';
 }
 function contentZ(layer: Layer): string {
-  if (layer === 'call') return 'z-[110]';
+  if (layer === 'call' || layer === 'top') return 'z-[110]';
   return layer === 'stacked' ? 'z-[70]' : 'z-50';
 }
 
@@ -328,7 +330,7 @@ function DialogBody(props: DialogShellProps): JSX.Element | null {
     // nicht-schließbaren Dialog den, aus dem er aufgegangen ist.
     onEscape: escapable ? onClose : null,
   });
-  useReturnFocus(overlayOpen);
+  useReturnFocus(overlayOpen, layer === 'top');
 
   // Beim Öffnen scharf stellen: im Warn-Dialog „Abbrechen" (der harmlose
   // Ausgang), sonst das erste Bedienelement — und wenn es keines gibt, die

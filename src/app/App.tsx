@@ -10,6 +10,7 @@ import { noteScreenRender } from "@/app/lib/load-times";
 import type { TestNavigator } from "@/app/lib/testmode/navigator";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
+import { closeOpenLayers } from "@/app/components/ui/overlay";
 
 // localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
 import "@/app/lib/legacy-storage-migration";
@@ -1929,7 +1930,14 @@ export default function App() {
   // Ihr Knopf führt von dort an den Code dieses Geräts (1349f; bis dahin auf die
   // eigene Karte „Dieses Gerät neu koppeln", die in „Gerät verbinden" aufging).
   useEffect(() => {
-    const handler = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
+    const handler = () => {
+      // 7136: pressed above an open window (the banner row, a toast) — it would go
+      // on covering the devices, and the button would look dead.
+      closeOpenLayers();
+      setContactDetail(null);
+      setPendingCloudNest("home");
+      setCurrentScreen("cloud");
+    };
     window.addEventListener("aregoland-open-device-settings", handler);
     return () => window.removeEventListener("aregoland-open-device-settings", handler);
   }, []);

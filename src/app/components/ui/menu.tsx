@@ -227,6 +227,15 @@ export function MenuSurface({
   // Esc das Menü trifft und nicht den Dialog darunter.
   useOverlayLayer(open, { trap: false, container: () => content, onEscape: onClose });
   useReturnFocusTo(open, anchor);
+  // 7136: a press in the banner row acts there and closes the menu, as a press beside it does.
+  useEffect(() => {
+    if (!open) return;
+    const onClick = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest?.("[data-banner-row]")) onClose();
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [open, onClose]);
 
   // Beim Aufklappen scharf stellen. Läuft NACH dem Messen (Reihenfolge der
   // Hooks) — die Fläche steht also schon an ihrem Platz, wenn der Fokus kommt.

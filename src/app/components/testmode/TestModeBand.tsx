@@ -2,6 +2,7 @@ import { FlaskConical } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "../Button";
 import { BannerEntry } from "../BannerRow";
+import { closeOpenLayers } from "../ui/overlay";
 import { heldRole, isRunScreenOpen, setRunScreenOpen } from "@/app/lib/testmode/test-mode-state";
 
 /**
@@ -20,7 +21,7 @@ export default function TestModeBand() {
       title={role ? t("testmode.banner.titleRole", { role: t(`testmode.role.names.${role}`, { defaultValue: role }) }) : t("testmode.banner.title")}
       description={t("testmode.banner.body")}
       actions={role && !isRunScreenOpen() ? (
-        <Button variant="secondary" size="sm" onClick={() => setRunScreenOpen(true)}>
+        <Button variant="secondary" size="sm" onClick={() => { closeOpenLayers(); setRunScreenOpen(true); }}>
           {t("testmode.banner.open")}
         </Button>
       ) : undefined}

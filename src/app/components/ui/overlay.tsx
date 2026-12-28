@@ -41,7 +41,7 @@ import { callCovers, coverApp, OverCallContext, subscribeCallCover } from "@/app
 /** Marke jeder Portal-Ebene — daran findet der UI-Standard-Prüfer sie (0.1.8). */
 export const OVERLAY_HOST_ATTR = "data-app-overlay";
 
-/** 7134: on the hosts of what stays usable above every open layer (`above-dialogs.tsx`). */
+/** 7134: on what stays usable above every open layer: the hosts of `above-dialogs.tsx`, and the banner row (7136). */
 export const ABOVE_DIALOGS_ATTR = "data-above-dialogs";
 
 export type Side = "top" | "right" | "bottom" | "left";
@@ -247,7 +247,6 @@ export function useAriaHideOutside(host: HTMLElement | null, active: boolean): v
       (el) =>
         el !== host &&
         !el.contains(host) &&
-        !el.hasAttribute(ABOVE_DIALOGS_ATTR) &&
         el.tagName !== "SCRIPT" &&
         el.tagName !== "STYLE" &&
         el.tagName !== "LINK",
@@ -258,11 +257,38 @@ export function useAriaHideOutside(host: HTMLElement | null, active: boolean): v
   }, [host, active]);
 
   useEffect(() => {
-    const touched = outside.current;
-    if (!touched || abgeschirmt) return;
-    for (const el of touched) hideFromReaders(el);
+    const roots = outside.current;
+    if (!roots || abgeschirmt) return;
+    // 7136: the banner row stands inside the app's root and stays readable. A
+    // hidden parent cannot be undone below it, so on the way down to the row
+    // everything beside it is hidden instead. The app goes on behind the layer:
+    // what appears on these levels later is hidden, too.
+    const hidden = new Set<Element>();
+    const observer = new MutationObserver(() => settle());
+    const settle = () => {
+      const next = new Set<Element>();
+      const levels: Element[] = [];
+      const visit = (el: Element) => {
+        if (el.hasAttribute(ABOVE_DIALOGS_ATTR)) return;
+        if (!el.querySelector(`[${ABOVE_DIALOGS_ATTR}]`)) {
+          next.add(el);
+          return;
+        }
+        levels.push(el);
+        Array.from(el.children).forEach(visit);
+      };
+      roots.forEach(visit);
+      for (const el of next) if (!hidden.has(el)) hideFromReaders(el);
+      for (const el of hidden) if (!next.has(el)) releaseFromReaders(el);
+      hidden.clear();
+      next.forEach((el) => hidden.add(el));
+      observer.disconnect();
+      for (const level of levels) observer.observe(level, { childList: true });
+    };
+    settle();
     return () => {
-      for (const el of touched) releaseFromReaders(el);
+      observer.disconnect();
+      for (const el of hidden) releaseFromReaders(el);
     };
   }, [host, active, abgeschirmt]);
 }
@@ -451,6 +477,17 @@ export function topOverlayForBack(): { container: HTMLElement | null; escape: ((
 }
 
 /**
+ * 7136: closes every open layer, the top one first — for a button above the
+ * layers that leads to another screen, which a layer would go on covering. A
+ * layer without a way out (work running, a choice still owed) stays.
+ */
+export function closeOpenLayers(): void {
+  for (const layer of [...layerStack].reverse()) {
+    if (!layer.shielded()) layer.escape()?.();
+  }
+}
+
+/**
  * Meldet eine Überlagerung als oberste Ebene an, solange sie offen ist.
  *
  * `container` und `onEscape` werden erst beim Tastendruck gelesen — die Ebene
@@ -502,9 +539,11 @@ export function focusableIn(root: HTMLElement): HTMLElement[] {
   );
 }
 
-/** 7134: the buttons of what stands above every layer — a ringing call, a toast. */
+/** 7134: the buttons of what stands above every layer — a ringing call, a toast, the banner row (not behind a lock). */
 export function focusableAbove(doc: Document = document): HTMLElement[] {
-  return Array.from(doc.querySelectorAll<HTMLElement>(`[${ABOVE_DIALOGS_ATTR}]`)).flatMap(focusableIn);
+  return Array.from(doc.querySelectorAll<HTMLElement>(`[${ABOVE_DIALOGS_ATTR}]`))
+    .filter((el) => !el.closest("[inert]"))
+    .flatMap(focusableIn);
 }
 
 /**
@@ -512,13 +551,20 @@ export function focusableAbove(doc: Document = document): HTMLElement[] {
  * Zwischenzeit niemand anders genommen hat: ein Menü-Eintrag, der einen Dialog
  * öffnet, soll den Fokus dem Dialog lassen und ihn ihm nicht wieder wegziehen.
  */
-function restoreFocusSoon(target: HTMLElement | null): void {
-  if (!target || !target.isConnected) return;
+function restoreFocusSoon(target: HTMLElement | null, evenWhileFading = false): void {
+  if (!target) return;
   requestAnimationFrame(() => {
     const current = document.activeElement;
-    if (current && current !== document.body) return;
-    if (!target.isConnected) return;
-    target.focus({ preventScroll: true });
+    // 7136: a dialog that fades out still holds the focus it is about to lose.
+    const fading = evenWhileFading && !!current?.closest('[role="dialog"][data-state="closed"]');
+    if (current && current !== document.body && !fading) return;
+    if (target.isConnected) {
+      target.focus({ preventScroll: true });
+      return;
+    }
+    // 7136: the button is gone meanwhile — then into the window still open below.
+    const below = topLayer()?.container();
+    if (below) (focusableIn(below)[0] ?? below).focus({ preventScroll: true });
   });
 }
 
@@ -527,21 +573,20 @@ function restoreFocusSoon(target: HTMLElement | null): void {
  * Schließen dorthin zurück — sonst landet die Tastatur-Bedienung nach jedem
  * Dialog wieder ganz am Anfang der Seite (WCAG 2.4.3).
  */
-export function useReturnFocus(active: boolean, fallback?: HTMLElement | null): void {
+export function useReturnFocus(active: boolean, evenWhileFading = false): void {
   const previous = useRef<HTMLElement | null>(null);
-  const fallbackRef = useRef<HTMLElement | null>(null);
-  fallbackRef.current = fallback ?? null;
+  const fading = useRef(evenWhileFading);
+  fading.current = evenWhileFading;
 
   useEffect(() => {
     if (!active) return;
     const had = document.activeElement as HTMLElement | null;
-    // Der Rumpf ist kein Ziel: „niemand hatte den Fokus" heißt zurückfallen auf
-    // das auslösende Element, nicht auf `document.body`.
+    // Der Rumpf ist kein Ziel: „niemand hatte den Fokus" heißt niemand bekommt ihn zurück.
     previous.current = had && had !== document.body ? had : null;
     return () => {
-      const target = previous.current ?? fallbackRef.current;
+      const target = previous.current;
       previous.current = null;
-      restoreFocusSoon(target);
+      restoreFocusSoon(target, fading.current);
     };
   }, [active]);
 }
