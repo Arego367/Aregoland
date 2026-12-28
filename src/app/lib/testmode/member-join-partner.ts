@@ -208,7 +208,7 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
         errors.push('der Austritt des Prüf-Profils kam beim Gründer nicht an (90 s)');
       }
       await reconcileGroup(sp.id).catch(() => errors.push('der Abgleich der Hausgruppe nach dem Austritt schlug fehl'));
-      const { testhausTakeInPeer } = await import('@/app/lib/testmode/catalog');
+      const { testhausTakeInPeer } = await import('@/app/lib/testmode/scenario-shared');
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), 6 * 60_000);
       try {

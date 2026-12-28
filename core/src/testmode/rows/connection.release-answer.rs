@@ -1,0 +1,2 @@
+// 6682: a contact released for a child — elternteil releases made-up people to the server child skript-kind, on order (kind stands at 12); the child asks, the guardian reads waiting, accepted, switched off (2.5.8, 4.17, 4.26, 4.30); a block reads as waiting; every release taken back.
+row("connection.release-answer", "connection", &["partner"], &["2.5.8", "4.17", "4.26", "4.30"], &["linked", "waiting", "accepted", "off", "again", "blocked", "gone"], None)

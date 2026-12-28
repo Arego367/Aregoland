@@ -32,8 +32,8 @@ export default function TestRunScreen({ onClose, onOpenProfile, onOpenQRCode, on
   useEffect(() => { void getEditionInfo().then(setEdition, () => {}); }, []);
   useEffect(() => keepScreenAwake(), []);
 
-  const scenarioTitle = (s: Scenario) => t(`testmode.scenario.${s.id}.title`, { defaultValue: s.id });
-  const stepTitle = (s: Scenario, step: string) => t(`testmode.scenario.${s.id}.steps.${step}`, { defaultValue: step });
+  const scenarioTitle = (s: Scenario) => s.texts?.title ?? s.id;
+  const stepTitle = (s: Scenario, step: string) => s.texts?.steps[step] ?? step;
   const categoryName = (c: string) => t(`testmode.categories.${c}`, { defaultValue: c });
 
   const rows = useMemo(

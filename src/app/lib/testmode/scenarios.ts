@@ -66,9 +66,11 @@ export interface Scenario {
   /**
    * The step ids in their order — `ctx.step` names one of them. The test-run
    * screen shows „Schritt n von m" from this list and each step's text from
-   * `testmode.scenario.<id>.steps.<step>` (3461ac); the KZ gets the id.
+   * `texts` (3461ac); the KZ gets the id.
    */
   steps: readonly string[];
+  /** What the test-run screen calls it (German); the ids where missing. */
+  texts?: ScenarioTexts;
   /**
    * The card sections whose function this scenario runs (3461aa). A commit
    * touching only sections that green scenarios carry may go live without the
@@ -92,9 +94,16 @@ export interface Scenario {
   run(ctx: ScenarioContext): Promise<void>;
 }
 
-/** What a platform's catalog gives of a scenario: its id (the core's row) and what it does. */
+/** A scenario's title and its steps' texts by step id. They stand with the scenario, not in the language files (7171): only the test app carries them. */
+export interface ScenarioTexts {
+  title: string;
+  steps: Readonly<Record<string, string>>;
+}
+
+/** What a platform's catalog gives of a scenario: its id (the core's row), its texts and what it does. */
 export interface ScenarioBody {
   id: string;
+  texts?: ScenarioTexts;
   /** Upper bound for one run; the runner's default when missing. */
   timeoutMs?: number;
   /** 3964: runs only on the tester's order (`Scenario.onOrder`). */
@@ -104,7 +113,7 @@ export interface ScenarioBody {
 
 function rowOf(id: string): TestCoreRow {
   const row = testCoreTable().scenarios.find((r) => r.id === id);
-  if (!row) throw new Error(`test mode: scenario ${id} has no row in the core's table (core/src/testmode/table.rs)`);
+  if (!row) throw new Error(`test mode: scenario ${id} has no row in the core's table (core/src/testmode/rows/${id}.rs)`);
   return row;
 }
 
@@ -123,6 +132,7 @@ export function scenarioOf(body: ScenarioBody): Scenario {
     get steps() { return meta().steps; },
     get sections() { return meta().sections; },
     get everyMs() { return meta().everyMs; },
+    ...(body.texts ? { texts: body.texts } : {}),
     ...(body.timeoutMs !== undefined ? { timeoutMs: body.timeoutMs } : {}),
     ...(body.onOrder ? { onOrder: true } : {}),
     async run(ctx) {

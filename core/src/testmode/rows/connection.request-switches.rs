@@ -1,0 +1,2 @@
+// 6660w: the two switches for contact requests, asked of an account made for the run — the same refusal and the same plain answer at every age, one house against all, a blocked sender, the older one-switch route (4.30); the app's own request and the contact link's dialog say the refusal (4.28, 4.29).
+row("connection.request-switches", "connection", &[], &["4.28", "4.29", "4.30"], &["child", "untouched", "house-on", "house-off", "follow", "link-off", "blocked", "old-app", "link-dialog", "own-house"], Some(6.0 * HOUR))

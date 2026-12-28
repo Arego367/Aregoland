@@ -1,0 +1,2 @@
+// 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30); 6795: a member without a device proof gives its key; 6853: my own ask is no yes, a heal ask stores nobody (4.17, 4.28).
+row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older", "removed"], None)

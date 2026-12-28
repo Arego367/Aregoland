@@ -1,0 +1,2 @@
+// 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
+row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30", "4.31"], &["rule", "card", "arrives", "guardians", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR))

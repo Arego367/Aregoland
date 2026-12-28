@@ -1,0 +1,3 @@
+// 7137: corrected and deleted messages between the own devices, two made-up conversations — correction, deletion, deletion before the message, chat deleted for both, one id in two chats (4.49). Only notes of made-up ids travel.
+// 7140: a group message corrected or deleted by its author, as a member's device takes it — nobody else changes it, a deletion before its message holds, the waiting entry keeps its group (4.89); the menu's delete entries (4.64). A made-up group, nothing is sent.
+row("chat.group-signals", "chat", &[], &["4.89", "4.64"], &["author", "foreign", "early", "queue", "menu"], None)
