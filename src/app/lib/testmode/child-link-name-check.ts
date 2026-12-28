@@ -17,7 +17,7 @@ import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cr
 import { relayToInbox } from '@/app/lib/inbox-relay';
 import { LEARNED_IDENTITY_KEYS_KEY, learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
 import { readLocal, writeLocal } from '@/app/lib/local-store';
-import { goOnline, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { keepOnline, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const CHILD = { displayName: 'Testlauf Kind', al_id: 'AL-TESTLAUF-1' };
 const GUARDIAN = { displayName: 'Testlauf Elternteil', al_id: 'AL-TESTLAUF-2' };
@@ -55,7 +55,7 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
   const [child, closed, guardian, existing, other] = await Promise.all([person(), person(), person(), person(), person()]);
   const people = [child, closed, guardian, existing];
   const frames = new Map<string, Frame[]>(people.map((p) => [p.id, []]));
-  const lines: VirtualLine[] = [];
+  const lines: KeptLine[] = [];
   const tickets: string[] = [];
   const waiting = () => loadIncomingChildLinkRequests().find((r) => r.childId === child.id);
   const got = (acc: VirtualAccount, type: string) => (frames.get(acc.id) ?? []).filter((f) => f.type === type);
@@ -83,7 +83,7 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
   const own = (): Said => { const w = ownLinkWho(me); return { displayName: w.displayName, al_id: w.alId }; };
 
   const end = () => {
-    for (const l of lines) l.ws.close();
+    for (const l of lines) l.close();
     removeIncomingChildLinkRequest(child.id);
     removeIncomingChildLinkRequest(closed.id);
     clearPendingChildLink(guardian.id);
@@ -113,13 +113,8 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
   let request: Frame = {};
   try {
     for (const p of people) {
-      const line = await goOnline(server, p);
-      lines.push(line);
-      line.ws.addEventListener('message', (ev) => {
-        try { frames.get(p.id)!.push(JSON.parse(String(ev.data)) as Frame); } catch { /* no frame of ours */ }
-      });
       // As the app: relayed frames reach only a line that sits in its own inbox room.
-      line.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${p.id}` }));
+      lines.push(await keepOnline(server, p, (f) => { frames.get(p.id)!.push(f as Frame); }, { rooms: [`inbox:${p.id}`] }));
     }
     request = await requestOf(child);
   } catch (err) {

@@ -31,7 +31,7 @@ import { readLocal, writeLocal } from '@/app/lib/local-store';
 import { loadSharedContactProfiles } from '@/app/lib/shared-contact-profiles';
 import { wireName } from '@/app/lib/shareable-name';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, ensureLevel, freshAccount, keepOnline, postJson, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Freigabe');
 /** The child's device answers between two scenarios of its own round, its report leaves after a short pause. */
@@ -58,7 +58,7 @@ export interface ReleaseAnswerRun {
   end(): Promise<void>;
 }
 
-interface Person extends VirtualAccount { line: VirtualLine; frames: Record<string, unknown>[]; sealPrivate: JsonWebKey }
+interface Person extends VirtualAccount { line: KeptLine; frames: Record<string, unknown>[]; sealPrivate: JsonWebKey }
 
 export async function releaseAnswerRun(
   me: UserIdentity, server: VirtualServer, child: { id: string; jwk: JsonWebKey }, signal: AbortSignal,
@@ -84,12 +84,10 @@ export async function releaseAnswerRun(
     const [sealPublic, sealPrivate] = await Promise.all([crypto.subtle.exportKey('jwk', seal.publicKey), crypto.subtle.exportKey('jwk', seal.privateKey)]);
     const at = Date.now();
     const cert = { jwk: sealPublic, at, sig: await signAs(acc, sealCertPayload(acc.id, sealPublic, at)) };
-    const line = await goOnline(server, acc, cert);
-    const p: Person = { ...acc, line, frames: [], sealPrivate };
+    const frames: Record<string, unknown>[] = [];
+    const line = await keepOnline(server, acc, (f) => { frames.push(f); }, { sealCert: cert });
+    const p: Person = { ...acc, line, frames, sealPrivate };
     people.push(p);
-    line.ws.addEventListener('message', (ev) => {
-      try { p.frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
-    });
     await ensureLevel(server, acc, 18);
     // A contact of the guardian: its app knows what the person's phone opens with; the child learns it only from there.
     if (!await learnSealCert(acc.id, acc.jwk, cert)) throw new Error('die Siegel-Beglaubigung der Person wurde nicht angenommen');
@@ -294,7 +292,7 @@ export async function releaseAnswerRun(
         writeLocal(LEARNED_IDENTITY_KEYS_KEY, JSON.stringify(Object.fromEntries(kept)));
       }
       for (const p of people) {
-        p.line.ws.close();
+        p.line.close();
         for (const c of cardsOf(p)) rejectPendingChildRequest(c.id);
       }
       await takeBack();

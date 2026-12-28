@@ -22,10 +22,11 @@ import { deleteGroupMembers, saveGroupMembers, type GroupMember } from '@/app/li
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { askAsApp, forgetAsked } from '@/app/lib/testmode/group-contact-check';
-import { brakeWaiter, freshAccount, goOnline, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, freshAccount, keepOnline, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Zwei Geräte');
 const WAIT_MS = 25_000;
+const DEAD_LINE_WAIT_MS = 100_000;
 /** Time for a copy that must NOT show: the ones that did show took under a second. */
 const QUIET_MS = 4_000;
 
@@ -67,10 +68,10 @@ export async function twoDeviceRun(me: UserIdentity, manager: P2PManager, server
   const declinedBefore = readLocal(DECLINED_KEY);
   const pastBrake = brakeWaiter(signal, 60_000);
   const frames: string[] = [];
-  let line: VirtualLine | null = null;
+  let line: KeptLine | null = null;
 
   const end = () => {
-    line?.ws.close();
+    line?.close();
     deleteGroupMembers(groupId);
     for (const { id } of made) {
       removeContactRequest(id);
@@ -98,10 +99,7 @@ export async function twoDeviceRun(me: UserIdentity, manager: P2PManager, server
   try {
     const row = (id: string, role: GroupMember['role']): GroupMember => ({ deviceId: id, displayName: id === me.deviceId ? wireName(me.displayName) : NAME, role });
     saveGroupMembers(groupId, [row(me.deviceId, 'owner'), ...made.map((d) => row(d.id, 'member'))]);
-    line = await goOnline(server, second);
-    line.ws.addEventListener('message', (ev) => {
-      try { frames.push(String((JSON.parse(String(ev.data)) as { type?: unknown }).type)); } catch { /* no frame of ours */ }
-    });
+    line = await keepOnline(server, second, (f) => { frames.push(String(f.type)); });
   } catch (err) {
     end();
     throw err;
@@ -124,8 +122,11 @@ export async function twoDeviceRun(me: UserIdentity, manager: P2PManager, server
       answerContactRequest(asked.id, 'accept');
       if (!await until(() => loadContacts().some((c) => c.deviceId === asked.id))) throw new Error('nach „Annehmen" steht die Person nicht in den Kontakten');
       frames.length = 0;
-      await ask(yes, second);
-      if (!await until(() => frames.includes('sym_pairing'))) throw new Error('das zweite Gerät der Person bekam auf seine Anfrage keine Antwort');
+      const lostBefore = line!.lost;
+      const answered = async (ms?: number) => { await ask(yes, second); return await until(() => frames.includes('sym_pairing'), ms); };
+      // 7157: an answer into a line that died is gone; the person's device asks again, as its app does.
+      // This device may have spent its four posts of the minute into the dead line by then.
+      if (!await answered() && !(line!.lost > lostBefore && await answered(DEAD_LINE_WAIT_MS))) throw new Error('das zweite Gerät der Person bekam auf seine Anfrage keine Antwort');
       await quiet();
       if (stored(yes) || rows(yes).some((e) => e.contactRequest)) throw new Error('nach „Annehmen" steht noch eine Anfrage der Person da');
     },

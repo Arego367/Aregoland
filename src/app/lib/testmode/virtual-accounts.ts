@@ -258,6 +258,80 @@ export async function goOnline(server: VirtualServer, acc: VirtualAccount, sealC
   }
 }
 
+/** How often a kept line is asked for a sign of life, and how long the answer may take. */
+const KEPT_BEAT_MS = 3_000;
+const KEPT_PONG_MS = 5_000;
+
+/** The inbox line of a made-up account, kept alive as an app keeps its own ({@link keepOnline}). */
+export interface KeptLine {
+  /** The line open now. */
+  readonly ws: WebSocket;
+  /** How often it was dead and opened anew. */
+  readonly lost: number;
+  close(): void;
+}
+
+/**
+ * 7157: `acc` online as an app is — its line is asked for a sign of life and
+ * opened anew when none comes. A line now and then dies while it still reads
+ * open (5346, 6674: no close event, nothing comes and nothing goes); the app
+ * notices on its own lines and the sender's app sends again. A made-up account
+ * without that check stayed deaf for the whole run: `connection.group-contact`
+ * was red on kind2 (and most likely on elternteil) over a pairing the server had taken. Asked
+ * more often than the app asks, a run does not wait half a minute for it.
+ *
+ * `onFrame` gets every frame but the pongs, from whichever line is open;
+ * `rooms` are joined on each. What the server handed only to the dead line is
+ * gone, as for an app: the sender has to send again.
+ */
+export async function keepOnline(
+  server: VirtualServer, acc: VirtualAccount, onFrame: (frame: Record<string, unknown>) => void,
+  { sealCert, rooms = [] }: { sealCert?: unknown; rooms?: readonly string[] } = {},
+): Promise<KeptLine> {
+  let ended = false;
+  let lost = 0;
+  let current: WebSocket;
+  let heardAt = 0;
+  let askedAt = 0;
+  let opening = false;
+  const open = async () => {
+    const { ws } = await goOnline(server, acc, sealCert);
+    if (ended) { ws.close(); return; }
+    current = ws;
+    heardAt = Date.now();
+    askedAt = 0;
+    ws.addEventListener('message', (ev) => {
+      if (current !== ws) return;
+      heardAt = Date.now();
+      let frame: Record<string, unknown>;
+      try { frame = JSON.parse(String(ev.data)) as Record<string, unknown>; } catch { return; }
+      if (frame.type !== 'pong') onFrame(frame);
+    });
+    for (const roomId of rooms) ws.send(JSON.stringify({ type: 'join', roomId }));
+  };
+  await open();
+  const beat = setInterval(() => {
+    if (opening) return;
+    const silent = askedAt > heardAt && Date.now() - askedAt >= KEPT_PONG_MS;
+    if (current.readyState === WebSocket.OPEN && !silent) {
+      if (askedAt > heardAt) return;
+      askedAt = Date.now();
+      current.send(JSON.stringify({ type: 'ping' }));
+      return;
+    }
+    lost++;
+    opening = true;
+    current.close();
+    // One that does not open is tried again at the next beat.
+    void open().catch(() => { lost--; }).finally(() => { opening = false; });
+  }, KEPT_BEAT_MS);
+  return {
+    get ws() { return current; },
+    get lost() { return lost; },
+    close() { ended = true; clearInterval(beat); current.close(); },
+  };
+}
+
 /**
  * 4485: the pauses before a POST is sent again after a short network gap.
  * The iPhone's guardian approve went red once on a bare „Load failed" — no

@@ -89,7 +89,9 @@ export default scenarioOf({
       await ctx.step('sent', () => r.sent());
       await ctx.step('again', () => r.again());
     } finally {
-      (run as Awaited<ReturnType<typeof groupContactRun>> | null)?.end();
+      const made = run as Awaited<ReturnType<typeof groupContactRun>> | null;
+      if (made) ctx.figures?.({ deadLines: made.deadLines });
+      made?.end();
     }
   },
 });

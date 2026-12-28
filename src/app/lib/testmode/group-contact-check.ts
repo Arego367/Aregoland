@@ -31,7 +31,7 @@ import { noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName, type ShareableName } from '@/app/lib/shareable-name';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { brakeWaiter, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, freshAccount, keepOnline, postJson, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Gruppe');
 const WAIT_MS = 25_000;
@@ -48,6 +48,8 @@ const BRAKE_WAIT_MS = 100_000;
 const HANDED: Record<string, string> = { true: 'zugestellt', false: 'nicht zugestellt', null: 'ohne Auskunft' };
 
 export interface GroupContactRun {
+  /** How often the member's line died and was opened anew. */
+  readonly deadLines: number;
   /** The co-member's request stands under Menschen although the switches are off. */
   arrives(): Promise<void>;
   /** From 12 on nobody hands it to the guardians too (4.31). */
@@ -88,13 +90,13 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   /** The server's answers to this device's own posts to the member, since the step began. */
   const answers: { kind: string; status: number; delivered: boolean | null; at: number }[] = [];
   const unobserve = observePairingPosts(({ kind, targetDeviceId, status, delivered }) => { if (targetDeviceId === member.id) answers.push({ kind, status, delivered, at: Date.now() }); });
-  let line: VirtualLine | null = null;
+  let line: KeptLine | null = null;
   let closeWindow: (() => void) | null = null;
 
   const end = () => {
     unobserve();
     closeWindow?.();
-    line?.ws.close();
+    line?.close();
     deleteGroupMembers(groupId);
     for (const [key, before] of switchesBefore) { if (before === null) dropLocal(key); else writeLocal(key, before); }
     unblockContact(blocked.id);
@@ -146,7 +148,10 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     const since = Date.now();
     const here = () => kinds.every((k) => got(k.replace('-', '_')));
     const braked = () => kinds.some((k) => !got(k.replace('-', '_')) && answers.filter((a) => a.kind === k).at(-1)?.status === 429);
+    const lostBefore = line?.lost ?? 0;
     if (await until(here)) return;
+    // 7157: the member's line died meanwhile and was opened anew; the app's timed resend is due to arrive there.
+    if ((line?.lost ?? 0) > lostBefore && await until(here, BRAKE_WAIT_MS)) return;
     for (const stop = Date.now() + BRAKE_WAIT_MS; braked() && Date.now() < stop && !signal.aborted;) {
       // A resend the server took is given its moment on the member's line.
       if (await until(() => here() || !braked(), stop - Date.now()) && await until(here, 5_000)) return;
@@ -157,26 +162,17 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     throw new Error(`${missing()} (${await memberLine()}; Server: ${said})`);
   };
   /**
-   * 7157: the server took the pairing (202) and the member's line, open as this
-   * page sees it, never brought it. The red says where it was lost: what the
-   * line did bring, whether the server still answers on it, and whether a
-   * pairing of another account gets through to the member.
+   * 7157: the server took the pairing (202) and the member never got it. The red
+   * says where it was lost: how often the line was dead, what it did bring, and
+   * whether a pairing of another account gets through to the member.
    */
   const memberLine = async (): Promise<string> => {
-    const ws = line?.ws;
-    if (ws?.readyState !== WebSocket.OPEN) return 'Leitung des Mitglieds zu';
+    if (line?.ws.readyState !== WebSocket.OPEN) return 'Leitung des Mitglieds zu';
     const brought = frames.map((f) => String(f.type)).join(', ') || 'nichts';
-    const echo = async () => {
-      const seen = frames.filter((f) => f.type === 'auth_challenge').length;
-      const t = Date.now();
-      ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
-      return await until(() => frames.filter((f) => f.type === 'auth_challenge').length > seen, 5_000) ? `Echo ${Date.now() - t} ms` : 'kein Echo in 5 s';
-    };
-    const answered = await echo();
     const mine = frames.filter((f) => f.type === 'sym_pairing').length;
     const other = await askAsApp(server, { ...me, deviceId: member.id, publicKeyJwk: member.jwk }, stranger, pastBrake, { displayName: NAME })
       .then(async () => (await until(() => frames.filter((f) => f.type === 'sym_pairing').length > mine, 5_000) ? 'kam an' : 'kam nicht an'), (e: unknown) => `ging nicht hinaus: ${(e as Error).message}`);
-    return `Leitung des Mitglieds offen, brachte ${brought}, ${answered}, Kopplung eines anderen Kontos ${other}`;
+    return `Leitung des Mitglieds offen, ${line.lost}× tot, brachte ${brought}, Kopplung eines anderen Kontos ${other}`;
   };
   /** What this device sealed for the member, opened as a phone with a seal key only; null when it stays shut. */
   const opened = (type: string) => decryptStringFromSender(sealPrivate, member.id, String(frames.find((f) => f.type === type)?.sealed ?? ''))
@@ -188,10 +184,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     blockContact(blocked.id);
     internalApplyContactRequestPolicy('block');
     internalApplyContactRequestPolicy('block', 'link');
-    line = await goOnline(server, member);
-    line.ws.addEventListener('message', (ev) => {
-      try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
-    });
+    line = await keepOnline(server, member, (f) => { frames.push(f); });
   } catch (err) {
     end();
     throw err;
@@ -199,6 +192,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
 
   return {
     end,
+    get deadLines() { return line?.lost ?? 0; },
     async arrives() {
       await request(stranger);
       await request(blocked);

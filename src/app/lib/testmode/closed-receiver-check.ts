@@ -21,7 +21,7 @@ import { clearTombstone } from '@/app/lib/device-sync-tombstones';
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
-import { brakeWaiter, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, freshAccount, goOnline, keepOnline, postJson, signAs, type VirtualAccount, type KeptLine, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Geschlossene App');
 const WAIT_MS = 45_000;
@@ -48,7 +48,7 @@ interface Receiver {
   kind: ContactOutboxItem['kind'];
   frame: 'contact_request' | 'contact_share';
   name: string;
-  lines: VirtualLine[];
+  lines: (VirtualLine | KeptLine)[];
   /** How often the frame came on the line open now. */
   got: number;
 }
@@ -63,7 +63,7 @@ export async function closedReceiverRun(me: UserIdentity, manager: P2PManager, s
   const unobserve = observePairingPosts(({ targetDeviceId, status }) => { statuses.set(targetDeviceId, status); });
   const roomOf = (acc: VirtualAccount) => deriveRoomId(me.deviceId, acc.id);
 
-  const close = (r: Receiver) => { for (const l of r.lines.splice(0)) l.ws.close(); r.got = 0; };
+  const close = (r: Receiver) => { for (const l of r.lines.splice(0)) { if ('close' in l) l.close(); else l.ws.close(); } r.got = 0; };
   const end = () => {
     unobserve();
     for (const r of receivers) {
@@ -91,6 +91,10 @@ export async function closedReceiverRun(me: UserIdentity, manager: P2PManager, s
   };
   /** Opens a line of the receiver's app; it also takes the pair room, which this device answers by sending again. */
   const open = async (r: Receiver, ear: 'inbox' | 'frozen' | 'side') => {
+    if (ear === 'inbox') {
+      r.lines.push(await keepOnline(server, r.acc, (f) => { if (f.type === r.frame) r.got++; }, { rooms: [roomOf(r.acc)] }));
+      return;
+    }
     const line = await goOnline(server, r.acc, undefined, ear);
     r.lines.push(line);
     line.ws.addEventListener('message', (ev) => {
@@ -103,6 +107,8 @@ export async function closedReceiverRun(me: UserIdentity, manager: P2PManager, s
     if (await until(all, WAIT_MS)) return;
     const braked = () => receivers.some((r) => !r.got && statuses.get(r.acc.id) === 429);
     if (braked() && await until(all, BRAKE_WAIT_MS)) return;
+    // 7157: a running app's line died meanwhile and was opened anew; the timed resend is due to arrive there.
+    if (receivers.some((r) => !r.got && r.lines.some((l) => 'lost' in l && l.lost > 0)) && await until(all, BRAKE_WAIT_MS)) return;
     if (signal.aborted) throw new Error('aborted');
     if (braked()) throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
     const missing = receivers.filter((r) => !r.got).map((r) => r.name);

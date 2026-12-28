@@ -23,7 +23,7 @@ import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { brakeWaiter, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, freshAccount, keepOnline, postJson, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Link');
 const WAIT_MS = 20_000;
@@ -57,7 +57,7 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
   const { ContactLinkDialog } = await import('@/app/components/ContactLinkDialog');
   const [owner, away] = await Promise.all([freshAccount(), freshAccount()]);
   const pastBrake = brakeWaiter(signal, 60_000);
-  const lines: VirtualLine[] = [];
+  const lines: KeptLine[] = [];
   let closeDialog: (() => void) | null = null;
   /** What the server answered to this device's own requests to the two. */
   const answers: { to: string; at: number; status: number }[] = [];
@@ -77,14 +77,9 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
   /** The owner's app comes online; true once this device's request stands there. */
   const listen = async (acc: VirtualAccount) => {
     let asked = false;
-    const line = await goOnline(server, acc);
-    lines.push(line);
-    line.ws.addEventListener('message', (ev) => {
-      try {
-        const f = JSON.parse(String(ev.data)) as { type?: string; payload?: string };
-        if (f.type === 'contact_request' && atob(String(f.payload)).includes(me.deviceId)) asked = true;
-      } catch { /* no frame of ours */ }
-    });
+    lines.push(await keepOnline(server, acc, (f) => {
+      if (f.type === 'contact_request' && atob(String(f.payload)).includes(me.deviceId)) asked = true;
+    }));
     return () => asked;
   };
 
@@ -94,17 +89,21 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
    */
   const reached = async (acc: VirtualAccount, asked: () => boolean, ms: number, missing: string) => {
     const from = Date.now();
+    const line = lines.at(-1);
+    const lostBefore = line?.lost ?? 0;
     const braked = () => answers.filter((a) => a.to === acc.id && a.at >= from).at(-1)?.status === 429;
     if (await until(asked, ms)) return;
     for (const stop = Date.now() + BRAKE_WAIT_MS; braked() && Date.now() < stop && !signal.aborted;) {
       // A resend the server took is given its moment on the person's line.
       if (await until(() => asked() || !braked(), stop - Date.now()) && await until(asked, 5_000)) return;
     }
+    // 7157: the person's line died meanwhile and was opened anew; the app's timed resend is due to arrive there.
+    if ((line?.lost ?? 0) > lostBefore && await until(asked, BRAKE_WAIT_MS)) return;
     if (signal.aborted) throw new Error('aborted');
     if (braked()) throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
     const said = answers.filter((a) => a.to === acc.id).map((a) => `${Math.round((a.at - from) / 1000)} s: ${a.status || 'ohne Antwort'}`).join(', ') || 'nichts gesendet';
-    const open = lines.at(-1)?.ws.readyState === WebSocket.OPEN;
-    throw new Error(`${missing} (Anfragen, gezählt ab dem Warten: ${said}; Leitung der Person ${open ? 'offen' : 'zu'})`);
+    const open = line?.ws.readyState === WebSocket.OPEN;
+    throw new Error(`${missing} (Anfragen, gezählt ab dem Warten: ${said}; Leitung der Person ${open ? 'offen' : 'zu'}, ${(line?.lost ?? 0) - lostBefore}× tot)`);
   };
 
   /** Opens a fresh link of `acc`, taps „Kontakt hinzufügen", gives back the title the dialog then shows. */
@@ -181,7 +180,7 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
     end() {
       unobserve();
       closeDialog?.();
-      for (const l of lines) l.ws.close();
+      for (const l of lines) l.close();
       const ids = [owner.id, away.id];
       for (const id of ids) {
         if (loadContacts().some((c) => c.deviceId === id)) removeContact(id);

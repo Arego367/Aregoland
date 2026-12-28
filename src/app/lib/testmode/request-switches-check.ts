@@ -26,7 +26,7 @@ import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, ensureLevel, freshAccount, keepOnline, postJson, signAs, type VirtualAccount, type KeptLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Anfragen');
 const WAIT_MS = 15_000;
@@ -78,7 +78,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   const sealCert = { jwk: sealPublic, at: sealedAt, sig: await signAs(target, sealCertPayload(target.id, sealPublic, sealedAt)) };
   const frames: Record<string, unknown>[] = [];
   const pastBrake = brakeWaiter(signal);
-  let line: VirtualLine | null = null;
+  let line: KeptLine | null = null;
   let closeDialog: (() => void) | null = null;
   let refusal: Answer | null = null;
 
@@ -92,7 +92,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   };
   const end = () => {
     closeDialog?.();
-    line?.ws.close();
+    line?.close();
     forgetTarget();
     const learned = readLocal(LEARNED_IDENTITY_KEYS_KEY);
     if (learned?.includes(target.id)) {
@@ -190,10 +190,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   };
 
   try {
-    line = await goOnline(server, target, sealCert);
-    line.ws.addEventListener('message', (ev) => {
-      try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
-    });
+    line = await keepOnline(server, target, (f) => { frames.push(f); }, { sealCert });
   } catch (err) {
     end();
     throw err;
