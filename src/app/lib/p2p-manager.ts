@@ -121,11 +121,6 @@ export function sendWayKinds(way: string): readonly DeliveryKind[] | null {
   return queryCard<readonly DeliveryKind[] | null>(CoreCard.App, { sendtable: { q: 'kinds', way } });
 }
 
-/** 5984b: every way of the table (for the guards that walk it). */
-export function sendWays(): string[] {
-  return queryCard<string[]>(CoreCard.App, { sendtable: { q: 'ways' } });
-}
-
 /** A send way of the manager (the table in the core says which take a ticket). */
 type SendWay = Extract<keyof P2PManager, `send${string}`>;
 /** 5984l: the private ways that walk a row too. */
@@ -2088,19 +2083,6 @@ export interface MomentRevokeMessage {
 }
 
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────
-
-// 379c: Buchungs-Sync (Modul 6.12) läuft seit dem Server-Teardown rein P2P über
-// den DataChannel — kein Server-Relay (`/booking-relay`) mehr. Der Inhalt ist
-// der bestehende moderator-autoritative `BookingRelayMessage`; der DataChannel
-// verschlüsselt ihn E2E (Olm), eine zusätzliche Envelope-Schicht entfällt.
-// 4350a: `_ob` — the order's receipt id; the receiver echoes it once the Haus handler took the message in.
-export type BookingRelayP2PMessage = BookingRelayMessage & { _t: 'booking_relay'; _ob?: string };
-
-// 379d: Abwesenheits-Sync (Modul 6.11) läuft seit dem Server-Teardown rein P2P
-// über den DataChannel — kein Server-Relay (`/absence-relay`) mehr. Der Inhalt
-// ist der bestehende gründer-autoritative `AbsenceRelayMessage`; der DataChannel
-// verschlüsselt ihn E2E (Olm), eine zusätzliche Envelope-Schicht entfällt.
-export type AbsenceRelayP2PMessage = AbsenceRelayMessage & { _t: 'absence_relay'; _ob?: string };
 
 // ── Room Task Messages (Räume-Aufgaben-Layer Foundation, 1158a) ─────────────
 

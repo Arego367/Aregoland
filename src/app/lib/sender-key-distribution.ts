@@ -36,7 +36,7 @@
 //
 // Damit kann ein Mitglied den Raum-Chat von jedem seiner Geräte lesen UND
 // schreiben. Die Rollen-/Sicht-Regel bleibt unverändert am MITGLIED hängen
-// (`memberCanReadChannel`) — ein Gerät erbt genau die Sicht seines Mitglieds,
+// (`memberCanReadChannel` im Kern) — ein Gerät erbt genau die Sicht seines Mitglieds,
 // nie mehr.
 
 import { keyShareCopy, keyShareResult } from '@/app/lib/key-share-route';
@@ -390,21 +390,6 @@ export interface SenderKeyMember {
   memberDevices?: { devices?: readonly { deviceId?: string }[] };
 }
 
-/** 182i: Darf dieses Mitglied den Kanal lesen? Spiegelt exakt die UI-Sicht
- *  (`SpacesScreen` Kanal-Filter): erst der explizite Member-Ausschluss eines
- *  Raum-Kanals, dann die strikte Rollen-Regel `canSeeChannel`. Single Source of
- *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
- *  nicht auseinanderlaufen.
- *  2114d: exported for the answer to a key ask (`sender-key-ask.ts`) — the push
- *  and the answer read the same rule. */
-export function memberCanReadChannel(
-  member: SenderKeyMember,
-  channel: SenderKeyChannel,
-): boolean {
-  // 187j: ganze Rollen-Liste (multi-role), Fallback [role] — die Regel steht im Kern (4930h).
-  return skDist<boolean>('canRead', { member, channel });
-}
-
 /**
  * Reconciler fuer alle Channels eines Raums. Wird beim Oeffnen eines Channels,
  * nach Mitglied-Entfernung und nach Hauptgeraet-Wechsel aufgerufen.
@@ -415,7 +400,7 @@ export function memberCanReadChannel(
  *    ihn noch nicht haben — Beitritt-Pfad und Idempotent-Refresh.
  *
  * 182i: Der eigene Sender-Key eines beschraenkten Kanals geht NUR an Mitglieder,
- * deren Rolle den Kanal lesen darf (`memberCanReadChannel`) — keine Rolle, kein
+ * deren Rolle den Kanal lesen darf (`memberCanReadChannel` im Kern) — keine Rolle, kein
  * Schluessel. Globale/oeffentliche Kanaele (`isGlobal`/`public`) gehen weiter an
  * alle (dort gibt `canSeeChannel` true). Kann ICH den Kanal selbst nicht lesen,
  * erzeuge/verteile ich auch keinen Key dafuer (der Channel wird uebersprungen).
@@ -484,7 +469,7 @@ export async function reconcileSpaceSenderKeys(args: {
  * Teil 1 reicht dafuer nicht).
  *
  * Verglichen wird der Leser-Satz pro Kanal VORHER/NACHHER (Mitglied-Rolle ×
- * `readRoles` × `excludedMemberIds`, exakt `memberCanReadChannel`). Rotiert wird
+ * `readRoles` × `excludedMemberIds`, exakt die Regel des Kerns). Rotiert wird
  * NUR fuer Kanaele, aus denen mindestens ein vormaliger Leser herausgefallen ist
  * — wer nur MEHR Rechte bekommt (Rolle aufgewertet, Kanal weiter geoeffnet) oder
  * ein reiner Umbenenn-/Sichtbarkeits-Edit loest keine Rotation aus. Globale/

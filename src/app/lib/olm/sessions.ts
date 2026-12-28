@@ -54,9 +54,6 @@ function olmAct(op: string, a: Record<string, unknown>): void {
   actCard(CoreCard.App, { olm: { op, a: JSON.stringify(a) } });
 }
 
-/** Sessions kept per peer; the oldest goes when a new one opens (the core's value). */
-export const olmSessionsKept = (): number => olmAsk<number>('kept', {});
-
 /**
  * 5986g: the cap cut before a save — how many of the peer's sessions (newest
  * first) stay, and the `lastUsed` stamp each kept one is stored with.
@@ -210,7 +207,7 @@ async function dropSessions(id: Pick<OlmIdentity, 'dbName'>, peer: string): Prom
 
 /**
  * The live P2P path may admit ONE peer whose bundle is unknown for a first,
- * unbound identity key — single use, for the core's `olmFirstUseMs()` (2943
+ * unbound identity key — single use, for the core's 30 seconds (2943
  * C4; the grants and their rule are the core's since 5306, kept per identity).
  */
 export function allowOlmFirstUseFor(peer: string, identityId: string | null = identityFor(), now = Date.now()): void {
@@ -221,9 +218,6 @@ export function allowOlmFirstUseFor(peer: string, identityId: string | null = id
 export function olmFirstUseAdmits(peer: string, identityId: string | null = identityFor(), now = Date.now()): boolean {
   return olmAsk<boolean>('firstUse', { id: identityId ?? null, peer, now });
 }
-
-/** How long a first-use grant stands (the core's value). */
-export const olmFirstUseMs = (): number => olmAsk<number>('firstUseMs', {});
 
 /**
  * The trust rule, pure for the smoke test — the Signal store's
@@ -296,7 +290,7 @@ export async function olmPeerState(peer: string, identityId: string | null = ide
  * it lacks: re-using that one, the repair itself stayed unreadable (measured
  * 13.11.2026, several pairs, `sessions=2`).
  *
- * 5269c: the sessions we hold STAY (only the cap, `olmSessionsKept()`, cuts
+ * 5269c: the sessions we hold STAY (only the core's cap cuts
  * the oldest). Until then the fresh start dropped them all — and with them the one
  * the peer was about to send on. Measured 22.11.2026 (reports #297, #299–#301,
  * Emma ↔ 1002X during a video call): the call's signals go over the server
@@ -328,30 +322,6 @@ export async function olmStartFresh(peer: string, identityId: string | null = id
 
 // ── 5034c: a session the peer just opened is kept ──────────────────────────
 
-/**
- * 5034c: when the live line may start a FRESH Olm session with a peer that
- * sends on a session we lack (the receiving half of 4703s/4703v).
- *
- * A fresh start drops every session we hold with the peer. Measured
- * 17.11.2026 (reports #263, #264, #266): the peer had just opened a new
- * session on us („peer started a new Olm session"), then one of its frames
- * sent before that — still in flight on its old session — came in, and the
- * repair dropped the new session the peer was now sending on. Every further
- * frame of the peer was unreadable (×27, ×91), both sides repaired against
- * each other, and calls and receipts on that line went down meanwhile.
- *
- * So: while the peer's own new session is younger than
- * `olmPeerNewSessionKeepMs()`, a frame on a session we lack is a leftover —
- * the session the peer opened stays, nothing is dropped. The peer's newest
- * session is what it sends on; what went on its old one the receipts resend.
- *
- * Kept per peer (not per channel): a reconnect within the window must not
- * reopen the drop — on #263 the channel came back 35 s after the peer's
- * restart and the repair dropped its session again.
- */
-/** How long a session the peer opened on us is safe from our fresh start (the core's value). */
-export const olmPeerNewSessionKeepMs = (): number => olmAsk<number>('keepMs', {});
-
 /** The peer opened a session on us (a pre-key frame of it opened, new or known). */
 export function notePeerOpenedSession(identityId: string | null | undefined, peer: string, now: number): void {
   olmAct('peerOpened', { id: identityId ?? null, peer, now });
@@ -364,11 +334,6 @@ export function notePeerOpenedSession(identityId: string | null | undefined, pee
  */
 export function olmRepairFor(identityId: string | null | undefined, peer: string, now: number): 'fresh' | 'keep' {
   return olmAsk<'fresh' | 'keep'>('repair', { id: identityId ?? null, peer, now });
-}
-
-/** Test seam. */
-export function resetOlmRepairGateForTest(): void {
-  olmAct('repairReset', {});
 }
 
 /** Whether a session with the peer exists (one can be used without a bundle). */
@@ -494,12 +459,6 @@ export async function olmDecrypt(
   });
 }
 
-/** The sender's identity key in a pre-key message (the space-sync sender binding). */
-export async function olmPreKeyIdentityKey(body: Uint8Array): Promise<string | null> {
-  const olm = await loadOlm();
-  try { return olm.preKeyIdentityKey(body); } catch { return null; }
-}
-
 /**
  * Forgets the peer's sessions and bound key — 3534f: called when the person
  * is removed as a contact (`contacts.ts`) and when an own device is forgotten
@@ -520,12 +479,6 @@ export async function dropOlmPeer(peer: string, identityId: string | null = iden
 // ── the text envelope (relay paths) ─────────────────────────────────────────
 
 export interface OlmTextMessage { t: 'olm'; type: number; body: string }
-
-export function isOlmMessage(msg: unknown): msg is OlmTextMessage {
-  // Only the three members the rule reads cross (a message may carry a long body).
-  const v = msg as { t?: unknown; type?: unknown; body?: unknown } | null | undefined;
-  return olmAsk<boolean>('isText', { m: v == null ? null : { t: v.t, type: v.type, body: v.body } });
-}
 
 export async function olmEncryptText(
   peer: string,

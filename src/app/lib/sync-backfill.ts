@@ -21,9 +21,6 @@ import { syncUpsert, type SyncPot } from "@/app/lib/sync-engine";
 
 const MARKER_PREFIX = "aregoland_sync_backfill_";
 
-/** Voreinstellung: so viele Eintraege reicht ein Lauf hoechstens nach (the core's, card 4 part `sync`). */
-export const SYNC_BACKFILL_CAP = 300;
-
 /**
  * Den vorhandenen Bestand eines Topfes einmalig nachreichen.
  *

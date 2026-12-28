@@ -79,16 +79,6 @@ declare global {
   }
 }
 
-/**
- * Ab dieser Länge wird eine Base64-Strecke als Bytes getragen. Darunter lohnt es
- * nicht: ein Abschnitt kostet zwei bis vier Byte Kopf, eine Strecke von 64
- * Zeichen spart 16. Kurze Kennungen und Schlüssel bleiben damit Text.
- * (Equal to `BASE64_RUN_MIN` in `core/src/wire.rs`, where the runs are found —
- * by a loop that visits each character once: a regular expression blew the
- * stack on millions of characters, a finding of the security review.)
- */
-export const BASE64_RUN_MIN = 64;
-
 function toBytes(data: ArrayBuffer | ArrayBufferView): Uint8Array {
   if (data instanceof Uint8Array) return data;
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);

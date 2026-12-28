@@ -137,15 +137,6 @@ export function taskStatusSending(taskId: string): string {
   return sendingId("taskStatus", taskId);
 }
 
-/**
- * The state of one entry of a task list, sent on (2755). One record per entry:
- * two entries checked off one after the other are two Sendungen, and the second
- * must not make the first one's receipt stale.
- */
-export function listItemStatusSending(listId: string, taskId: string): string {
-  return sendingId("listItemStatus", listId, taskId);
-}
-
 /** The common start of every entry record of one list — see {@link readSendingsWithPrefix}. */
 export function listItemStatusPrefix(listId: string): string {
   return sendingId("listItemPrefix", listId);
@@ -291,11 +282,6 @@ export function dropSendingRecords(ids: readonly string[]): number {
 /** The targets whose order ended and left the queue (3644). */
 export function endedTargetsOf(record: SendingRecord | null): string[] {
   return deliveryAsk<string[]>({ q: "endedTargets", record: record === null || record === undefined ? null : JSON.stringify(record) });
-}
-
-/** Merge two forms of one record: parked the union (newer wins), reached only where it matches, `done` wins. */
-export function mergeSendingRecords(mine: SendingRecord, theirs: SendingRecord): SendingRecord {
-  return deliveryAsk<SendingRecord>({ q: "merge", mine: JSON.stringify(mine), theirs: JSON.stringify(theirs) });
 }
 
 /**

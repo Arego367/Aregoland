@@ -213,8 +213,3 @@ export function giveUpDevice(peerDeviceId: string): number {
   return left;
 }
 
-/** Nur für Tests: den Sitzungs-Riegel zurücksetzen. */
-export function resetOutboxStallSession(): void {
-  askedThisSession.clear();
-  waitingThisSession.clear();
-}

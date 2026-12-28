@@ -143,22 +143,9 @@ interface Defaults {
 
 const defaults = (): Defaults => storeAsk<Defaults>({ q: "defaults" });
 
-/** Default-Welt-Einstellungen (Anzeigeform `cards`). */
-export function defaultWorldSettings(): WorldSettings {
-  return JSON.parse(defaults().settings) as WorldSettings;
-}
-
 /** Eingebaute Für-später-Liste. Wird beim ersten Lesen einmal angelegt. */
 export function buildForLaterList(): WorldList {
   return JSON.parse(defaults().forLater) as WorldList;
-}
-
-/**
- * Eingebaute Meine-Häuser-Liste. Nicht löschbar, nicht umbenennbar, kein
- * Filter-Editor; `itemIds` bleibt leer (Inhalt kommt aus den Häusern).
- */
-export function buildMyHousesList(): WorldList {
-  return JSON.parse(defaults().myHouses) as WorldList;
 }
 
 /** Drei Beispiel-Filter beim ersten Öffnen. Nutzer kann sie löschen oder anpassen. */
@@ -167,16 +154,6 @@ export function buildExampleFilters(): WorldFilter[] {
 }
 
 // ── Form-Prüfung an der Tür ──────────────────────────────────────────────────
-
-/** Ein Filter-Satz in sauberer Form — oder `null`, wenn er keiner ist. */
-export function normalizeFilter(raw: unknown): WorldFilter | null {
-  return parsed<WorldFilter>(storeAsk<string | null>({ q: "normalizeFilter", ...recordArgs(raw) }));
-}
-
-/** Wie {@link normalizeFilter}, für einen Listen-Satz. */
-export function normalizeList(raw: unknown): WorldList | null {
-  return parsed<WorldList>(storeAsk<string | null>({ q: "normalizeList", ...recordArgs(raw) }));
-}
 
 // ── Filter-Listen ────────────────────────────────────────────────────────────
 

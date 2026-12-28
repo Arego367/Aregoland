@@ -24,8 +24,6 @@
  * Wolke" ab — der Tauri-Wrapper selbst greift auf seine eigenen Dateien zu.
  */
 
-export const TAURI_BRIDGE_URL_PREFIX = 'tauri-bridge:';
-
 interface TauriCoreModule {
   invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
 }
@@ -65,12 +63,6 @@ async function getDialog(): Promise<TauriDialogModule> {
   const mod = await import('@tauri-apps/plugin-dialog');
   cachedDialog = { open: mod.open as TauriDialogModule['open'] };
   return cachedDialog;
-}
-
-/** Storage-Key aus einer `tauri-bridge:<key>`-URL extrahieren. */
-export function parseBridgeUrl(url: string): string | null {
-  if (!url.startsWith(TAURI_BRIDGE_URL_PREFIX)) return null;
-  return url.slice(TAURI_BRIDGE_URL_PREFIX.length);
 }
 
 /**
@@ -175,11 +167,6 @@ export async function writeBytes(storageKey: string, bytes: Uint8Array): Promise
   });
 }
 
-/** Blob in den lokalen Ordner schreiben. */
-export async function writeBlob(storageKey: string, blob: Blob): Promise<void> {
-  await writeBytes(storageKey, new Uint8Array(await blob.arrayBuffer()));
-}
-
 /** Rohe Bytes aus dem lokalen Ordner lesen. */
 export async function readBytes(storageKey: string): Promise<Uint8Array> {
   if (!isTauri()) throw new Error('tauri_only');
@@ -210,12 +197,6 @@ export async function readBytes(storageKey: string): Promise<Uint8Array> {
   // Ältere Hülle: alter Weg (nur für kleine Dateien tragfähig).
   const bytes = await core.invoke<number[]>('desktop_read_file', { storageKey });
   return new Uint8Array(bytes);
-}
-
-/** Blob aus dem lokalen Ordner lesen. */
-export async function readBlob(storageKey: string, mimeType: string): Promise<Blob> {
-  const bytes = await readBytes(storageKey);
-  return new Blob([bytes as BlobPart], { type: mimeType });
 }
 
 /** Datei im lokalen Ordner löschen (idempotent: 404 ist ok). */
@@ -253,6 +234,6 @@ export async function deleteBlob(storageKey: string): Promise<void> {
 // download / delete`, `desktop-cloud-relay.ts`) und läuft über den
 // Geräte-Kanal, der seinen Absender als `fromDeviceId` kennt.
 //
-// Was BLEIBT: `writeBlob`, `readBytes`, `readBlob`, `deleteBlob` oben — der
+// Was BLEIBT: `writeBytes`, `readBytes`, `deleteBlob` oben — der
 // lebende Weg benutzt sie. Weg sind nur die Rahmen-Verarbeitung und ihre
 // Helfer (`sendOnWs`, die base64-Stücke, `pendingUploads`).

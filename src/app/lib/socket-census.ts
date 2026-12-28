@@ -78,8 +78,3 @@ export function socketCensus(top = 5): string {
     + (places.length ? ` (${places.join(', ')})` : '');
 }
 
-/** Only for tests. */
-export function resetSocketCensus(): void {
-  live.clear();
-  made = 0;
-}

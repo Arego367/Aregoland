@@ -21,8 +21,8 @@
  * code (WebCrypto) and the calls stay here.
  */
 
-import { parseAregoCode, stampAregoCode } from "@/app/lib/arego-code";
-import { base64UrlToBytes, bytesToBase64Url, jwkFromRawPoint } from "@/app/lib/device-pairing";
+import { parseAregoCode } from "@/app/lib/arego-code";
+import { base64UrlToBytes, jwkFromRawPoint } from "@/app/lib/device-pairing";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
@@ -41,8 +41,6 @@ export interface VaultDeviceQr {
   /** What the extension says it is — „Chrome auf Windows". Shown, never trusted for anything. */
   label: string;
 }
-
-const LABEL_MAX = 60;
 
 /** Read an extension's code; `null` for anything else or a key that does not certify the id. */
 export async function parseVaultDeviceQr(scanned: string): Promise<VaultDeviceQr | null> {
@@ -69,12 +67,6 @@ export async function parseVaultDeviceQr(scanned: string): Promise<VaultDeviceQr
     return null;
   }
   return { deviceId, publicKeyJwk, label };
-}
-
-/** The extension's side of the code (597r builds the extension on it). */
-export function buildVaultDeviceQr(deviceId: string, rawPublicKey: Uint8Array, label: string): string {
-  const labelBytes = new TextEncoder().encode(label.slice(0, LABEL_MAX));
-  return stampAregoCode("vault", `${deviceId}:${bytesToBase64Url(rawPublicKey)}:${bytesToBase64Url(labelBytes)}`);
 }
 
 /**

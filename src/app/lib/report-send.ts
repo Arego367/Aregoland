@@ -147,13 +147,6 @@ export async function reportItems(chosen: ReadonlyArray<ReportMessage>): Promise
   return items;
 }
 
-/** The name an item's media has inside the zip — `medien/<n>.<ext>`, n from 1. */
-export function reportMediaName(n: number, item: Pick<ReportItem, "mime" | "fileName" | "blob">): string {
-  // 3642bi: the ending (the type the item says, else its blob's, else the
-  // file name's, else `bin`) is the core's table.
-  return reportsAsk<string>({ q: "mediaName", args: JSON.stringify({ n, mime: item.mime, fileName: item.fileName, blobType: item.blob?.type }) });
-}
-
 /**
  * Sends one report. `requestId` stays the same while the same report is
  * retried, so a retry after a timeout gets the ticket that already stands.

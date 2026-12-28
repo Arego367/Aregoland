@@ -85,18 +85,6 @@ export const PALETTE_TEXT_CLASS: Record<PaletteTone, string> = {
   pink: "text-icon-pink",
 };
 
-/** Ring im selben Ton (Auswahl, Fokus). */
-export const PALETTE_RING_CLASS: Record<PaletteTone, string> = {
-  amber: "ring-icon-amber",
-  green: "ring-icon-green",
-  teal: "ring-icon-teal",
-  cyan: "ring-icon-cyan",
-  blue: "ring-icon-blue",
-  indigo: "ring-icon-indigo",
-  violet: "ring-icon-violet",
-  pink: "ring-icon-pink",
-};
-
 /** Rand im selben Ton, halbtransparent — passt zur weichen Tönung. */
 export const PALETTE_BORDER_CLASS: Record<PaletteTone, string> = {
   amber: "border-icon-amber/30",

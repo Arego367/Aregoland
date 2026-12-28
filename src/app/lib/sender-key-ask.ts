@@ -32,10 +32,10 @@
 //   * **S17** — who asks is the Olm-authenticated sender of the envelope
 //     (`encSender`), never a field of the ask. Whether that device may have the
 //     key is read from the local roster and the channel's read rule — the same
-//     rule the push uses (`memberCanReadChannel`). Naming a channel makes
+//     rule the push uses (the core's `memberCanReadChannel`). Naming a channel makes
 //     nobody a reader.
 //   * **S13** — the ask is read, never obeyed: its shape is checked at the entry
-//     (`parseSenderKeyAsk`), and what does not have the form is dropped — not
+//     (in the core), and what does not have the form is dropped — not
 //     answered, not stored.
 //   * **No amplifier** — one answer per asking device and channel per
 //     `ANSWER_MIN_GAP_MS`, and a global cap per minute. The memory for that is
@@ -110,12 +110,6 @@ export function reportMarkCarries(payload: unknown): boolean {
   // 4015ah: a leave rides the mark too — a soft-blocked member may still leave.
   // 5999: so does the answer to a report — it is part of the report's way.
   return skAsk<boolean>('carries', { payload: payload === undefined ? null : payload, report: isSpaceReportMessage(payload) || isSpaceReportAckMessage(payload), leave: isSpaceLeaveMessage(payload) });
-}
-
-/** The shape check at the entry (S13). `null` = not an ask we read. */
-export function parseSenderKeyAsk(payload: unknown): SenderKeyAskMessage | null {
-  const t = skAsk<string | null>('parse', { payload: payload === undefined ? null : payload });
-  return t === null ? null : JSON.parse(t) as SenderKeyAskMessage;
 }
 
 // ── Asker ──────────────────────────────────────────────────────────────────

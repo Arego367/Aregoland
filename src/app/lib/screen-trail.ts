@@ -72,20 +72,6 @@ export function trailWithSpot<S extends string>(trail: readonly TrailStop<S>[], 
 }
 
 /**
- * Where back from `current` goes: the nearest stop below it that `reachable`
- * still allows (a tile can have gone since — level, world lever), else
- * `fallback`.
- */
-export function trailBackTarget<S extends string>(
-  trail: readonly TrailStop<S>[],
-  current: S,
-  fallback: S,
-  reachable: (screen: S) => boolean,
-): TrailStop<S> {
-  return trailBack(trail, current, fallback, reachable).stop;
-}
-
-/**
  * 6050: one back press — the stop it goes to and the trail it leaves: cut
  * down to that stop, so the move that follows finds it on top. Stops skipped
  * on the way (no longer reachable) go with the open screen. Without a stop,

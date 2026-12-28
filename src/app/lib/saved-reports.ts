@@ -291,12 +291,6 @@ export async function listSavedReports(): Promise<SavedReport[]> {
   return JSON.parse(await savedAsk<string>("sort", { list: out })) as SavedReport[];
 }
 
-/** Whether any report is kept — the „Meine Meldungen" row asks this without opening one. */
-export async function hasSavedReports(): Promise<boolean> {
-  const n = await tx<number>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).count());
-  return (n ?? 0) > 0;
-}
-
 export async function getSavedReport(id: string): Promise<SavedReport | null> {
   const row = await tx<ReportRow>([REPORTS], "readonly", (t) => t.objectStore(REPORTS).get(id));
   return row ? readRow(row) : null;

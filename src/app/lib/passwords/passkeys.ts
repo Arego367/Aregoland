@@ -83,12 +83,6 @@ export function loadPasskeys(): VaultPasskey[] {
   return JSON.parse(ask<{ text: string }>({ q: "list" }).text) as VaultPasskey[];
 }
 
-/** The passkeys of one entry (usually one). */
-export function passkeysOf(entryId: string, list?: VaultPasskey[]): VaultPasskey[] {
-  const q = list === undefined ? { q: "of", entryId: t(entryId) } : { q: "of", entryId: t(entryId), list: t(list) };
-  return JSON.parse(ask<{ text: string }>(q).text) as VaultPasskey[];
-}
-
 /** Store a passkey made on this device (Android provider, 597cw). `undefined` if refused. */
 export function addPasskey(p: Omit<VaultPasskey, "updatedAt">): VaultPasskey | undefined {
   const done = act<{ entry: string | null; wrote: boolean }>({ op: "add", input: t(p) });

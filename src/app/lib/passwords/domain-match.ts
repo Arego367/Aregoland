@@ -40,16 +40,6 @@ function ask<T>(q: string, args: Record<string, unknown>): T {
   return JSON.parse(text) as T;
 }
 
-/** The registrable domain, or `null` when the host is itself a public suffix. */
-export function registrableDomainOrNull(host: string): string | null {
-  return ask<string | null>("registrableOrNull", { host });
-}
-
-/** `https://Login.GitHub.com:443/x` → `login.github.com`; `null` when it is no host name. */
-export function hostOf(value: string): string | null {
-  return ask<string | null>("host", { value });
-}
-
 /**
  * `login.github.com` → `github.com`, `shop.example.co.uk` → `example.co.uk`,
  * `alice.github.io` → `alice.github.io`. A host that is itself a public suffix

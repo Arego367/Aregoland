@@ -75,9 +75,6 @@ const CONNECT_TIMEOUT_MS = 10_000;
 /** 2943 (G LOW 9): how long the line lock stays held after the last room left. */
 const LINE_IDLE_RELEASE_MS = 5_000;
 
-/** The names this class sets its timers by, as the core keeps them. */
-export const MUX_TIMER_NAMES = { HEARTBEAT_INTERVAL_MS, PONG_TIMEOUT_MS, CONNECT_TIMEOUT_MS, LINE_IDLE_RELEASE_MS } as const;
-
 /** 3536e: the shell's unlock (`ACTION_USER_PRESENT`, bridged in `native/bridge.ts`). */
 const USER_UNLOCKED_EVENT = 'aregolandnative:user-unlocked';
 

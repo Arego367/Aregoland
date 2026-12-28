@@ -128,24 +128,6 @@ function landed<T extends VaultCardItem>(done: Saved): T | undefined {
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export function isVaultCodeFormat(v: unknown): v is VaultCodeFormat {
-  return ask<boolean>({ q: "isFormat", value: t(v) });
-}
-
-/** Can this code be shown as it says — a barcode format the value fits, or any QR text? */
-export function isShowableCode(code: VaultCode): boolean {
-  return ask<boolean>({ q: "showable", code: t(code) });
-}
-
-/** A real calendar day (`2026-02-30` is not). */
-export function isIsoDate(v: unknown): v is string {
-  return ask<boolean>({ q: "isDate", value: t(v) });
-}
-
-export function isClockTime(v: unknown): v is string {
-  return ask<boolean>({ q: "isTime", value: t(v) });
-}
-
 /** Shape check for what is read back or arrives from another device. */
 export function isVaultCardItem(v: unknown): v is VaultCardItem {
   if (v === undefined) return false;
@@ -238,16 +220,6 @@ export function vaultCardSections(items: VaultCardItem[], query: string, locale:
   };
 }
 
-/** A ticket is past from the day after its date — on the day itself it still stands at the top. */
-export function isPastTicket(ticket: VaultTicket, today = localToday()): boolean {
-  return ask<boolean>({ q: "isPast", ticket: t(ticket), today: t(today) });
-}
-
-/** For the filter pills: cards, and the tickets still to come (past ones stand folded and are not counted). */
-export function countVaultCards(items: VaultCardItem[], today = localToday()): { cards: number; tickets: number } {
-  return ask<{ cards: number; tickets: number }>({ q: "count", items: t(items), today: t(today) });
-}
-
 /** A ticket's day for its list badge, „Sa 14.11." — written in the app language (0.1.84), with the year when it is not this one. */
 export function shortDay(date: string, locale: string): string {
   const [y, m, d] = date.split("-").map(Number);
@@ -255,11 +227,6 @@ export function shortDay(date: string, locale: string): string {
   const wd = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).replace(/\.$/, "");
   const dm = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric", ...yearIfOther(day) }).format(day);
   return `${wd} ${dm}`;
-}
-
-/** A number in groups of four, to read out at the till. */
-export function groupedNumber(value: string): string {
-  return value.replace(/(.{4})(?=.)/g, "$1 ");
 }
 
 // ── Registration at the device distributor ──────────────────────────────────

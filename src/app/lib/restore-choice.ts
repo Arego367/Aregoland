@@ -14,7 +14,7 @@
  *  2. Solange sie offen ist, fragt der Transport KEINEN Zustand an
  *     (`sync-engine.ts` gibt keine `sync_state_request` heraus) und ein trotzdem
  *     eintreffender Voll-Stand wird verworfen — ebenso jede Einzel-Änderung
- *     außerhalb der Grundlagen ({@link restoreQuestionHolds}). Stattdessen fragt das Gerät die
+ *     außerhalb der Grundlagen (die Regel ist die des Kerns). Stattdessen fragt das Gerät die
  *     erreichbaren Geschwister nach ihrem ANGEBOT (`restore_offer_request`):
  *     je Topf Anzahl, ungefähre Größe und Zeitspanne — keine Inhalte.
  *  3. Die Abfrage zeigt daraus, WER was und WIE VIEL anbietet. Der Nutzer wählt
@@ -26,7 +26,7 @@
  *     alles; die Wahl des Nutzers gilt trotzdem).
  *  5. Ist der erste gefilterte Voll-Stand GANZ übernommen, ist die Sache `done` —
  *     ab da fragt der Transport wieder ohne Filter. Die WAHL gilt aber weiter
- *     ({@link activeRestoreFilter}): sie spricht über einen Zeitpunkt, nicht über
+ *     (im Kern): sie spricht über einen Zeitpunkt, nicht über
  *     die Geschwister, die beim Koppeln erreichbar waren. Ein Geschwister, dem
  *     dieses Gerät noch nie begegnet ist, schickt später seinen Voll-Stand — was
  *     darin abgewählt und älter als die Wahl ist, bleibt draußen; NEUE Änderungen
@@ -39,7 +39,7 @@
  *
  * „Neu" beantwortet der Abgleich, nicht der Topf (1708z): jede Prüfung bekommt
  * den Zeitpunkt, zu dem die Änderung ursprünglich gemacht wurde, aus der
- * Änderungs-Historie der Engine (`changedAtOf` in `sync-engine.ts`). Ein Feld,
+ * Änderungs-Historie der Engine (im Kern). Ein Feld,
  * das ein Topf selbst füllt (`addedAt`, `timestamp`, `updatedAt`), wird hier
  * nicht gelesen — es wandert nicht immer mit und fehlt manchmal ganz.
  *
@@ -148,59 +148,16 @@ export interface RestoreFilter {
    * lower bound, `null` = everything. A row named here asks this instead of
    * {@link minChangedAtMs}. A sender on an older state does not know the field;
    * that is why the request lowers `minChangedAtMs` to the widest bound
-   * ({@link requestRestoreFilter}) and the receiver decides per row.
+   * (the core's rule) and the receiver decides per row.
    */
   minChangedAtByGroup?: Record<string, number | null>;
   /**
-   * The fetch of the way back this request belongs to ({@link RestoreChoice.fetchAsk}).
+   * The fetch of the way back this request belongs to (the choice's `fetchAsk`, in the core).
    * The sender echoes it as `answers` on its state answer; only that answer ends
-   * the fetch ({@link answerEndsFetch}).
+   * the fetch (the core's rule).
    */
   ask?: string;
 }
-
-/** Woher ein Eintrag kommt — daran hängt, ob der Zeitraum gilt. */
-export type RestoreEntryKind = "full" | "delta" | "change";
-
-/** Die getroffene Wahl. */
-export interface RestoreChoice {
-  /** Ausgewählte Gruppen-Kennungen ({@link RESTORE_GROUPS}). */
-  groups: string[];
-  /** Zeitraum in Tagen; `null` = alles (kein Zeit-Filter). */
-  days: number | null;
-  /** Aus `days` gerechnete Untergrenze (Epoch ms) — beim Entscheiden fixiert. */
-  minUpdatedAtMs: number | null;
-  decidedAt: string;
-  /**
-   * 2757: rows widened from the way back (0.1.72) — group → its own period,
-   * always at least as wide as the one before. A row named here is ticked.
-   */
-  widened?: Record<string, RestorePeriod>;
-  /**
-   * 2757: rows chosen on the way back that are on their way — until the next
-   * state answer of a device has been taken over completely ({@link completeRestore}).
-   */
-  fetching?: string[];
-  /**
-   * 2780: the stamp of this fetch — new with every widening. An answer that was
-   * already on its way when „Zurückholen“ was pressed does not carry it.
-   */
-  fetchAsk?: string;
-}
-
-/** A period in days (`null` = everything) and the bound it was fixed at. */
-export interface RestorePeriod {
-  days: number | null;
-  minUpdatedAtMs: number | null;
-}
-
-/**
- * `none` — normales Gerät, nichts zu fragen.
- * `pending` — Gerät frisch verbunden, Frage offen (Abgleich hält an).
- * `chosen` — Nutzer hat gewählt, das Gewählte wird gerade geholt.
- * `done` — Erst-Abgleich durch, ab hier normaler Abgleich ohne Filter.
- */
-export type RestorePhase = "none" | "pending" | "chosen" | "done";
 
 // ── Gruppen (Töpfe → das, was der Nutzer sieht) ──────────────────────────────
 
@@ -266,10 +223,6 @@ function announce(): void {
   try { window.dispatchEvent(new Event(RESTORE_CHANGED_EVENT)); } catch { /* noop */ }
 }
 
-export function getRestorePhase(): RestorePhase {
-  return ask<RestorePhase>({ q: "phase" });
-}
-
 /** Frage offen? Solange das gilt, wird KEIN Bestand geholt. */
 export function isRestoreQuestionOpen(): boolean {
   return ask<boolean>({ q: "open" });
@@ -285,26 +238,11 @@ export function isRestoreFetchPending(): boolean {
 }
 
 /**
- * Does the open question hold back an entry of this pot? Everything but the
- * basics waits for the answer — also a single change: „Nichts zurückholen"
- * would otherwise come too late for what a sibling's outbox hands a freshly
- * met device. Nothing is lost by waiting: the state request after the answer
- * brings what was chosen.
- */
-export function restoreQuestionHolds(pot: string): boolean {
-  return ask<boolean>({ q: "holds", pot });
-}
-
-/**
  * Vom Kopplungs-Weg gerufen: dieses Gerät verbindet sich neu, die Frage steht an.
  * Alte Angebote/Wahl aus einer früheren Kopplung fallen dabei weg.
  */
 export function beginRestoreChoice(): void {
   act({ op: "begin" });
-}
-
-export function loadRestoreChoice(): RestoreChoice | null {
-  return askText<RestoreChoice | null>({ q: "choice" });
 }
 
 /**
@@ -324,34 +262,6 @@ export function saveRestoreChoice(groups: string[], days: number | null, nowMs: 
 export function completeRestore(): void {
   act({ op: "complete" });
 }
-
-/**
- * 2780: may this state answer end the fetch of the way back? Only the answer to
- * a request that carried the stamp of the fetch (**P16**). `answers` as the
- * sender echoed it: `null` = a sender on this state whose request carried no
- * stamp; missing = a sender on an older state that cannot echo — from it a
- * full answer is the most it can say, as before 2780.
- */
-export function answerEndsFetch(answers: string | null | undefined, full: boolean): boolean {
-  return ask<boolean>(answers === undefined ? { q: "endsFetch", full } : { q: "endsFetch", answers, full });
-}
-
-/**
- * Der Filter, den der EMPFÄNGER anwendet — `null`, wenn nichts zu filtern ist
- * (normales Gerät, offene Frage, oder eine Wahl, die nichts ausließ). Er gilt
- * in `chosen` UND in `done`; ohne lesbaren Wahl-Zeitpunkt entfällt die Abwahl.
- * Was die Anfrage mitträgt, sagt {@link requestRestoreFilter}.
- */
-export function activeRestoreFilter(): RestoreFilter | null {
-  return askText<RestoreFilter | null>({ q: "active" });
-}
-
-/**
- * What a row of the choice still holds back (0.1.72): `whole` = unticked,
- * everything from before the choice; `older` = everything changed before the
- * period of `days`; `null` = nothing.
- */
-export type RestoreHold = { kind: "whole" } | { kind: "older"; days: number };
 
 /** One row of the place where the choice stands (0.1.72). */
 export interface HeldBackRow {
@@ -399,44 +309,6 @@ export function widenRestoreChoice(groups: string[], days: number | null, nowMs:
   return act<boolean>({ op: "widen", groups, days, now: nowMs, ask: crypto.randomUUID() });
 }
 
-/**
- * Der Filter, den die Zustands-Anfrage an das Geschwister mitträgt: nur solange
- * die Rückholung läuft (`chosen`), mit dem Stempel des Holens; ein Sender auf
- * altem Stand liest nur `minChangedAtMs` — er bekommt die weiteste Grenze.
- */
-export function requestRestoreFilter(): RestoreFilter | null {
-  return askText<RestoreFilter | null>({ q: "request" });
-}
-
-/**
- * Fällt dieser Eintrag unter die Wahl? `true` = auslassen. Beide Seiten benutzen
- * dieselbe Prüfung — der Sender, um gar nicht erst zu schicken, der Empfänger,
- * um die Wahl gegenüber jedem Geschwister durchzusetzen. `changedAtMs` ist der
- * Zeitpunkt aus der Änderungs-Historie des Abgleichs, nie ein Feld des Topfs;
- * fehlt er, wird nichts ausgelassen. Abgewählte Zeile: alles von vor der Wahl,
- * jede Art; Zeitraum: nur aus einem Voll-Stand. Die Grundlagen nie.
- */
-export function filterDropsEntry(
-  filter: RestoreFilter | null | undefined,
-  pot: string,
-  changedAtMs: number | null | undefined,
-  kind: RestoreEntryKind,
-): boolean {
-  if (!filter || changedAtMs == null || !Number.isFinite(changedAtMs)) return false;
-  return ask<boolean>({ q: "drops", filter: filterText(filter), pot, at: changedAtMs, kind });
-}
-
-/** A full state asks once per entry with the same filter — its text is made once. */
-const filterTexts = new WeakMap<object, string>();
-function filterText(filter: RestoreFilter): string {
-  if (typeof filter !== "object") return JSON.stringify(filter);
-  let text = filterTexts.get(filter);
-  if (text === undefined) {
-    text = JSON.stringify(filter);
-    filterTexts.set(filter, text);
-  }
-  return text;
-}
 
 /**
  * Untergrenze für Verläufe, die nicht über den Geräte-Abgleich kommen

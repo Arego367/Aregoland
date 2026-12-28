@@ -96,17 +96,11 @@ export interface PageReport extends PageReportFields {
 
 // ── Cleaning, the same way on every side ────────────────────────────────────
 
-export const cleanText = (value: unknown, max: number): string => pageAsk("cleanText", { value, max });
 /** An e-mail as the node and our server take it — or "" when it is none. */
 export const cleanContact = (value: unknown): string => pageAsk("cleanContact", { value });
-export const cleanReasons = (list: ReadonlyArray<unknown>): PageReportReason[] => pageAsk("cleanReasons", { list });
 
 // ── The node's signature over its page (daemon/public-page.js) ──────────────
 
-/** `canonicalValue` of daemon/wishes-crypto.js — keys sorted, `writeProof` left out. */
-export const canonicalValue = (value: unknown): string => pageAsk("canonical", { value });
-/** `pageProofCanonical` of daemon/public-page.js. */
-export const pageProofCanonical = (nodeId: string, data: PageData): string => pageAsk("proofCanonical", { nodeId, data });
 
 /**
  * Does the node's signature over this page hold? `null` when the page
@@ -124,12 +118,6 @@ export async function verifyNodeProof(data: PageData): Promise<boolean | null> {
 export const pageQuote = (data: PageData, target: PageReportTarget): string => pageAsk("quote", { data, target });
 
 // ── The fingerprint ─────────────────────────────────────────────────────────
-
-/** The canonical form of a page report — what its fingerprint is taken over. */
-export async function pageReportCanonical(r: PageReport): Promise<string> {
-  await loadPageCore();
-  return pageAsk("reportCanonical", { report: r });
-}
 
 export async function pageReportFingerprint(r: PageReport): Promise<string> {
   await loadPageCore();

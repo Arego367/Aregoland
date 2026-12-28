@@ -245,22 +245,6 @@ export function sendRoomKind(room: unknown): DeliveryKind | null {
   return token === undefined ? null : deliveryAct<DeliveryKind | null>({ op: "roomKind", token });
 }
 
-/**
- * Hat ein Sende-Weg diesen Ausweis vorgelegt?
- *
- * WOZU: Die Tür und die Nachsende-Tür stellen ihn aus und geben ihn ihrem
- * Rückruf. Sagt der Rückruf danach „nicht angenommen", gibt es zwei ganz
- * verschiedene Fälle — die Leitung hat die Bytes nicht genommen (Ausweis
- * vorgelegt), oder der Weg hat mit etwas anderem gesendet und wurde abgewiesen
- * (Ausweis nie vorgelegt). In der Karte stand beides gleich da (Befund des
- * Prüfers, 1825z). Damit sie es auseinanderhalten kann, merkt sich das Register
- * das Vorlegen.
- */
-export function sendRoomWasUsed(room: SendRoom): boolean {
-  const token = tokenOf(room);
-  return token !== undefined && deliveryAct<boolean>({ op: "roomUsed", token });
-}
-
 /** Wie oft ein Sende-Weg seit dem Laden etwas ohne gültigen Ausweis abgewiesen hat. */
 export function sendRoomRejections(): number {
   return deliveryAct<number>({ op: "roomRejections" });

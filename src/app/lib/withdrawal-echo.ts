@@ -42,14 +42,6 @@ localKey("aregoland_withdrawal_echo", {
 /** Fires after every change of the snapshots. */
 export const WITHDRAWAL_ECHO_CHANGED = "aregoland-withdrawal-echo-changed";
 
-/**
- * How long a snapshot waits for its withdrawal to be parked (the core's
- * `GRACE_MS`: change both together). The withdrawal goes through the
- * delivery door a moment after the tap; until then the ledger knows nothing,
- * and that must not read as „gone".
- */
-export const ECHO_GRACE_MS = 60_000;
-
 interface EchoBase {
   id: string;
   title: string;

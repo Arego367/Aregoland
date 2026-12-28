@@ -22,9 +22,6 @@
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { deliveryAct, deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 
-/** The plain throttle: the receipt of the last send may still be on its way. */
-export const RESEND_THROTTLE_MS = 15_000;
-
 /**
  * 2042: the ceiling of the spacing between two resends of the same entry.
  * Five minutes: long enough that a peer which keeps taking the bytes without
@@ -112,17 +109,7 @@ export function announceDoorSend(kind: DeliveryKind, roomId: string, dueInMs: nu
   }
 }
 
-export function resendNotDue(
-  kind: DeliveryKind,
-  roomId: string,
-  receipt: string | null | undefined,
-  unackedBefore: number,
-  now: number = Date.now(),
-): boolean {
-  return deliveryAct<boolean>({ op: "notDue", kind, room: roomId, receipt: receipt ?? null, unacked: deliveryNum(unackedBefore), now });
-}
-
-/** 4126: how long until {@link resendNotDue} lets this entry go again — 0 when it does now. */
+/** 4126: how long until the spacing lets this entry go again — 0 when it does now. */
 export function resendDueInMs(
   kind: DeliveryKind,
   roomId: string,
@@ -133,18 +120,3 @@ export function resendDueInMs(
   return deliveryAsk<number>({ q: "dueIn", kind, room: roomId, receipt: receipt ?? null, unacked: deliveryNum(unackedBefore), now });
 }
 
-/**
- * 2943dl: the line of this pair room closed — forget the door's records of
- * sends that are still inside the plain throttle. Their bytes went into a
- * channel that is gone; the receipt they wait for cannot come over it any
- * more, so holding the next resend back for it only parks the entry until a
- * reconnect that may never come while both apps stay open. Older records keep
- * their let-up (2042): those sends had their time to be acknowledged.
- *
- * 3362: so does a fresh RESEND whose spacing had already let up — the line
- * took that entry unacknowledged before, and a line that drops every few
- * seconds would otherwise get it again on every reconnect.
- */
-export function forgetFreshDoorSends(roomId: string, now: number = Date.now()): void {
-  deliveryAct<null>({ op: "forgetFresh", room: roomId, now });
-}

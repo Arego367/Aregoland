@@ -115,17 +115,6 @@ export function markTombstone(pot: string, id: string, deletedAtMs: number = Dat
   changed();
 }
 
-/**
- * 4030: {@link markTombstone} for many ids of one pot at once — one write of
- * the store for all of them. Every note rewrote the whole store (~190 k
- * characters on the freund PC), and a burst of receipts that cleared a few
- * hundred delivery orders wrote it 368 times in one minute (69.5 M).
- */
-export function markTombstones(pot: string, ids: readonly string[], deletedAtMs: number = Date.now()): void {
-  act({ op: "markMany", pot: key(pot), ids: ids.map((id) => (id ? key(id) : "")), at: msWire(deletedAtMs) });
-  changed();
-}
-
 /** When the entry was deleted (0 = no note). */
 export function tombstonedAt(pot: string, id: string): number {
   return ask<number>({ q: "tombstonedAt", pot: key(pot), id: key(id) });

@@ -56,11 +56,6 @@ export type PayStatus = "trial" | "active" | "grace" | "suspended" | "deleted_pe
  */
 export const PAY_ENFORCEMENT_ENABLED = false;
 
-export const PAY_GRACE_DAYS = 7;
-export const PAY_SUSPEND_DAYS = 30;
-export const PAY_DELETE_DAY = PAY_GRACE_DAYS + PAY_SUSPEND_DAYS;
-export const PAY_TRIAL_DAYS = 7;
-export const PAY_TOP_UP_DAYS = 30;
 export const PAY_TOP_UP_PRICE = 1;
 
 /*
@@ -100,34 +95,11 @@ export function daysUntilIso(iso: string | null | undefined, now: number = Date.
   return count(payAsk<number | null>({ q: "daysUntil", iso: iso ?? undefined, now }));
 }
 
-/** Status erlaubt volle Funktion (trial + active). */
-export function isPayUnrestricted(status: PayStatus): boolean {
-  return payAsk<boolean>({ q: "is", status, what: "unrestricted" });
-}
-
-/** Karenz: Banner anzeigen, App/Raum läuft weiter. */
-export function isPayInGrace(status: PayStatus): boolean {
-  return payAsk<boolean>({ q: "is", status, what: "grace" });
-}
-
-/** Schreib-Sperre: Senden, Posten, Anrufen blockiert. */
-export function isPayRestricted(status: PayStatus): boolean {
-  return payAsk<boolean>({ q: "is", status, what: "restricted" });
-}
-
 /**
  * Liefert den paidUntil-Wert nach einer Trial-Initialisierung (jetzt + 7 Tage).
  */
 export function makeTrialPaidUntil(now: number = Date.now()): string {
   return payAsk<string>({ q: "trial", now });
-}
-
-/**
- * Liefert den paidUntil-Wert nach einer Aufladung. Liegt der bisherige Wert in
- * der Zukunft, wird ab dort verlängert (kein Verlust durch frühe Aufladung).
- */
-export function extendPaidUntil(currentIso: string | null | undefined, now: number = Date.now()): string {
-  return payAsk<string>({ q: "extend", current: currentIso ?? undefined, now });
 }
 
 /** Formatiert ein ISO-Datum als deutsches Datum (TT.MM.JJJJ). */

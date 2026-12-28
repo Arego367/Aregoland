@@ -95,15 +95,6 @@ export function saveGuardianQuietHours(settings: QuietHoursSettings): void {
   notifyChanged();
 }
 
-/**
- * Läuft `w` gerade? Berücksichtigt Wochentage und Über-Mitternacht-Fenster.
- * Ein über Mitternacht laufendes Fenster (start >= end) gehört zu seinem
- * START-Tag: 22:00–07:00 mit „Mo" aktiv heißt Mo 22:00 bis Di 07:00.
- */
-export function isWindowActive(w: QuietWindow, now: Date = new Date()): boolean {
-  return notifAsk<boolean>({ q: "windowActive", window: w, at: localAt(now) });
-}
-
 /** Sind gerade Ruhezeiten aktiv (eigen ODER Verwalter)? */
 export function isQuietHoursActive(now: Date = new Date()): boolean {
   return notifAsk<boolean>({ q: "quietActive", at: localAt(now) });

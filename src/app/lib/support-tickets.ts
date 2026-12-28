@@ -187,11 +187,6 @@ export function takeSupportThread(): string | null {
   return reportsAct<string | null>({ op: "threadTake" }).ret;
 }
 
-/** The server's answer entries as answers — exported so the reading can be checked without a network. */
-export function readAnswers(raw: unknown): Array<{ ticket: string } & SupportAnswer> {
-  return fromJson(reportsAsk<string>({ q: "readAnswers", raw: JSON.stringify(raw) ?? "null" }));
-}
-
 /**
  * Merges answers into the list; returns how many were new and which requests
  * they belong to. A new answer is unread; one for a removed request is dropped.

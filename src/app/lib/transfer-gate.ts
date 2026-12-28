@@ -37,7 +37,6 @@
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
-import { transferKinds } from "@/app/lib/storage-transfer-rules";
 
 /**
  * 4933g: what the gate decides — a kind's class, the stored choices, the
@@ -82,14 +81,6 @@ export const TRANSFER_SETTINGS_EVENT = 'aregoland-transfer-settings-changed';
 /** Vorrang einer Art — die Einstellung des Nutzers, sonst die Vorgabe (Kern). */
 export function getTransferPriority(kind: TransferKind): TransferPriority {
   return ask<TransferPriority>("priority", { kind, raw: readLocal(PRIORITY_KEY) });
-}
-
-/** Alle Arten auf einen Blick (für die Einstellungs-Seite). */
-export function getTransferPriorities(): Record<TransferKind, TransferPriority> {
-  const all = ask<Record<TransferKind, TransferPriority>>("priorities", { raw: readLocal(PRIORITY_KEY) });
-  const out = {} as Record<TransferKind, TransferPriority>;
-  for (const kind of transferKinds()) out[kind] = all[kind];
-  return out;
 }
 
 /** `null` setzt die Art auf ihre Vorgabe zurück. */

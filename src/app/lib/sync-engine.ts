@@ -53,10 +53,6 @@ import {
   type SyncStateEvent,
 } from "@/app/lib/device-sync";
 import {
-  markTombstone,
-  markTombstones,
-  clearTombstone,
-  isResurrection,
   mergeTombstones,
   tombstonesChangedByCore,
 } from "@/app/lib/device-sync-tombstones";
@@ -471,31 +467,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
-/**
- * Eine übernommene Änderung in der Historie festhalten (neuester Stand pro
- * Eintrag). `deletedAtMs` gesetzt = es war eine Löschung; sonst ein
- * Anlegen/Ändern (und ein früherer Lösch-Vermerk fällt damit weg).
- */
-function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: number, changedAtMs?: unknown): void {
-  const { arm } = historyAct<{ arm: boolean }>({
-    // The row's key was `${pot}\u0000${id}`: an id that is no text counts by its text.
-    op: "historyRecord", pot, id: String(id), origin,
-    ...(deletedAtMs === undefined ? {} : { deleted: deletedAtMs }),
-    ...(changedAtMs === undefined ? {} : { changed: changedAtMs }),
-  });
-  if (arm) armHistoryWrite();
-}
-
 /** The core said a history write now waits: arm the two-second timer (once). */
 function armHistoryWrite(): void {
   if (historySaveTimer) return;
   historySaveTimer = setTimeout(flushSyncHistory, HISTORY_SAVE_DELAY_MS);
   (historySaveTimer as { unref?: () => void }).unref?.();
-}
-
-/** Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht der Topf (1708z). */
-function changedAtOf(pot: string, id: string): number {
-  return historyAsk<number>({ q: "changedAt", pot, id: String(id) });
 }
 
 /**
@@ -938,11 +914,6 @@ function verdict(v: Verdict, notesChanged = false): EntryOutcome {
 /** An id as the pot gave it, for the core: its text, `null` for none (the core reads truthiness from it). */
 function coreId(id: unknown): string | null {
   return id ? String(id) : null;
-}
-
-/** 3630f: the missed entries of one answer, by pot and reason — pot names only, no content. */
-export function missedText(missedBy: ReadonlyMap<string, number>): string {
-  return historyAsk<string>({ q: "missedText", entries: [...missedBy.entries()] });
 }
 
 async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: string, origin: string, live: boolean, changedAtMs?: number): Promise<EntryOutcome> {

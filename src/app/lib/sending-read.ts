@@ -1,7 +1,7 @@
 /**
  * What a surface reads about the state of its sendings (Card 0.89, 0.1.68).
  *
- * The fold ({@link foldSendingState}) is pure; this file brings it what it
+ * The fold is the core's (`transport::delivery::sending_read`); this file brings it what it
  * needs from the storage — the ledger, the waiting orders of the pot, the file
  * queue in IndexedDB and the person index — and nothing else. It writes
  * nothing.
@@ -11,23 +11,23 @@
  * surface that only listened to events would keep the clock standing there.
  */
 
-import { foldSendingState, type SendingOrder, type SendingState } from "@/app/lib/sending-state";
+import type { SendingState } from "@/app/lib/sending-state";
 import {
   endedTargetsOf,
   answerSending, chatSending, circleSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
   readSending, readSendingLedger, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
   type CircleObject, type SendingRecord, type TaskObject, type WithdrawalObject,
 } from "@/app/lib/sending-ledger";
-import { readCirclePending, readCirclePendingItems, type CirclePendingEntry, type CirclePendingItem } from "@/app/lib/circle-receipt-queues";
+import { readCirclePending, readCirclePendingItems, type CirclePendingEntry } from "@/app/lib/circle-receipt-queues";
 import { resolveKnownSenderName } from "@/app/lib/app-helpers";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { loadMoments } from "@/app/lib/moments";
 import { loadPinboardEntries } from "@/app/lib/pinboard";
 import type { CircleQueueName } from "@/app/lib/circle-receipts";
 import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
-import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, type PendingFile } from "@/app/lib/chats";
+import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes } from "@/app/lib/chats";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { heldTriesUntil, knownKind, tryingEnded, tryingEndedFor } from "@/app/lib/delivery-pipeline";
+import { heldTriesUntil, knownKind, tryingEndedFor } from "@/app/lib/delivery-pipeline";
 import type { CalendarEvent } from "@/app/types";
 import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 import { nestHeldTargets } from "@/app/lib/nest/nest-mail-held";
@@ -259,30 +259,6 @@ export interface TaskSendingState {
    */
   hasEnded: boolean;
   nextChangeAt: number | null;
-}
-
-/**
- * 2786e: may this ended order of a task's or a list's line go out again? An
- * invitation or a state only to somebody who is still a member, an
- * un-invitation only to somebody who still is not — a member taken out since
- * must not be invited back by „Erneut senden", and one taken back in must not
- * receive a stale un-invitation. Same person counts (another device of theirs).
- * The rule is the core's (4454g); `samePerson` is asked over these devices.
- */
-export function taskOrderFitsMembers(
-  object: TaskObject,
-  kind: unknown,
-  target: string,
-  members: readonly string[],
-  samePerson: (a: string, b: string) => boolean,
-): boolean {
-  const same: string[][] = [];
-  for (const m of members) {
-    if (m && target && m !== target) {
-      if (samePerson(m, target)) same.push([m, target]);
-    }
-  }
-  return deliveryAsk<boolean>({ q: "srFits", object, kind: str(kind) ?? null, target, members: [...members], same });
 }
 
 /**

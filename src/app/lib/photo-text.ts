@@ -38,9 +38,6 @@ export interface PhotoTextOptions {
   onProgress?: (share: number) => void;
 }
 
-/** Below this a word counts as uncertain — the caller marks it for a check. */
-export const PHOTO_TEXT_UNCERTAIN = 70;
-
 /** Where the engine's files lie — our own origin, also inside the native apps' bundle. */
 function ocrBase(): string {
   return new URL("/ocr/", window.location.href).toString();
@@ -71,11 +68,6 @@ export async function photoTextAvailability(): Promise<"ok" | "unsupported" | "b
   } catch {
     return "blocked";
   }
-}
-
-/** Does this device have what the engine needs (Web Workers, WebAssembly SIMD, allowed to compile)? */
-export async function canReadPhotoText(): Promise<boolean> {
-  return (await photoTextAvailability()) === "ok";
 }
 
 /**

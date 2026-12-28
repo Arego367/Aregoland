@@ -145,34 +145,6 @@ export function clientDataJSON(type: "webauthn.get" | "webauthn.create", challen
 
 // ── create and get ───────────────────────────────────────────────────────────
 
-export interface NewPasskeyKey {
-  credentialId: string;
-  privateJwk: JsonWebKey;
-  publicJwk: JsonWebKey;
-}
-
-/** A new key pair and credential id (16 random bytes). */
-export async function makePasskeyKey(): Promise<NewPasskeyKey> {
-  const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])) as CryptoKeyPair;
-  const privateJwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
-  const full = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    credentialId: toB64url(crypto.getRandomValues(new Uint8Array(16))),
-    privateJwk,
-    publicJwk: { kty: "EC", crv: "P-256", x: full.x, y: full.y },
-  };
-}
-
-/** The attestation object at creation: fmt „none", empty statement, authData with the new key. */
-export async function attestationObject(rpId: string, key: NewPasskeyKey, userVerified: boolean): Promise<{ attestationObject: Uint8Array; authData: Uint8Array }> {
-  const authData = await authenticatorData(rpId, FLAG_UP | (userVerified ? FLAG_UV : 0) | FLAG_BE | FLAG_BS, {
-    credentialId: fromB64url(key.credentialId),
-    publicJwk: key.publicJwk,
-  });
-  const obj = cborEncode(new Map<CborValue, CborValue>([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]]));
-  return { attestationObject: obj, authData };
-}
-
 /** Sign in: authenticator data and the DER signature over authData | SHA-256(clientDataJSON). */
 export async function assertion(
   rpId: string,

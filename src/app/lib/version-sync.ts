@@ -188,22 +188,6 @@ function computeNativeState(
   });
 }
 
-/** Der reine Kern von {@link computeNativeState} — ohne Hülle, für den Prüflauf. */
-export function nativeDriftState(
-  localCode: number,
-  nativeLatest: number | null,
-  nativeHardRequiredAfter: string | null,
-  nativeHardRequiredCode: number | null,
-  now: number,
-): VersionDriftState {
-  return versionAsk({
-    q: "native", local: localCode, now,
-    latest: typeof nativeLatest === "number" ? nativeLatest : null,
-    hardAt: deadlineMs(nativeHardRequiredAfter),
-    hardCode: typeof nativeHardRequiredCode === "number" ? nativeHardRequiredCode : null,
-  });
-}
-
 /**
  * Einmal `/version` abrufen und gegen `__BUILD_COMMIT__` vergleichen.
  * Reine Funktion ohne React-State — nutzbar in main.tsx, Tests, Diagnose.
@@ -414,12 +398,6 @@ function markUpdateReady(): void {
 /** Whether the new version lies ready for this session (see {@link markUpdateReady}). */
 export function isUpdateReady(): boolean {
   return updateReadyNow;
-}
-
-/** `useSyncExternalStore`-shaped subscription to {@link isUpdateReady}. */
-export function subscribeUpdateReady(listener: () => void): () => void {
-  updateReadyListeners.add(listener);
-  return () => { updateReadyListeners.delete(listener); };
 }
 
 /**
@@ -705,7 +683,7 @@ export function startSilentAutoUpdate(): void {
  *
  * Warum das nötig ist: Die App hat zwei Teile. Der Web-Teil aktualisiert sich per
  * OTA von selbst — aktiv aber erst beim nächsten Start der App (5216: darum sagt
- * die Zeile auch, wenn er hinter live liegt, {@link withWebPartFreshness}). Die native Hülle aktualisiert sich NUR bei
+ * die Zeile auch, wenn er hinter live liegt, die Regel steht im Kern). Die native Hülle aktualisiert sich NUR bei
  * manueller Neuinstallation der neuen App — native Fixes (z.B. Sperrbildschirm-
  * Anruf) erreichen den Nutzer erst NACH dem Update. Die Diagnose zeigte zwar die
  * Build-Nummer, flaggte aber nicht „veraltet" — darum fiel tagelang nicht auf,
@@ -744,30 +722,6 @@ function ownCommitMs(): number | null {
 }
 
 /** The shell half of {@link nativeFreshnessLine} — what it said before 5216. */
-
-/**
- * 5216 — the web part's own freshness in front of the shell line. #286 (AL-Mia)
- * read „App-Stand: aktuell (native Hülle Build 705)" while its web part was
- * four live releases behind: the line only compared the shell with the Play
- * code, and a phone app whose process is only ever thawed, never started anew,
- * keeps the web part it started with. When the running web part is not live's,
- * the line says so, and whether the new one already lies ready (then only a
- * new start of the app is missing) or has not arrived yet. Live unknown (no
- * answer from `/version` yet) or the same → the shell line as before. 5317: with
- * both commits' own times known, only a running commit OLDER than live's warns —
- * a Mac on a build landed after live read „VERALTET" although it ran newer.
- * Pure, for the check run.
- */
-export function withWebPartFreshness(
-  shellLine: string,
-  localCommit: string,
-  serverCommit: string | null,
-  ready: boolean,
-  localAt: number | null = null,
-  serverAt: number | null = null,
-): string {
-  return versionAsk<string>({ q: "webPart", shellLine, local: localCommit, server: serverCommit || null, ready, localAt, serverAt });
-}
 
 /**
  * React-Hook: liest den Drift-State aus dem gemeinsamen Versions-Store.
