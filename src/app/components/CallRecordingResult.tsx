@@ -15,7 +15,7 @@ import InlineError from '@/app/components/InlineError';
 import LiveRegion from '@/app/components/LiveRegion';
 import NoticeBox from '@/app/components/NoticeBox';
 import { useCallProblemShown } from '@/app/hooks/use-call-problem-shown';
-import { openCallRecordingFolder, saveCallRecordingAgain, type CallRecordingResult as Result } from '@/app/lib/call-recording-file';
+import { isUnsaved, openCallRecordingFolder, saveCallRecordingAgain, type CallRecordingResult as Result } from '@/app/lib/call-recording-file';
 
 interface CallRecordingResultProps {
   results: readonly Result[];
@@ -26,10 +26,12 @@ export function CallRecordingResult({ results, inCall = false }: CallRecordingRe
   const { t } = useTranslation();
   const [notOpened, setNotOpened] = useState(0);
   const openButton = useRef<HTMLButtonElement>(null);
-  const unsaved = results.filter((r) => r.outcome?.kind === 'failed');
+  const unsaved = results.filter((r) => isUnsaved(r.outcome));
+  const refused = unsaved.some((r) => r.outcome?.kind === 'refused');
   const savingAgain = unsaved.length === 0 && results.some((r) => r.again);
-  const said = results.filter((r) => r.outcome && r.outcome.kind !== 'failed').pop();
-  const folder = said?.outcome?.kind === 'saved' ? said.outcome.folder : null;
+  const said = results.filter((r) => r.outcome && !isUnsaved(r.outcome)).pop();
+  const saved = said?.outcome?.kind === 'saved' ? said.outcome : null;
+  const folder = saved ? saved.folder : null;
   const empty = said?.outcome?.kind === 'empty';
   const errors = empty || unsaved.length > 0 || savingAgain;
   return (
@@ -37,7 +39,7 @@ export function CallRecordingResult({ results, inCall = false }: CallRecordingRe
       <LiveRegion tone="polite" className={cn('max-w-md', folder !== null && 'rounded-lg bg-surface shadow-lg pointer-events-auto')}>
         {said && folder !== null && (
           <NoticeBox tone="safe">
-            <p className="inline">{t('call.recordingSaved', { folder })}</p>
+            <p className="inline">{t(saved?.inFilesApp ? 'call.recordingSavedInFiles' : 'call.recordingSaved', { folder })}</p>
             <div className="mt-2">
               <Button
                 ref={openButton}
@@ -58,7 +60,7 @@ export function CallRecordingResult({ results, inCall = false }: CallRecordingRe
       </LiveRegion>
       <div className={cn('max-w-md', errors && 'rounded-xl bg-surface px-3 py-1.5 pointer-events-auto', errors && inCall && 'shadow-lg', errors && folder !== null && 'mt-2')}>
         <InlineError className="mt-0 py-0.5">{empty ? t(inCall ? 'call.recordingEmptyInCall' : 'call.recordingEmpty') : null}</InlineError>
-        <InlineError className="mt-0 py-0.5">{unsaved.length > 0 ? t('call.recordingNotSaved') : null}</InlineError>
+        <InlineError className="mt-0 py-0.5">{unsaved.length > 0 ? t(refused ? 'call.recordingNotAllowed' : 'call.recordingNotSaved') : null}</InlineError>
         {(unsaved.length > 0 || savingAgain) && (
           <div className="mt-1.5 mb-1">
             <Button

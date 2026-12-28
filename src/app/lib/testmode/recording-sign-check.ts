@@ -10,25 +10,28 @@
  * the case of a recording that did not begin.
  *
  * 7139: then this side reads that nothing was recorded. A saved recording says
- * where it lies, but only where the app learns it (the Linux app); a few bytes
- * stand in for the recording there and stay in the download folder.
+ * where it lies, but only where the app learns it (the Linux, Android, iPhone
+ * and Mac app, 7169); a few bytes stand in for the recording there and stay in the download folder.
  */
 import { createElement } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { callRecordingChatLeft, keepCallRecording, useCallRecordingResults } from '@/app/lib/call-recording-file';
-import { isDesktopShell } from '@/app/lib/desktop-updater';
+import { getShellInfo, hasTauriAndroidShell, invokeNativePlugin } from '@/app/lib/native/bridge';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import { drawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { breathe, probeRoot } from '@/app/lib/testmode/probe-root';
+import { isTauri } from '@/app/lib/tauri-bridge';
 
 const WAIT_MS = 5000;
 const CHAT = 'testlauf-aufnahme';
 
 /** Whether this app's shell says how a save ended: one that cannot refuses at once. */
 async function shellTellsEnds(): Promise<boolean> {
-  if (!isDesktopShell()) return false;
+  if (!isTauri()) return false;
+  // Nothing is open under this name: a shell that saves drops nothing, an older one refuses.
+  if (hasTauriAndroidShell()) return invokeNativePlugin('save_drop', { id: 'testlauf' }).then(() => true, () => false);
   const { invoke } = await import('@tauri-apps/api/core');
   return Promise.race([
     invoke('download_ended', { url: 'testlauf:' }).then(() => true, () => false),
@@ -148,7 +151,7 @@ export async function checkRecordingSign(signal: AbortSignal): Promise<void> {
 
       if (tells) {
         void keepCallRecording(CHAT, 'call-Testlauf.txt', Promise.resolve(new Blob(['Testlauf'], { type: 'text/plain' })));
-        const [head] = i18n.t('call.recordingSaved', { folder: '\n' }).split('\n');
+        const [head] = i18n.t(getShellInfo()?.platform === 'ios' ? 'call.recordingSavedInFiles' : 'call.recordingSaved', { folder: '\n' }).split('\n');
         await until(() => says(head) && !!button('call.recordingOpenFolder'), 'die Datei ist gespeichert, und es steht nicht da, wo sie liegt', 2 * WAIT_MS);
       }
       flushSync(() => root.render(null));

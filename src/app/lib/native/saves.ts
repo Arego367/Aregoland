@@ -11,11 +11,14 @@
  * How a save ended is asked by its address (`saveEnded`): the shells know it, a browser
  * does not.
  */
-import { hasTauriAndroidShell, invokeNativePlugin, isMissingNativeCommand } from '@/app/lib/native/bridge';
+import { getShellInfo, hasTauriAndroidShell, invokeNativePlugin, isMissingNativeCommand } from '@/app/lib/native/bridge';
 import { isTauri } from '@/app/lib/tauri-bridge';
 
-/** `refused`: the person did not allow saving (Android before 10). undefined: this app does not learn it. */
-export type SaveEnd = { kind: 'saved'; folder: string } | { kind: 'failed' } | { kind: 'refused' } | undefined;
+/**
+ * `inFilesApp`: the folder is found in the phone's app „Files" (iPhone, iPad).
+ * `refused`: the person did not allow saving (Android before 10). undefined: this app does not learn it.
+ */
+export type SaveEnd = { kind: 'saved'; folder: string; inFilesApp?: boolean } | { kind: 'failed' } | { kind: 'refused' } | undefined;
 
 /** One piece over the bridge; base64 makes it a third longer. */
 const PIECE = 1024 * 1024;
@@ -86,7 +89,7 @@ export async function saveEnded(url: string): Promise<SaveEnd> {
   try {
     const { invoke } = await import('@tauri-apps/api/core');
     const folder = await invoke<string | null>('download_ended', { url });
-    return folder === null ? { kind: 'failed' } : { kind: 'saved', folder };
+    return folder === null ? { kind: 'failed' } : { kind: 'saved', folder, inFilesApp: getShellInfo()?.platform === 'ios' };
   } catch {
     return undefined;
   }

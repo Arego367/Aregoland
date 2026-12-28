@@ -2,9 +2,9 @@
  * 7139: what became of a call's recording, for the person who recorded.
  *
  * The file is saved as a download. A browser shows that itself and never tells the
- * page how it ended, so there the app says nothing. The Linux app shows nothing of
- * a download, but its shell knows how it ended (`download_ended`); a shell that
- * does not know the command says nothing either — never a guess.
+ * page how it ended, so there the app says nothing. The Linux, Android, iPhone and
+ * Mac apps know it (native/saves.ts, 7169); a shell that does not says nothing
+ * either — never a guess.
  *
  * A recording that could not be saved exists only here. It stays in memory until it
  * is saved or the app closes, also when the chat is left or the next call is
@@ -12,12 +12,16 @@
  * device and is stored nowhere else.
  */
 import { useSyncExternalStore } from 'react';
-import { isDesktopShell } from './desktop-updater';
+import { openSaveFolder, saveEnded, type SaveEnd } from './native/saves';
 
 export type RecordingOutcome =
-  | { kind: 'saved'; folder: string }
-  | { kind: 'empty' }
-  | { kind: 'failed' };
+  | NonNullable<SaveEnd>
+  | { kind: 'empty' };
+
+/** Not saved, for want of room or of the person's permission: it is still held here. */
+export function isUnsaved(outcome: RecordingOutcome | null): boolean {
+  return outcome?.kind === 'failed' || outcome?.kind === 'refused';
+}
 
 export interface CallRecordingResult {
   id: number;
@@ -56,19 +60,8 @@ function changed(chatId: string): void {
 function ends(entry: Kept, outcome: RecordingOutcome | null): void {
   entry.outcome = outcome;
   entry.again = false;
-  if (outcome?.kind !== 'failed' && (outcome === null || entry.left)) kept = kept.filter((k) => k !== entry);
+  if (!isUnsaved(outcome) && (outcome === null || entry.left)) kept = kept.filter((k) => k !== entry);
   changed(entry.chatId);
-}
-
-/** The folder's name; null: could not be saved; undefined: this app does not learn it. */
-async function endOfSave(url: string): Promise<string | null | undefined> {
-  if (!isDesktopShell()) return undefined;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    return await invoke<string | null>('download_ended', { url });
-  } catch {
-    return undefined;
-  }
 }
 
 async function save(entry: Kept): Promise<void> {
@@ -79,10 +72,10 @@ async function save(entry: Kept): Promise<void> {
   a.href = url;
   a.download = entry.file.name;
   a.click();
-  const folder = await endOfSave(url);
+  const end = (await saveEnded(url)) ?? null;
   URL.revokeObjectURL(url);
-  if (folder !== null) entry.file = null;
-  ends(entry, folder === undefined ? null : folder === null ? { kind: 'failed' } : { kind: 'saved', folder });
+  if (!isUnsaved(end)) entry.file = null;
+  ends(entry, end);
 }
 
 /**
@@ -124,7 +117,7 @@ export function callRecordingChatLeft(chatId: string): void {
 }
 
 function dropSaid(chatId: string): void {
-  kept = kept.filter((k) => k.chatId !== chatId || k.outcome === null || k.outcome.kind === 'failed');
+  kept = kept.filter((k) => k.chatId !== chatId || k.outcome === null || isUnsaved(k.outcome));
 }
 
 /** The call is over: its recordings belong to this row of the chat. */
@@ -135,7 +128,7 @@ export function callRecordingsInRow(chatId: string, callId: string): void {
 
 /** Saves the same recordings again. */
 export async function saveCallRecordingAgain(ids: readonly number[]): Promise<void> {
-  const again = kept.filter((k) => ids.includes(k.id) && k.outcome?.kind === 'failed');
+  const again = kept.filter((k) => ids.includes(k.id) && isUnsaved(k.outcome));
   for (const k of again) {
     k.outcome = null;
     k.again = true;
@@ -148,14 +141,7 @@ export async function saveCallRecordingAgain(ids: readonly number[]): Promise<vo
 /** Opens the folder this recording was saved to. */
 export async function openCallRecordingFolder(id: number): Promise<boolean> {
   const url = kept.find((k) => k.id === id)?.url;
-  if (!url) return false;
-  try {
-    const { invoke } = await import('@tauri-apps/api/core');
-    await invoke('download_folder_open', { url });
-    return true;
-  } catch {
-    return false;
-  }
+  return url ? openSaveFolder(url) : false;
 }
 
 function subscribe(tell: () => void): () => void {
