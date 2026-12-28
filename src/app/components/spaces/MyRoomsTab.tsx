@@ -4,7 +4,7 @@
 
 import { LayoutGrid, Layers, Users, Hash, ChevronRight, Calendar } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import type { Space, Room } from "@/app/lib/spaces-domain";
+import { houseMyIds, leadsRoom, type Space, type Room } from "@/app/lib/spaces-domain";
 import { getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import Button from "../Button";
 
@@ -20,7 +20,8 @@ interface MyRoomsTabProps {
 export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, setOpenRoom, openRoomMembers }: MyRoomsTabProps) {
   const { t } = useTranslation();
   const myRoomsList = selectedSpace.rooms ?? [];
-  const moderatedRooms = myRoomsList.filter(sr => sr.creatorId === myDeviceId || sr.moderatorId === myDeviceId);
+  const myIds = houseMyIds(selectedSpace, myDeviceId);
+  const moderatedRooms = myRoomsList.filter(sr => leadsRoom(myIds, sr));
 
   if (moderatedRooms.length === 0) {
     return (

@@ -534,6 +534,26 @@ export function isSameSpacePerson(
 }
 
 /**
+ * Every id of mine in this house: this device, the member it belongs to and
+ * that member's checked devices. "Mine" in a house is asked of the person,
+ * never of the one device (7167).
+ */
+export function houseMyIds(space: { members?: readonly MemberDeviceRef[] }, me: string | null | undefined): ReadonlySet<string> {
+  const mine = findSpaceMember(space.members, me);
+  return new Set([me ?? "", ...(mine ? memberDeviceIds(mine) : [])].filter(Boolean));
+}
+
+/** The id the house knows me by: my member's, on a second device too (7167). */
+export function houseMemberId(space: { members?: readonly MemberDeviceRef[] }, me: string): string {
+  return findSpaceMember(space.members, me)?.deviceId ?? me;
+}
+
+/** Did I make this room, or moderate it — on whichever of my devices (7167)? `myIds` = {@link houseMyIds}. */
+export function leadsRoom(myIds: ReadonlySet<string>, room: { creatorId?: string; moderatorId?: string }): boolean {
+  return (!!room.creatorId && myIds.has(room.creatorId)) || (!!room.moderatorId && myIds.has(room.moderatorId));
+}
+
+/**
  * 1221: Alle Geräte-IDs aller übergebenen Mitglieder — die Zustell-Menge eines
  * Hauses (Sender-Key-Verteilung, Kanal-ACL). Reihenfolge stabil, keine Dubletten.
  */

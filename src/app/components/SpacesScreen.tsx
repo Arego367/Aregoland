@@ -361,7 +361,7 @@ import {
   addRemovedMember,
   clearRemovedMember,
   applyFounderHandover,
-  spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
+  spaceFskLevels, memberHasDevice, findSpaceMember, countAbsentPeople, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder, houseMyIds, houseMemberId, leadsRoom } from "@/app/lib/spaces-domain";
 import { sendAdmissionToRoster, sendRosterChangeToRoster, sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { plainFieldStamps } from "@/app/lib/space-field-stamps";
 import { logRoleSigned } from "@/app/lib/space-role-diag";
@@ -6034,12 +6034,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 552h: Like-/Upvote-Zähler sind für nicht freigeschaltete Kind-Konten gesperrt
     // — auch der Aktions-Pfad (nicht nur die UI), da Räume P2P-synchronisiert sind.
     if (areChildRoomLikesBlocked()) return;
+    const mine = houseMyIds(selectedSpace, identity.deviceId);
     const updated = {
       ...selectedSpace,
       posts: selectedSpace.posts.map(p => {
         if (p.id !== postId) return p;
-        const has = p.upvotes.includes(identity.deviceId);
-        return { ...p, upvotes: has ? p.upvotes.filter(id => id !== identity.deviceId) : [...p.upvotes, identity.deviceId] };
+        const has = p.upvotes.some(id => mine.has(id));
+        return { ...p, upvotes: has ? p.upvotes.filter(id => !mine.has(id)) : [...p.upvotes, identity.deviceId] };
       }),
     };
     updateSpace(updated);
@@ -6115,7 +6116,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return false;
     const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
     // 187j: createEvents zählt aus JEDER Rolle des Mitglieds (multi-role).
-    return memberGrantsPerm(myMember, selectedSpace.customRoles, "createEvents") || post.authorId === identity.deviceId;
+    return memberGrantsPerm(myMember, selectedSpace.customRoles, "createEvents")
+      || isSameSpacePerson(selectedSpace.members, identity.deviceId, post.authorId);
   };
 
   const handleDeleteSpaceEvent = (postId: string) => {
@@ -6217,11 +6219,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     space.members
       .filter((m) => memberRoleList(m).some((r) => r !== "guest"))
       .map((m) => ({ deviceId: m.deviceId, displayName: m.displayName }));
-  /** My own devices in this house — „me" in a house appointment's people. */
-  const houseMyIds = (space: Space, me: string): ReadonlySet<string> => {
-    const mine = space.members.find((m) => memberHasDevice(m, me));
-    return new Set([me, ...(mine ? [mine.deviceId, ...(mine.memberDevices?.devices ?? []).map((d) => d.deviceId)] : [])].filter(Boolean));
-  };
 
   /**
    * 1097: Der Gründer schließt sein Haus — es stirbt bei ALLEN. Die Schritte
@@ -8024,7 +8021,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const me = selectedSpace.members.find(m => memberHasDevice(m, myDeviceId));
       const myRolesNow = memberRoleList(me ?? { role: "guest" });
       const allowed = canSeeChannel(myRolesNow, channel)
-        && !channel.excludedMemberIds?.includes(myDeviceId)
+        && !channel.excludedMemberIds?.some(id => houseMyIds(selectedSpace, myDeviceId).has(id))
         && (!channelRoom || canAccessRoom(selectedSpace.rooms ?? [], channelRoom, myDeviceId, selectedSpace.members));
       if (!allowed) channel = null;
     }
@@ -9009,7 +9006,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       id: newRoomId,
       spaceId: selectedSpace.id,
       name: roomName.trim(),
-      creatorId: identity?.deviceId,
+      // 7167: the member, not the one device — also right for an older app.
+      creatorId: identity ? houseMemberId(selectedSpace, identity.deviceId) : undefined,
       memberIds: Array.from(roomMemberIds),
       channels: [generalChannel],
       createdAt: new Date().toISOString(),
@@ -11247,6 +11245,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
+              const myHouseIds = houseMyIds(selectedSpace, identity?.deviceId);
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
               // 187j: Rechte zählen aus JEDER Rolle des Mitglieds (multi-role),
               // nicht nur der Primär-Rolle.
@@ -11268,7 +11267,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const canManageBookings = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageBookingSlots");
               const tiles = allTiles.filter(tk => {
                 if (tk === "settings" && !canSeeAnySettings) return false;
-                if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId)).length === 0) return false;
+                if (tk === "myRooms" && (selectedSpace.rooms ?? []).filter(sr => leadsRoom(myHouseIds, sr)).length === 0) return false;
                 if (tk === "status" && !canViewAbsence) return false;
                 if (tk === "news" && !spaceFeatures.news) return false;
                 if (tk === "tasks" && !spaceFeatures.tasks) return false;
@@ -11314,7 +11313,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return t('spaces.timeAgoDays', { count: Math.floor(diff / 86_400_000) });
               };
 
-              const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => !!identity?.deviceId && (sr.creatorId === identity.deviceId || sr.moderatorId === identity.deviceId));
+              const myModeratorRooms = (selectedSpace.rooms ?? []).filter(sr => leadsRoom(myHouseIds, sr));
               const todayStr = todayLocal();
               // 3382cg: count people, not reports (one person reported twice is one).
               const activeAbsenceCount = countAbsentPeople(getActiveAbsences(selectedSpace.id, todayStr), selectedSpace.members);
@@ -11731,6 +11730,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── NEWS TAB ── */}
             {tab === "news" && !spaceContentBlocked && (() => {
+              const myPostIds = houseMyIds(selectedSpace, identity?.deviceId);
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: postNews aus JEDER Rolle (multi-role).
@@ -11907,7 +11907,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {sortedPosts.map(post => {
                     const badge = BADGE_STYLES[post.badge];
                     const isExpanded = expandedComments.has(post.id);
-                    const hasUpvoted = identity ? post.upvotes.includes(identity.deviceId) : false;
+                    const hasUpvoted = post.upvotes.some(id => myPostIds.has(id));
                     // 1221: „meiner" und „ich bin Gründer" gelten für die PERSON,
                     // nicht für das eine Gerät — sonst könnte ich meinen eigenen
                     // Beitrag vom Zweitgerät aus nicht mehr verwalten.
@@ -12088,6 +12088,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (chOpen && channelOnScreen) {
                 // 187j: Schreibrecht aus JEDER Rolle (multi-role) — spiegelt canWriteChannel.
                 const canWrite = canWriteChannel(myRoles, chOpen);
+                const myChatIds = houseMyIds(selectedSpace, identity?.deviceId);
                 // 1175c/819: Sender-Keys-Status fuer den Schluessel-Hinweis
                 // (NoticeBox unten). Das Schloss selbst sitzt jetzt im Kanal-Kopf
                 // (AppHeader). Reaktiv ueber `senderKeysVersion`.
@@ -12278,7 +12279,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {spaceTail.shown.map(rawMsg => {
                         // 2945: every field read below is type-checked first.
                         const msg = safeChatMsgForRender(rawMsg);
-                        const isMe = msg.authorId === identity?.deviceId;
+                        const isMe = myChatIds.has(msg.authorId);
                         const msgType = msg.type ?? "text";
                         // Render @mentions as bold blue + 1172a Custom-Emoji
                         // Shortcodes `:logo:` → Inline-Bild aus customEmojis.
@@ -12688,10 +12689,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // (Self-Exclude, Re-Include). Der frühere Sicht-Bypass
                 // („Creator sieht alle Raum-Kanäle automatisch") ist raus —
                 // jetzt strikt über `canSeeChannel` (readRoles + isGlobal/public).
-                const isRoomCreator = !!identity?.deviceId && (rmOpen.creatorId === identity.deviceId || rmOpen.moderatorId === identity.deviceId);
+                // 7167: the maker of a room, and whom a channel keeps out, is the PERSON — on every own device.
+                const myRoomIds = houseMyIds(selectedSpace, identity?.deviceId);
+                const isRoomCreator = leadsRoom(myRoomIds, rmOpen);
                 const myDeviceId = identity?.deviceId ?? '';
                 const roomChannels = (rmOpen.channels ?? []).filter(ch => {
-                  if (ch.excludedMemberIds?.includes(myDeviceId)) return false;
+                  if (ch.excludedMemberIds?.some(id => myRoomIds.has(id))) return false;
                   return canSeeChannel(myRoles, ch);
                 });
                 // 1195c: Drill-down — direkte Kind-Räume des aktuellen Raums.
@@ -12779,6 +12782,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           deviceId: m.deviceId,
                           displayName: m.displayName,
                           role: m.role,
+                          memberDevices: m.memberDevices,
                         }))}
                       />
                     )}
@@ -12797,6 +12801,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             deviceId: m.deviceId,
                             displayName: m.displayName,
                             role: m.role,
+                            memberDevices: m.memberDevices,
                           }))}
                         />
                       );
@@ -12837,9 +12842,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <button
                             onClick={() => {
                               const excluded = ch.excludedMemberIds ?? [];
-                              const isExcluded = excluded.includes(myDeviceId);
+                              const isExcluded = excluded.some(id => myRoomIds.has(id));
                               const updatedChannels = (rmOpen.channels ?? []).map(c =>
-                                c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => id !== myDeviceId) : [...excluded, myDeviceId] }
+                                c.id !== ch.id ? c : { ...c, excludedMemberIds: isExcluded ? excluded.filter(id => !myRoomIds.has(id)) : [...excluded, houseMemberId(selectedSpace, myDeviceId)] }
                               );
                               const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
                                 sr.id !== rmOpen.id ? sr : { ...sr, channels: updatedChannels }
@@ -12862,7 +12867,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                        gilt sobald die eigene deviceId in irgendeinem
                        `excludedMemberIds` des Raums steht. */}
                     {roomSubTab === "chats" && (() => {
-                      const excludedChannels = (rmOpen.channels ?? []).filter(ch => ch.excludedMemberIds?.includes(myDeviceId));
+                      const excludedChannels = (rmOpen.channels ?? []).filter(ch => ch.excludedMemberIds?.some(id => myRoomIds.has(id)));
                       return excludedChannels.length > 0 && (
                         <div className="mt-3 space-y-2">
                           <h4 className="text-[10px] font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1.5 px-1">
@@ -12877,7 +12882,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button
                                 onClick={() => {
                                   const updatedChannels = (rmOpen.channels ?? []).map(c =>
-                                    c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => id !== myDeviceId) }
+                                    c.id !== ch.id ? c : { ...c, excludedMemberIds: (c.excludedMemberIds ?? []).filter(id => !myRoomIds.has(id)) }
                                   );
                                   const updatedRooms = (selectedSpace.rooms ?? []).map(sr =>
                                     sr.id !== rmOpen.id ? sr : { ...sr, channels: updatedChannels }
@@ -13138,6 +13143,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   spaceId={selectedSpace.id}
                   spaceName={selectedSpace.name}
                   myDeviceId={identity.deviceId}
+                  myIds={houseMyIds(selectedSpace, identity.deviceId)}
                   members={taskMembers}
                   customRoleNames={customRoleNames}
                   canCreate={canCreate}
@@ -13232,7 +13238,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
 
               const renderMember = (member: typeof membersWithDate[0]) => {
-                const isMe = member.deviceId === identity?.deviceId;
+                const isMe = memberHasDevice(member, identity?.deviceId);
                 const name = member.resolvedName;
                 const canRemove = canRemoveMembers && !isMe && member.role !== "founder";
 

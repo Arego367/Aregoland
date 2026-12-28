@@ -1311,7 +1311,6 @@ export default function DayView({
                       <FromSpacesSection
                         bare
                         items={h.items}
-                        myDeviceId={myDeviceId}
                         onOpenSpaceTasks={onOpenSpaceTasks}
                         onStatusChange={handleRoomTaskStatusChange}
                         blockOf={houseBlockOf}
@@ -1390,7 +1389,6 @@ export default function DayView({
                       <FromSpacesSection
                         bare
                         items={alltagTasks.houseInList[list.id]}
-                        myDeviceId={myDeviceId}
                         onOpenSpaceTasks={onOpenSpaceTasks}
                         onStatusChange={handleRoomTaskStatusChange}
                         blockOf={houseBlockOf}
@@ -1955,7 +1953,6 @@ export function ListsSection({
  */
 function FromSpacesSection({
   items,
-  myDeviceId,
   onOpenSpaceTasks,
   onStatusChange,
   defaultOpen,
@@ -1969,7 +1966,6 @@ function FromSpacesSection({
   /** 4698: only the cards, inside the card „Aufgaben" under the house's name. */
   bare?: boolean;
   items: AggregatedRoomTask[];
-  myDeviceId: string;
   onOpenSpaceTasks?: (spaceId: string) => void;
   onStatusChange: (
     spaceId: string,
@@ -1993,7 +1989,6 @@ function FromSpacesSection({
       <div className={bare ? "space-y-2" : "px-2 py-2 space-y-2"}>
         {items.map((entry) => {
           const { task, space } = entry;
-          const isAssignee = task.assignedTo.includes(myDeviceId);
           const inReject = rejectingId === task.id;
           const finished = task.status === "done";
           return (
@@ -2035,7 +2030,7 @@ function FromSpacesSection({
                 </div>
                 <ClipboardList size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
               </button>
-              {isAssignee && !inReject && (
+              {!inReject && (
                 <div className="flex flex-wrap gap-2 px-4 pb-3">
                   {task.status === "open" && (
                     <Button
@@ -2078,7 +2073,7 @@ function FromSpacesSection({
                   )}
                 </div>
               )}
-              {isAssignee && inReject && (
+              {inReject && (
                 <div className="px-4 pb-3">
                   <div className="rounded-lg border border-danger/30 bg-danger-soft p-3 space-y-2">
                     <div className="text-xs text-danger font-semibold">

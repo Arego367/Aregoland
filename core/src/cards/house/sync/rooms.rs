@@ -351,20 +351,29 @@ fn mask(x: &Idx, id: &Key, members: Option<&Jv>) -> Run<Bag> {
 }
 
 /// `canAccessRoom(rooms, room, deviceId, members)`; `at` = the room's place
-/// in `rooms` when it is one of them.
+/// in `rooms` when it is one of them. The right is the person's (7167): the
+/// asking device, and the device that made the room, each count as the member
+/// whose checked device list carries them.
 pub(in crate::cards::house) fn can_access(rooms: Option<&Jv>, room: &Jv, at: Option<usize>, device: Option<&Jv>, members: Option<&Jv>) -> Run<bool> {
     if !truthy(device) {
         return Ok(false);
     }
-    if same(dot(Some(room), "creatorId")?.as_ref(), device) || same(dot(Some(room), "moderatorId")?.as_ref(), device) {
-        return Ok(true);
+    let list = members.filter(|m| truthy(Some(m)));
+    for k in ["creatorId", "moderatorId"] {
+        if super::members::same_person(list, device, dot(Some(room), k)?.as_ref())? {
+            return Ok(true);
+        }
     }
+    let person = match list {
+        Some(_) => org_viewer(device.cloned(), list)?,
+        None => device.cloned(),
+    };
     let x = Idx::new(elements(rooms)?)?;
     let id = match at {
         Some(i) => x.key(i)?,
         None => Key::of_value(dot(Some(room), "id")?.as_ref()),
     };
-    Ok(mask(&x, &id, members)?.has(device))
+    Ok(mask(&x, &id, members)?.has(person.as_ref()))
 }
 
 /// `getRoomEffectiveMembers(rooms, roomId, spaceMembers)`: the places of the

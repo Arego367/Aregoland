@@ -78,6 +78,8 @@ export interface RoomTaskManagerSectionProps {
   /** 4698: the house's name, for „Nur Mitglieder von …" above its people. */
   spaceName: string;
   myDeviceId: string;
+  /** 7167: every id of mine in this house — a task is the person's, not the one device's. */
+  myIds: ReadonlySet<string>;
   /**
    * Mitglieder mit Anzeigenamen und Rolle. Rolle wird vom Aufgaben-Vorlagen-
    * Editor (1177) gebraucht, um Default-Assignee-Rollen anzubieten und beim
@@ -113,6 +115,7 @@ export default function RoomTaskManagerSection({
   spaceId,
   spaceName,
   myDeviceId,
+  myIds,
   members,
   customRoleNames,
   canCreate,
@@ -204,7 +207,9 @@ export default function RoomTaskManagerSection({
   // house's members, all preselected. The house's own form (with proof, tags
   // and „Auch für Gäste sichtbar") is gone; old records keep those fields.
   const [editor, setEditor] = useState<{ roomTaskId: string | null; initial: Task | null } | null>(null);
-  const otherMembers = useMemo(() => members.filter((m) => m.deviceId && m.deviceId !== myDeviceId), [members, myDeviceId]);
+  const otherMembers = useMemo(() => members.filter((m) => m.deviceId && !myIds.has(m.deviceId)), [members, myIds]);
+  // The id the house knows me by: what a new task, sub-task or comment names.
+  const myMemberId = members.find((m) => myIds.has(m.deviceId))?.deviceId ?? myDeviceId;
 
   // 4454bv (P160): the Zeitblock stands in „Weitere Angaben" like a group
   // task's — also on a device without a block yet, where „Zeitblock anlegen"
@@ -263,7 +268,7 @@ export default function RoomTaskManagerSection({
     createdAt: task.createdAt,
     invitedBy: myDeviceId,
     invitedMembers: task.assignedTo.map((id) => ({
-      deviceId: id,
+      deviceId: myIds.has(id) ? myDeviceId : id, // the editor asks for this device
       name: resolvePeerName(id, memberMap.get(id)),
       status: "open" as const,
       updatedAt: task.updatedAt ?? task.createdAt,
@@ -273,7 +278,7 @@ export default function RoomTaskManagerSection({
   const handleSave = useCallback(
     (roomTaskId: string | null, patch: TaskEditorPatch) => {
       const others = patch.invitedMemberIds ?? [];
-      const assignedTo = others.length > 0 && patch.includeSelf !== false ? [...others, myDeviceId] : others;
+      const assignedTo = others.length > 0 && patch.includeSelf !== false ? [...others, myMemberId] : others;
       const rewardPoints = rewardActive && (patch.rewardPoints ?? 0) > 0
         ? Math.max(1, Math.floor(patch.rewardPoints ?? 0))
         : undefined;
@@ -303,7 +308,7 @@ export default function RoomTaskManagerSection({
           proofRequired: false,
           proofVisibility: "requester_and_assignee",
           tags: [],
-          createdBy: myDeviceId,
+          createdBy: myMemberId,
           recurrence: patch.recurrence,
           rewardPoints,
           ...houseTaskFields(patch),
@@ -316,7 +321,7 @@ export default function RoomTaskManagerSection({
       setEditor(null);
       refresh();
     },
-    [spaceId, myDeviceId, rewardActive, refresh],
+    [spaceId, myDeviceId, myMemberId, rewardActive, refresh],
   );
 
   /** 4894: a sub-task under a house task — its people and its visibility. */
@@ -330,14 +335,14 @@ export default function RoomTaskManagerSection({
         proofRequired: false,
         proofVisibility: "requester_and_assignee",
         tags: [],
-        createdBy: myDeviceId,
+        createdBy: myMemberId,
         parentTaskId: parent.id,
         visibleToAll: parent.visibleToAll !== false,
       });
       fanOutRoomTaskUpsert(spaceId, created);
       refresh();
     },
-    [spaceId, tasks, myDeviceId, refresh],
+    [spaceId, tasks, myMemberId, refresh],
   );
 
   const handleUpdate = useCallback(
@@ -416,13 +421,13 @@ export default function RoomTaskManagerSection({
       if (!trimmed) return;
       const comment = addRoomTaskComment(spaceId, {
         roomTaskId: taskId,
-        authorId: myDeviceId,
+        authorId: myMemberId,
         text: trimmed,
       });
       fanOutFlat("comment", { _t: "room_task_comment", spaceId, comment });
       refresh();
     },
-    [spaceId, myDeviceId, fanOutFlat, refresh],
+    [spaceId, myMemberId, fanOutFlat, refresh],
   );
 
   const sortedTasks = useMemo(() => {
@@ -476,10 +481,11 @@ export default function RoomTaskManagerSection({
               .sort((a, b) => a.createdAt.localeCompare(b.createdAt))}
             memberMap={memberMap}
             myDeviceId={myDeviceId}
+            myIds={myIds}
             myChildIdToName={myChildIdToName}
             locale={locale}
             rewardActive={rewardActive}
-            onOpen={task.createdBy === myDeviceId ? () => setEditor({ roomTaskId: task.id, initial: asTask(task) }) : undefined}
+            onOpen={myIds.has(task.createdBy) ? () => setEditor({ roomTaskId: task.id, initial: asTask(task) }) : undefined}
             onStatusChange={(status, comment) => {
               handleStatusChange(task.id, status);
               if (comment && comment.trim()) handleAddComment(task.id, comment);
@@ -582,6 +588,7 @@ export function HouseTaskCard({
   comments,
   memberMap,
   myDeviceId,
+  myIds,
   myChildIdToName,
   locale,
   rewardActive,
@@ -595,6 +602,7 @@ export function HouseTaskCard({
   comments: RoomTaskComment[];
   memberMap: Map<string, string>;
   myDeviceId: string;
+  myIds: ReadonlySet<string>;
   myChildIdToName: Map<string, string>;
   locale: string;
   rewardActive: boolean;
@@ -614,8 +622,8 @@ export function HouseTaskCard({
   const [reason, setReason] = useState("");
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState("");
-  const isAssignee = task.assignedTo.includes(myDeviceId);
-  const isCreator = task.createdBy === myDeviceId;
+  const isAssignee = task.assignedTo.some((id) => myIds.has(id));
+  const isCreator = myIds.has(task.createdBy);
   // 1158f — a guardian sees the „für [Kind]" mark and no buttons for the child's task.
   const childNames = task.assignedTo.map((id) => myChildIdToName.get(id)).filter((n): n is string => !!n);
   const finished = task.status === "done" || task.status === "rejected";
@@ -630,8 +638,8 @@ export function HouseTaskCard({
     rejected: t("spaces.roomTasks.statusRejected"),
   };
   const names = [
-    ...task.assignedTo.filter((id) => id !== myDeviceId),
-    ...task.assignedTo.filter((id) => id === myDeviceId),
+    ...task.assignedTo.filter((id) => !myIds.has(id)),
+    ...task.assignedTo.filter((id) => myIds.has(id)),
   ].map((id) => memberMap.get(id) ?? id);
   const today = new Date();
   const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

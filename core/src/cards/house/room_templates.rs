@@ -35,7 +35,7 @@ use super::roles::{Run, Stop, S};
 use super::room_rewards::active;
 use super::room_tasks::{build, key_of, list, place, read, tasks_key, Patch};
 use super::sync::ask::{arg_text, iso_of, Ask};
-use super::sync::members::{dot, same, truthy};
+use super::sync::members::{dot, same, same_person, truthy};
 use crate::cards::cooking::jsx::{self, Lit};
 use crate::cards::people::js::{self as pjs, type_err};
 use crate::doors::{families, keys, LocalKey};
@@ -409,9 +409,11 @@ fn entry(r: &Run, house: &Jv, task: Jv) -> S<Jv> {
     Ok(Jv::Obj(o))
 }
 
-/// The open tasks of a house assigned to `who`, in the store's order.
+/// The open tasks of a house assigned to `who` — to the person, whichever of
+/// their devices the task names (7167) — in the store's order.
 fn open_for(r: &Run, house: &Jv, who: Option<&Jv>, out: &mut Vec<Jv>) -> S<()> {
     let id = dot(Some(house), "id")?;
+    let people = js::opt(Some(house), "members").filter(|m| matches!(m, Jv::Arr(_)));
     for t in list(r, &tasks_key(id.as_ref())) {
         if dot(Some(&t), "status")?.is_some_and(|v| v.is_str("done")) {
             continue;
@@ -419,7 +421,20 @@ fn open_for(r: &Run, house: &Jv, who: Option<&Jv>, out: &mut Vec<Jv>) -> S<()> {
         match dot(Some(&t), "assignedTo")? {
             None | Some(Jv::Null) => continue,
             Some(a) => {
-                if !pjs::includes(&a, who)? {
+                let named = match &a {
+                    Jv::Arr(ids) => {
+                        let mut hit = false;
+                        for x in ids {
+                            if same_person(people.as_ref(), who, Some(x))? {
+                                hit = true;
+                                break;
+                            }
+                        }
+                        hit
+                    }
+                    _ => pjs::includes(&a, who)?,
+                };
+                if !named {
                     continue;
                 }
             }

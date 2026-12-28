@@ -40,7 +40,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import NoticeBox from '@/app/components/NoticeBox';
 import InlineError from "@/app/components/InlineError";
 import ActionRow from '@/app/components/ActionRow';
-import { loadSpaces, memberDisplayName, type Room, type SpaceMember } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberDisplayName, memberHasDevice, type Room, type SpaceMember } from '@/app/lib/spaces-domain';
 import { getRoomEffectiveMembers } from '@/app/lib/room-membership';
 import { listSpaceFolders, type SpaceCloudFolder } from '@/app/lib/space-cloud-api';
 import { setRoomCloudFolder } from '@/app/lib/space-room-cloud';
@@ -127,7 +127,7 @@ export default function RoomCloudRightsSheet({
   const roomMembers = useCallback(
     (roomId: string): SpaceMember[] =>
       getRoomEffectiveMembers(rooms, roomId, members).filter(
-        (m) => m.deviceId && m.deviceId !== founderId && m.deviceId !== actorDeviceId,
+        (m) => m.deviceId && m.deviceId !== founderId && !memberHasDevice(m, actorDeviceId),
       ),
     [rooms, members, founderId, actorDeviceId],
   );

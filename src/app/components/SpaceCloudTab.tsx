@@ -50,7 +50,7 @@ import {
   KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
-import { memberDisplayName, memberHasDevice } from '@/app/lib/spaces-domain';
+import { isSameSpacePerson, memberDisplayName, memberHasDevice, type SpaceMember } from '@/app/lib/spaces-domain';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import LiveRegion from '@/app/components/LiveRegion';
@@ -145,7 +145,7 @@ interface SpaceCloudTabProps {
   /** 1226b: Mitglieder-Liste — für den Cross-Owner-Adressat-Picker. */
   // 1101a: `alId` mitführen — der Anzeige-Fallback ist die AL-ID, nie die
   // Geräte-ID (`memberDisplayName` liest sie als letzte lesbare Stufe).
-  spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string; alId?: string }>;
+  spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string; alId?: string; memberDevices?: SpaceMember['memberDevices'] }>;
 }
 
 interface BreadcrumbEntry {
@@ -454,7 +454,7 @@ export default function SpaceCloudTab({
 
   // 1226b: Mitglieder-Liste für den Adressat-Picker — Sender wird ausgenommen.
   const recipientOptions = useMemo(
-    () => spaceMembers.filter((m) => m.deviceId && m.deviceId !== actorDeviceId),
+    () => spaceMembers.filter((m) => m.deviceId && !memberHasDevice(m, actorDeviceId)),
     [spaceMembers, actorDeviceId],
   );
 
@@ -1155,10 +1155,10 @@ export default function SpaceCloudTab({
   // Datei (7106) — und nur, was die Geräte der anderen auch annehmen (7102).
   const canDeleteEntry = useCallback((entry: Pick<ListEntry, 'kind' | 'id' | 'createdBy'>): boolean => {
     // 418y: Gründer/Admin ODER Delegierter; sonst nur Eigenes.
-    const byRole = effectiveCanDelete || (canWrite && entry.createdBy === actorDeviceId);
+    const byRole = effectiveCanDelete || (canWrite && isSameSpacePerson(spaceMembers, actorDeviceId, entry.createdBy));
     if (entry.kind === 'folder') return byRole && offers.folder(entry.id);
     return (byRole || takenFrom('roomDelete', entry.id)) && takenFrom('trash', entry.id);
-  }, [effectiveCanDelete, canWrite, actorDeviceId, offers, takenFrom]);
+  }, [effectiveCanDelete, canWrite, spaceMembers, actorDeviceId, offers, takenFrom]);
   // Who may take a file back: the role, or the tick „löschen" of its room (7106).
   const mayRestore = useCallback(
     (fileId: string) => (effectiveCanDelete || takenFrom('roomDelete', fileId)) && takenFrom('trash', fileId),

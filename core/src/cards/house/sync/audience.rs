@@ -328,6 +328,29 @@ fn ancestors(rooms: &[Jv], id: &RoomKey) -> Run<Vec<usize>> {
     Ok(out)
 }
 
+/// Is `id` the member `viewer` itself, or one of the devices its checked list
+/// carries (7167)? A room made on a second device is its maker's on every one.
+fn persons_device(members: &[TreeMember], viewer: Option<&Jv>, id: Option<&Jv>) -> Run<bool> {
+    if !truthy(id) {
+        return Ok(false);
+    }
+    if same(viewer, id) {
+        return Ok(true);
+    }
+    let Some(m) = members.iter().find(|m| same(m.device.as_ref(), viewer)) else { return Ok(false) };
+    match opt(m.member_devices.as_ref(), "devices")? {
+        None | Some(Jv::Null) => Ok(false),
+        d => {
+            for x in elements(d.as_ref())? {
+                if same(opt(Some(x), "deviceId")?.as_ref(), id) {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+    }
+}
+
 /// `canAccessRoom(rooms, room, deviceId, members)`: creator and moderator
 /// always; anyone else through the person/role masks of the room and every
 /// ancestor.
@@ -336,8 +359,10 @@ fn can_access(rooms: &[Jv], i: usize, device: Option<&Jv>, members: &[TreeMember
         return Ok(false);
     }
     let room = &rooms[i];
-    if same(dot(Some(room), "creatorId")?.as_ref(), device) || same(dot(Some(room), "moderatorId")?.as_ref(), device) {
-        return Ok(true);
+    for k in ["creatorId", "moderatorId"] {
+        if persons_device(members, device, dot(Some(room), k)?.as_ref())? {
+            return Ok(true);
+        }
     }
     let id = RoomKey::of(rooms, i)?;
     let Some(first) = find_room(rooms, &id)? else { return Ok(false) };

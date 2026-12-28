@@ -47,7 +47,7 @@ import TextField from '@/app/components/TextField';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import AddEntryButton from '@/app/components/AddEntryButton';
-import { memberDisplayName } from '@/app/lib/spaces-domain';
+import { memberDisplayName, memberHasDevice, type SpaceMember } from '@/app/lib/spaces-domain';
 import {
   visibleSpaceDownloads, getSpaceDownload,
   mayPublishDownload, mayRemoveDownload, mayListPublicly, maySealDownloads,
@@ -87,6 +87,7 @@ interface SpaceMemberLite {
   deviceId: string;
   displayName?: string;
   role?: string;
+  memberDevices?: SpaceMember['memberDevices'];
 }
 
 interface SpaceDownloadsTabProps {
@@ -822,7 +823,7 @@ export default function SpaceDownloadsTab({
         </DialogDescription>
         <div className="space-y-1 max-h-[50vh] overflow-y-auto">
           {grantTarget && spaceMembers
-            .filter((m) => m.deviceId !== actorDeviceId)
+            .filter((m) => !memberHasDevice(m, actorDeviceId))
             .map((m) => {
               const granted = listDownloadGrants(spaceId, grantTarget.id)
                 .some((g) => g.memberDeviceId === m.deviceId);

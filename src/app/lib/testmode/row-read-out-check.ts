@@ -130,7 +130,7 @@ async function tasks(signal: AbortSignal): Promise<void> {
   }), ['Testlauf wartet', i18n.t('day.taskHasReminder')]);
   const house = made<House['task']>({ id: 'tm-haus-aufgabe', title: 'Testlauf Treppe', status: 'in_progress', assignedTo: ['tm-ada'], createdBy: me, dueDate: day, rewardPoints: 5, createdAt: new Date().toISOString() });
   await row(signal, 'Haus-Aufgabe', createElement(HouseTaskCard, {
-    task: house, comments: [], memberMap: new Map([['tm-ada', 'Testlauf Ada']]), myDeviceId: me, myChildIdToName: new Map(), locale: 'de', rewardActive: true,
+    task: house, comments: [], memberMap: new Map([['tm-ada', 'Testlauf Ada']]), myDeviceId: me, myIds: new Set([me]), myChildIdToName: new Map(), locale: 'de', rewardActive: true,
     onOpen: nothing, onStatusChange: nothing, onLater: nothing, onAddComment: nothing, onReport: nothing,
   }), ['Testlauf Ada', i18n.t('spaces.roomTasks.statusInProgress')]);
   const bundle = made<Child>({ child: { childId: 'tm-kind', displayName: 'Testlauf Kind' }, items: [{ task: house, space: { id: 'tm-haus', name: 'Testlauf Haus' } }] });
