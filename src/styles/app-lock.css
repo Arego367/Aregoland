@@ -36,6 +36,13 @@ html {
   --visible-top: calc(var(--banner-row-bottom, 0px) + var(--vv-top, 0px));
 }
 
+/* 7172: A lock or an update constraint (`inset-gate`, tailwind.css) covers the banner row
+   too. Whatever still lies above it, the ringing strip, the call window, a toast, starts at
+   the top then: there is no row to leave free, only a piece of the lock would show. */
+html:has(.inset-gate) {
+  --visible-top: var(--vv-top, 0px);
+}
+
 body {
   /* Body fest an den sichtbaren Bereich nageln: keine Verschiebung, kein
      Pull-to-Refresh, kein Überziehen hinter die System-Leisten.

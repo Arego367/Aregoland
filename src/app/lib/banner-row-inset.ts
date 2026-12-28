@@ -21,6 +21,9 @@
  * and the two update constraints cover everything, the banners included. They lie
  * under the lock's still layer (`LockShield`, S16) — their buttons could not be
  * pressed there anyway.
+ * While one of them stands the row is not on the screen, so what lies above the
+ * lock (ringing strip, call window, toasts) starts at the top (7172): `app-lock.css`
+ * leaves the row out of `--visible-top`, and {@link bannerRowBottom} answers 0.
  *
  * A smoke held every fixed surface in the source to one of these forms and two
  * specs measured them in the running app; the cut 2870a69d deleted all three,
@@ -38,9 +41,9 @@ export function writeBannerRowBottom(px: number): void {
   else document.documentElement.style.setProperty(BANNER_ROW_BOTTOM_VAR, `${value}px`);
 }
 
-/** The row's lower edge in px from the shell's top edge — 0 while no banner stands. */
+/** The row's lower edge in px from the shell's top edge — 0 while no banner stands or a lock covers it (7172). */
 export function bannerRowBottom(): number {
-  if (typeof document === "undefined") return 0;
+  if (typeof document === "undefined" || document.querySelector(".inset-gate")) return 0;
   const n = Number.parseFloat(document.documentElement.style.getPropertyValue(BANNER_ROW_BOTTOM_VAR));
   return Number.isFinite(n) && n > 0 ? n : 0;
 }

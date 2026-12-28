@@ -7,6 +7,7 @@ import { createElement, useState } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { IncomingCallInfo } from '@/app/components/IncomingCallBanner';
+import { BANNER_ROW_BOTTOM_VAR, bannerRowBottom, writeBannerRowBottom } from '@/app/lib/banner-row-inset';
 import { probeRoot } from './probe-root';
 
 const CALL: IncomingCallInfo = {
@@ -17,11 +18,43 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export type OpenWindow = 'dialog' | 'warning' | 'menu';
 
+/**
+ * 7172: what lies above a lock starts at the top of the screen, also while a banner
+ * stands under the lock; without a lock it starts below the banner. The lock is an
+ * empty surface of the locks' own form, drawn and measured in one go: never seen.
+ */
+function checkTopUnderLock(signal: AbortSignal): void {
+  const page = document.documentElement;
+  const before = bannerRowBottom();
+  const ownRow = page.style.getPropertyValue(BANNER_ROW_BOTTOM_VAR) !== '';
+  const { host, done } = probeRoot(signal, 'visibility:hidden;pointer-events:none');
+  const call = document.createElement('div');
+  call.className = 'inset-visible';
+  host.append(call);
+  // A lock of the app itself already stands: then only the locked half can be read.
+  const locked = !!document.querySelector('.inset-gate');
+  try {
+    if (!ownRow) writeBannerRowBottom(120);
+    const pushed = Number.parseFloat(getComputedStyle(page).getPropertyValue('--vv-top')) || 0;
+    const top = () => Math.round(call.getBoundingClientRect().top - pushed);
+    if (!locked && top() <= 0) throw new Error('das Anruf-Fenster liegt über dem Hinweis oben');
+    const lock = document.createElement('div');
+    lock.className = 'inset-gate';
+    host.append(lock);
+    if (top() !== 0) throw new Error(`das Anruf-Fenster beginnt über der Sperre ${top()} px zu tief`);
+    if (bannerRowBottom() !== 0) throw new Error('Menüs halten über der Sperre Platz für den verdeckten Hinweis frei');
+  } finally {
+    if (!ownRow) writeBannerRowBottom(before);
+    done();
+  }
+}
+
 /** Opens `kind`, lets the made-up call ring over it, and tries every button of the strip. */
 export async function checkRingOver(kind: OpenWindow, signal: AbortSignal): Promise<void> {
   const [{ default: IncomingCallBanner }, { CenteredDialog, ConfirmDialog, DialogTitle }, { MenuSurface }] = await Promise.all([
     import('@/app/components/IncomingCallBanner'), import('@/app/components/ui/AppDialog'), import('@/app/components/ui/menu'),
   ]);
+  if (kind === 'dialog') checkTopUnderLock(signal);
   const seen = { accepted: 0, rejected: 0, closed: 0 };
   let ring: (on: boolean) => void = () => {};
   const { host, root, done } = probeRoot(signal);
