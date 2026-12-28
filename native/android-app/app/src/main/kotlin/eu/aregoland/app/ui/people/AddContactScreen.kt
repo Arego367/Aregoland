@@ -89,7 +89,7 @@ import kotlinx.coroutines.withContext
  *
  * Added: the success view in the card — the check in the accent circle, the
  * name, the AL-ID in mono (else „AL-ID unbekannt") with „Angabe aus dem Code —
- * von Aregoland nicht geprüft", „Kontakt wurde hinzugefügt." and, when the
+ * von Aregoland nicht geprüft", „In deinen Kontakten gespeichert" and, when the
  * pairing did not reach the server, the amber line that it tries again.
  */
 @Composable
@@ -378,6 +378,7 @@ private fun SuccessView(done: Done) {
             }
         }
         Text(label(R.string.addContact__contactAdded), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+        Text(label(R.string.addContact__connectedOnceMutual), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
         Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
             if (!done.sent) {
                 Row(

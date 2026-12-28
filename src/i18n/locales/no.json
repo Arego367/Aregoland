@@ -905,6 +905,7 @@
     "connectionError": "Server ikke tilgjengelig. Sjekk tilkoblingen din.",
     "keyMismatch": "Dette kontaktkortet stemmer ikke med identifikatoren sin — det kan ha blitt endret. Ikke legg til, spør heller personen direkte.",
     "contactAdded": "Kontakt ble lagt til.",
+    "connectedOnceMutual": "Dere er koblet sammen så snart du også står i kontaktene til den andre personen.",
     "enterShortCode": "Skriv inn 6-sifret kode — mottatt via SMS, telefon eller messenger",
     "checking": "Sjekker…",
     "addContact": "Legg til kontakt",

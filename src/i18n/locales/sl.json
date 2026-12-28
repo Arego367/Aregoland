@@ -905,6 +905,7 @@
     "connectionError": "Strežnik ni dosegljiv. Preveri svojo povezavo.",
     "keyMismatch": "Ta vizitka se ne ujema s svojim identifikatorjem — morda je bila spremenjena. Prosimo, ne dodajaj je in vprašaj osebo neposredno.",
     "contactAdded": "Stik je bil dodan.",
+    "connectedOnceMutual": "Povezana bosta, takoj ko boš tudi ti v stikih druge osebe.",
     "enterShortCode": "Vnesi 6-mestno kodo — prejeto prek SMS, telefona ali sporočil",
     "checking": "Preverjanje…",
     "addContact": "Dodaj stik",

@@ -905,6 +905,7 @@
     "connectionError": "Server nedostupný. Skontroluj svoje pripojenie.",
     "keyMismatch": "Táto kontaktná karta nesedí so svojím identifikátorom — možno bola zmenená. Prosím nepridávaj ju a opýtaj sa danej osoby priamo.",
     "contactAdded": "Kontakt bol pridaný.",
+    "connectedOnceMutual": "Budete prepojení, hneď ako budeš aj ty v kontaktoch druhej osoby.",
     "enterShortCode": "Zadaj 6-miestny kód — prijatý cez SMS, telefón alebo messenger",
     "checking": "Overuje sa…",
     "addContact": "Pridať kontakt",

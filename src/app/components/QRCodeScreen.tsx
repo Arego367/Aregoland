@@ -662,6 +662,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </div>
                         <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
                         <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName, alId: scanResult.payload.al_id })}</div>
+                        <p className="text-sm text-fg-muted leading-relaxed">{t('addContact.connectedOnceMutual')}</p>
                         {contactPairingWarning && (
                           // Kommt oft erst NACH der Karte (Sym-Pairing antwortet später); der
                           // stehende Rahmen oben sagt auch das Nachrücken an — keine zweite Region.

@@ -2320,7 +2320,8 @@
     "codeNotFound": "Code nicht gefunden oder bereits abgelaufen.",
     "connectionError": "Server nicht erreichbar. Prüfe deine Verbindung.",
     "keyMismatch": "Diese Kontakt-Karte passt nicht zu ihrer Kennung — sie wurde möglicherweise verändert. Bitte nicht hinzufügen und die Person direkt fragen.",
-    "contactAdded": "Kontakt wurde hinzugefügt.",
+    "contactAdded": "In deinen Kontakten gespeichert",
+    "connectedOnceMutual": "Ihr seid verbunden, sobald du auch bei der anderen Person in den Kontakten stehst.",
     "enterShortCode": "6-stelligen Code eingeben — per SMS, Telefon oder Messenger erhalten",
     "checking": "Wird geprüft…",
     "addContact": "Kontakt hinzufügen",
@@ -12825,6 +12826,15 @@
           "steps": {
             "linked": "Kind ist verknüpft und unter 12",
             "relay": "Meldung des Kindes kommt an und wird quittiert"
+          }
+        },
+        "child-code": {
+          "title": "Jemand scannt den Code eines Kindes",
+          "steps": {
+            "linked": "Kind ist verknüpft und unter 12",
+            "redeem": "Ein Erwachsener löst den Code des Kindes ein",
+            "asked": "Der Verwalter bekommt die Anfrage",
+            "kept": "Das Kind hat den Kontakt noch nicht"
           }
         },
         "timetable-subjects": {

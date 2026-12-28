@@ -906,6 +906,7 @@
     "connectionError": "Serveur injoignable. Vérifiez votre connexion.",
     "keyMismatch": "Cette carte de contact ne correspond pas à son identifiant — elle a peut-être été modifiée. Ne l'ajoute pas et demande directement à la personne.",
     "contactAdded": "Contact ajouté.",
+    "connectedOnceMutual": "Vous serez connectés dès que tu figureras aussi dans les contacts de l'autre personne.",
     "enterShortCode": "Saisir le code à 6 chiffres — reçu par SMS, téléphone ou messagerie",
     "checking": "Vérification…",
     "addContact": "Ajouter un contact",

@@ -4561,12 +4561,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // eingelesen → B speichert A direkt als mutual-Kontakt, ohne zweiten
         // Scan. Der eingelesene Code ist die wechselseitige Einwilligung.
         if (msg.type === 'sym_pairing' && typeof msg.payload === 'string') {
-          // FSK-Hardlock (4.9): Sym-Pairing an Kind-Konto wird verworfen.
-          // 5734: except from a person the guardian approved (or a guardian
-          // itself) — the approval stands, only the contact entry went; the
-          // pairing is that person's answer to the child's own request and
+          // FSK hard lock (4.9): a pairing never connects a locked child by
+          // itself — except with a person the guardian approved (or a guardian
+          // itself, 5734): the approval stands, only the contact entry went;
+          // the pairing is that person's answer to the child's own request and
           // still needs the evidence below. Without it a locked child that
           // lost an approved contact could never get it back.
+          // 7124: anyone else's goes to the guardians (`forGuardians` below).
           const p = decodePayload(msg.payload);
           // 4936bm: every exit of this branch is a „Zustellung" line — the
           // production build drops console.*, and P244 stayed red with no way
@@ -4574,13 +4575,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           const pairDiag = (ev: string, detail = '') =>
             logDiag('delivery', `pairing ${ev}`, `from=${shortId(p?.deviceId ?? '-')}${detail ? ' ' + detail : ''}`);
           if (!p || p.exp < Date.now()) { pairDiag('dropped', 'why=expired'); return; }
-          if (!lockedChildTakesPairingFrom(p.deviceId)) { pairDiag('dropped', 'why=locked-child'); return; }
+          const forGuardians = !lockedChildTakesPairingFrom(p.deviceId);
           if (isBlocked(p.deviceId)) { pairDiag('dropped', 'why=blocked'); return; }
           if (isNonceUsed(p.n)) { pairDiag('dropped', 'why=nonce-used'); return; }
           markNonceUsed(p.n);
           // 3328: is this person new to me? Asked NOW, before the awaits below —
           // resent copies arrive while the first is still being decrypted.
-          const noticeDue = claimContactAddedNotice(p.deviceId, furtherId);
+          const noticeDue = !forGuardians && claimContactAddedNotice(p.deviceId, furtherId);
 
           // 366x: Name + AL-ID des Absenders stecken im für mich verschlüsselten
           // `sealed`-Blob (Server sah nur Ciphertext, der Payload trägt keinen
@@ -4676,6 +4677,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 pairDiag('dropped', 'why=no-evidence-switch');
                 return;
               }
+              await showContactRequest(p, displayName, alId);
+              return;
+            }
+            // 7124: the sender redeemed this child's code. It was dropped here
+            // unsaid: the other side read „Kontakt wurde hinzugefügt", the
+            // guardian heard nothing. Now it is the contact request it amounts
+            // to — `showContactRequest` hands it to the guardians, whose yes
+            // connects both sides (4.31).
+            if (forGuardians) {
+              pairDiag('to guardians', `evidence=${evidence}`);
               await showContactRequest(p, displayName, alId);
               return;
             }

@@ -905,6 +905,7 @@
     "connectionError": "Poslužitelj nedostupan. Provjeri svoju vezu.",
     "keyMismatch": "Ova kontakt-kartica ne odgovara svom identifikatoru — možda je izmijenjena. Nemoj je dodati, nego izravno pitaj tu osobu.",
     "contactAdded": "Kontakt je dodan.",
+    "connectedOnceMutual": "Povezani ste čim i ti budeš u kontaktima druge osobe.",
     "enterShortCode": "Unesi 6-znamenkasti kod — primljen putem SMS-a, telefona ili messengera",
     "checking": "Provjera…",
     "addContact": "Dodaj kontakt",

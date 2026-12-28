@@ -25,9 +25,7 @@ import java.util.concurrent.Executors
  *
  * Every rule is the core's; the order is the web's:
  *
- *  * expired (`exp`), a locked child from someone neither approved (card 2
- *    `guardianLock` `isApproved`) nor its guardian ([GuardianFacts.myGuardian],
- *    5734), blocked (card 4 `blocked` `has`), the nonce spent (card 4
+ *  * expired (`exp`), blocked (card 4 `blocked` `has`), the nonce spent (card 4
  *    `contacts` `nonceUsed`, then `markNonce`) — dropped;
  *  * the key must certify the id (card 2 `sealKeys` `keyFits`, 454r);
  *  * the sealed part (366x) opened with this device's opening key (the seal
@@ -42,6 +40,10 @@ import java.util.concurrent.Executors
  *  * no evidence: a contact I hold stays as it is; a stranger becomes at most
  *    a contact request ([RequestReceive.show], 6473), and only when the
  *    server says one would have got through (`request_allowed`);
+ *  * evidence, but this is a locked child and the sender neither approved
+ *    (card 2 `guardianLock` `isApproved`) nor its guardian
+ *    ([GuardianFacts.myGuardian], 5734): nothing is saved, the guardians are
+ *    asked ([RequestReceive.show], 7124);
  *  * evidence: the open request and recommendation from them go (card 4
  *    `requests`/`shares` `remove`), the contact is saved and marked mutual
  *    with its 1:1 row ([RequestAnswer.takePairing], the anchor only when
@@ -91,7 +93,8 @@ class PairingReceive(
         val p = RequestReceive.decode(msg.getString("payload")) ?: return note("dropped", "-", "why=payload")
         val from = p.getString("deviceId")
         if (p.getDouble("exp") < now) return note("dropped", from, "why=expired")
-        if (!lockedChildTakes(from)) return note("dropped", from, "why=locked-child")
+        // 7124: decided here, acted on only once the key, the seal and the evidence are read.
+        val forGuardians = !lockedChildTakes(from)
         if (core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "has").put("id", from)) == true) return note("dropped", from, "why=blocked")
         val nonce = p.getString("n")
         if (core.ask(CARD_PEOPLE, "contacts", JSONObject().put("q", "nonceUsed").put("nonce", nonce)) == true) return note("dropped", from, "why=nonce-used")
@@ -129,6 +132,12 @@ class PairingReceive(
             return requests.show(p, p.optString("displayName"), ShortCodeRedeem.normalizeAlId(p.opt("al_id")), now)
         }
 
+        if (forGuardians) {
+            // 7124: they redeemed the child's code — to the guardians, as a contact request is.
+            note("to guardians", from, "evidence=$evidence")
+            return requests.show(p, p.optString("displayName"), ShortCodeRedeem.normalizeAlId(p.opt("al_id")), now)
+        }
+
         RequestReceive.learnSenderSeal(core, p)
         people("requests", JSONObject().put("op", "remove").put("id", from))
         people("shares", JSONObject().put("op", "remove").put("id", from))
@@ -163,7 +172,7 @@ class PairingReceive(
         newContact(names.requestKnown(from, displayName, alId))
     }
 
-    /** 5734 (`lockedChildTakesPairingFrom`): a locked child takes a pairing only from an approved person or a guardian. */
+    /** 5734 (`lockedChildTakesPairingFrom`): a locked child connects by a pairing only with an approved person or a guardian. */
     private fun lockedChildTakes(from: String): Boolean {
         if (!own.childLocked()) return true
         if (core.ask(CARD_ACCOUNT, "guardianLock", JSONObject().put("q", "isApproved").put("id", from)) == true) return true

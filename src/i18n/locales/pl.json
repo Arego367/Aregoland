@@ -905,6 +905,7 @@
     "connectionError": "Serwer nieosiągalny. Sprawdź połączenie.",
     "keyMismatch": "Ta wizytówka kontaktu nie pasuje do swojego identyfikatora — mogła zostać zmieniona. Nie dodawaj jej i zapytaj bezpośrednio tę osobę.",
     "contactAdded": "Kontakt dodany.",
+    "connectedOnceMutual": "Będziecie połączeni, gdy tylko ty też znajdziesz się w kontaktach drugiej osoby.",
     "enterShortCode": "Wprowadź 6-cyfrowy kod — otrzymany przez SMS, telefon lub komunikator",
     "checking": "Sprawdzanie…",
     "addContact": "Dodaj kontakt",

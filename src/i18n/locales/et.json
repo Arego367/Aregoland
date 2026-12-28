@@ -906,6 +906,7 @@
     "connectionError": "Server pole kättesaadav. Kontrolli oma ühendust.",
     "keyMismatch": "See kontaktkaart ei sobi oma tunnusega — seda on võib-olla muudetud. Palun ära lisa ja küsi otse selle inimese käest.",
     "contactAdded": "Kontakt lisatud.",
+    "connectedOnceMutual": "Olete ühendatud niipea, kui ka sina oled teise inimese kontaktides.",
     "enterShortCode": "Sisesta 6-kohaline kood — saadud SMS-i, telefoni või messengeri teel",
     "checking": "Kontrollimine…",
     "addContact": "Lisa kontakt",

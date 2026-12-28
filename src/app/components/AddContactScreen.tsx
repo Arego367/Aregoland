@@ -206,6 +206,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           {success.alId && <div className="text-xs text-fg-muted">{t('qrScreen.alIdClaimed')}</div>}
         </div>
         <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
+        <p className="text-sm text-fg-muted leading-relaxed">{t('addContact.connectedOnceMutual')}</p>
         {/* Ansage-Bereich steht vorher schon da (0.1.64): die Warnung kommt erst nach
             dem Handshake — sonst bliebe sie stumm. */}
         <LiveRegion tone="polite">

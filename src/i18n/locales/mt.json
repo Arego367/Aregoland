@@ -906,6 +906,7 @@
     "connectionError": "Is-server mhux aċċessibbli. Iċċekkja l-konnessjoni tiegħek.",
     "keyMismatch": "Din il-karta tal-kuntatt ma taqbilx mal-identifikatur tagħha — għandha mnejn inbidlet. Jekk jogħġbok la żżidhiex u staqsi lill-persuna direttament.",
     "contactAdded": "Il-kuntatt ġie miżjud.",
+    "connectedOnceMutual": "Tkunu konnessi hekk kif int ukoll tkun fil-kuntatti tal-persuna l-oħra.",
     "enterShortCode": "Daħħal kodiċi ta’ 6 ċifri — irċevut permezz ta’ SMS, telefon jew messenger",
     "checking": "Qed jiċċekkja…",
     "addContact": "Żid kuntatt",

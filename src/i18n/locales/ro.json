@@ -955,6 +955,7 @@
     "connectionError": "Server indisponibil. Verifică conexiunea.",
     "keyMismatch": "Această carte de contact nu se potrivește cu identificatorul ei — este posibil să fi fost modificată. Te rugăm să nu o adaugi și să întrebi direct persoana.",
     "contactAdded": "Contact adăugat.",
+    "connectedOnceMutual": "Sunteți conectați imediat ce apari și tu în contactele celeilalte persoane.",
     "enterShortCode": "Introdu codul de 6 cifre — primit prin SMS, telefon sau messenger",
     "checking": "Se verifică…",
     "addContact": "Adaugă contact",

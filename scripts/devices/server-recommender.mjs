@@ -311,7 +311,7 @@ async function main() {
       if (await plus.getAttribute('aria-expanded', { timeout: 15_000 }).catch(() => null) === 'false') await plus.click({ timeout: 15_000 });
       await page.getByRole('textbox').first().fill(code);
       await page.getByRole('button', { name: 'Kontakt hinzufügen' }).last().click({ timeout: 30_000 });
-      const added = page.getByText('Kontakt wurde hinzugefügt.').first();
+      const added = page.getByText('In deinen Kontakten gespeichert').first();
       const refused = page.getByText(/Dieser Code ist abgelaufen\.|Dieser Code wurde bereits verwendet\.|Code nicht gefunden oder bereits abgelaufen\./).first();
       const end = Date.now() + 60_000;
       while (Date.now() < end) {
@@ -319,7 +319,7 @@ async function main() {
         if (await refused.isVisible().catch(() => false)) return fail(page, `the code was refused: „${await refused.textContent()}"`);
         await page.waitForTimeout(1000);
       }
-      if (!(await added.isVisible().catch(() => false))) return fail(page, 'no „Kontakt wurde hinzugefügt." within 60 s');
+      if (!(await added.isVisible().catch(() => false))) return fail(page, 'no „In deinen Kontakten gespeichert" within 60 s');
       say(`  code ${code} redeemed`);
       // B's row comes once the pairing stands on this side.
       const until = Date.now() + waitS * 1000;

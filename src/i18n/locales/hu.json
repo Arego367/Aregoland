@@ -906,6 +906,7 @@
     "connectionError": "Szerver nem elérhető. Ellenőrizd a kapcsolatodat.",
     "keyMismatch": "Ez a névjegykártya nem illik az azonosítójához — elképzelhető, hogy módosították. Kérjük, ne add hozzá, és kérdezd meg közvetlenül a személyt.",
     "contactAdded": "Névjegy hozzáadva.",
+    "connectedOnceMutual": "Akkor lesztek összekapcsolva, amint te is szerepelsz a másik személy névjegyei között.",
     "enterShortCode": "Add meg a 6 jegyű kódot — SMS-ben, telefonon vagy üzenetküldőn keresztül kapott",
     "checking": "Ellenőrzés…",
     "addContact": "Névjegy hozzáadása",

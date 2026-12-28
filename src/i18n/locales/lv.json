@@ -905,6 +905,7 @@
     "connectionError": "Serveris nav sasniedzams. Pārbaudi savienojumu.",
     "keyMismatch": "Šī kontaktkarte neatbilst tās identifikatoram — iespējams, tā ir mainīta. Lūdzu, nepievieno to un pajautā personai tieši.",
     "contactAdded": "Kontakts pievienots.",
+    "connectedOnceMutual": "Jūs būsiet savienoti, tiklīdz arī tu būsi otras personas kontaktos.",
     "enterShortCode": "Ievadi 6 ciparu kodu — saņemtu ar SMS, tālruni vai ziņotāju",
     "checking": "Pārbauda…",
     "addContact": "Pievienot kontaktu",

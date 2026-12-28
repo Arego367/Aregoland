@@ -906,6 +906,7 @@
     "connectionError": "Servidor inalcanzable. Comprueba tu conexión.",
     "keyMismatch": "Esta tarjeta de contacto no coincide con su identificador; puede que la hayan modificado. No la añadas y pregunta directamente a la persona.",
     "contactAdded": "Contacto añadido.",
+    "connectedOnceMutual": "Estaréis conectados en cuanto tú también estés en los contactos de la otra persona.",
     "enterShortCode": "Introduce el código de 6 dígitos — recibido por SMS, teléfono o mensajería",
     "checking": "Comprobando…",
     "addContact": "Añadir contacto",

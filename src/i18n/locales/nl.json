@@ -905,6 +905,7 @@
     "connectionError": "Server onbereikbaar. Controleer je verbinding.",
     "keyMismatch": "Deze contactkaart komt niet overeen met de bijbehorende ID — hij is mogelijk gewijzigd. Voeg hem niet toe en vraag het direct aan de persoon.",
     "contactAdded": "Contact toegevoegd.",
+    "connectedOnceMutual": "Jullie zijn verbonden zodra jij ook bij de contacten van de ander staat.",
     "enterShortCode": "Voer de 6-cijferige code in — ontvangen via SMS, telefoon of messenger",
     "checking": "Controleren…",
     "addContact": "Contact toevoegen",

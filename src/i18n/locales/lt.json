@@ -905,6 +905,7 @@
     "connectionError": "Serveris nepasiekiamas. Patikrinkite ryšį.",
     "keyMismatch": "Ši kontaktinė kortelė neatitinka savo identifikatoriaus — galbūt ji buvo pakeista. Prašome nepridėti ir tiesiogiai paklausti šio asmens.",
     "contactAdded": "Kontaktas pridėtas.",
+    "connectedOnceMutual": "Būsite susieti, kai tik ir tu būsi kito žmogaus kontaktuose.",
     "enterShortCode": "Įveskite 6 skaitmenų kodą — gautą per SMS, telefoną ar mesendžerį",
     "checking": "Tikrinama…",
     "addContact": "Pridėti kontaktą",

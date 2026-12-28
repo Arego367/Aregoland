@@ -412,6 +412,7 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verifySealCert } from '@/app/lib/device-seal-key';
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
+import { CHILD_CODE_SCENARIO, CHILD_CODE_STEP_WAIT_MS } from '@/app/lib/testmode/child-code-partner';
 import { GUARDIAN_RELAY_ACK_WAIT_MS, GUARDIAN_RELAY_SCENARIO } from '@/app/lib/testmode/guardian-relay-partner';
 import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, deleteForBothWith, sendText, sendTextWithId, testFileName, testDocumentName, testText, waitFor, waitForPartner, waitForReceipt } from '@/app/lib/testmode/peer';
 import { PICTURE_GONE_SCENARIO, pictureGoneNonce } from '@/app/lib/testmode/media-gone-partner';
@@ -13404,8 +13405,9 @@ const peopleList = scenarioOf({
       if (isInPersonContactOnly() !== level < 16) throw new Error(`at level ${level} the short code is ${isInPersonContactOnly() ? 'off' : 'on'}`);
       if (isChildLocked() && level !== 0 && level !== 6) throw new Error(`adding a contact is locked at level ${level}`);
     });
-    // 5734 (card 4.9): a pairing reaches a locked child only from its guardian
-    // or a person the guardian approved; anyone else's is dropped. Not locked:
+    // 5734 (card 4.9): a pairing connects a locked child only with its guardian
+    // or a person the guardian approved; anyone else's goes to the guardians
+    // (7124, `family.child-code`). Not locked:
     // everyone's pairing goes on to the evidence check.
     await ctx.step('pairing', async () => {
       const locked = isChildLocked();
@@ -26258,6 +26260,39 @@ const familyGuardianRelay = scenarioOf({
 });
 
 /**
+ * 7124 (cards 4.9, 4.17): somebody redeems the code a child below 12 shows
+ * (child-code-partner.ts). `linked` — skript-kind is this device's child below
+ * 12 (the role kind stands at 12, where contacts are its own); `redeem` — a
+ * made-up adult's pairing with the proof of the child's code goes to it over
+ * the real server; `asked` — the request stands at this guardian device;
+ * `kept` — the child has no contact of that person. The card is declined at
+ * the end.
+ *
+ * Never in the round (`onOrder`) — the child's page must be online
+ * (`server-child.mjs hold`), then the tester starts it on elternteil:
+ *   kz-host action app dev-testauftrag elternteil family.child-code
+ */
+const familyChildCode = scenarioOf({
+  id: CHILD_CODE_SCENARIO,
+  onOrder: true,
+  timeoutMs: 3 * CHILD_CODE_STEP_WAIT_MS + 3 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    await whenCards();
+    const child = await ctx.step('linked', linkedScriptChild);
+    const { childCodeRun } = await import('@/app/lib/testmode/child-code-partner');
+    const run = await childCodeRun(child, VIRTUAL_SERVER, ctx.signal);
+    try {
+      await ctx.step('redeem', () => run.redeem());
+      await ctx.step('asked', () => run.asked());
+      await ctx.step('kept', () => run.kept());
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 3964i (card 2 2.5.3a, 2.5.14; P152's child): the server child `skript-kind`
  * (scripts/devices/server-child.mjs) becomes elternteil's child below 12 —
  * the way a guardian and a child do it, with no hand on either device.
@@ -28900,6 +28935,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseCallQuestions,
   familyChildSetup,
   familyGuardianRelay,
+  familyChildCode,
   guardianDelivery,
   childCalendarInvite,
   housePageText,

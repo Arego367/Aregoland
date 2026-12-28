@@ -906,6 +906,7 @@
     "connectionError": "Server irraggiungibile. Verifica la tua connessione.",
     "keyMismatch": "Questa scheda contatto non corrisponde al suo identificativo — potrebbe essere stata modificata. Meglio non aggiungerla e chiedere direttamente alla persona.",
     "contactAdded": "Contatto aggiunto.",
+    "connectedOnceMutual": "Sarete collegati non appena anche tu sarai nei contatti dell'altra persona.",
     "enterShortCode": "Inserisci il codice a 6 cifre — ricevuto via SMS, telefono o messenger",
     "checking": "Verifica in corso…",
     "addContact": "Aggiungi contatto",

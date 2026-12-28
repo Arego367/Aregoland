@@ -906,6 +906,7 @@
     "connectionError": "Palvelinta ei tavoitettu. Tarkista yhteytesi.",
     "keyMismatch": "Tämä yhteystietokortti ei vastaa tunnistettaan — sitä on ehkä muutettu. Älä lisää sitä, vaan kysy henkilöltä suoraan.",
     "contactAdded": "Yhteystieto lisätty.",
+    "connectedOnceMutual": "Olette yhteydessä heti, kun sinäkin olet toisen henkilön yhteystiedoissa.",
     "enterShortCode": "Syötä 6-numeroinen koodi — saatu tekstiviestillä, puhelimella tai pikaviestimenä",
     "checking": "Tarkistetaan…",
     "addContact": "Lisää yhteystieto",

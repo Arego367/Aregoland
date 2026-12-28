@@ -464,6 +464,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.child-setup", "family", &["partner"], &["2.5", "2.5.3a", "2.5.14"], &["partner", "ticket", "request", "confirm", "level", "linked"], None),
     // 4014az: one report of skript-kind over the sealed child→guardian bridge (4.38), acknowledged by a guardian device; on order.
     row("family.guardian-relay", "family", &["partner"], &["4.38"], &["linked", "relay"], None),
+    // 7124: somebody redeems the code of a child below 12 — its guardian is asked, the child gets no contact (4.9, 4.17); on order.
+    row("family.child-code", "family", &["partner"], &["4.9", "4.17"], &["linked", "redeem", "asked", "kept"], None),
     // 7099: a braked release names the wait in the contact's row — real page, the server's answer made up (2.5.8, 4.26).
     row("family.release-brake", "family", &[], &["2.5.8", "4.26"], &["linked", "open", "braked"], None),
     // 4150c: card 2's guardian delivery on the core (2.10 core module, 2.5.20), asked only — nothing sent, no mark written.

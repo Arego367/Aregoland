@@ -74,7 +74,7 @@ import org.json.JSONObject
  *    main button „Kontakt hinzufügen" and the square cancel; the add is
  *    [ShortCodeRedeem.add] — the same mutual add as the typed code — and a
  *    refusal stands under the buttons in danger;
- *  * added: the web's accent card („Kontakt wurde hinzugefügt.", the name,
+ *  * added: the web's accent card („In deinen Kontakten gespeichert", the name,
  *    the amber line when the pairing did not go out, „Weiteren Code
  *    scannen");
  *  * a contact code the server refused: the warning card with its reason and
@@ -184,6 +184,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                 }
                 Text(label(R.string.addContact__contactAdded), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.accent, textAlign = TextAlign.Center)
                 Text(done.name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                Text(label(R.string.addContact__connectedOnceMutual), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
                 if (!done.sent) {
                     Row(
                         Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp))
