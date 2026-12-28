@@ -588,7 +588,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onNewBlock = { makingBlock = true }, onDepends = { depends = it }) { sw = it }
                 }
                 if (task != null && editing && r.of.holdsSubs) {
-                    TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })
+                    TaskSubsGroup(day, task.optString("id"), { subTitle }, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })
                 } else if (!editing && !(sw.listOn && sw.listId.isNotEmpty())) {
                     Small(label(R.string.day__editorSubtasksNeedSave))
                 }

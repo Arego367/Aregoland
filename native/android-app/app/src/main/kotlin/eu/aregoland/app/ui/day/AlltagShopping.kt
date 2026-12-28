@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.ShoppingLine
 import eu.aregoland.app.ui.ActionRow
@@ -62,6 +64,7 @@ import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.launch
 
 /*
  * The shopping list as a list under „Listen" (card 5 5.62, 4477zj; the web's
@@ -99,7 +102,7 @@ internal fun ShoppingBlock(card: ShoppingCard, acts: ShoppingActs) {
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.total == 0) Hint(label(R.string.shopping__empty))
             ShoppingLines(card, acts)
-            NewShoppingItem(card.total, acts.onAdd) { onOpen ->
+            NewShoppingItem(card.total, acts, onPage = false) { onOpen ->
                 TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) {
                     Glyph(R.drawable.ic_plus, contentDescription = null, size = 14.dp)
                     Text(" " + label(R.string.day__addItem))
@@ -139,7 +142,9 @@ internal fun ShoppingLines(card: ShoppingCard, acts: ShoppingActs) {
 
 /** The taps on the shopping list. */
 internal class ShoppingActs(
-    val onAdd: (name: String, store: String, amount: String) -> Unit,
+    val day: DayView,
+    /** False = refused: the form stays with what was typed (4477afc). */
+    val onAdd: suspend (name: String, store: String, amount: String) -> Boolean,
     val onBuy: (id: String, bought: Boolean) -> Unit,
     val onRemove: (id: String) -> Unit,
     /** The pencil: the list's page. */
@@ -213,9 +218,9 @@ private fun ShoppingRow(line: ShoppingLine, onBuy: () -> Unit, onRemove: () -> U
     }
 }
 
-/** A new line (`AddItemForm`) behind its [button]: what is missing, where to get it and how much of it; only the first is needed. */
+/** A new line (`AddItemForm`) behind its [button]: what is missing, where to get it and how much of it; only the first is needed. It closes once the line is stored. [onPage] = no card of the full storage stands above. */
 @Composable
-internal fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, amount: String) -> Unit, button: @Composable (onOpen: () -> Unit) -> Unit) {
+internal fun NewShoppingItem(above: Any, acts: ShoppingActs, onPage: Boolean, button: @Composable (onOpen: () -> Unit) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (!adding) {
         button { adding = true }
@@ -227,10 +232,21 @@ internal fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, am
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BackHandler { adding = false }
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(acts.day)
+    var writing by remember { mutableStateOf(false) }
     fun submit() {
-        if (name.isBlank()) return
-        onAdd(name, store, amount)
-        adding = false
+        if (name.isBlank() || writing) return
+        writing = true
+        refusal.clear()
+        scope.launch {
+            if (acts.onAdd(name, store, amount)) {
+                adding = false
+                return@launch
+            }
+            writing = false
+            refusal.tell(acts.day)
+        }
     }
     Column(Modifier.fillMaxWidth().keepInView(above).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ItemField(name, { name = it }, R.string.shopping__namePlaceholder, Modifier.fillMaxWidth().focusRequester(focus), ::submit)
@@ -238,9 +254,12 @@ internal fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, am
             ItemField(store, { store = it }, R.string.shopping__storePlaceholder, Modifier.weight(1f), ::submit)
             ItemField(amount, { amount = it }, R.string.shopping__amountPlaceholder, Modifier.width(112.dp), ::submit)
         }
-        ActionRow {
-            OutlinedButton(onClick = { adding = false }) { ButtonLabel(label(R.string.common__cancel)) }
-            Button(onClick = { submit() }, enabled = name.isNotBlank()) { ButtonLabel(label(R.string.shopping__addSubmit)) }
+        Column {
+            ActionRow {
+                OutlinedButton(onClick = { adding = false }) { ButtonLabel(label(R.string.common__cancel)) }
+                Button(onClick = { submit() }, enabled = name.isNotBlank()) { ButtonLabel(label(R.string.shopping__addSubmit)) }
+            }
+            RefusalLine(refusal, button = onPage)
         }
     }
 }

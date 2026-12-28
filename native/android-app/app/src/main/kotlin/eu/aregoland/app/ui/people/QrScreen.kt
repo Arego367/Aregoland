@@ -80,6 +80,7 @@ import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.qr.QrEncode
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -528,9 +529,9 @@ private fun ShortCodeCard(state: CodeState, left: Long, expired: Boolean, onRene
         }
         when (state) {
             CodeState.Loading -> CircularProgressIndicator(color = c.accent, modifier = Modifier.size(22.dp))
-            is CodeState.Failed -> Text(
+            is CodeState.Failed -> ErrorLine(
                 label(if (state.retryLater) R.string.addContact__serverRetryLater else R.string.addContact__serverUnreachable),
-                color = c.danger, fontSize = 14.sp, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
             )
             is CodeState.Ready -> CodeReadout(state.code.code, label(R.string.qrScreen__shortCodeBoxTitle), expired)
         }

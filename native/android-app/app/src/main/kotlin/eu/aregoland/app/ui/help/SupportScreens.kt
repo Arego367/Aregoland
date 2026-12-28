@@ -65,6 +65,7 @@ import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Status
 import eu.aregoland.app.help.SupportTickets.Ticket
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -462,12 +463,7 @@ private fun Refusal(reason: String) {
             else -> R.string.help__supportWindowUnavailable
         },
     )
-    Text(
-        text,
-        Modifier.refusalInView(reason).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive },
-        style = MaterialTheme.typography.bodySmall,
-        color = Aregoland.colors.danger,
-    )
+    ErrorLine(text, Modifier.refusalInView(reason).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive })
 }
 
 /** „Aus der Liste entfernen" asks twice (0.1.8, variant delete). */
@@ -573,7 +569,7 @@ internal fun NewRequestScreen(
             supportingText = {
                 if (tooLong || failure == "too-long") {
                     // Typed too long says itself at the cursor; the server's own refusal answers the press.
-                    Text(label(R.string.help__supportWindowTooLong, max), Modifier.refusalInView(failure.takeIf { it == "too-long" }).semantics { liveRegion = LiveRegionMode.Assertive })
+                    ErrorLine(label(R.string.help__supportWindowTooLong, max), Modifier.refusalInView(failure.takeIf { it == "too-long" }).semantics { liveRegion = LiveRegionMode.Assertive })
                 } else {
                     Text(label(R.string.help__newRequestHint, trimmed.length, max))
                 }
@@ -683,7 +679,7 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
             },
             label = { Text(label(R.string.help__followupField)) },
             supportingText = if (tooLong) {
-                { Text(label(R.string.help__supportWindowTooLong, max), Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+                { ErrorLine(label(R.string.help__supportWindowTooLong, max), Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
             } else {
                 null
             },
@@ -730,10 +726,5 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
 
 @Composable
 private fun RefusalLine(text: String) {
-    Text(
-        text,
-        Modifier.refusalInView(text).semantics { liveRegion = LiveRegionMode.Assertive },
-        style = MaterialTheme.typography.bodySmall,
-        color = Aregoland.colors.danger,
-    )
+    ErrorLine(text, Modifier.refusalInView(text).semantics { liveRegion = LiveRegionMode.Assertive })
 }

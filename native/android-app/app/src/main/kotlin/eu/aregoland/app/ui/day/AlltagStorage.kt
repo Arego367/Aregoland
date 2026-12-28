@@ -40,17 +40,15 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.gallery.Glyph
@@ -270,15 +268,16 @@ internal fun rememberRefusal(day: DayView): Refusal {
  * stands always, empty while nothing was refused, so the sentence is read out
  * when it comes. A full device brings the button „Speicher" along; beside the
  * sentence, at a large font below it, where both need the whole width. After a
- * press it brings itself into view.
+ * press it brings itself into view. Without [button] where the card of the
+ * full storage stands above ([StorageNotice]): under a field of the tab.
  */
 @Composable
-internal fun RefusalLine(refusal: Refusal, modifier: Modifier = Modifier) {
+internal fun RefusalLine(refusal: Refusal, modifier: Modifier = Modifier, button: Boolean = true) {
     val reason = refusal.reason
-    val full = reason == DayView.STORAGE_FULL
+    val full = button && reason == DayView.STORAGE_FULL
     val sentence: @Composable (Modifier) -> Unit = { place ->
         Box(place.semantics { liveRegion = LiveRegionMode.Assertive }) {
-            if (reason != null) RefusalText(
+            if (reason != null) ErrorLine(
                 label(
                     when (reason) {
                         Refusal.NOT_THE_STORAGE -> R.string.common__didNotWork
@@ -300,23 +299,5 @@ internal fun RefusalLine(refusal: Refusal, modifier: Modifier = Modifier) {
             sentence(Modifier.weight(1f))
             if (full) StorageButton()
         }
-    }
-}
-
-@Composable
-private fun RefusalText(sentence: String) {
-    val danger = Aregoland.colors.danger
-    val kind = label(R.string.common__noticeKindError)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LineGlyph(R.drawable.ic_circle_alert, 14.sp, MaterialTheme.typography.bodySmall)
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kind) }
-                append(" ")
-                append(sentence)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = danger,
-        )
     }
 }

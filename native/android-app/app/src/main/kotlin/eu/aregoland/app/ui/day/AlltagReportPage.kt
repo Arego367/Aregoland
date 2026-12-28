@@ -67,10 +67,11 @@ import kotlinx.coroutines.withContext
  * „Erledigung melden" (card 5 5.60, `TaskApprovalReportDialog`; a page
  * natively, 4477rc): a member's done on a task its creator confirms, with a
  * photo as proof if they like. A picked photo is stored at once, as on the
- * task page, and deleted again when no report took it.
+ * task page, and deleted again when no report took it. A refused report leaves the page
+ * open with its photo (4477afc).
  */
 @Composable
-internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun AlltagReportPage(day: DayView, id: String, onSend: suspend (TaskPhoto?) -> Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -83,6 +84,7 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
     var photos by rememberSaveable(stateSaver = TaskPhotosSaver) { mutableStateOf(emptyList<TaskPhoto>()) }
     var making by remember { mutableStateOf<Job?>(null) }
     var leaving by remember { mutableStateOf(false) }
+    val refusal = rememberRefusal(day)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null && making == null && !leaving) {
             making = scope.launch {
@@ -110,6 +112,17 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
         }
     }
 
+    fun report() {
+        if (leaving) return
+        leaving = true
+        refusal.clear()
+        scope.launch {
+            if (onSend(photos.firstOrNull())) return@launch onBack()
+            leaving = false
+            refusal.tell(day)
+        }
+    }
+
     BackHandler { leave() }
     Scaffold(
         topBar = {
@@ -125,16 +138,12 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
         },
         bottomBar = {
             PageBar {
-                Button(
-                    onClick = {
-                        if (!leaving) {
-                            leaving = true
-                            onSend(photos.firstOrNull())
-                        }
-                    },
-                    enabled = of != null && making == null,
-                    modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
-                ) { ButtonLabel(label(R.string.day__approvalReportSubmit)) }
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    Button(onClick = ::report, enabled = of != null && making == null, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        ButtonLabel(label(R.string.day__approvalReportSubmit))
+                    }
+                    RefusalLine(refusal)
+                }
             }
         },
         containerColor = MaterialTheme.colorScheme.background,

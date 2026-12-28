@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.ReportsLock
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -135,11 +136,9 @@ internal fun MoreRequestsGate(lock: ReportsLock, onOpen: () -> Unit, onCancel: (
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (wrong) {
-                    Text(
+                    ErrorLine(
                         label(R.string.help__moreRequestsPinWrong),
                         Modifier.refusalInView(wrong).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.danger,
                     )
                 }
                 Button(onClick = { submit() }, enabled = !busy && pin.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

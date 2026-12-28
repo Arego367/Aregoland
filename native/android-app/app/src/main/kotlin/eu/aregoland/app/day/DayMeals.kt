@@ -57,9 +57,9 @@ class DayMeals internal constructor(private val core: AppCore, private val day: 
     }
 
     /** A meal on [date]: while Alltag uses Kochen, the name of a recipe links that recipe and takes its spelling. */
-    fun add(date: String, name: String, block: String?, cooking: Boolean) {
+    fun add(date: String, name: String, block: String?, cooking: Boolean): Boolean {
         val said = name.trim()
-        if (said.isEmpty()) return
+        if (said.isEmpty()) return false
         val recipe = if (cooking) recipe(said) else null
         val entries = JSONArray()
             .put(entry("date", date))
@@ -68,8 +68,9 @@ class DayMeals internal constructor(private val core: AppCore, private val day: 
             .put(entry("timeBlockId", block?.takeIf { it.isNotEmpty() }))
         val done = act(JSONObject().put("op", "add").put("entries", entries).put("id", UUID.randomUUID().toString()))
         // Only what lies here goes to the own devices (1409e).
-        if (done?.optBoolean("ok") != true) return
+        if (done?.optBoolean("ok") != true) return false
         (done.member("record") as? String)?.let { store.noteChanged(POT, JSONObject(it)) }
+        return true
     }
 
     /** „Aus dem Plan nehmen". */

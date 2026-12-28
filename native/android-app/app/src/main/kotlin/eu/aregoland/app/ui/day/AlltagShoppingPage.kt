@@ -107,7 +107,7 @@ internal fun AlltagShoppingPage(day: DayView, tick: () -> Int, acts: ShoppingAct
                 HouseholdPart(p.others, p.addable, household)
                 if (p.card.total == 0) EmptyList() else ShoppingLines(p.card, acts)
                 Small(label(R.string.shopping__hint))
-                NewShoppingItem(p.card.total, acts.onAdd) { onOpen -> AddRow(label(R.string.shopping__addItem), onOpen) }
+                NewShoppingItem(p.card.total, acts, onPage = true) { onOpen -> AddRow(label(R.string.shopping__addItem), onOpen) }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (p.bought) {
                         OutlinedButton(onClick = household.onTidy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label(R.string.shopping__clearBought)) }

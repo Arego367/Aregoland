@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ListChat
 import eu.aregoland.app.day.ListComment
 import eu.aregoland.app.ui.gallery.Glyph
@@ -54,6 +56,7 @@ import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.people.clockText
 import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.launch
 
 /*
  * The small chat at the foot of a shared list (card 5 5.51, the web's
@@ -102,7 +105,7 @@ internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
             )
         }
         chat.last.forEach { key(it.id) { CommentRow(it, lit = it.id == acts.lit) } }
-        CommentField(chat.last.map { it.id }) { text, onLost -> acts.onComment(list, text, onLost) }
+        CommentField(acts.day, chat.last.map { it.id }) { text -> acts.onComment(list, text) }
     }
 }
 
@@ -136,37 +139,43 @@ private fun CommentRow(c: ListComment, lit: Boolean) {
     }
 }
 
-/** The field empties at once; what could not be stored comes back into it. */
+/** The field empties at once; what could not be stored comes back into it, and the line below says why. */
 @Composable
-private fun CommentField(above: List<String>, onSend: (String, onLost: () -> Unit) -> Unit) {
+private fun CommentField(day: DayView, above: List<String>, onSend: suspend (String) -> Boolean) {
     val colors = Aregoland.colors
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(day)
     var draft by rememberSaveable { mutableStateOf("") }
     fun submit() {
         val said = draft.trim()
         if (said.isEmpty()) return
         draft = ""
-        onSend(said) { if (draft.isEmpty()) draft = said }
+        refusal.clear()
+        scope.launch {
+            if (onSend(said)) return@launch
+            if (draft.isEmpty()) draft = said
+            refusal.tell(day)
+        }
     }
     val name = label(R.string.day__miniChatPlaceholder)
-    Row(
-        Modifier.fillMaxWidth().keepInView(above).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            placeholder = { Text(name) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            modifier = Modifier.weight(1f).semantics { contentDescription = name },
-        )
-        FilledIconButton(
-            onClick = { submit() },
-            enabled = draft.isNotBlank(),
-            modifier = Modifier.size(48.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = colors.accentFg),
-        ) { Glyph(R.drawable.ic_send, label(R.string.day__miniChatSend), modifier = Modifier.mirrorInRtl(), size = 16.dp) }
+    Column(Modifier.fillMaxWidth().keepInView(above).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { Text(name) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submit() }),
+                modifier = Modifier.weight(1f).semantics { contentDescription = name },
+            )
+            FilledIconButton(
+                onClick = { submit() },
+                enabled = draft.isNotBlank(),
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = colors.accentFg),
+            ) { Glyph(R.drawable.ic_send, label(R.string.day__miniChatSend), modifier = Modifier.mirrorInRtl(), size = 16.dp) }
+        }
+        RefusalLine(refusal, button = false)
     }
 }

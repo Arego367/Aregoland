@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.account.OwnLevel
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
@@ -172,7 +173,7 @@ internal fun LevelChoice(
         // The reason stands where it failed and stays (P14); the region is there before it (0.1.64).
         Column(Modifier.refusalInView(errorCode, standing = true).semantics { liveRegion = LiveRegionMode.Assertive }) {
             errorCode?.let {
-                Text(LegalPages.text(context, OwnLevel.reasonKey(it)), style = MaterialTheme.typography.bodyMedium, color = c.danger)
+                ErrorLine(LegalPages.text(context, OwnLevel.reasonKey(it)))
             }
         }
         Button(

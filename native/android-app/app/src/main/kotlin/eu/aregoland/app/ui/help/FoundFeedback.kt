@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.refusalInView
@@ -98,7 +99,7 @@ internal fun FoundFeedback(tickets: SupportTickets, chapter: String?, query: Str
                     }
                     Text(label(goes), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     if (state == Found.FAILED) {
-                        Text(label(R.string.help__foundFailed), Modifier.refusalInView(state).padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                        ErrorLine(label(R.string.help__foundFailed), Modifier.refusalInView(state).padding(top = 4.dp))
                     }
                 }
             }

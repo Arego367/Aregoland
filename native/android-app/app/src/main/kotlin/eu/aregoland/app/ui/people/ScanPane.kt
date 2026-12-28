@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
@@ -252,7 +253,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                 }
             }
             Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
-                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
+                error?.let { ErrorLine(it) }
             }
         }
     }

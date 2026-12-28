@@ -56,6 +56,7 @@ import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -395,11 +396,10 @@ private fun RequestsSwitchRows(requests: RequestPolicy, enabled: Boolean) {
 
 @Composable
 private fun RequestsSwitchRow(text: String, on: Boolean, enabled: Boolean, failed: Boolean, onChange: (Boolean) -> Unit) {
-    val c = Aregoland.colors
     ListItem(
         headlineContent = { Text(text) },
         supportingContent = if (failed) {
-            { Text(label(R.string.settings__contactRequestPolicySyncFailed), color = c.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.refusalInView(failed).semantics { liveRegion = LiveRegionMode.Polite }) }
+            { ErrorLine(label(R.string.settings__contactRequestPolicySyncFailed), Modifier.refusalInView(failed).semantics { liveRegion = LiveRegionMode.Polite }) }
         } else null,
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

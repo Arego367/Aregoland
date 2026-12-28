@@ -148,7 +148,7 @@ internal fun DayTab(
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
                 // Its field starts empty on another day.
                 if (card.key == CARD_MEALS && read.meals != null) {
-                    key(read.date) { MealsCard(read.meals, open, { onFold(card.key, !open) }, acts.onAddMeal, acts.onRemoveMeal) }
+                    key(read.date) { MealsCard(acts.day, read.meals, open, { onFold(card.key, !open) }, acts.onAddMeal, acts.onRemoveMeal) }
                 }
                 if (card.key == CARD_CHILDREN && read.houses.children.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

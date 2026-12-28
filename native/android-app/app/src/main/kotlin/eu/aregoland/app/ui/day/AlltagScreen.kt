@@ -85,6 +85,7 @@ import eu.aregoland.app.day.DaySearchFound
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
+import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.day.WithdrawnEvent
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
@@ -103,6 +104,7 @@ import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -277,6 +279,14 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             }
         }
     }
+    // 4477afc: a typed text. Answers as soon as it is stored or refused; the line it was typed in may be gone by then, the write goes on.
+    val keep: suspend (() -> Boolean) -> Boolean = { change ->
+        val stored = CompletableDeferred<Boolean>()
+        write("", false) {
+            stored.complete(runCatching(change).getOrDefault(false))
+        }
+        stored.await()
+    }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
     // 4477acm: an occurrence of a series moved in Woche, waiting for its scope.
@@ -355,7 +365,14 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     if (planAt != null) {
         AlltagWeekPlanPage(
             day, planAt, paint,
-            onAdd = { title, date, block, done -> write(ADDING_TASK, false) { day.weekPlan.add(title, date, block)?.let(done) } },
+            onAdd = { title, date, block ->
+                var made: WeekPlanTask? = null
+                keep {
+                    made = day.weekPlan.add(title, date, block)
+                    made != null
+                }
+                made
+            },
             onCooking = { write(PLACING_COOKING, true) { day.weekPlan.useCooking() } },
             tick = { tick },
             onBack = { weekPlanAt = null },
@@ -364,7 +381,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         return
     }
     val shoppingActs = ShoppingActs(
-        onAdd = { name, store, amount -> write(ADDING_ITEM, false) { day.shopping.add(name, store, amount) } },
+        day = day,
+        onAdd = { name, store, amount ->
+            keep { day.shopping.add(name, store, amount) }
+        },
         onBuy = { id, bought -> write(id, true) { day.shopping.buy(id, bought) } },
         onRemove = { id -> write(id, true) { day.shopping.remove(id) } },
         onPage = { shoppingOpen = true },
@@ -483,8 +503,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         AlltagReportPage(
             day, told,
             onSend = { photo ->
-                reporting = null
-                write(told, false) { day.tasks.report(told, photo) }
+                keep {
+                    day.tasks.report(told, photo)
+                    true
+                }
             },
             onBack = { reporting = null },
             onMenu = onMenu,
@@ -497,8 +519,12 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         AlltagCheckPage(
             day, id, member,
             onDecide = { approved, why ->
-                checking = null
-                write(id, false) { day.tasks.decide(id, member, approved, why) }
+                keep {
+                    // The reason goes into the member's chat after the answer: with no room for both, neither is written.
+                    val room = why.isBlank() || day.storageRefusal() == null
+                    if (room) day.tasks.decide(id, member, approved, why)
+                    room
+                }
             },
             onBack = { checking = null },
             onMenu = onMenu,
@@ -727,6 +753,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     write(WEEK_HANDLED, true) { day.weekPlan.handled(at) }
                 },
                 acts = TaskActs(
+                    day = day,
                     finished = justFinished,
                     onTick = { id -> write(id, true) { if (day.tasks.tick(id)) reporting = id } },
                     onDone = { mark ->
@@ -750,8 +777,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onOpen = { id -> taskAt = TaskStart(id) },
                     // A new task is due on the shown day, today without a date (as on the web).
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
-                    onAddEntry = { list, title -> write(list, false) { day.lists.addEntry(list, title) } },
-                    onComment = { list, text, onLost -> write(list, false) { if (!runCatching { day.listChats.comment(list, text) }.getOrDefault(false)) onLost() } },
+                    onAddEntry = { list, title -> keep { day.lists.addEntry(list, title) != null } },
+                    onComment = { list, text -> keep { day.listChats.comment(list, text) } },
                     lit = lit,
                     onChat = onChat,
                     onList = { id -> listAt = ListStart(id) },
@@ -763,7 +790,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                         // The day it was typed for: the write may wait for another one while the person goes on.
                         val date = shownDay
                         val cooking = dayRead?.layout?.cooking == true
-                        write(ADDING_MEAL, false) { day.meals.add(date, name, block, cooking) }
+                        keep { day.meals.add(date, name, block, cooking) }
                     },
                     onRemoveMeal = { id -> write(id, true) { day.meals.remove(id) } },
                     shopping = shoppingActs,
@@ -799,19 +826,12 @@ private const val LIT_MS = 1_800L
 private const val SEARCH_FROM = "from"
 private const val SEARCH_TO = "to"
 
-/** Under what a new meal is written (`write`): it has no id yet. */
-private const val ADDING_MEAL = "meal"
-
-/** The same for a new line of the shopping list. */
-private const val ADDING_ITEM = "item"
-
-/** The same for „Einkaufsliste anlegen" and „Aus Listen nehmen", and for „Erledigtes aufräumen". */
+/** Under what is written (`write`) what has no id: „Einkaufsliste anlegen" and „Aus Listen nehmen", „Erledigtes aufräumen". */
 private const val PLACING_SHOPPING = "shopping"
 private const val TIDYING = "tidy"
 
 /** The same for „Woche planen" (4477zl). */
 private const val WEEK_HANDLED = "weekPlan"
-private const val ADDING_TASK = "weekTask"
 private const val PLACING_COOKING = "cooking"
 
 /** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */

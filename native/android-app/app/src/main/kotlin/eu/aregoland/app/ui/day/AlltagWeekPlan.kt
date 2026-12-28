@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +77,7 @@ import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -122,8 +124,8 @@ internal fun AlltagWeekPlanPage(
     /** Any day of the week planned. */
     at: String,
     paint: DayPaint,
-    /** Stores a task and gives it back when it lies there. */
-    onAdd: (title: String, date: String, block: String, done: (WeekPlanTask) -> Unit) -> Unit,
+    /** Stores a task and gives it back when it lies there; null = refused, its title stays (4477afc). */
+    onAdd: suspend (title: String, date: String, block: String) -> WeekPlanTask?,
     onCooking: () -> Unit,
     tick: () -> Int,
     onBack: () -> Unit,
@@ -137,6 +139,8 @@ internal fun AlltagWeekPlanPage(
     var title by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf("") }
     var block by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(day)
     BackHandler { onBack() }
     Scaffold(
         topBar = {
@@ -194,24 +198,37 @@ internal fun AlltagWeekPlanPage(
                         val said = title.trim()
                         if (said.isEmpty()) return
                         // A block deleted meanwhile is no longer one.
-                        onAdd(said, date, block.takeIf { b -> p.blocks.any { it.first == b } }.orEmpty()) { made = listOf(it) + made }
+                        val at = block.takeIf { b -> p.blocks.any { it.first == b } }.orEmpty()
                         title = ""
+                        refusal.clear()
+                        scope.launch {
+                            val task = onAdd(said, date, at)
+                            if (task != null) {
+                                made = listOf(task) + made
+                                return@launch
+                            }
+                            if (title.isEmpty()) title = said
+                            refusal.tell(day)
+                        }
                     }
                     val hint = label(R.string.day__weekPlanTaskPlaceholder)
                     val add = label(R.string.day__weekPlanTaskAdd)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = title,
-                            onValueChange = { title = it },
-                            placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
-                            modifier = Modifier.weight(1f).semantics { contentDescription = hint },
-                        )
-                        FilledIconButton(onClick = { submit() }, enabled = title.isNotBlank(), modifier = Modifier.size(48.dp).semantics { contentDescription = add }) {
-                            Glyph(R.drawable.ic_plus, null, size = 18.dp)
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = title,
+                                onValueChange = { title = it },
+                                placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { submit() }),
+                                modifier = Modifier.weight(1f).semantics { contentDescription = hint },
+                            )
+                            FilledIconButton(onClick = { submit() }, enabled = title.isNotBlank(), modifier = Modifier.size(48.dp).semantics { contentDescription = add }) {
+                                Glyph(R.drawable.ic_plus, null, size = 18.dp)
+                            }
                         }
+                        RefusalLine(refusal)
                     }
                     val names = stringArrayResource(R.array.calendar__weekdaysShort)
                     val days = listOf("" to label(R.string.day__weekPlanTaskDayNone)) + p.days.mapIndexed { i, d -> d to "${names.getOrElse(i) { "" }} ${d.takeLast(2).trimStart('0')}." }

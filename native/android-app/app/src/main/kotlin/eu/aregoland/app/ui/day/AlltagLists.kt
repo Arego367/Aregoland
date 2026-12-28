@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.HouseTaskRow
 import eu.aregoland.app.day.ListEntry
@@ -77,6 +79,7 @@ import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.launch
 
 /*
  * The card „Listen" of „Tag" (card 5 5.37, 5.50; cover 4477rl): each list under the other with its name, „X offen · Y insgesamt", its
@@ -195,7 +198,7 @@ private fun ListBlock(
             }
             houseTasks.forEach { key(it.key) { HouseTaskCard(it, null, paint) } }
             withdrawn.forEach { key("withdrawn:${it.id}") { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
-            if (list.adds) NewEntry(list.entries.map { it.id to it.subs.size }) { title -> acts.onAddEntry(list.id, title) }
+            if (list.adds) NewEntry(acts.day, list.entries.map { it.id to it.subs.size }) { title -> acts.onAddEntry(list.id, title) }
         }
         if (list.blocked.isNotEmpty()) {
             val fold = "$CARD_LISTS.${list.id}.blocked"
@@ -215,9 +218,13 @@ private fun EntrySign(e: ListEntry, acts: TaskActs) {
     if (e.sending?.failed == true) Box(Modifier.padding(start = 56.dp, end = 8.dp)) { NotDeliveredLine(e.sending, e.title, acts.onResend) }
 }
 
-/** „+ Eintrag": a tap turns it into a field; „Fertig" or leaving the field adds what was typed, an empty one adds nothing. */
+/**
+ * „+ Eintrag": a tap turns it into a field; „Fertig" or leaving the field adds
+ * what was typed, an empty one adds nothing. It closes once the entry is
+ * stored; a refused one stays with its text, and the line below says why.
+ */
 @Composable
-private fun NewEntry(above: Any, onAdd: (String) -> Unit) {
+private fun NewEntry(day: DayView, above: Any, onAdd: suspend (String) -> Boolean) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     if (!adding) {
@@ -230,31 +237,43 @@ private fun NewEntry(above: Any, onAdd: (String) -> Unit) {
     val focus = remember { FocusRequester() }
     var had by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(day)
+    var writing by remember { mutableStateOf(false) }
+    fun close() {
+        draft = ""
+        adding = false
+    }
     fun submit() {
-        val said = draft.trim()
-        draft = ""
-        adding = false
-        if (said.isNotEmpty()) onAdd(said)
+        if (writing) return
+        val said = draft.trim().ifEmpty { return close() }
+        writing = true
+        refusal.clear()
+        scope.launch {
+            if (onAdd(said)) return@launch close()
+            writing = false
+            refusal.tell(day)
+        }
     }
-    BackHandler {
-        draft = ""
-        adding = false
-    }
+    BackHandler { close() }
     val name = label(R.string.day__itemPlaceholder)
-    OutlinedTextField(
-        value = draft,
-        onValueChange = { draft = it },
-        placeholder = { Text(name) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().keepInView(above).padding(horizontal = 8.dp).focusRequester(focus)
-            .onFocusChanged {
-                if (had && !it.isFocused && adding) submit()
-                had = it.isFocused
-            }
-            .semantics { contentDescription = name },
-    )
+    Column(Modifier.fillMaxWidth().keepInView(above).padding(horizontal = 8.dp)) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            placeholder = { Text(name) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+                .onFocusChanged {
+                    if (had && !it.isFocused && adding) submit()
+                    had = it.isFocused
+                }
+                .semantics { contentDescription = name },
+        )
+        RefusalLine(refusal, button = false)
+    }
 }
 
 /** `ItemRow`: the box as it stands, the title with its marks, put off until, and how far the others are. */

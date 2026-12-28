@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,8 +48,8 @@ import androidx.core.content.ContextCompat
 import eu.aregoland.app.R
 import eu.aregoland.app.qr.QrDecode
 import eu.aregoland.app.qr.QrDetect
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.gallery.label
-import eu.aregoland.app.ui.theme.Aregoland
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -87,7 +85,6 @@ fun CameraField(onText: (String) -> Unit, modifier: Modifier = Modifier) {
         if (!ok) failed = true
     }
     LaunchedEffect(Unit) { if (!allowed) ask.launch(Manifest.permission.CAMERA) }
-    val c = Aregoland.colors
     Box(
         modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp)).background(Color.Black),
         contentAlignment = Alignment.Center,
@@ -97,12 +94,7 @@ fun CameraField(onText: (String) -> Unit, modifier: Modifier = Modifier) {
         }
     }
     if (failed) {
-        Text(
-            label(R.string.qrScreen__noCamera),
-            Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-            style = MaterialTheme.typography.bodySmall,
-            color = c.danger,
-        )
+        ErrorLine(label(R.string.qrScreen__noCamera), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive })
     }
 }
 

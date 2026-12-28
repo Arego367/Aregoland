@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.people.ContactDetail
@@ -387,7 +388,7 @@ private fun ShareDialog(shown: ContactDetail.Shown, state: ShareState, onPick: (
                         for ((target, name) in shown.shareTargets) ShareRow(shown.name, target, name, state, onPick)
                     }
                     Box(Modifier.refusalInView(state.failed.takeIf { it }, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
-                        if (state.failed) Text(label(R.string.contactDetail__shareContactError), color = c.danger, style = MaterialTheme.typography.bodySmall)
+                        if (state.failed) ErrorLine(label(R.string.contactDetail__shareContactError))
                     }
                 }
             }

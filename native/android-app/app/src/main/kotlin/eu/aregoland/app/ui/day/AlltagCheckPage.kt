@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -65,11 +67,12 @@ import java.util.Date
  * natively, 4477wx): who reported it done and when, the photo as proof, then
  * „Bestätigen" or „Ablehnen" — the latter with a message for the member's chat
  * if they like. A photo not here yet leaves its place empty and is drawn when
- * it comes.
+ * it comes. The page closes once the answer is stored; a refused one leaves
+ * it open with what was typed (4477afc).
  */
 @Composable
 internal fun AlltagCheckPage(
-    day: DayView, id: String, member: String, onDecide: (approved: Boolean, why: String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit,
+    day: DayView, id: String, member: String, onDecide: suspend (approved: Boolean, why: String) -> Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit,
 ) {
     val colors = Aregoland.colors
     val locale = appFormatLocale()
@@ -81,7 +84,24 @@ internal fun AlltagCheckPage(
     }
     var declining by rememberSaveable { mutableStateOf(false) }
     var why by rememberSaveable { mutableStateOf("") }
-    BackHandler { if (declining) declining = false else onBack() }
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(day)
+    var writing by remember { mutableStateOf(false) }
+    fun decline(open: Boolean) {
+        declining = open
+        refusal.clear()
+    }
+    fun decide(approved: Boolean) {
+        if (writing) return
+        writing = true
+        refusal.clear()
+        scope.launch {
+            if (onDecide(approved, if (approved) "" else why)) return@launch onBack()
+            writing = false
+            refusal.tell(day)
+        }
+    }
+    BackHandler { if (declining) decline(false) else onBack() }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -96,28 +116,31 @@ internal fun AlltagCheckPage(
         },
         bottomBar = {
             PageBar {
-                ActionRow(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
-                    val tall = Modifier.heightIn(min = 48.dp)
-                    if (declining) {
-                        OutlinedButton(onClick = { declining = false }, modifier = tall) { ButtonLabel(label(R.string.day__editorCancel)) }
-                        Button(
-                            onClick = { onDecide(false, why) },
-                            enabled = of != null,
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
-                            modifier = tall,
-                        ) { ButtonLabel(label(R.string.day__approvalRejectSend)) }
-                    } else {
-                        OutlinedButton(
-                            onClick = { declining = true },
-                            enabled = of != null,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                            modifier = tall,
-                        ) { ButtonLabel(label(R.string.day__approvalReject)) }
-                        Button(onClick = { onDecide(true, "") }, enabled = of != null, modifier = tall) {
-                            Glyph(R.drawable.ic_check, null, size = 16.dp)
-                            ButtonLabel(label(R.string.day__approvalApprove), afterGlyph = 8.dp)
+                Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    ActionRow(Modifier.fillMaxWidth()) {
+                        val tall = Modifier.heightIn(min = 48.dp)
+                        if (declining) {
+                            OutlinedButton(onClick = { decline(false) }, modifier = tall) { ButtonLabel(label(R.string.day__editorCancel)) }
+                            Button(
+                                onClick = { decide(false) },
+                                enabled = of != null,
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
+                                modifier = tall,
+                            ) { ButtonLabel(label(R.string.day__approvalRejectSend)) }
+                        } else {
+                            OutlinedButton(
+                                onClick = { decline(true) },
+                                enabled = of != null,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                modifier = tall,
+                            ) { ButtonLabel(label(R.string.day__approvalReject)) }
+                            Button(onClick = { decide(true) }, enabled = of != null, modifier = tall) {
+                                Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                ButtonLabel(label(R.string.day__approvalApprove), afterGlyph = 8.dp)
+                            }
                         }
                     }
+                    RefusalLine(refusal)
                 }
             }
         },

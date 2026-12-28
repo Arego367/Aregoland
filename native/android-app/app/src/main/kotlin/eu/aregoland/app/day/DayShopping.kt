@@ -107,9 +107,10 @@ class DayShopping internal constructor(private val core: AppCore, private val na
     /** `resolveMemberName`. */
     private fun nameOf(id: String, me: String): String = names.names("memberKnown", JSONObject().put("id", id).put("me", me), id) as? String ?: unknownName
 
-    fun add(name: String, store: String, amount: String) {
+    fun add(name: String, store: String, amount: String): Boolean {
         val input = JSONObject().put("name", name).put("store", store).put("amount", amount)
-        list.act("shopAdd", JSONObject().put("input", input).put("newId", UUID.randomUUID().toString()))
+        // The core answers a refused write of this list without an error (`answers_refusal`): then no line comes back.
+        return list.act("shopAdd", JSONObject().put("input", input).put("newId", UUID.randomUUID().toString())) != null
     }
 
     /** My own „gekauft" at [id]. */

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.core.CoreHost
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -217,7 +218,7 @@ private fun ProblemCard(problem: StartProblem, onRetry: () -> Unit, onWipe: () -
                 ) { Text(stringResource(R.string.settings__accountEndedDelete)) }
                 if (wipeLeft) {
                     Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.settings__localWipeIncomplete), Modifier.refusalInView(wipeRefused), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                    ErrorLine(stringResource(R.string.settings__localWipeIncomplete), Modifier.refusalInView(wipeRefused))
                 }
             }
             Spacer(Modifier.size(20.dp))

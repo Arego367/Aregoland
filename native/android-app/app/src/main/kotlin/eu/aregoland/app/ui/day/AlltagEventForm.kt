@@ -63,6 +63,7 @@ import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -531,7 +532,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         }
                     }
                     span?.let { s -> spanSentence(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) } }
-                    if (endDateInvalid) Text(label(R.string.calendar__endDateBeforeStart), if (stopsAt == "end") Modifier.refusalInView(stopped) else Modifier, style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                    if (endDateInvalid) ErrorLine(label(R.string.calendar__endDateBeforeStart), if (stopsAt == "end") Modifier.refusalInView(stopped) else Modifier)
                     HorizontalDivider(color = colors.line)
                     val locked = r.lockedRule
                     if (locked != null) {
@@ -724,7 +725,7 @@ internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, on
         singleLine = true,
         enabled = enabled,
         isError = error != null,
-        supportingText = error?.let { { Text(it) } },
+        supportingText = error?.let { { ErrorLine(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         trailingIcon = { IconButton(onClick = onPick, enabled = enabled) { Glyph(R.drawable.ic_calendar, label(R.string.common__pickDate)) } },
         modifier = modifier,
@@ -746,7 +747,7 @@ internal fun TimeField(name: String, value: String, enabled: Boolean, error: Str
         singleLine = true,
         enabled = enabled && !LocalLookOnly.current,
         isError = error != null,
-        supportingText = error?.let { { Text(it) } },
+        supportingText = error?.let { { ErrorLine(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,
     )

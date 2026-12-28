@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -343,7 +344,7 @@ private fun CodeField(value: String, enabled: Boolean, refusal: String?, onChang
         )
         Box(Modifier.refusalInView(refusal, standing = true).semantics { liveRegion = LiveRegionMode.Assertive }) {
             if (refusal != null) {
-                Text(refusal, style = MaterialTheme.typography.bodySmall, color = c.danger)
+                ErrorLine(refusal)
             } else {
                 Text(label(R.string.addContact__enterShortCode), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }

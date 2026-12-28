@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -180,11 +181,9 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
                 )
                 Text(label(R.string.help__reportSettingsPinMin), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                 error?.let {
-                    Text(
+                    ErrorLine(
                         label(it),
                         Modifier.refusalInView(refused).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.danger,
                     )
                 }
                 Button(onClick = { submit() }, enabled = !busy && pin.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {

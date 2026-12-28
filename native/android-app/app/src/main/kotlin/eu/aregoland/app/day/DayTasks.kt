@@ -510,7 +510,7 @@ class DayTasks internal constructor(
     }
 
     /** „+ Sub-Aufgabe": stands at once, before the page is saved. */
-    fun addSub(parent: String, title: String) { withId("add", JSONObject().put("input", JSONObject().put("title", title).put("parentTaskId", parent))) }
+    fun addSub(parent: String, title: String): Boolean = withId("add", JSONObject().put("input", JSONObject().put("title", title).put("parentTaskId", parent))) != null
 
     /** The row „Erinnerung hinzufügen" adds. */
     fun newReminder(): TaskReminderRow = reminderRow(ask("reminderRow", JSONObject()) as? JSONObject ?: JSONObject())

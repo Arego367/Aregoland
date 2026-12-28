@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -371,7 +372,7 @@ private fun YearView(base: Int, chosen: Int, current: Int, onPage: (Int) -> Unit
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             supportingText = if (wrong) {
-                { Text(wrongText) }
+                { ErrorLine(wrongText) }
             } else {
                 null
             },

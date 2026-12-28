@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.refusalInView
@@ -143,7 +144,7 @@ fun ReportSheet(
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.refusalInView(state.refused.takeIf { it }, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
-                if (state.refused) Text(label(R.string.chat__report__refusalSave), color = c.danger, style = MaterialTheme.typography.bodySmall)
+                if (state.refused) ErrorLine(label(R.string.chat__report__refusalSave))
             }
             if (!state.full) {
                 val editLabel = label(R.string.chat__report__edit)

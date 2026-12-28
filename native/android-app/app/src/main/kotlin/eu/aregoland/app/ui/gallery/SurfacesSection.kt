@@ -61,6 +61,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.theme.Aregoland
 import java.text.DateFormatSymbols
 import java.util.Calendar
@@ -142,7 +143,7 @@ internal fun SurfacesSection() {
             label = { Text(label(R.string.common__pickYear)) },
             isError = true,
             supportingText = {
-                Text(
+                ErrorLine(
                     label(R.string.common__typeYearError, "1900", "2100"),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                 )

@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayMeal
 import eu.aregoland.app.day.DayMealCard
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.MealName
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -51,6 +53,7 @@ import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.launch
 
 /*
  * The card „Essen" of „Tag" (5.61, step 4477zi; the web's `MealsSection` and
@@ -63,7 +66,7 @@ import eu.aregoland.app.ui.theme.Aregoland
  */
 
 @Composable
-internal fun MealsCard(card: DayMealCard, open: Boolean, onToggle: () -> Unit, onAdd: (name: String, block: String?) -> Unit, onRemove: (id: String) -> Unit) {
+internal fun MealsCard(day: DayView, card: DayMealCard, open: Boolean, onToggle: () -> Unit, onAdd: suspend (name: String, block: String?) -> Boolean, onRemove: (id: String) -> Unit) {
     val colors = Aregoland.colors
     val count = card.meals.size
     // Asked in the host of the rows: a re-read must not take the question away with its row's place.
@@ -85,7 +88,7 @@ internal fun MealsCard(card: DayMealCard, open: Boolean, onToggle: () -> Unit, o
                     color = colors.textMuted,
                 )
             }
-            NewMeal(card, onAdd)
+            NewMeal(day, card, onAdd)
         }
     }
     card.meals.firstOrNull { it.id == removing }?.let { m ->
@@ -147,60 +150,74 @@ private fun mealWord(meal: MealName): Pair<String?, Int?> = meal.name to when (m
     else -> null
 }
 
-/** The field for a new meal: typed freely, the cookbook only suggests; both fields are empty again afterwards. */
+/** The field for a new meal: typed freely, the cookbook only suggests; both fields are empty again afterwards, a refused meal comes back into them and the line below says why. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewMeal(card: DayMealCard, onAdd: (name: String, block: String?) -> Unit) {
+private fun NewMeal(day: DayView, card: DayMealCard, onAdd: suspend (name: String, block: String?) -> Boolean) {
+    val scope = rememberCoroutineScope()
+    val refusal = rememberRefusal(day)
     var name by rememberSaveable { mutableStateOf("") }
     var block by rememberSaveable { mutableStateOf("") }
     var suggesting by remember { mutableStateOf(false) }
     fun submit() {
-        if (name.isBlank()) return
+        val said = name.trim().ifEmpty { return }
         // A block deleted meanwhile is no longer one.
-        onAdd(name.trim(), block.takeIf { b -> card.blocks.any { it.first == b } })
+        val at = block.takeIf { b -> card.blocks.any { it.first == b } }
         name = ""
         block = ""
         suggesting = false
+        refusal.clear()
+        scope.launch {
+            if (onAdd(said, at)) return@launch
+            if (name.isEmpty()) {
+                name = said
+                block = at.orEmpty()
+            }
+            refusal.tell(day)
+        }
     }
     val typed = name.trim()
     val matching = card.recipes.filter { it.contains(typed, ignoreCase = true) && !it.equals(typed, ignoreCase = true) }
     val hint = label(R.string.day__mealPlaceholder)
     val add = label(R.string.day__mealAdd)
     Column(Modifier.fillMaxWidth().keepInView(card.meals.size).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExposedDropdownMenuBox(expanded = suggesting && matching.isNotEmpty(), onExpandedChange = { suggesting = it }, modifier = Modifier.weight(1f)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        suggesting = true
-                    },
-                    placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable, true).semantics { contentDescription = hint },
-                )
-                ExposedDropdownMenu(expanded = suggesting && matching.isNotEmpty(), onDismissRequest = { suggesting = false }) {
-                    matching.forEach { r ->
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(r)
-                                    Text(label(R.string.dashboard__cooking), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
-                                }
-                            },
-                            onClick = {
-                                suggesting = false
-                                name = r
-                            },
-                        )
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ExposedDropdownMenuBox(expanded = suggesting && matching.isNotEmpty(), onExpandedChange = { suggesting = it }, modifier = Modifier.weight(1f)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it
+                            suggesting = true
+                        },
+                        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable, true).semantics { contentDescription = hint },
+                    )
+                    ExposedDropdownMenu(expanded = suggesting && matching.isNotEmpty(), onDismissRequest = { suggesting = false }) {
+                        matching.forEach { r ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(r)
+                                        Text(label(R.string.dashboard__cooking), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
+                                    }
+                                },
+                                onClick = {
+                                    suggesting = false
+                                    name = r
+                                },
+                            )
+                        }
                     }
                 }
+                FilledIconButton(onClick = { submit() }, enabled = name.isNotBlank(), modifier = Modifier.size(48.dp).semantics { contentDescription = add }) {
+                    Glyph(R.drawable.ic_plus, null, size = 18.dp)
+                }
             }
-            FilledIconButton(onClick = { submit() }, enabled = name.isNotBlank(), modifier = Modifier.size(48.dp).semantics { contentDescription = add }) {
-                Glyph(R.drawable.ic_plus, null, size = 18.dp)
-            }
+            RefusalLine(refusal, button = false)
         }
         if (card.blocks.isNotEmpty()) {
             PickSelect(

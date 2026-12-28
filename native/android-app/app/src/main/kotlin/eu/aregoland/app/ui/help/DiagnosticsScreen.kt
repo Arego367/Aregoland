@@ -1,6 +1,7 @@
 package eu.aregoland.app.ui.help
 
 import android.content.Intent
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.refusalInView
 import java.text.DateFormat
 import androidx.compose.runtime.rememberCoroutineScope
@@ -260,7 +261,7 @@ private fun SendNowCard(diag: Diagnostics) {
                         Text(label(R.string.settings__diagnostics__sendNow__sent), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     }
                     if (error != null) {
-                        Text(label(error), Modifier.refusalInView(error), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                        ErrorLine(label(error), Modifier.refusalInView(error))
                     }
                 }
             }

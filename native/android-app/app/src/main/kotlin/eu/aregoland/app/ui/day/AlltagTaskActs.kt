@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.FinishedTask
 import eu.aregoland.app.day.PutOff
 import eu.aregoland.app.day.ReportedDone
@@ -74,6 +75,8 @@ internal data class JustFinished(val id: String, val group: String?, val at: Int
 
 /** The taps on the tasks and entries of the shown day. */
 internal class TaskActs(
+    /** What a line with a typed text asks why it was not stored; its act answers false then, and the text stays (4477afc). */
+    val day: DayView,
     /** The cards finished in this visit of the day. */
     val finished: List<JustFinished>,
     /** The box of an entry, a sub-task's „Erledigt", a waiting report taken back; what its creator confirms opens „Erledigung melden" (4477rc). */
@@ -92,15 +95,15 @@ internal class TaskActs(
     /** „Neue Aufgabe". */
     val onNew: () -> Unit,
     /** „+ Eintrag" at the list [list]. */
-    val onAddEntry: (list: String, title: String) -> Unit,
-    /** A comment on the shared list [list]; [onLost] when it could not be stored (4477vq). */
-    val onComment: (list: String, text: String, onLost: () -> Unit) -> Unit,
+    val onAddEntry: suspend (list: String, title: String) -> Boolean,
+    /** A comment on the shared list [list] (4477vq). */
+    val onComment: suspend (list: String, text: String) -> Boolean,
     /** The comment a pill in the chat led to, while it is lit (4477ye). */
     val lit: String?,
     /** „Im Chat öffnen": the 1:1 chat with [peer]. */
     val onChat: (peer: String) -> Unit,
     /** A meal on the shown day, in the meal block [block] when one was chosen; „Aus dem Plan nehmen" (4477zi). */
-    val onAddMeal: (name: String, block: String?) -> Unit,
+    val onAddMeal: suspend (name: String, block: String?) -> Boolean,
     val onRemoveMeal: (id: String) -> Unit,
     /** The shopping list under „Listen" (4477zj). */
     val shopping: ShoppingActs,
