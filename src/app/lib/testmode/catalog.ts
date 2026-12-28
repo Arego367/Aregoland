@@ -17457,6 +17457,11 @@ const buttonWrap = scenarioOf({
           if (r.width < 43.5 || r.height < 43.5) throw new Error(`„${b.textContent}" misst nur ${Math.round(r.width)}×${Math.round(r.height)} px`);
         }
       });
+      // 7050: the bottom bar's row keeps every word whole, also at double text size.
+      await ctx.step('lines', async () => {
+        const { checkButtonLines } = await import('@/app/lib/testmode/button-lines-check');
+        await checkButtonLines(ctx.signal);
+      });
     } finally {
       done();
     }

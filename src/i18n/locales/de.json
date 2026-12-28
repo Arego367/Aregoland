@@ -10693,7 +10693,8 @@
           "steps": {
             "row": "Langer Satz bricht im halben Knopf um",
             "word": "Langes Wort bricht im Knopf um",
-            "tap": "Jeder Knopf bleibt mindestens 44 × 44 groß"
+            "tap": "Jeder Knopf bleibt mindestens 44 × 44 groß",
+            "lines": "Knöpfe der unteren Leiste brechen bei großer Schrift kein Wort"
           }
         },
         "live-region": {

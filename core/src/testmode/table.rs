@@ -106,7 +106,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8). 6882: a full dialog stays inside the area above the keyboard.
     row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows", "keyboard", "swipe"], None),
     // 5900: a squeezed button label wraps inside its button, never past its edges (0.1.7).
-    row("connection.button-wrap", "connection", &[], &["0.1.7"], &["row", "word", "tap"], None),
+    // 7050: the buttons side by side in a bottom bar move to the next line before a word is split (0.1.124).
+    row("connection.button-wrap", "connection", &[], &["0.1.7", "0.1.124"], &["row", "word", "tap", "lines"], None),
     // 5969: a region stands before its text; the text lands in the same node, same role (0.1.13, 0.1.64).
     row("connection.live-region", "connection", &[], &["0.1.13", "0.1.64"], &["frame", "error", "late"], None),
     // 6136: six fixed message kinds — glyph, tone and bold kind word per box; „Fehler:" on the error line (0.1.12, 0.1.56).
