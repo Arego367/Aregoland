@@ -15,7 +15,7 @@
  * dedupliziert über `tag: reminder-task:${taskId}:${dayKey}`.
  */
 
-import type { Task, TaskList, TaskInvitedMember, TaskOccurrenceMark } from "@/app/types";
+import type { Task, TaskList } from "@/app/types";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -82,14 +82,9 @@ function tasksSyncCall<T>(act: boolean, q: string, args: Record<string, unknown>
   return ret;
 }
 
-/** Puts the unreadable raw text of a task store aside (see above). */
-export function keepCorruptTaskStore(key: string, raw: string): void {
-  tasksSyncCall<void>(true, "keepCorrupt", { key, raw });
-}
-
 /**
  * Reads one of the two task stores as an array. Unreadable (bad JSON, not an
- * array) → the raw text is kept aside first ({@link keepCorruptTaskStore}),
+ * array) → the raw text is kept aside first (by the core),
  * then `[]`. Another key reads `[]`.
  */
 export function readTaskStore<T>(key: string): T[] {
@@ -108,25 +103,6 @@ function stateOf<T>(key: LocalKey): T[] {
   } catch {
     return [];
   }
-}
-
-/** Per-key LWW of two per-occurrence mark maps (2944 e6). */
-export function mergeOccurrenceMarks(
-  a?: Record<string, TaskOccurrenceMark>,
-  b?: Record<string, TaskOccurrenceMark>,
-): Record<string, TaskOccurrenceMark> | undefined {
-  return tasksSyncCall<Record<string, TaskOccurrenceMark> | undefined>(false, "marksMerge", { a, b });
-}
-
-/**
- * Two replicas of ONE member entry (same device id): the entry with the newer
- * `updatedAt` carries the wholesale part (status, name, single-slot report);
- * the per-occurrence maps merge per key. A pending report the newer entry does
- * not carry only survives when it was made AFTER that entry was written — a
- * report the newer side already decided on (and so removed) stays removed.
- */
-export function mergeMemberReplicas(x: TaskInvitedMember, y: TaskInvitedMember): TaskInvitedMember {
-  return tasksSyncCall<TaskInvitedMember>(false, "memberMerge", { x, y });
 }
 
 /** The merge of two replicas of one task (see the block comment above). */

@@ -16,7 +16,7 @@
  * (kein Roll-Over alter Vorkommen, Forgejo #63). Der frühere Gesamt-Filter
  * `getOpenTasksForToday()` ist mit 2944 entfallen (kein Aufrufer mehr).
  *
- * Snooze: `snoozeTask(id, until)` setzt `status: snoozed` + `snoozedUntil`. Ist der
+ * Snooze: der Kern setzt `status: snoozed` + `snoozedUntil`. Ist der
  * Snooze-Zeitpunkt verstrichen, zeigt der Tagesfilter die Aufgabe wieder als offen
  * (lazy reactivation, keine Datenmutation).
  *
@@ -33,7 +33,7 @@
  *
  * Sub-Aufgaben + Trigger-Engine (1155a): Tasks können einen `parentTaskId` haben
  * (max 1 Ebene — Validation im CRUD) und/oder eine `dependsOn`-Schwelle gegen eine
- * Quelle. `isTaskVisible` wertet die Schwelle aus, `resolveCascadeUp` zieht den
+ * Quelle. `isTaskVisible` wertet die Schwelle aus, der Kern zieht den
  * Parent-Status nach, sobald alle Subs erledigt sind. Multi-Tap-Counter: das
  * Format von `completedDates` ist Map `{ [date]: count }`; jeder Tap inkrementiert
  * den Eintrag, Long-Press / Unmark dekrementiert (Eintrag verschwindet bei 0).
@@ -65,7 +65,6 @@ import type {
   TaskApprovalReport,
   TaskInvitedMember,
   TaskListInvitedMember,
-  TaskOccurrenceMark,
   TaskStatus,
   CalendarEvent,
 } from "@/app/types";
@@ -313,18 +312,6 @@ export function loadTasks(): Task[] {
  */
 export function taskPhotoSenders(id: string): string[] | null {
   return tasksAsk<string[] | null>("photoSenders", { id });
-}
-
-/**
- * Stores the task list. `false` = the storage refused it (2944): the state then
- * lies on the shelf of `local-store.ts` (kept across a restart since 1445t),
- * `loadTasks` reads it back from there, the next successful write retries it,
- * and the Day storage card shows the refusal (`TASKS_KEY` in
- * `dayStorageKeys`). The callers keep mirroring: what lies on the shelf is
- * this device's meant state, not a lost one.
- */
-export function saveTasks(tasks: Task[]): boolean {
-  return tasksAct<boolean>("save", { tasks });
 }
 
 /**
@@ -773,31 +760,6 @@ export function expandTaskOccurrences(tasks: Task[], rangeStart: string, rangeEn
   return tasksAsk<Task[]>("expand", { tasks, rangeStart, rangeEnd });
 }
 
-/** Ein Vorkommen erledigt — bzw. bei Multi-Tap (1155a) Counter +1; Snooze geht. */
-export function markTaskOccurrenceDone(masterId: string, date: string): Task | undefined {
-  return tasksAct<Task | undefined>("occDone", { masterId, date });
-}
-
-/** Counter −1 (1155a); bei 0 ist das Vorkommen wieder offen. */
-export function unmarkTaskOccurrence(masterId: string, date: string): Task | undefined {
-  return tasksAct<Task | undefined>("occUnmark", { masterId, date });
-}
-
-/** Vorkommen ganz zurück auf offen, egal wie hoch der Zähler stand (1161d). */
-export function clearTaskOccurrence(masterId: string, date: string): Task | undefined {
-  return tasksAct<Task | undefined>("occClear", { masterId, date });
-}
-
-/** Verschiebt ein einzelnes Vorkommen in den Snooze-Zustand. */
-export function snoozeTaskOccurrence(masterId: string, date: string, until: string): Task | undefined {
-  return tasksAct<Task | undefined>("occSnooze", { masterId, date, until });
-}
-
-/** „Absagen" on one occurrence (3300c): out of that day, nothing counted. */
-export function cancelTaskOccurrence(masterId: string, date: string): Task | undefined {
-  return tasksAct<Task | undefined>("occCancel", { masterId, date });
-}
-
 // ── Tag-Filter & Status-Übergänge ──
 
 /**
@@ -814,11 +776,6 @@ export function markTaskDone(id: string, date?: string): Task | undefined {
 /** Gegenstück zu `markTaskDone` (`lastResolvedAt` bleibt). */
 export function unmarkTaskDone(id: string, date?: string): Task | undefined {
   return tasksAct<Task | undefined>("unmark", { id, date, today: todayIso() });
-}
-
-/** Snooze bis `until` (ISO-Datetime oder YYYY-MM-DD). */
-export function snoozeTask(id: string, until: string): Task | undefined {
-  return tasksAct<Task | undefined>("snooze", { id, until });
 }
 
 /** What `answerTask` did: nothing at all for `nothing`, `viewer`, `gone`; `report` = the caller asks for the report first (5.60). */
@@ -974,10 +931,6 @@ export function taskDoneBy(task: Task, date: string | undefined, me: { deviceId:
   return tasksAsk("doneBy", { task, date, myDeviceId: me.deviceId || undefined, own: [...me.own] });
 }
 
-export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {
-  return tasksAsk<number>("priority", { task, today });
-}
-
 /**
  * One row of the cards „Aufgaben" and „Listen" of the view „Tag": the item (a
  * series' occurrence as `master@date`), my own state on it, whether it is
@@ -1031,29 +984,6 @@ export function taskWaitingOn(task: Task, allTasks: Task[], today: string, event
 
 // ── Trigger-Engine (1155a) ───────────────────────────────────────────────────
 
-/** Gesamt-Erledigungen (Multi-Tap), optional nur Vorkommen nach `sinceDate`. */
-export function getTotalCompletionCount(task: Task, sinceDate?: string): number {
-  return tasksAsk<number>("completions", { task, sinceDate });
-}
-
-/** Ist der Termin (bzw. sein Vorkommen) heute vorbei? Für den Blocker-Picker. */
-export function isCalendarEventPast(ev: CalendarEvent, occurrenceDate?: string): boolean {
-  return tasksAsk<boolean>("eventPast", { ev, occurrenceDate, localToday: localTodayIso() });
-}
-
-/**
- * Prüft einen einzelnen Blocker-Eintrag (805). Fehlende Quelle (gelöscht?)
- * ⇒ großzügig erfüllt — sonst verschwände die Aufgabe unwiederbringlich.
- */
-export function isTaskDependencyMet(
-  dep: TaskDependency,
-  allTasks: Task[],
-  today: string,
-  events: CalendarEvent[],
-): boolean {
-  return tasksAsk<boolean>("depMet", { dep, allTasks, today, events, localToday: localTodayIso() });
-}
-
 /**
  * Ist die Aufgabe heute sichtbar? Ohne `dependsOn` immer; sonst müssen ALLE
  * Blocker-Einträge erfüllt sein (805). `events` optional — ohne werden die
@@ -1083,13 +1013,6 @@ export function getTaskBecameVisibleDate(
   return tasksAsk<string | undefined>("becameVisible", { task, allTasks, events });
 }
 
-/**
- * Cascade-Up: sind alle einmaligen Sub-Aufgaben eines Parents erledigt, wird
- * der Parent `done` (Recurrente Subs zählen nicht; idempotent).
- */
-export function resolveCascadeUp(taskId: string): Task | undefined {
-  return tasksAct<Task | undefined>("cascadeUp", { taskId });
-}
 /** Heutiges Datum in LOKALER Zeit (YYYY-MM-DD) — Termine leben in lokaler
  *  Wanduhrzeit, deshalb muss der „ist der Termin-Tag wirklich jetzt?"-Vergleich
  *  lokal rechnen (todayIso() ist UTC und kippt je nach Zeitzone Stunden
@@ -1298,17 +1221,6 @@ export function applyRemoteApprovalDecision(
  * falls noch nicht vorhanden.
  */
 
-/**
- * 3005: die Pro-Vorkommen-Marken eines EMPFANGENEN Mitglieds-Eintrags, auf ihre
- * Form geprüft. Ungeprüft lag eine Marke `null` (oder ein Text statt einer Map)
- * im Speicher, reiste per Geräte-Sync weiter, und der Abgleich
- * (`mergeOccurrenceMarks`: `v.updatedAt`) brach dort ab. Eine kaputte Marke
- * fällt weg, die heilen bleiben; nichts Heiles übrig → `undefined`.
- */
-export function sanitizeOccurrenceMarks(raw: unknown): Record<string, TaskOccurrenceMark> | undefined {
-  return tasksAsk("sanitizeMarks", { raw });
-}
-
 export function applyReceivedInvite(
   incoming: Task,
   myDeviceId: string,
@@ -1336,21 +1248,6 @@ export function applyReceivedInvite(
     tomb: tombstonedAt(POT_TASK, incoming.id),
     ...(viewer ? { viewer: true } : {}),
   });
-}
-
-/**
- * Der für die Urheber-Prüfung eines eingehenden Invites maßgebliche Urheber:
- * bei einer ETABLIERTEN Aufgabe der lokale Stand — eine lokale Aufgabe OHNE
- * `invitedBy` ist selbst angelegt und gehört MIR (`myDeviceId`). Nur beim
- * echten Erst-Empfang gilt der im Paket behauptete Urheber (der Invite lädt
- * legitim ein); sonst erklärte sich ein Absender per Payload zum Urheber.
- */
-export function establishedTaskOwner(
-  taskId: string,
-  claimedOwner: string | undefined,
-  myDeviceId: string,
-): string | undefined {
-  return tasksAsk("establishedOwner", { taskId, claimedOwner, myDeviceId });
 }
 
 /**
@@ -1452,23 +1349,11 @@ export function applyRemoteInviteDecline(
 export type DeclineApplied = "applied" | "already" | "stale" | "gone" | "absent";
 
 /**
- * Liest den etablierten Eigentümer einer lokalen geteilten Liste (817b) —
- * `undefined` bei fehlendem lokalem Treffer ODER bei einer selbst angelegten
- * (nicht eingeladenen) Liste. Der Aufrufer (`handleTaskListInviteRevoke`) prüft
- * damit konto-gebunden, ob ein eintreffender Rückzug wirklich vom Ersteller kommt
- * — der Empfänger speichert nur ein einzelnes Eigentümer-Gerät (`invitedBy`), der
- * Rückzug kann aber von jedem verknüpften Gerät desselben Kontos kommen.
- */
-export function getTaskListOwner(listId: string): string | undefined {
-  return tasksAsk("listOwner", { listId });
-}
-
-/**
  * Empfangener Listen-Rückzug (817b): der Ersteller hat die Liste gelöscht
  * (`origin: 'deleted'`) oder mich entfernt (`origin: 'removed'`). Statt still zu
  * löschen wird die Liste als entscheidungs-offen markiert — die UI zeigt den
  * Behalten/Löschen-Banner. Die Absender-/Eigentümer-Prüfung macht der Aufrufer
- * (`handleTaskListInviteRevoke`, konto-gebunden gegen `getTaskListOwner`); hier
+ * (`handleTaskListInviteRevoke`, konto-gebunden gegen den Urheber der Liste); hier
  * greift nur noch der Sanity-Check auf eine eingeladene Liste. Idempotent: ein
  * zweiter Rückzug (Outbox-Retry) findet die Liste schon markiert und tut nichts.
  * Der `revoked`-Zustand reist über den Geräte-Sync auf die eigenen Geräte, sodass

@@ -840,7 +840,7 @@ export interface Task {
    * Opt-in-Schalter „mit Prio": bei wiederkehrenden Aufgaben steigt die
    * angezeigte Priorität automatisch um 1 pro verpasstem Vorkommen (nicht
    * erledigt bis zum Erreichen des NÄCHSTEN Fälligkeitstermins), Deckel 10.
-   * Die Steigerung wird lazy berechnet (`effectiveTaskPriority` in `tasks.ts`)
+   * Die Steigerung wird lazy berechnet (im Kern)
    * — `priority` selbst bleibt die vom Nutzer gesetzte Basis und wird nicht
    * mutiert; eine Erledigung setzt die Steigerung damit automatisch zurück.
    * Ohne `recurrence`/`dueDate` wirkungslos.
@@ -1220,7 +1220,7 @@ export interface ShoppingMember {
  * Die ganze Einkaufslisten-Nutzlast, die im `shopping_list_post`-Paket kontakt-
  * basiert an die Haushalts-Mitglieder reist (5.62). EIN Paket trägt den ganzen
  * Stand; der Empfänger merged pro Eintrag/Feld per LWW (Einträge über
- * `mergeShoppingItem`, Roster über `updatedAt`). `items` enthält auch die
+ * `shopMergeItem` im Kern, Roster über `updatedAt`). `items` enthält auch die
  * `removed`-Grabsteine, damit eine Löschung ankommt (Fehlen ≠ Löschen bei
  * Vereinigungs-Merge). Rein P2P, kein Server, kein Index.
  *

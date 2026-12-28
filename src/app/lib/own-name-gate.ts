@@ -71,11 +71,6 @@ function blankAt<R>(rows: R[] | undefined, hit: number[] | null | undefined, fie
   return rows.map((r, i) => (at.has(i) ? { ...r, [field]: NO_NAME } : r));
 }
 
-/** May my name (sent as `speakerDeviceId`) reach every one of `recipientIds`? */
-export function ownNameMayReach(recipientIds: readonly string[], speakerDeviceId?: string | null): boolean {
-  return gateAsk<boolean>("reach", { ids: [...recipientIds], speaker: speakerDeviceId ?? null });
-}
-
 /** `name` if it may reach all of `recipientIds`, else {@link NO_NAME}. */
 export function ownNameTo(
   name: ShareableName,

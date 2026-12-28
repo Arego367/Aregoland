@@ -77,14 +77,6 @@ export function savePrivacyVisibility(next: PrivacyVisibility): boolean {
   return ok;
 }
 
-/**
- * Zusammenführen beim ERSTEN Abgleich: je Feld gewinnt die engere Stufe, und
- * stehen beide auf „eigene Liste", sieht nur, wer auf BEIDEN Listen steht (im Kern).
- */
-export function mergePrivacyVisibility(a: PrivacyVisibility, b: PrivacyVisibility): PrivacyVisibility {
-  return JSON.parse(peopleAsk<string>("visibility", { q: "merge", a: JSON.stringify(a), b: JSON.stringify(b) })) as PrivacyVisibility;
-}
-
 /** Empfangsseite des Topfes — beim ersten Abgleich schützend zusammengeführt (im Kern). */
 export function internalApplyPrivacyVisibility(value: unknown): void {
   if (peopleAct<{ changed: boolean }>("visibility", { op: "apply", value: JSON.stringify(value === undefined ? null : value) ?? "null" }).changed) changed();

@@ -62,10 +62,6 @@ export function loadTimetableEntries(): TimetableEntry[] {
   return JSON.parse(ask<string>({ q: "load" }));
 }
 
-export function saveTimetableEntries(entries: TimetableEntry[]): void {
-  act({ op: "save", text: JSON.stringify(entries) });
-}
-
 export function addTimetableEntry(
   entry: Omit<TimetableEntry, "id" | "updatedAt">,
 ): TimetableEntry {
@@ -119,26 +115,3 @@ export function getEntriesBySpace(spaceId: string): TimetableEntry[] {
   return JSON.parse(ask<string>({ q: "bySpace", spaceId: jsonOrNull(spaceId) }));
 }
 
-export function getEntriesBySpaceAndWeekday(
-  spaceId: string,
-  weekday: number,
-): TimetableEntry[] {
-  // NaN and ±Infinity do not cross as JSON — no stored lesson can match them.
-  const never = typeof weekday === "number" && !Number.isFinite(weekday);
-  return JSON.parse(ask<string>({ q: "byWeekday", spaceId: jsonOrNull(spaceId), ...(never ? { never } : { weekday: jsonOrNull(weekday) }) }));
-}
-
-/**
- * Returns timetable entries for a given date, mapping date to weekday (1-5).
- * Returns empty array for weekends (Sat/Sun).
- */
-export function getEntriesForDay(
-  spaceId: string,
-  date: string,
-): TimetableEntry[] {
-  const d = new Date(date + "T00:00:00");
-  const jsDay = d.getDay(); // 0=Sun, 1=Mon … 6=Sat
-  if (jsDay === 0 || jsDay === 6) return []; // Weekend
-  const weekday = jsDay; // 1=Mon … 5=Fri matches our schema
-  return getEntriesBySpaceAndWeekday(spaceId, weekday);
-}

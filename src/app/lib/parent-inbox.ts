@@ -35,9 +35,8 @@
  * part `parentInbox`, `core/src/cards/account/parent_inbox.rs`), asked in the
  * adapters `parent-inbox-requests.ts`, `-forwarding.ts`, `-space-joins.ts`,
  * `-group-joins.ts`, `-group-creates.ts` and `-calendar-invites.ts`. This file
- * is glue: the types, the keys declared at the door, the two bounds other
- * files name (`MAX_ID_LEN`, `MAX_GROUP_CREATE_MEMBERS` — the core enforces
- * both), and the re-exports.
+ * is glue: the types, the keys declared at the door, the bound other files
+ * name (`MAX_GROUP_CREATE_MEMBERS` — the core enforces it), and the re-exports.
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -49,8 +48,6 @@ export const INBOX_KEY = localKey("aregoland_parent_inbox", {
   how: "Das Kind-Gerät schickt jede Anfrage an JEDES Verwalter-Gerät.",
 });
 
-/** Längen-Grenzen der Bridge-Felder. Bis 812 kürzte der Server sie — er sieht sie jetzt nicht mehr. */
-export const MAX_ID_LEN = 64;
 // 4456i–ae: every other bound of the bridge fields (names 80, group names 200
 // — 2950ah, the roster digest is signed over the full name —, titles and places
 // 120, the sealed blob 4096, blob and bundle 5000) is the core's, `parent_inbox.rs`.

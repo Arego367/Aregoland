@@ -33,7 +33,7 @@
  *
  * WAS DER DECKEL SOLL. Ein Angreifer kann Anker mit beliebigen Codes
  * hinterherschicken, in der Hoffnung, einer passe auf das, was der Mensch tippt.
- * Bei 32^6 ≈ 1,07 Mrd. Codes und höchstens `MAX_COLLECTED_ANCHORS` gesammelten
+ * Bei 32^6 ≈ 1,07 Mrd. Codes und höchstens 16 gesammelten
  * Ankern liegt die Trefferwahrscheinlichkeit unter 1 zu 60 Mio. Füllt er den
  * Speicher vorab, fällt der ÄLTESTE heraus — ein echter Anker kann dann
  * verdrängt werden, und die Kopplung scheitert. Das ist ein Ärgernis, keine
@@ -54,7 +54,6 @@ export const PAIR_CODE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const PAIR_CODE_LENGTH = 6;
 /** Für `TextField form="code"` (0.1.37): dasselbe Alphabet als Ausdruck je Zeichen. */
 export const PAIR_CODE_CHARSET_RE = /[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/;
-export const MAX_COLLECTED_ANCHORS = 16;
 /**
  * Wie lange der Koppler auf die Bestätigung wartet. Bis 1301ab waren es 20 s —
  * genug für Scannen und Beitreten ohne menschlichen Schritt. Jetzt liest der

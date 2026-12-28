@@ -73,18 +73,6 @@ export function isRRuleEditableInForm(rrule: string | undefined): boolean {
 }
 
 /**
- * Trim a recurring series so it ends strictly before `instanceDate`; every
- * other rule part is kept as written. With `startDate` (the series start —
- * always pass it) the answer is "" when no occurrence is left before the cut
- * (the caller must then REMOVE the series), and a COUNT series keeps COUNT as
- * the number of occurrences before the cut. Without `startDate` (legacy call)
- * the rule gets UNTIL = day before and COUNT is dropped.
- */
-export function truncateRRuleBefore(rrule: string, instanceDate: string, startDate?: string): string {
-  return askDay<string>("rrule", "truncate", { rrule, instanceDate, startDate });
-}
-
-/**
  * Expand a recurring event into occurrence dates within [rangeStart, rangeEnd].
  * Returns an array of YYYY-MM-DD strings (excluding exdates). COUNT counts from
  * the series start (exdated occurrences count, as in RFC 5545); without COUNT

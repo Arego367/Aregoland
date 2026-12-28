@@ -403,7 +403,7 @@ export async function verifyFounderActorProof(proof: unknown): Promise<string | 
 
 /**
  * Handelt `deviceId` nachweislich als Gründerin der gebundenen Gruppe `groupId`?
- * Gelesen von der Moderations-Regel (`mayModerateGroup` in `moments.ts`) — für
+ * Gelesen von der Moderations-Regel (`mayModerateGroup` im Kern) — für
  * die Anzeige am eigenen Gerät wie für die Annahme beim Empfänger.
  */
 export function isProvenFounderActor(groupId: string, deviceId: string): boolean {

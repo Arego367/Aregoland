@@ -8,7 +8,7 @@
  * A put-away stand (`__p_<id>__<key>`) holds every `aregoland_*` key of the
  * profile's namespace (`profiles.ts` `isProfileScopedKey`).
  *
- * Every key falls into exactly one class ({@link classifyStandKey}):
+ * Every key falls into exactly one class (the core decides):
  *  - `identity`  — the profile's OWN singular state (its identity, AL-ID,
  *                  level, account key and secret, own card, its device and
  *                  sync bookkeeping). It belongs to the identity's record and
@@ -58,10 +58,6 @@ function ask<T>(q: string, question: Record<string, unknown>): T {
   } catch (err) {
     throw asTypeError(err);
   }
-}
-
-export function classifyStandKey(key: string): StandKeyClass {
-  return ask<StandKeyClass>('classify', { key });
 }
 
 /**

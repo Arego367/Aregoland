@@ -146,15 +146,6 @@ export function proofRetryDueOnForeground(): boolean {
 }
 
 /**
- * 3644: the waits before the next login of a line that went WITHOUT our own
- * proof, by attempt; the last one repeats. The test iPhone's page, fresh after
- * a start and busy, got no nonce within its wait, logged in unproven — no
- * session token, nothing delivered — and in front nothing logged in again
- * until the line happened to drop, 10–25 min later.
- */
-export const UNPROVEN_RELOGIN_DELAYS_MS = [5_000, 15_000, 60_000, 5 * 60_000] as const;
-
-/**
  * 3644: when the line logs in again on a timer after an `auth_ok`, or null.
  * Only when the server reported no proof, this device sent none, and its key
  * signs without a touch — then a new login is silent. A touch key waits for

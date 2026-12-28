@@ -103,11 +103,6 @@ function keepAside(profileId: string, key: string, raw: string): boolean {
   return writeLocal(keptKey(profileId), kept);
 }
 
-/** What a profile kept aside (its settings and values without a place). */
-export function keptAsideOf(profileId: string): Record<string, string> {
-  try { return JSON.parse(readLocal(KEPT_PREFIX + profileId) ?? '{}') as Record<string, string>; } catch { return {}; }
-}
-
 /** The page's key of the same name — written back where its own module keeps it. */
 function pageKey(key: string): LocalKey {
   return movedLocalKey(key);

@@ -69,10 +69,6 @@ function creditAsk<T>(q: string, args: Record<string, unknown>): T {
 }
 
 
-export function isCalendarDate(v: unknown): v is string {
-  return creditAsk<boolean>("calendarDate", { v });
-}
-
 
 export function creditDatesBetween(rule: CreditRule, from: string, until: string): string[] {
   return JSON.parse(creditAsk<string>("datesBetween", { rule, from, until })) as string[];

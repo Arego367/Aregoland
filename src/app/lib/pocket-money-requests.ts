@@ -20,7 +20,7 @@ import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
   announceCirclePending, flushReceiptQueue, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
 } from "@/app/lib/circle-receipts";
-import { circleQueueRooms, loadCircleQueue, mayDeliverCircleItem, moveLegacyCircleQueue, writeCircleQueue } from "@/app/lib/circle-pot";
+import { loadCircleQueue, mayDeliverCircleItem, moveLegacyCircleQueue, writeCircleQueue } from "@/app/lib/circle-pot";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 
@@ -136,11 +136,6 @@ export function removePocketMoneyPending(roomId: string, item: PocketMoneyPendin
   const out = askCircle<{ queue: string }>("pocketMoney", false, { q: "pendingWithout", queue: JSON.stringify(queue), item: JSON.stringify(item) });
   const kept = JSON.parse(out.queue) as unknown[];
   return kept.length === queue.length || writeLine(roomId, kept);
-}
-
-/** Every pair room — of THIS device — with waiting pocket money. */
-export function listPocketMoneyPendingRooms(): string[] {
-  return circleQueueRooms("pocket-money");
 }
 
 // Built on first use: the receipt rules ask the door's tables, and this module

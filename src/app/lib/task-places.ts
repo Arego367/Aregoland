@@ -30,7 +30,6 @@ import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 
 export type AlltagStage = "none" | "mine" | "all";
-export const ALLTAG_STAGES: readonly AlltagStage[] = ["none", "mine", "all"];
 /** „Aufgaben auf einmal" — the choices and the default. */
 export const TASKS_AT_ONCE: readonly number[] = [2, 3, 4, 5];
 export const TASKS_AT_ONCE_DEFAULT = 3;

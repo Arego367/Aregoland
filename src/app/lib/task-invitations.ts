@@ -55,7 +55,6 @@ import {
   applyRemoteApprovalReport,
   applyRemoteApprovalDecision,
   applyTaskCancelMark,
-  ownDeviceIds,
   loadTasks,
   loadTaskLists,
 } from "@/app/lib/tasks";
@@ -232,18 +231,6 @@ function askTasks<T>(q: string, args: Record<string, unknown>): T {
 // only to look at. The rules are the core's (part `taskinvites`).
 
 /**
- * Who gets the item only to look at: its `viewers` that are not invited and
- * not its owner, without my own devices — the senders add them to the
- * recipients of the invite.
- */
-export function taskViewerTargets(
-  item: { viewers?: string[]; invitedMembers?: ReadonlyArray<{ deviceId: string }>; invitedBy?: string },
-  myDeviceId: string,
-): string[] {
-  return askTasks<string[]>("viewers", { item, me: myDeviceId, own: [...ownDeviceIds()] });
-}
-
-/**
  * The invite as it goes to ONE recipient: to a viewer marked `viewer`, to an
  * invitee without; the list of viewers never travels.
  */
@@ -334,12 +321,6 @@ function asPendingTask(order: DeliveryOrder): PendingTaskItem {
  */
 function freshReceipt(): string {
   return `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-export function loadTaskPending(roomId: string): PendingTaskItem[] {
-  const target = targetOfRoom(roomId);
-  if (!target) return [];
-  return askTasks<PendingTaskItem[]>("view", { orders: taskOrders(target) });
 }
 
 export function addTaskPending(roomId: string, item: PendingTaskItem): void {
@@ -1154,7 +1135,7 @@ function receiveRaw(type: string, msg: unknown, line: string | null, me?: string
  *    Urheber sein (ein Listen-Eigentümer verteilt legitim fremde Items),
  *    aber nur das Urheber-Konto darf einen Mitglieds-`done`, eine Meldung,
  *    den `invitedBy`-Wechsel oder das Abschalten der Freigabe-Pflicht tragen.
- *    Maßgeblich ist der ETABLIERTE lokale Urheber (`establishedTaskOwner`).
+ *    Maßgeblich ist der ETABLIERTE lokale Urheber (`establishedOwner` im Kern).
  *
  * 2944e #1: die Hülle und die Aufgabe nennen DIESELBE Kennung — vorher wurde
  * der Urheber an `msg.taskId` festgestellt, übernommen aber `msg.task.id`.

@@ -80,7 +80,7 @@ import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
-import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
+import { isVouchedGroupCoMember } from '@/app/lib/menschen-group-members';
 import { isHouseCoMember } from '@/app/lib/house-co-member';
 import { isCoGuardian } from '@/app/lib/co-guardian';
 import { isRunningHouseCallLinePeer } from '@/app/lib/house-call-guest';

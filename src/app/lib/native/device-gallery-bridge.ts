@@ -119,13 +119,6 @@ export async function deviceMediaThumbnail(uri: string, size = 256): Promise<str
   }
 }
 
-/** How much of the gallery the app may read now. */
-export async function mediaAccessMode(): Promise<MediaAccessMode> {
-  if (!hasTauriAndroidShell()) return 'none';
-  try { return normalizeMediaAccessMode(await invokeNativePlugin<string>('media_access_mode')) ?? 'none'; }
-  catch { return 'none'; }
-}
-
 /** Android's page of this app — where a refused permission is given again. */
 export async function openAppSettings(): Promise<void> {
   if (!hasTauriAndroidShell()) return;

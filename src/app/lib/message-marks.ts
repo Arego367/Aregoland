@@ -29,10 +29,6 @@ export function markedIds(roomId: string): Set<string> {
   return new Set(peopleAsk<string[]>("marks", { q: "marked", room: roomId }));
 }
 
-export function isMarked(roomId: string, messageId: string): boolean {
-  return peopleAsk<boolean>("marks", { q: "isMarked", room: roomId ?? "", id: messageId ?? "" });
-}
-
 /**
  * Marks or unmarks one message. @returns whether the store took it.
  */

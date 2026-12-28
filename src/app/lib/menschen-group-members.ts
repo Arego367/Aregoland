@@ -391,20 +391,6 @@ export function groupVouchesRule(
   });
 }
 
-/**
- * 301-Gruppen-Ausnahme (4.12): Post-Decrypt-Filter. Erkennt anhand des inneren
- * `_t`-Typs, ob ein entschlüsseltes P2P-Paket ein Gruppen-Paket ist
- * (`group_msg`, `group_file_start`, `group_file_chunk`, `group_event`, seit
- * 3509ae auch Ring, Rücknahme und Schlüssel des Gruppen-Anrufs). Wird
- * im P2P-Receiver genutzt, um bei einem unbekannten Gruppen-Mitglied-Sender
- * nur dessen Gruppen-Pakete durchzulassen und seine 1:1-Pakete zu verwerfen.
- * Passing decides nothing: the ring handler asks its own gate, a key is only
- * read by a call I am in.
- */
-export function isGroupTraffic(text: string): boolean {
-  return groupsAsk<boolean>({ q: "traffic", text });
-}
-
 // ── Meta (Name, Avatar) ─────────────────────────────────────────────────────
 
 /** 3509p: the ids of every group that stands on this device. */
@@ -616,18 +602,6 @@ export function setGroupMoveFollowHook(hook: GroupMoveFollowHook): void {
 
 /** Die Kette der noch laufenden Stempel-Nachprüfungen aus dem Geräte-Abgleich. */
 let stampCatchUp: Promise<void> = Promise.resolve();
-
-/**
- * Warten, bis der Stempel-Nachzug des Abgleichs durch ist.
- *
- * `applyIncomingGroup` muss synchron bleiben (der Sync-Verteiler erwartet ein
- * `boolean`), das Prüfen einer Unterschrift ist es nicht. Wer den Stand danach
- * beurteilt, braucht darum einen Haltepunkt — sonst hinge das Ergebnis daran,
- * wann WebCrypto zufällig fertig wird.
- */
-export function groupStampCatchUpSettled(): Promise<void> { // test seam (2943l)
-  return stampCatchUp;
-}
 
 /**
  * Was nach den Stammdaten noch an einer Gruppen-Kennung hängt (Momente,

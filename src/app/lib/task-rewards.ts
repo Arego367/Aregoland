@@ -16,7 +16,7 @@
  * Punkte für SEINE EIGENEN erledigten Aufgaben, sichtbar im eigenen Alltag.
  *
  * Zwei Bausteine:
- *  - Mini-Punkte: jede erledigte Aufgabe gibt `POINTS_PER_TASK` (fest = 1), damit
+ *  - Mini-Punkte: jede erledigte Aufgabe gibt fest einen Punkt, damit
  *    die Basis beim Umstellen eines Beispiels nie schrumpft.
  *  - Wochen-Bonus (Durchhalten): war man in einer Woche an mindestens
  *    `weeklyGoalDays` von 7 Tagen aktiv (≥ 1 Aufgabe), gibt es `weeklyBonus`
@@ -50,9 +50,6 @@ import { toDateStr } from "@/app/lib/calendar-grid";
 export const REWARD_CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
 export const REWARD_EVENT = "aregoland-reward-config-changed";
-
-/** Eine erledigte Aufgabe = 1 Mini-Punkt. Fest, damit die Basis stabil bleibt. */
-export const POINTS_PER_TASK = 1;
 
 type RewardNeed = { k: "day"; t: string };
 type RewardAnswer<T> = { need: RewardNeed[] } | { ret?: T; error?: string; fx?: Array<{ e: string }> };
@@ -134,9 +131,6 @@ export interface RewardLedger {
   carry?: RewardCarry;
 }
 
-/** So viele Einzelwochen bleiben gespeichert (~10 Jahre); ältere → `carry`. */
-export const REWARD_LEDGER_MAX_WEEKS = 520;
-
 /** Die fertigen Beispiele („oben zum Antippen"). Werte kanonisch, nicht gespeichert. */
 // 4456g: the named examples are the core's (card 5, part `tasks`, `rwPresets`);
 // read when asked — a screen reads them after the cards module stands, and
@@ -149,31 +143,7 @@ export const REWARD_PRESETS: Readonly<Record<Exclude<RewardPreset, "custom">, Re
 
 export const REWARD_MAX_WEEKLY_BONUS = 500;
 
-export const DEFAULT_REWARD_CONFIG: RewardConfig = {
-  enabled: true,
-  preset: "gentle",
-  get scheme() { return REWARD_PRESETS.gentle; },
-};
-
 // (4456g: which preset names count is the core's.)
-
-/**
- * Roh-Wert säubern. Benannte Beispiele bekommen IMMER die kanonischen Werte
- * (ändert man ein Beispiel später, greift es überall); nur „custom" trägt eigene.
- */
-export function normalizeRewardConfig(c: Partial<RewardConfig> | null | undefined): RewardConfig {
-  return rewardsCall(false, "rwNormalize", { c });
-}
-
-/** Festgeschriebene Wochen säubern (kommen auch per Abgleich von außen). */
-export function normalizeLedger(raw: unknown): RewardLedger | undefined {
-  return rewardsCall(false, "rwNormalizeLedger", { raw });
-}
-
-/** Zwei Stände zusammenlegen (Abgleich): jede Woche aus beiden, je das Größere. */
-export function mergeRewardLedgers(a: RewardLedger | undefined, b: RewardLedger | undefined): RewardLedger | undefined {
-  return rewardsCall(false, "rwMerge", { a, b });
-}
 
 export function loadRewardConfig(): RewardConfig {
   return rewardsCall(false, "rwLoad", {});
@@ -218,13 +188,6 @@ export function initRewardSync(): void {
  * settle it); a guardian value replaces only `enabled`/`preset`/`scheme`.
  */
 export type GuardianRewardSetting = Pick<RewardConfig, "enabled" | "preset" | "scheme">;
-
-/**
- * Upper bound of the plain JSON a guardian sends (`{enabled,preset,scheme}` is
- * well under 100 characters). The server bounds the sealed envelope
- * (`GUARDIAN_REWARDS_PAYLOAD_MAX` in server.js) — it cannot read this one.
- */
-export const GUARDIAN_REWARD_PAYLOAD_MAX = 512;
 
 export function parseGuardianRewardSetting(raw: unknown): GuardianRewardSetting | null {
   // 4456g: strict, the core's (fields, presets, whole numbers in range, 512 characters).
@@ -276,15 +239,10 @@ export function rewardActivityByDay(
 // Wochen-Rechnung über reine Datums-Strings (UTC-parse = zeitzonen-unabhängig,
 // weil der Tag bereits ein Kalenderdatum ist — kein Uhrzeit-Anteil verrutscht).
 
-/** Montag (Wochenanfang, ISO) der Woche, in der `day` liegt. */
-export function mondayOf(day: string): string {
-  return rewardsCall(false, "rwMonday", { day });
-}
-
 export interface RewardStats {
   /** Punkte gesamt = Aufgaben-Punkte + Wochen-Bonus. */
   totalPoints: number;
-  /** Punkte aus erledigten Aufgaben (Anzahl × POINTS_PER_TASK). */
+  /** Punkte aus erledigten Aufgaben (ein Punkt je Aufgabe). */
   taskPoints: number;
   /** Punkte aus erreichten Wochenzielen. */
   bonusPoints: number;
@@ -354,8 +312,3 @@ export function settleRewardWeeks(activityByDay: Record<string, number>, today: 
   rewardsCall(true, "rwSettleWeeks", { activity: activityByDay, today });
 }
 
-/** Heutiger lokaler Kalendertag `YYYY-MM-DD`. */
-export function todayLocalDay(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}

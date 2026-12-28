@@ -20,7 +20,6 @@ import { loadVerwalterApproved } from "@/app/lib/child-lock";
 import { currentGuardianRelay, flushGuardianRelayOutbox, loadGuardianRelays } from "@/app/lib/guardian-relay-outbox";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import {
-  MAX_ID_LEN,
   guardianRelayWaits,
   requestContactApproval,
   type GuardianRelaySent,
@@ -67,12 +66,12 @@ function notesAsk<T>(question: Record<string, unknown>): T {
 
 /**
  * 2786e: an id the queue would cut. The relay payload carries an id cut to
- * MAX_ID_LEN, the record the whole id, and a withdrawal finds the entry by the
+ * 64 characters, the record the whole id, and a withdrawal finds the entry by the
  * record's id — for a longer one it would miss, and the request would keep
  * waiting after the child took it back. No real device or space id is that
  * long; such a value comes from a forged QR, and it is refused, not cut.
  */
-/** Does an id fit the guardian queue (non-empty, at most `MAX_ID_LEN`)? */
+/** Does an id fit the guardian queue (non-empty, at most 64 characters)? */
 export function bitteFits(id: string): boolean {
   return notesAsk<boolean>({ q: "bitteFits", id: String(id ?? "") });
 }

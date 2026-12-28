@@ -35,7 +35,7 @@
  * die EIGENEN Geräte — die Einträge (`aregoland_shopping_items`, feld-bewusster
  * Merge), die Vorrats-Namen (`aregoland_shopping_pantry`, LWW) und der Haushalts-
  * Roster (`aregoland_shopping_members`, LWW). Der feld-bewusste Merge
- * (`mergeShoppingItem`/`mergeBought`) ist so gebaut, dass er zwei unabhängige
+ * (`shopMergeItem` im Kern) ist so gebaut, dass er zwei unabhängige
  * „gekauft"-Haken NICHT verschluckt.
  *
  * Teilen mit dem HAUSHALT (kontakt-basiert, 11.19-Weg): zusätzlich zum Eigen-
@@ -74,8 +74,6 @@ import type {
   ShoppingBought,
   ShoppingMember,
   ShoppingListPayload,
-  MealPlanEntry,
-  Recipe,
 } from "@/app/types";
 import { loadMealPlan } from "@/app/lib/meal-plan";
 import { loadRecipes } from "@/app/lib/recipes";
@@ -101,7 +99,7 @@ import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
   announceCirclePending, flushReceiptQueue, receiptQueue, stampReceipt, type ReceiptQueueOps, type WithReceipt,
 } from "@/app/lib/circle-receipts";
-import { circleQueueRooms, loadCircleQueue, mayDeliverCircleItem, writeCircleQueue } from "@/app/lib/circle-pot";
+import { loadCircleQueue, mayDeliverCircleItem, writeCircleQueue } from "@/app/lib/circle-pot";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
@@ -299,28 +297,11 @@ export function mergeBought(a: ShoppingBought[], b: ShoppingBought[]): ShoppingB
 }
 
 /**
- * Merge eines eingehenden Eintrags gegen den lokalen Stand: die skalaren Felder
- * (Name/Laden/Menge/recipeRefs/removed) folgen Last-Write-Wins über `updatedAt`,
- * `boughtBy` wird IMMER vereinigt (`mergeBought`) — sonst würde ein LWW-Sieger
- * den Kauf-Vermerk der Gegenseite verschlucken und der Doppelkauf-Hinweis nie
- * feuern.
- *
- * Löschen gewinnt beim MANUELLEN Eintrag immer: er kann nicht wieder aufgenommen
- * werden, ein „lebender" Stand mit neuerem `updatedAt` ist also nie ein gewolltes
- * Zurückholen, sondern ein Nachzügler (Name geändert, bei älteren Geräten auch ein
- * Haken). Eine Rezept-Zeile darf dagegen legitim wiederbelebt werden (die
- * Neuberechnung) — dort bleibt es beim LWW. `clearedAt` wandert nur vorwärts.
- */
-export function mergeShoppingItem(local: ShoppingItem, incoming: ShoppingItem): ShoppingItem {
-  return shopAsk<ShoppingItem>("shopMergeItem", { local, incoming });
-}
-
-/**
  * Jüngster Änderungs-Zeitpunkt eines Eintrags ÜBER ALLE Anker — `updatedAt` der
  * skalaren Felder UND die Kauf-Haken (`boughtBy[].at`). Für den Verteiler
  * (Historie, Nest, Wiederherstellungs-Angebot): ein Haken ist eine Änderung, auch
- * wenn er `updatedAt` nicht mehr hebt. Der Merge selbst bleibt bei
- * {@link mergeShoppingItem}.
+ * wenn er `updatedAt` nicht mehr hebt. Der Merge selbst bleibt beim
+ * Kern (`shopMergeItem`).
  */
 export function shoppingItemChangedAt(item: ShoppingItem): string {
   return shopAsk<string>("shopChangedAt", { item });
@@ -335,15 +316,6 @@ export function addManualItem(input: {
   amount?: string;
 }, scope?: ShoppingScope): ShoppingItem | undefined {
   return shopAct<ShoppingItem | undefined>("shopAdd", { input, scope: scope ?? null, me: myDeviceId(scope), newId: rid() });
-}
-
-/** Skalare Felder eines Eintrags ändern (Name/Laden/Menge). `boughtBy`/`origin` bleiben. */
-export function updateItem(
-  id: string,
-  patch: { name?: string; store?: string; amount?: string },
-  scope?: ShoppingScope,
-): ShoppingItem | undefined {
-  return shopAct<ShoppingItem | undefined>("shopUpdate", { id, patch, scope: scope ?? null, me: myDeviceId(scope) });
 }
 
 /**
@@ -383,11 +355,6 @@ export function clearBoughtItems(scope?: ShoppingScope): number {
 
 // ── Vorrat („hab ich immer da") ───────────────────────────────────────────────
 
-/** Ist dieser (normalisierte) Zutat-Schlüssel als Vorrat markiert? */
-export function isInPantry(key: string, scope?: ShoppingScope): boolean {
-  return shopAsk<boolean>("shopInPantry", { key, scope: scope ?? null });
-}
-
 /** Is this ingredient „da" in Vorräte — the one state that keeps it off the list? */
 export function isStocked(key: string, scope?: ShoppingScope): boolean {
   return shopAsk<boolean>("shopStocked", { key, scope: scope ?? null });
@@ -400,11 +367,6 @@ export function isStocked(key: string, scope?: ShoppingScope): boolean {
  */
 export function setPantryState(name: string, state: PantryState, scope?: ShoppingScope): boolean {
   return shopAct<boolean>("shopPantryState", { name, state, scope: scope ?? null });
-}
-
-/** Einen Namen in den Vorrat aufnehmen (kommt nie mehr auf die Liste). */
-export function addToPantry(name: string, scope?: ShoppingScope): void {
-  shopAct("shopPantryAdd", { name, scope: scope ?? null });
 }
 
 /** Einen Namen wieder aus dem Vorrat nehmen. */
@@ -451,32 +413,6 @@ export function groupByStore(items: ShoppingItem[]): ShoppingStoreGroup[] {
 
 // ── Projektion aus dem Essensplan ─────────────────────────────────────────────
 
-interface NeededIngredient {
-  key: string;
-  name: string;
-  store?: string;
-  amount?: string;
-  recipeRefs: { recipeName: string; count: number }[];
-  /** Jüngster Anlege-Zeitpunkt der Essen, die diese Zutat brauchen (gegen `clearedAt`). */
-  plannedAt: string;
-}
-
-/**
- * Ermittelt die zu kaufenden Zutaten aus dem Essensplan: alle Essen ab `today`
- * (heute und später) mit auflösbarem Rezept, deren Zutaten gruppiert nach
- * normalisiertem Namen (dieselbe Zutat aus zwei Rezepten = EIN Eintrag). Der
- * Zähler je Rezept ist, wie oft das Rezept im Fenster geplant ist („für 3x
- * Spaghetti"). Vorrats-Namen werden übersprungen. Reiner Helfer (testbar).
- */
-export function computeNeededIngredients(
-  meals: MealPlanEntry[],
-  recipes: Recipe[],
-  pantry: Set<string>,
-  today: string,
-): NeededIngredient[] {
-  return shopAsk<NeededIngredient[]>("shopNeeded", { meals, recipes, pantry: [...pantry], today });
-}
-
 /**
  * Rechnet die Rezept-Zeilen der Liste aus dem aktuellen Essensplan neu (löst die
  * Projektions-Kette Kochbuch → Essensplan → Einkaufsliste ein): fehlende Zeilen
@@ -517,11 +453,6 @@ export function activeMembers(scope?: ShoppingScope): ShoppingMember[] {
   return shopAsk<ShoppingMember[]>("shopActive", { scope: scope ?? null });
 }
 
-/** Ist der Haushalt geteilt (mindestens ein anderes aktives Mitglied)? */
-export function isHouseholdShared(scope?: ShoppingScope): boolean {
-  return shopAsk<boolean>("shopShared", { scope: scope ?? null, me: myDeviceId(scope) });
-}
-
 /** Empfänger-Geräte fürs Fächern: aktive Mitglieder ohne mich. */
 export function shoppingRecipientDevices(scope?: ShoppingScope): string[] {
   return shopAsk<string[]>("shopRecipients", { scope: scope ?? null, me: myDeviceId(scope) });
@@ -548,11 +479,6 @@ export function addShoppingMember(deviceId: string, name: ShareableName, scope?:
  */
 export function removeShoppingMember(deviceId: string, scope?: ShoppingScope): void {
   shopAct("shopRemoveMember", { deviceId, scope: scope ?? null, me: myDeviceId(scope) });
-}
-
-/** Ganze Nutzlast fürs Paket: alle Einträge (inkl. Grabsteine) + der ganze Roster. */
-export function buildShoppingPayload(scope?: ShoppingScope): ShoppingListPayload {
-  return shopAsk<ShoppingListPayload>("shopPayload", { scope: scope ?? null });
 }
 
 /** Fächert die aktuelle Liste an die aktiven Haushalts-Mitglieder-Geräte. */
@@ -599,7 +525,7 @@ function announceShoppingListTo(recipientDeviceIds: string[], silent = false, sc
  * 2944f #1: DAS BOOTSTRAP-BEIN IST ENG. Vorher genügte ein mitgereister Roster
  * „[Absender, ich]" — jeder Kontakt (auch ein von mir entferntes Mitglied)
  * wurde damit aktives Mitglied und bekam meine ganze Liste. Jetzt:
- *  - nur, solange ich SELBST keinen Haushalt habe (`isHouseholdShared`) — wer
+ *  - nur, solange ich SELBST keinen Haushalt habe — wer
  *    schon einen hat, nimmt neue Mitglieder nur durch eigenes Aufnehmen auf;
  *  - nie von einem Konto, das ich in meinem Roster entfernt habe (Grabstein).
  * Dass nur Kontakte in den Roster kommen, sortiert der Empfangs-Zweig vorher.
@@ -611,7 +537,7 @@ export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: 
 
 /**
  * Ein empfangenes Haushalts-Paket übernehmen: Roster union-mergen; Einträge pro
- * Herkunft mergen — MANUELL voll-LWW + `boughtBy`-Union (`mergeShoppingItem`),
+ * Herkunft mergen — MANUELL voll-LWW + `boughtBy`-Union,
  * REZEPT übernehmen wenn neu, sonst NUR `boughtBy` vereinigen (Grabstein des
  * Eigentümers per LWW), weil die Rezept-Projektion Sache des Eigentümer-Geräts
  * bleibt ({@link reconcileFromMealPlan}). Jede Übernahme spiegelt sich per
@@ -676,16 +602,6 @@ function writeQueue(roomId: string, items: WithReceipt<PendingShoppingList>[]): 
   return stored;
 }
 
-/** The waiting entries of one line (at most one), with their marks. */
-export function loadShoppingPendingEntries(roomId: string): WithReceipt<PendingShoppingList>[] {
-  return loadQueue(roomId);
-}
-
-/** The waiting versions of the list on one line (at most one). */
-export function loadShoppingPending(roomId: string): ShoppingListPayload[] {
-  return loadQueue(roomId).map((e) => e.msg.payload);
-}
-
 /**
  * Einreihen — je Room nur die NEUESTE Fassung (die ganze Liste reist im Paket).
  * `ack`: the receipt id the door minted for this target. `false` = die Fassung
@@ -705,11 +621,6 @@ export function addShoppingPending(roomId: string, msg: ShoppingListMessage, ack
 export function removeShoppingPending(roomId: string, sent?: ShoppingListPayload): void {
   const next = shopAsk<WithReceipt<PendingShoppingList>[] | null>("shopAfterSend", { items: loadQueue(roomId), sent });
   if (next) writeQueue(roomId, next);
-}
-
-/** Every pair room — of THIS device — with a waiting list. */
-export function listShoppingPendingRooms(): string[] {
-  return circleQueueRooms("shopping");
 }
 
 // Built on first use: the receipt rules ask the door's tables, and this module

@@ -71,18 +71,6 @@ export function previousWeekDayIsos(dayIso: string): string[] {
 
 // ── „behandelt"-Merker (pro Gerät, kein Sync) ────────────────────────────────
 
-/**
- * Liste der behandelten Wochen (Montags-ISO). Defensiv gegen kaputten Stand.
- *
- * Über `readLocalList` (Nachhol-Brett), nicht direkt am `localStorage`: geschrieben
- * wird über `writeLocal` — lehnt der volle Speicher den Merker ab, liegt er diese
- * Sitzung über auf dem Brett, und ein roher Lesezugriff sähe ihn nicht (das Banner
- * käme sofort zurück).
- */
-export function loadHandledWeeks(): string[] {
-  return askDay<string[]>("weekPlan", "handled", { list: storedList() });
-}
-
 /** Ist die Woche von `dayIso` schon behandelt (geplant oder weggetippt)? */
 export function isWeekHandled(dayIso: string): boolean {
   return askDay<boolean>("weekPlan", "isHandled", { list: storedList(), day: dayIso });

@@ -485,11 +485,6 @@ export function resetWeatherView(deviceId: string | null | undefined): WeatherVi
 // pflegt der Nutzer in „Startseite → Wetter-Anzeige". Persistenz wie die
 // View-Konfiguration pro Gerät in localStorage.
 
-/**
- * Standard-Anzahl der Vorschau-Stunden im Dashboard-Kopf. The core's
- * `HEADER_HOURS_DEFAULT`/`HEADER_HOURS_MAX` are the same: change both together.
- */
-export const WEATHER_HEADER_HOURS_DEFAULT = 3;
 /** Maximale Anzahl der Vorschau-Stunden im Dashboard-Kopf. */
 export const WEATHER_HEADER_HOURS_MAX = 6;
 
@@ -533,9 +528,6 @@ export interface UpcomingHour {
 export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHour[] {
   return JSON.parse(askWeather<string>({ q: 'upcoming', snap: JSON.stringify(snap), count: numText('', count) })) as UpcomingHour[];
 }
-
-/** Older than this, a snapshot is shown dimmed and with its date (3 h; the core's `STALE_AFTER_MS`). */
-export const WEATHER_STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 
 /** True when the snapshot is old enough that it must not pass as current. */
 export function isSnapshotStale(snap: { fetchedAt: number }, now = Date.now()): boolean {
@@ -739,27 +731,6 @@ export interface SyncedLocations {
 /** What this device offers to its siblings: everything except the GPS entry. */
 export function syncedLocationsValue(): SyncedLocations {
   return JSON.parse(askWeather<string>({ q: 'syncValue' })) as SyncedLocations;
-}
-
-/** Parse a received value (format 2 or a legacy bare array); null if unusable. */
-export function parseSyncedLocations(
-  value: unknown,
-): { locations: WeatherLocation[]; removed: RemovedLocation[] } | null {
-  return JSON.parse(askWeather<string>({ q: 'parse', value: JSON.stringify(value, numText) ?? 'null' }));
-}
-
-/**
- * Merge two states entry by entry. Newer `updatedAt` wins per id (a tie goes
- * to `incoming`); a removal marker at least as new as an entry removes it.
- * Order: `incoming`'s order first, then entries only `local` has — so once a
- * device has everything, merging the same state again yields exactly it (no
- * ping-pong between devices).
- */
-export function mergeSyncedLocations(
-  local: { locations: WeatherLocation[]; removed: RemovedLocation[] },
-  incoming: { locations: WeatherLocation[]; removed: RemovedLocation[] },
-): { locations: WeatherLocation[]; removed: RemovedLocation[] } {
-  return JSON.parse(askWeather<string>({ q: 'merge', local: JSON.stringify(local, numText), incoming: JSON.stringify(incoming, numText) }));
 }
 
 /**

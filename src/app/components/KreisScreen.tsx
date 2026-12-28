@@ -2163,7 +2163,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * Verteilers (`removeMomentLocal`).
    *
    * Ob es angenommen wird, entscheidet jede Gegenstelle in ihrem EIGENEN Spiegel
-   * (`mayModerateGroup` in `moments.ts`) — dieser Aufruf behauptet nichts.
+   * (`mayModerateGroup` im Kern) — dieser Aufruf behauptet nichts.
    */
   const removeForeignMoment = useCallback(
     (moment: Moment) => {

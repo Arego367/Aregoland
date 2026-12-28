@@ -46,17 +46,6 @@ function stampsOf(record: IdentityRecord): [string | null, number | string, numb
   });
 }
 
-/**
- * When the profile was last used, for the question; null while it is in a
- * Haus. 5456: the rule is card 2's part `identityPlaces` (`lastUse`: the
- * latest readable stamp); the calendar stays here.
- */
-export function lastUseOf(record: IdentityRecord, inHaus: boolean): string | null {
-  const stamps = stampsOf(record);
-  const at = identityPlacesAsk<number | null>('lastUse', { stamps, inHaus });
-  return at === null ? null : stamps[at][0];
-}
-
 /** The first profile the question is due for, or null (card 2's part `identityPlaces`, `due`). */
 export function dueUnusedProfile(now = Date.now()): UnusedProfileQuestion | null {
   const here = identityHere();

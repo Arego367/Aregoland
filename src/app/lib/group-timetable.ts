@@ -38,8 +38,7 @@
  * device's day (`heutigerTag()`, local time — a platform builtin); the pure view
  * helpers over a plan the screen already holds (`wirksameQuelle`, `planSlots`,
  * `lessonsForDay`, `bringForDay`, … — no record is read, as the polls' tallies
- * stayed); the value builders with their ids (`defaultTimetableSlots`,
- * `neueRasterZeile`); the distributor's pot with its stamp (`timetableStamp`);
+ * stayed); the value builder with its ids (`defaultTimetableSlots`); the distributor's pot with its stamp (`timetableStamp`);
  * the announce with its mirror and send event; the pending queues per line (the
  * receipt queue layer); who is a member of the group (group store + account
  * proof). Nothing here calls the core while modules load.
@@ -434,22 +433,6 @@ export function defaultTimetableSlots(): TimetableSlot[] {
     isBreak: isBreak || undefined,
     updatedAt: stamp,
   }));
-}
-
-/**
- * Eine frische Raster-Zeile für die Zeitraster-Maske.
- *
- * Sie schliesst an die vorherige an (`nach`), damit „Zeile dazu" nicht bei
- * 00:00 landet und der Mensch beide Zeiten von Hand setzen muss. Ohne Vorgänger
- * beginnt sie um 08:00 — derselbe Anfang wie im Standard-Raster.
- */
-export function neueRasterZeile(nach?: string): TimetableSlot {
-  const beginn = nach ?? "08:00";
-  const [h, m] = beginn.split(":").map((x) => Number(x) || 0);
-  const endeMin = Math.min(h * 60 + m + 45, 23 * 60 + 59);
-  const ende = `${String(Math.floor(endeMin / 60)).padStart(2, "0")}:${String(endeMin % 60).padStart(2, "0")}`;
-  // Ohne Namen (2950f): die Ansicht setzt den Standard-Namen in der Sprache des Lesers ein.
-  return { id: rid("slot"), label: "", from: beginn, to: ende, updatedAt: now() };
 }
 
 /** Hat eine Quelle an diesem Plan überhaupt etwas liegen? */
@@ -1010,13 +993,6 @@ export function subjectOf(plan: TimetablePlan, name: string): TimetableSubjectVi
 /** Die Kennung eines neuen Fachs. */
 export function newSubjectId(): string {
   return rid("tf");
-}
-
-/** Kurzform eines Fachs für die Wochen-Ansicht: „Deutsch" → „De". */
-export function subjectShort(name: string): string {
-  const chars = [...name.trim()];
-  const two = chars.slice(0, 2).join("");
-  return two.charAt(0).toLocaleUpperCase() + two.slice(1);
 }
 
 // ── Der gezeigte Schultag (5182) ────────────────────────────────────────────

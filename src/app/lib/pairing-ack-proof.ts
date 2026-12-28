@@ -41,7 +41,7 @@
  * (Erneut scannen), liegen am Ziel zwei Anker mit zwei Kurzcodes (1301ab). Tippt
  * er den Code des ersten, beweist die Bestätigung die ERSTE Zahl. Mit nur einer
  * gemerkten Zahl stünde eine gelungene Kopplung als unbestätigt da — darum merkt
- * sich die Seite die letzten `MAX_NONCES_PER_TARGET` je Ziel.
+ * sich die Seite die letzten vier je Ziel.
  *
  * SEIT 3642o laufen das Gedächtnis der Zahlen, der Beweis und beide Urteile im
  * Kern (`core/src/cards/account/pairing.rs`, Kartenmodul) — diese Datei ist der
@@ -54,7 +54,6 @@
 import { actCard, CoreCard, CoreRefused, queryCard, whenCards } from '@/app/lib/core/app-core';
 
 export const DEVICE_ADD_ACK_DOMAIN = 'aregoland/device-add-ack/v1';
-export const NEST_PAIR_ACK_DOMAIN = 'aregoland/nest-pair-ack/v1';
 /**
  * 1989s — die zweite Aussage derselben Bestätigung: unter WELCHER Kennung das
  * neue Gerät dem Konto wirklich beigetreten ist.
@@ -107,11 +106,6 @@ function b64url(bytes: Uint8Array): string {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** Kennungen in einer Form, die App (Hex) und Nest (`AC-…`) gleich schreiben. */
-export function normalizedId(id: string): string {
-  return queryCard<string>(CoreCard.Account, { pairing: { q: 'normalizedId', id: String(id) } });
-}
-
 /** Frische Zufallszahl für einen Anker: 32 Byte, base64url (die Zufallsquelle der Plattform). */
 export function newAckNonce(): string {
   const b = new Uint8Array(32);
@@ -132,12 +126,6 @@ export async function ackProof(domain: string, nonce: string, scannerId: string,
     throw err;
   }
 }
-
-// Die Zahl lebt nur im Speicher dieser Seite — sie ist ein Geheimnis zwischen
-// diesem Gerät und dem Ziel und hat auf der Platte nichts verloren. Seit 3642o
-// im Speicher des Kerns (Kartenmodul), nie im Speicher-Tor.
-/** So viele Kopplungs-Versuche an dasselbe Ziel bleiben prüfbar (siehe Kopf). */
-export const MAX_NONCES_PER_TARGET = 4;
 
 /** Nach `whenCards()` — die Sende-Wege warten darauf, bevor sie eine Zahl ziehen. */
 export function rememberAckNonce(kind: PairingKind, targetId: string, nonce: string): void {

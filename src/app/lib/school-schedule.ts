@@ -76,10 +76,6 @@ export function loadScheduleConfigs(): ChildScheduleConfig[] {
   return JSON.parse(ask<string>({ q: "loadConfigs" }));
 }
 
-export function saveScheduleConfigs(configs: ChildScheduleConfig[]): void {
-  act({ op: "saveConfigs", text: JSON.stringify(configs) });
-}
-
 export function addScheduleConfig(
   config: Omit<ChildScheduleConfig, "id" | "updatedAt">,
 ): ChildScheduleConfig {
@@ -131,14 +127,6 @@ export function replaceConfigsForSpace(
 }
 
 // ── SchoolHoliday CRUD ──
-
-export function loadHolidays(): SchoolHoliday[] {
-  return JSON.parse(ask<string>({ q: "loadHolidays" }));
-}
-
-export function saveHolidays(holidays: SchoolHoliday[]): void {
-  act({ op: "saveHolidays", text: JSON.stringify(holidays) });
-}
 
 export function addHoliday(
   holiday: Omit<SchoolHoliday, "id">,

@@ -80,7 +80,7 @@ export function initSettingsSync(): void {
     // Bestehender LWW-Stempel-Schlüssel bleibt erhalten (kein Stempel-Verlust).
     atKey: WEATHER_LOCATIONS_AT_KEY,
     // The value carries per-entry stamps and removal markers; `apply` merges
-    // entry by entry (weather.ts `mergeSyncedLocations`) instead of replacing
+    // entry by entry (the core's weather merge) instead of replacing
     // the whole list, and says `false` when the result could not be stored.
     read: () => syncedLocationsValue(),
     apply: (value) => internalApplySyncableLocations(value),

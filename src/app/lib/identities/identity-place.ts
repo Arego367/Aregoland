@@ -56,16 +56,6 @@ function placeAndShown(identityId: string | null | undefined): { place: Identity
   };
 }
 
-/** Where this own identity is used — null for the page's identity or an unknown id. */
-export function identityPlaceOf(identityId: string | null | undefined): IdentityPlace | null {
-  return placeAndShown(identityId)?.place ?? null;
-}
-
-/** The place of a conversation row, an incoming call or a request (their `identityId`). */
-export function conversationPlaceOf(item: { identityId?: string | null } | null | undefined): IdentityPlace | null {
-  return identityPlaceOf(item?.identityId ?? null);
-}
-
 /**
  * 3301 (U4): the place as the one view SHOWS it — the Post tag „über Haus X",
  * the line „als <Spitzname> · über Haus X" in the chat head and on an incoming

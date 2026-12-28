@@ -70,7 +70,7 @@ function relayAsk<T>(question: Record<string, unknown>): T {
  * passes and the send throws anyway.
  *
  * Worst case, not the case at hand: the identifier is capped at 64 characters
- * (`MAX_ID_LEN` in `parent-inbox.ts`), the relay identifier is 24 hex digits.
+ * (by the core), the relay identifier is 24 hex digits.
  */
 
 /**

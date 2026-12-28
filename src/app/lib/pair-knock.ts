@@ -110,8 +110,3 @@ function scheduleClose(line: PairKnockLine, roomId: string, peer: string, me: st
   }, deliveryNumbers().pairKnockHoldMs);
 }
 
-/** Test seam: forget every knock-opened room without touching the line. */
-export function resetPairKnocksForTest(): void {
-  for (const t of knockOpened.values()) clearTimeout(t);
-  knockOpened.clear();
-}

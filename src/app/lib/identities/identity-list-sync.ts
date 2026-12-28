@@ -67,10 +67,6 @@ function ask<T>(q: string, question: Record<string, unknown>): T {
 
 const asText = (v: unknown): string => JSON.stringify(v) ?? 'null';
 
-export function toOwnIdentityItem(record: IdentityRecord): OwnIdentityItem {
-  return JSON.parse(ask<string>('item', { record: asText(record), bindings: asText(listBindings()) })) as OwnIdentityItem;
-}
-
 /** Listeners for an entry taken over from another own device (the join listens). */
 const takenOver = new Set<(id: string) => void>();
 export function onOwnIdentityTakenOver(listener: (id: string) => void): () => void {

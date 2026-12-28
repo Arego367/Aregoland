@@ -62,8 +62,6 @@ export const MOMENT_KEEP_AGES: readonly MomentKeepAge[] = ["3m", "1y", "2y", "5y
 export const MOMENT_KEEP_FREE_GB: readonly MomentKeepFreeGb[] = [1, 2, 5, 10];
 export const MOMENT_KEEP_GROUP_CHOICES: readonly MomentKeepGroup[] = ["same", "never", "3m", "1y"];
 
-export const DEFAULT_MOMENT_KEEP_RULE: MomentKeepRule = { mode: "all", freeGb: 2, age: "1y", groups: {} };
-
 /** Days between the announcement and the cleanup — the draft's 18 → 24 October. */
 export const MOMENT_KEEP_NOTICE_DAYS = 6;
 /** After a round ran or was stopped, the next one is announced no sooner than this. */

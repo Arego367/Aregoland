@@ -771,15 +771,6 @@ export function drainMomentOverflow(): Promise<void> {
 }
 
 /**
- * 1490bq: which moments stay WARM under the cap — fair across groups, so one
- * loud group does not push a quiet one out (card 0.1.105, „Jede Gruppe zählt
- * für sich"). The rule is the core's (`moment_feed.rs`, `fair_warm`).
- */
-export function fairWarmMomentIds(all: readonly Moment[], cap: number): Set<string> {
-  return new Set(JSON.parse(feedRead<string>({ q: "fair", all: jsonOrNull(all), cap })) as string[]);
-}
-
-/**
  * Lay moments into the cold archive, then take them out of the warm feed — the
  * order is the whole contract (see {@link drainMomentOverflow}). Only what
  * stands UNCHANGED (id + stamp) is taken out. `false`: nothing moved.
@@ -1551,34 +1542,6 @@ export function moveGroupMomentsLocal(from: string, to: string): number {
 // der Gruppe, in der der GESPEICHERTE Moment liegt, gebunden an den Transport-
 // Peer. Nichts, was im Paket steht, erteilt ein Recht — weder ein behaupteter
 // Absender noch eine behauptete Gruppen-Kennung.
-
-/**
- * Darf `deviceId` in dieser Gruppe moderieren — Gründer (`owner`) oder ein von
- * ihm ernannter `admin`? Das ist genau die Menge, die schon `member_removed`
- * senden darf: wer jemanden aus der Gruppe werfen darf, darf erst recht einen
- * Beitrag daraus entfernen.
- *
- * Konto-gebunden nachgeschlagen (wie `onGroupEvent`, 1039g): der Mitglieds-
- * Eintrag trägt die kanonische Kennung der PERSON, gehandelt wird aber von
- * irgendeinem ihrer Geräte — geräte-exakt verglichen verlöre ein Gründer seine
- * Rechte, sobald er am Zweitgerät sitzt. Eine Rolle wird NUR in der übergebenen
- * Gruppe gelesen: der Gründer einer ANDEREN Gruppe entfernt hier nichts.
- *
- * Dieselbe Regel bedient beide Seiten — die Anzeige des Knopfes und die Annahme
- * des Pakets. Zwei Fassungen liefen auseinander.
- *
- * ZWEI WEGE, und der zweite ist kein gelockerter erster (1673). Der erste fragt
- * den Mitglieds-Eintrag; er fällt aus, sobald das Gerät darin abgemeldet ist.
- * Der zweite fragt bei einer GEBUNDENEN Gruppe den Anker — über einen Beleg,
- * den nur ein Gerät bauen kann, das den Konto-Schlüssel der Gründerin hält und
- * ihn selbst beglaubigt hat ({@link isProvenFounderActor}). Kein Index, keine
- * Liste, nichts, was sich ein fremdes Gerät hinschreiben kann (**S17**).
- */
-export function mayModerateGroup(groupId: string | null | undefined, deviceId: string | null | undefined): boolean {
-  // 1380: nur noch die Gründerin — die Rolle im Spiegel, konto-gebunden, oder der
-  // Gründer-Beleg einer gebundenen Gruppe (1673). The core's rule (`moment_feed.rs`).
-  return circleAsk<boolean>("momentFeed", { q: "mayModerateGroup", groupId: jsonOrNull(groupId), deviceId: jsonOrNull(deviceId) });
-}
 
 /**
  * Fern-Rückzug übernehmen. Zwei getrennte Wege (the core's verdict,
