@@ -110,11 +110,6 @@ server reruns the full check on request (seat build kind `wasm`).
   machine other than our build server: a different Node minor version (22.22.1 instead of
   22.23.2), a different checkout path and an empty pnpm store. It produced exactly the live
   `hash` `ca2c148a…`.
-* **Every day.** `.forgejo/workflows/nachbau-waechter.yml` rebuilds the live commit on the
-  build server with `--variieren`: the JavaScript clock set 400 days ahead, the time zone
-  UTC+14, the POSIX locale and a different path. It opens a ticket if the result differs from
-  what is shipped. A clock or time-zone leak into the bundle was tried out deliberately, and
-  each one made the result differ.
 
 ## What this does not cover
 

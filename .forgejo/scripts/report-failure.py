@@ -79,7 +79,7 @@ Aufruf:
              "grund": null, "pruefungen": [{"pruefung": "<melder>: <art>",
              "zusicherung": "<kurzer Grund>"}]}. PFLICHT fuer jeden Waechter,
              dessen Meldung ein BEFUND ist und kein rotes Protokoll
-             (Versionen, SSH-Schutz, Nachbau, Arbeitsordner): sein Body
+             (Versionen, SSH-Schutz, Arbeitsordner): sein Body
              nennt keinen roten Schritt, rote_pruefungen() faende nichts,
              und die Zentrale zaehlte ihn unter „nicht ablesbar" (6357 —
              dreimal version-watchdog/finding, niemand konnte es lesen).

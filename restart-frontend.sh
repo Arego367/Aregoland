@@ -81,7 +81,7 @@ NGINX_SERVICE="nginx"
 
 # 2650s: a build account (build-core) builds without root and signs through
 # the signing account (AREGOLAND_SIGNER). 2981: --build-only without a signer
-# runs without root too — the rebuild watchdog's account (build-deploy) builds
+# runs without root too — a rebuild from outside (scripts/nachbau.sh) builds
 # that way, unsigned (exit 90), and nothing is published. Publishing stays
 # root's (or the delivery receiver's) business.
 if [[ $EUID -ne 0 ]] && [[ "$MODE" != "build" ]]; then
