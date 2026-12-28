@@ -10392,6 +10392,63 @@ function readKnownCommits() {
   }
 }
 
+// 7141: the released shells (Windows, Linux, Android, Mac) carry the bundle of
+// their release commit, and that commit is almost never one live delivered: a
+// fresh install read „nicht erkannt" about our own release until its first OTA
+// took. Every release leaves its tag `<edition>-v<version>` on the built commit,
+// so the tags are the list. Asked for per edition: the seat builds' tags would
+// crowd a plain tag list. A failed ask keeps the last known commits.
+const RELEASE_COMMIT_EDITIONS = ['windows', 'linux', 'android', 'macos'];
+const RELEASE_COMMITS_PER_EDITION = 10;
+const RELEASE_COMMITS_RETRY_MS = 60 * 1000;
+const releaseCommitsByEdition = new Map(); // edition → [sha], newest first
+let releaseCommitsNextAt = 0;
+let releaseCommitsRunning = false;
+
+async function fetchReleaseCommits(edition) {
+  const prefix = `refs/tags/${edition}-v`;
+  const res = await fetch(`${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}/git/${prefix}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw new Error(`forgejo tags ${edition} HTTP ${res.status}`);
+  const refs = await res.json();
+  if (!Array.isArray(refs)) throw new Error(`forgejo tags ${edition} not an array`);
+  return refs
+    // Lightweight tags only: an annotated tag's sha names the tag, not the commit.
+    .filter(r => String(r?.ref || '').startsWith(prefix) && r.object?.type === 'commit'
+      && /^[0-9a-f]{40}$/.test(String(r.object.sha)))
+    .map(r => ({ version: r.ref.slice(prefix.length), sha: r.object.sha }))
+    .sort((a, b) => compareVersions(b.version, a.version))
+    .slice(0, RELEASE_COMMITS_PER_EDITION)
+    .map(r => r.sha);
+}
+
+/** Refreshes in the background when due; never awaited by a request. */
+async function refreshReleaseCommits() {
+  if (releaseCommitsRunning || Date.now() < releaseCommitsNextAt) return;
+  releaseCommitsRunning = true;
+  let failed = false;
+  try {
+    await Promise.all(RELEASE_COMMIT_EDITIONS.map(async (edition) => {
+      try {
+        releaseCommitsByEdition.set(edition, await fetchReleaseCommits(edition));
+      } catch (err) {
+        failed = true;
+        console.warn('[bundle-integrity] release commits:', err.message);
+      }
+    }));
+  } finally {
+    releaseCommitsNextAt = Date.now() + (failed ? RELEASE_COMMITS_RETRY_MS : RELEASES_CACHE_TTL_MS);
+    releaseCommitsRunning = false;
+  }
+}
+
+function readReleaseCommits() {
+  void refreshReleaseCommits();
+  return [...new Set([...releaseCommitsByEdition.values()].flat())];
+}
+
 // 1261d: Pro-IP-Pro-Commit-Dedup fuer Unknown-Bundle-Logging. In-memory,
 // reset per Minute. Vermeidet Log-Spam wenn ein Bot dauerhaft mit
 // gefaelschtem Commit anklopft.
@@ -10451,6 +10508,7 @@ function inspectBundleCommitHeader(req) {
     if (set.has(commit.toLowerCase())) return;
     const manifest = readVersionManifestCached();
     if (manifest?.buildCommit && commit.toLowerCase() === String(manifest.buildCommit).toLowerCase()) return;
+    if (readReleaseCommits().includes(commit.toLowerCase())) return;
     // 2941cb: the caller, not the socket — behind nginx every socket is the
     // proxy, so one stale client silenced the warning for everyone else.
     const ip = callerIp(req) || 'unknown';
@@ -18030,7 +18088,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const native = readJsonOrNull(NATIVE_VERSION_PATH);
     // 1261d: known-commits-Liste mitliefern, damit der Client lokal
     // entscheiden kann, ob sein Bundle als "signiert von Aregoland" gilt.
-    const knownCommits = readKnownCommits().list;
+    // 7141: the releases' commits after the delivered ones — the delivered part
+    // stays newest first.
+    const knownCommits = [...new Set([...readKnownCommits().list, ...readReleaseCommits()])];
     const body = JSON.stringify({
       channel: VERSION_CHANNEL,
       bundleHash: manifest?.hash ?? null,
@@ -37346,6 +37406,7 @@ backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch 
 server.requestTimeout = 30 * 60 * 1000;
 
 server.listen(PORT, () => {
+  void refreshReleaseCommits(); // 7141: before the first app asks /version
   console.log(`[Arego Signaling v5] Port ${PORT} — Presence + Public Spaces Directory`);
   // 1094b: Zwangstausch-Nachlauf (2.1.19). Beim Start, weil genau dann die
   // Sperrlisten neu eingelesen werden — ein neu aufgenommenes Wort wirkt damit
