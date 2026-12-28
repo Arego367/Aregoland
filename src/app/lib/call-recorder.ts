@@ -9,7 +9,7 @@
  * picture drawn here. Without a picture over there the file shows black, as the
  * call window drops the last picture too.
  */
-import { withMp4Length } from '@/app/lib/mp4-length';
+import { mendedMp4 } from '@/app/lib/mp4-length';
 
 const MIME_TYPE = typeof MediaRecorder !== 'undefined'
   ? MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
@@ -231,7 +231,7 @@ export function recordCall(local: MediaStream | null, remote: MediaStream | null
       }
       if (!chunks.length) return null;
       const file = new Blob(chunks, { type: MIME_TYPE });
-      return MIME_TYPE.includes('mp4') ? withMp4Length(file, (endedAt - startedAt) / 1000) : file;
+      return MIME_TYPE.includes('mp4') ? mendedMp4(file, (endedAt - startedAt) / 1000) : file;
     },
   };
 }
