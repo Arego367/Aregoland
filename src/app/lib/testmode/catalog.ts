@@ -11164,12 +11164,14 @@ const tileButtons = scenarioOf({
  */
 const ringOverDialog = scenarioOf({
   id: 'calls.ring-over-dialog',
-  timeoutMs: 90_000,
+  timeoutMs: 330_000,
   async run(ctx) {
     const { checkRingOver } = await import('@/app/lib/testmode/ring-over-dialog-check');
-    await ctx.step('dialog', () => checkRingOver('dialog', ctx.signal));
-    await ctx.step('warning', () => checkRingOver('warning', ctx.signal));
-    await ctx.step('menu', () => checkRingOver('menu', ctx.signal));
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn window out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      for (const step of ['dialog', 'warning', 'menu'] as const) await ctx.step(step, () => checkRingOver(step, ctx.signal));
+    });
   },
 });
 
