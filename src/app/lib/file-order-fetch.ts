@@ -21,7 +21,7 @@
  * a hash (written a moment after parking) only the size is checked.
  *
  * ANY SIZE: big media come in windows on the disk and are filed as the Blob
- * (`MEDIA_WINDOWED_MIN_BYTES`, `storeRetrievedChatMediaBlob`) — never whole in
+ * (from 8 MiB on; `storeRetrievedChatMediaBlob`) — never whole in
  * the working memory.
  */
 

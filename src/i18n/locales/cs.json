@@ -4193,23 +4193,6 @@
       "bodyOld2": "Pustíš se do „{{title}}“? Už je to chvíli."
     }
   },
-  "cookbook": {
-    "title": "Kuchařka",
-    "add": "Přidat recept",
-    "addSubmit": "Vytvořit recept",
-    "hint": "Recepty jsou volitelné — jídlo si můžeš zapsat i přímo ke dni.",
-    "empty": "Zatím žádné recepty.",
-    "nameLabel": "Název receptu",
-    "namePlaceholder": "např. Špagety boloňské",
-    "ingredientsLabel": "Suroviny",
-    "ingredientNamePlaceholder": "Surovina",
-    "ingredientStorePlaceholder": "Obchod (volitelné)",
-    "ingredientAmountPlaceholder": "Množství",
-    "ingredientAdd": "Surovina",
-    "ingredientRemove": "Odebrat surovinu",
-    "ingredientCount_one": "{{count}} surovina",
-    "ingredientCount": "{{count}} surovin"
-  },
   "cooking": {
     "persons": "Pro kolik osob?",
     "personsLess": "Méně osob",

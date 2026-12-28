@@ -8565,25 +8565,6 @@
       "bodyOld2": "Want to take a swing at \"{{title}}\"? It’s been a while."
     }
   },
-  "cookbook": {
-    "title": "Cookbook",
-    "add": "Add recipe",
-    "addSubmit": "Create recipe",
-    "hint": "Recipes are optional — you can also add a meal straight to a day.",
-    "empty": "No recipes yet.",
-    "nameLabel": "Recipe name",
-    "namePlaceholder": "e.g. Spaghetti Bolognese",
-    "ingredientsLabel": "Ingredients",
-    "ingredientNamePlaceholder": "Ingredient",
-    "ingredientStorePlaceholder": "Store (optional)",
-    "ingredientAmountPlaceholder": "Amount",
-    "ingredientAdd": "Ingredient",
-    "ingredientRemove": "Remove ingredient",
-    "ingredientCount_one": "{{count}} ingredient",
-    "ingredientCount": "{{count}} ingredients",
-    "deleteTitle": "Delete recipe “{{name}}”?",
-    "deleteFinal": "“{{name}}” will then be gone from your cookbook."
-  },
   "cooking": {
     "persons": "How many people?",
     "personsLess": "Fewer people",

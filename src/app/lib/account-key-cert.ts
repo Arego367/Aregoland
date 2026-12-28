@@ -289,7 +289,7 @@ export async function verifyAccountKeyCertificate(params: {
 /**
  * 1622: Die Beglaubigung eines HANDELNDEN Geräts — wie
  * {@link verifyAccountKeyCertificate}, und zusätzlich über einen Vorgänger, in
- * den der Konto-Schlüssel zusammengelaufen ist ({@link convergedPredecessors}).
+ * den der Konto-Schlüssel zusammengelaufen ist.
  *
  * Warum: Nach dem Zusammenlaufen lautet die abgelegte Beglaubigung eines
  * Fingerabdruck-Kontos auf den unterlegenen Schlüssel, und neu beglaubigen geht

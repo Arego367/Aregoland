@@ -53,7 +53,7 @@
  * mehr (Sperre in `sendSpaceSync`). Zwei Geräte, die beide Bescheid wissen,
  * schweigen einander also an. Gegen ein Gerät, das die Sperre absichtlich
  * ignoriert und uns mit Paketen bewirft, steht die Antwort-Bremse
- * ({@link ANSWER_THROTTLE_MS}).
+ * (im Kern).
  */
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
@@ -340,7 +340,7 @@ export async function flushSpacePurges(
  * den ein lange offline gewesenes Mitglied den Tod erfährt.
  *
  * Tut nichts, wenn wir gar keinen Nachweis haben, und höchstens einmal je
- * {@link ANSWER_THROTTLE_MS} je `peer|haus` (the core's brake, in memory).
+ * Frist je `peer|haus` (the core's brake, in memory).
  */
 export function answerWithSpaceDeath(peerDeviceId: string, spaceId: string, now?: number): void {
   const death = houseRoles<SpaceDeath | null>("answerWithSpaceDeath", { peerDeviceId: T(peerDeviceId), spaceId: T(spaceId), now: T(now) });

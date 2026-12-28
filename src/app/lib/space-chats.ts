@@ -425,13 +425,6 @@ export function canonicalContentV1(msg: SpaceChatMessage): string {
 }
 
 /**
- * 2957g: messages written from this moment on must carry `sig2`. Every client
- * signs it since 2957d (06.10.2026); the live app has carried it since
- * 17.10.2026 (buildCommit 12b162f1).
- */
-export const SPACE_CHAT_SIG2_REQUIRED_FROM = Date.parse("2026-10-20T00:00:00.000Z");
-
-/**
  * 2957 D1: The v2 canonical form — the v1 fields plus `authorName` and the
  * version itself. Until v1 the displayed author name was not under the
  * signature: a relaying peer could rename a signed message at will. The `v`
@@ -501,7 +494,7 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
   // derived string would read a mere format difference in the author id as a
   // forged signature), then `sig` hold over the v1 form, then the second
   // signature as the core's `sig2Check` says (2957 D1/2957g: present it must hold over
-  // the v2 form; absent only before {@link SPACE_CHAT_SIG2_REQUIRED_FROM}).
+  // the v2 form; absent only before the core's `SIG2_REQUIRED_FROM`).
   // Here the checks themselves.
   const payloadFor = async (canonical: string) => signaturePayload({
     senderDeviceId: msg.authorId,

@@ -4188,23 +4188,6 @@
       "bodyOld2": "Tarttuisitko ”{{title}}”? On ollut tovin."
     }
   },
-  "cookbook": {
-    "title": "Keittokirja",
-    "add": "Lisää resepti",
-    "addSubmit": "Luo resepti",
-    "hint": "Reseptit ovat valinnaisia — voit myös merkitä ruoan suoraan päivään.",
-    "empty": "Ei vielä reseptejä.",
-    "nameLabel": "Reseptin nimi",
-    "namePlaceholder": "esim. Spagetti Bolognese",
-    "ingredientsLabel": "Ainekset",
-    "ingredientNamePlaceholder": "Raaka-aine",
-    "ingredientStorePlaceholder": "Kauppa (valinnainen)",
-    "ingredientAmountPlaceholder": "Määrä",
-    "ingredientAdd": "Raaka-aine",
-    "ingredientRemove": "Poista raaka-aine",
-    "ingredientCount_one": "{{count}} raaka-aine",
-    "ingredientCount": "{{count}} raaka-ainetta"
-  },
   "cooking": {
     "persons": "Kuinka monelle hengelle?",
     "personsLess": "Vähemmän henkilöitä",

@@ -4191,23 +4191,6 @@
       "bodyOld2": "Hoćeš se uhvatiti „{{title}}“? Već neko vrijeme stoji."
     }
   },
-  "cookbook": {
-    "title": "Kuharica",
-    "add": "Dodaj recept",
-    "addSubmit": "Stvori recept",
-    "hint": "Recepti su neobavezni — obrok možeš unijeti izravno u dan.",
-    "empty": "Još nema recepata.",
-    "nameLabel": "Naziv recepta",
-    "namePlaceholder": "npr. Špageti Bolognese",
-    "ingredientsLabel": "Sastojci",
-    "ingredientNamePlaceholder": "Sastojak",
-    "ingredientStorePlaceholder": "Trgovina (neobavezno)",
-    "ingredientAmountPlaceholder": "Količina",
-    "ingredientAdd": "Sastojak",
-    "ingredientRemove": "Ukloni sastojak",
-    "ingredientCount_one": "{{count}} sastojak",
-    "ingredientCount": "{{count}} sastojaka"
-  },
   "cooking": {
     "persons": "Za koliko osoba?",
     "personsLess": "Manje osoba",

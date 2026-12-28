@@ -19,7 +19,7 @@ export function getNestMailSink(): NestMailSink | null {
 
 /**
  * 4353e: a mail with a body (`nest:body`, 4353d) — the frames the line would
- * have carried are cut from `body` (`NestBodyForm`). Same answer as the sink.
+ * have carried are cut from `body` (`{first, chunks, body: {size, sha}}`). Same answer as the sink.
  */
 export type NestBodySink = (
   roomId: string,

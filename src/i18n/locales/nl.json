@@ -4188,23 +4188,6 @@
       "bodyOld2": "Wil je „{{title}}” aanpakken? Ligt er al een tijdje."
     }
   },
-  "cookbook": {
-    "title": "Kookboek",
-    "add": "Recept toevoegen",
-    "addSubmit": "Recept aanmaken",
-    "hint": "Recepten zijn optioneel — je kunt ook direct een maaltijd invoeren bij Dag.",
-    "empty": "Nog geen recepten.",
-    "nameLabel": "Receptnaam",
-    "namePlaceholder": "bijv. Spaghetti Bolognese",
-    "ingredientsLabel": "Ingrediënten",
-    "ingredientNamePlaceholder": "Ingrediënt",
-    "ingredientStorePlaceholder": "Winkel (optioneel)",
-    "ingredientAmountPlaceholder": "Hoeveelheid",
-    "ingredientAdd": "Ingrediënt",
-    "ingredientRemove": "Ingrediënt verwijderen",
-    "ingredientCount_one": "{{count}} ingrediënt",
-    "ingredientCount": "{{count}} ingrediënten"
-  },
   "cooking": {
     "persons": "Voor hoeveel personen?",
     "personsLess": "Minder personen",

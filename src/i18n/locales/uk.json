@@ -4197,23 +4197,6 @@
       "bodyOld2": "Не хочеш зайнятися «{{title}}»? Вже якийсь час висить."
     }
   },
-  "cookbook": {
-    "title": "Кулінарна книга",
-    "add": "Додати рецепт",
-    "addSubmit": "Створити рецепт",
-    "hint": "Рецепти не є обов'язковими — ви можете внести страву прямо в день, без рецепта.",
-    "empty": "Ще немає рецептів.",
-    "nameLabel": "Назва рецепта",
-    "namePlaceholder": "напр. Спагеті болоньєзе",
-    "ingredientsLabel": "Інгредієнти",
-    "ingredientNamePlaceholder": "Інгредієнт",
-    "ingredientStorePlaceholder": "Магазин (необов'язково)",
-    "ingredientAmountPlaceholder": "Кількість",
-    "ingredientAdd": "Інгредієнт",
-    "ingredientRemove": "Видалити інгредієнт",
-    "ingredientCount_one": "{{count}} інгредієнт",
-    "ingredientCount": "{{count}} інгредієнтів"
-  },
   "cooking": {
     "persons": "На скільки осіб?",
     "personsLess": "Менше осіб",

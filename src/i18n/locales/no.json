@@ -4189,23 +4189,6 @@
       "bodyOld2": "Lyst til å ta fatt på «{{title}}»? Har ligget en stund."
     }
   },
-  "cookbook": {
-    "title": "Kokebok",
-    "add": "Legg til oppskrift",
-    "addSubmit": "Opprett oppskrift",
-    "hint": "Oppskrifter er valgfritt — du kan også registrere et måltid direkte på dagen.",
-    "empty": "Ingen oppskrifter ennå.",
-    "nameLabel": "Oppskriftsnavn",
-    "namePlaceholder": "f.eks. Spaghetti Bolognese",
-    "ingredientsLabel": "Ingredienser",
-    "ingredientNamePlaceholder": "Ingrediens",
-    "ingredientStorePlaceholder": "Butikk (valgfritt)",
-    "ingredientAmountPlaceholder": "Mengde",
-    "ingredientAdd": "Ingrediens",
-    "ingredientRemove": "Fjern ingrediens",
-    "ingredientCount_one": "{{count}} ingrediens",
-    "ingredientCount": "{{count}} ingredienser"
-  },
   "cooking": {
     "persons": "For hvor mange personer?",
     "personsLess": "Færre personer",

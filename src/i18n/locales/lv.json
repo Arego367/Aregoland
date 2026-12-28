@@ -4193,23 +4193,6 @@
       "bodyOld2": "Varbūt ķeries pie „{{title}}“? Jau kādu laiku gaida."
     }
   },
-  "cookbook": {
-    "title": "Recepšu grāmata",
-    "add": "Pievienot recepti",
-    "addSubmit": "Izveidot recepti",
-    "hint": "Receptes nav obligātas — dienā vari arī tieši pierakstīt ēdienu.",
-    "empty": "Vēl nav recepšu.",
-    "nameLabel": "Receptes nosaukums",
-    "namePlaceholder": "piem., spageti boloņēze",
-    "ingredientsLabel": "Sastāvdaļas",
-    "ingredientNamePlaceholder": "Sastāvdaļa",
-    "ingredientStorePlaceholder": "Veikals (neobligāti)",
-    "ingredientAmountPlaceholder": "Daudzums",
-    "ingredientAdd": "Sastāvdaļa",
-    "ingredientRemove": "Noņemt sastāvdaļu",
-    "ingredientCount_one": "{{count}} sastāvdaļa",
-    "ingredientCount": "{{count}} sastāvdaļas"
-  },
   "cooking": {
     "persons": "Cik personām?",
     "personsLess": "Mazāk personu",

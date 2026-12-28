@@ -4189,23 +4189,6 @@
       "bodyOld2": "Lyst til at tage fat på »{{title}}«? Har ligget et stykke tid."
     }
   },
-  "cookbook": {
-    "title": "Kogebog",
-    "add": "Tilføj opskrift",
-    "addSubmit": "Opret opskrift",
-    "hint": "Opskrifter er valgfrie — du kan også registrere et måltid direkte på dagen.",
-    "empty": "Endnu ingen opskrifter.",
-    "nameLabel": "Opskriftsnavn",
-    "namePlaceholder": "f.eks. Spaghetti Bolognese",
-    "ingredientsLabel": "Ingredienser",
-    "ingredientNamePlaceholder": "Ingrediens",
-    "ingredientStorePlaceholder": "Butik (valgfri)",
-    "ingredientAmountPlaceholder": "Mængde",
-    "ingredientAdd": "Ingrediens",
-    "ingredientRemove": "Fjern ingrediens",
-    "ingredientCount_one": "{{count}} ingrediens",
-    "ingredientCount": "{{count}} ingredienser"
-  },
   "cooking": {
     "persons": "Til hvor mange personer?",
     "personsLess": "Færre personer",

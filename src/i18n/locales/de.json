@@ -8808,25 +8808,6 @@
       "bodyOld2": "Magst du „{{title}}“ mal angehen? Schon eine Weile her."
     }
   },
-  "cookbook": {
-    "title": "Kochbuch",
-    "add": "Rezept hinzufügen",
-    "addSubmit": "Rezept anlegen",
-    "hint": "Rezepte sind optional — du kannst am Tag auch direkt ein Essen eintragen.",
-    "empty": "Noch keine Rezepte.",
-    "nameLabel": "Rezeptname",
-    "namePlaceholder": "z. B. Spaghetti Bolognese",
-    "ingredientsLabel": "Zutaten",
-    "ingredientNamePlaceholder": "Zutat",
-    "ingredientStorePlaceholder": "Laden (optional)",
-    "ingredientAmountPlaceholder": "Menge",
-    "ingredientAdd": "Zutat",
-    "ingredientRemove": "Zutat entfernen",
-    "ingredientCount_one": "{{count}} Zutat",
-    "ingredientCount": "{{count}} Zutaten",
-    "deleteTitle": "Rezept „{{name}}“ löschen?",
-    "deleteFinal": "„{{name}}“ ist danach aus deinem Kochbuch weg."
-  },
   "cooking": {
     "title": "Kochen",
     "viewRecipes": "Rezepte",

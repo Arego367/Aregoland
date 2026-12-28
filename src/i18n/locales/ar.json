@@ -4194,23 +4194,6 @@
       "bodyOld2": "هل تود تنفيذ «{{title}}»؟ منذ فترة."
     }
   },
-  "cookbook": {
-    "title": "كتاب الطبخ",
-    "add": "إضافة وصفة",
-    "addSubmit": "إنشاء الوصفة",
-    "hint": "الوصفات اختيارية — يمكنك أيضًا تسجيل وجبة مباشرة في «يوم».",
-    "empty": "لا توجد وصفات بعد.",
-    "nameLabel": "اسم الوصفة",
-    "namePlaceholder": "مثال: سباغيتي بولونيز",
-    "ingredientsLabel": "المكوّنات",
-    "ingredientNamePlaceholder": "مكوّن",
-    "ingredientStorePlaceholder": "المتجر (اختياري)",
-    "ingredientAmountPlaceholder": "الكمية",
-    "ingredientAdd": "مكوّن",
-    "ingredientRemove": "إزالة المكوّن",
-    "ingredientCount_one": "{{count}} مكوّن",
-    "ingredientCount": "{{count}} مكوّنات"
-  },
   "cooking": {
     "persons": "لكم شخصًا؟",
     "personsLess": "أشخاص أقل",

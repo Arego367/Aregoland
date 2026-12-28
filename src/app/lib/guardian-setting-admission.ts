@@ -53,7 +53,7 @@
  * gehaltene Zustellung (483h, Hold-und-Pull) erreicht ein offline Kind
  * absichtlich viel später — eine Frist hier risse genau den Weg ab, für den das
  * Halten gebaut wurde. Gegen Replay steht darum derselbe Merker wie bei der
- * Kontakt-Freigabe, je Kategorie (`settingGrantSubject`).
+ * Kontakt-Freigabe, je Kategorie.
  *
  * WAS ES KOSTET: Ein Paket aus der Zeit VOR 1375h bringt keine Unterschrift mit
  * und wird jetzt nicht mehr übernommen (vorher wurde es angewendet und nur der

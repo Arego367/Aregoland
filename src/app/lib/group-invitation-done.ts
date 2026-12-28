@@ -10,7 +10,7 @@
  * Gruppen-Einladungen am Windows-Rechner und es passiert nichts" (1705) — a
  * „does not work" without a reason, which **P14** forbids.
  *
- * ONE IDENTIFIER AND NOTHING ELSE — the shape of `RefusedGroupMove` (**A13**,
+ * ONE IDENTIFIER AND NOTHING ELSE — the shape of a refused group move (**A13**,
  * **R6**). Not the held invitation: keeping it alive to carry a row would leave
  * a stranger's group name, sender and member list lying on a child's device.
  * So the row can name no group, ever, and that is structural — not read off

@@ -4184,23 +4184,6 @@
       "bodyOld2": "Nekiállnál egyszer ennek: „{{title}}”? Már egy ideje várat magára."
     }
   },
-  "cookbook": {
-    "title": "Szakácskönyv",
-    "add": "Recept hozzáadása",
-    "addSubmit": "Recept létrehozása",
-    "hint": "A receptek nem kötelezőek — a Nap nézetben közvetlenül is beírhatsz egy ételt.",
-    "empty": "Még nincsenek receptek.",
-    "nameLabel": "Recept neve",
-    "namePlaceholder": "pl. Bolognai spagetti",
-    "ingredientsLabel": "Hozzávalók",
-    "ingredientNamePlaceholder": "Hozzávaló",
-    "ingredientStorePlaceholder": "Bolt (opcionális)",
-    "ingredientAmountPlaceholder": "Mennyiség",
-    "ingredientAdd": "Hozzávaló",
-    "ingredientRemove": "Hozzávaló eltávolítása",
-    "ingredientCount_one": "{{count}} hozzávaló",
-    "ingredientCount": "{{count}} hozzávaló"
-  },
   "cooking": {
     "persons": "Hány főre?",
     "personsLess": "Kevesebb fő",

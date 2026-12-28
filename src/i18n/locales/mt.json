@@ -4193,23 +4193,6 @@
       "bodyOld2": "Tixtieq tibda “{{title}}”? Ilu xi żmien hemm."
     }
   },
-  "cookbook": {
-    "title": "Ktieb tar-riċetti",
-    "add": "Żid riċetta",
-    "addSubmit": "Oħloq riċetta",
-    "hint": "Ir-riċetti huma fakultattivi — tista’ ddaħħal ikla direttament fil-jum ukoll.",
-    "empty": "Għad m’hemm l-ebda riċetta.",
-    "nameLabel": "Isem tar-riċetta",
-    "namePlaceholder": "eż. Spaghetti Bolognese",
-    "ingredientsLabel": "Ingredjenti",
-    "ingredientNamePlaceholder": "Ingredjent",
-    "ingredientStorePlaceholder": "Ħanut (fakultattiv)",
-    "ingredientAmountPlaceholder": "Kwantità",
-    "ingredientAdd": "Ingredjent",
-    "ingredientRemove": "Neħħi l-ingredjent",
-    "ingredientCount_one": "{{count}} ingredjent",
-    "ingredientCount": "{{count}} ingredjenti"
-  },
   "cooking": {
     "persons": "Għal kemm persuni?",
     "personsLess": "Inqas persuni",

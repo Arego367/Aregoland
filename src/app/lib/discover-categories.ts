@@ -2,8 +2,7 @@ import { Heart, Users, Map, Globe, Calendar, Landmark, type LucideIcon } from "l
 import { loadIdentity } from "@/app/auth/identity";
 import type { PaletteTone } from "@/app/lib/palette-color";
 import { localKeyFamily } from "@/app/lib/local-store";
-import { actCard, queryCard, readCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
-import { filledOnTouch } from "@/app/lib/core/lazy-table";
+import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 // 385j: which categories Entdecken shows and in which order — per device, the
@@ -18,11 +17,6 @@ export interface DiscoverCategoryPref {
   id: DiscoverCategoryId;
   visible: boolean;
 }
-
-/** The default order (the core's table, `DEFAULT_ORDER`; Politik last since 385). */
-export const DISCOVER_CATEGORY_DEFAULT_ORDER: DiscoverCategoryId[] = filledOnTouch([] as DiscoverCategoryId[], (t) => {
-  t.push(...readCard<{ defaultOrder: DiscoverCategoryId[] }>(CoreCard.Discover).defaultOrder);
-});
 
 /** Name, symbol and tone of each category — one source for Entdecken and its settings page. */
 export const DISCOVER_CATEGORY_LOOK: Record<DiscoverCategoryId, { labelKey: string; icon: LucideIcon; tone: PaletteTone }> = {

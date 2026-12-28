@@ -4188,23 +4188,6 @@
       "bodyOld2": "Kas võtaks „{{title}}“ ette? Mõnda aega ootab."
     }
   },
-  "cookbook": {
-    "title": "Retseptiraamat",
-    "add": "Lisa retsept",
-    "addSubmit": "Loo retsept",
-    "hint": "Retseptid on valikulised — päeva juurde saad ka otse toidu kirja panna.",
-    "empty": "Retsepte veel pole.",
-    "nameLabel": "Retsepti nimi",
-    "namePlaceholder": "nt spagetid bolognese",
-    "ingredientsLabel": "Koostisosad",
-    "ingredientNamePlaceholder": "Koostisosa",
-    "ingredientStorePlaceholder": "Pood (valikuline)",
-    "ingredientAmountPlaceholder": "Kogus",
-    "ingredientAdd": "Koostisosa",
-    "ingredientRemove": "Eemalda koostisosa",
-    "ingredientCount_one": "{{count}} koostisosa",
-    "ingredientCount": "{{count}} koostisosa"
-  },
   "cooking": {
     "persons": "Mitmele inimesele?",
     "personsLess": "Vähem inimesi",

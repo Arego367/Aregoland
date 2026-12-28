@@ -177,7 +177,7 @@ export function buildGroupCallE2EE(
  *
  * 2956: also the key of a HOUSE call, along the guest line only — a guest's
  * key on a member's device, a member's key on the guest's device, and only for
- * the house call running here right now (`mayFileHouseCallKey`).
+ * the house call running here right now (the core's `mayFileHouseCallKeyIn`).
  */
 export function applyIncomingGroupCallKey(msg: GroupCallKeyMessage): void {
   const route = groupCallKeyRoute(msg);

@@ -68,7 +68,7 @@ const LEGACY_PENDING_REQUESTS_KEY = "aregoland_pending_requests";
 
 export type UnknownPolicy = "block" | "allow";
 
-/** 2943bv: never set → off from 12, as for requests ({@link defaultStrangerPolicy}). */
+/** 2943bv: never set → off from 12, as for requests (the core's rule). */
 export function loadUnknownPolicy(): UnknownPolicy {
   return peopleAsk<UnknownPolicy>("menschen", { q: "unknown", self: isChildSelfDetermined() });
 }

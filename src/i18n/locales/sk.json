@@ -4193,23 +4193,6 @@
       "bodyOld2": "Pustíš sa do „{{title}}“? Už je to chvíľa."
     }
   },
-  "cookbook": {
-    "title": "Kuchárka",
-    "add": "Pridať recept",
-    "addSubmit": "Vytvoriť recept",
-    "hint": "Recepty sú voliteľné — jedlo môžeš do dňa zapísať aj priamo.",
-    "empty": "Zatiaľ žiadne recepty.",
-    "nameLabel": "Názov receptu",
-    "namePlaceholder": "napr. Špagety Bolognese",
-    "ingredientsLabel": "Suroviny",
-    "ingredientNamePlaceholder": "Surovina",
-    "ingredientStorePlaceholder": "Obchod (voliteľné)",
-    "ingredientAmountPlaceholder": "Množstvo",
-    "ingredientAdd": "Surovina",
-    "ingredientRemove": "Odstrániť surovinu",
-    "ingredientCount_one": "{{count}} surovina",
-    "ingredientCount": "{{count}} surovín"
-  },
   "cooking": {
     "persons": "Pre koľko osôb?",
     "personsLess": "Menej osôb",

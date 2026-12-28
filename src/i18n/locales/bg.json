@@ -4189,23 +4189,6 @@
       "bodyOld2": "Искаш ли да се захванеш с „{{title}}“? Седи от известно време."
     }
   },
-  "cookbook": {
-    "title": "Готварска книга",
-    "add": "Добавяне на рецепта",
-    "addSubmit": "Създаване на рецепта",
-    "hint": "Рецептите са незадължителни — храната можеш да въведеш и направо в Деня.",
-    "empty": "Все още няма рецепти.",
-    "nameLabel": "Име на рецептата",
-    "namePlaceholder": "напр. Спагети Болонезе",
-    "ingredientsLabel": "Съставки",
-    "ingredientNamePlaceholder": "Съставка",
-    "ingredientStorePlaceholder": "Магазин (по избор)",
-    "ingredientAmountPlaceholder": "Количество",
-    "ingredientAdd": "Съставка",
-    "ingredientRemove": "Премахване на съставка",
-    "ingredientCount_one": "{{count}} съставка",
-    "ingredientCount": "{{count}} съставки"
-  },
   "cooking": {
     "persons": "За колко души?",
     "personsLess": "По-малко души",

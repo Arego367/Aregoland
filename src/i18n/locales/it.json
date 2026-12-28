@@ -4193,23 +4193,6 @@
       "bodyOld2": "Ti va di affrontare «{{title}}»? È un po’ che c’è."
     }
   },
-  "cookbook": {
-    "title": "Ricettario",
-    "add": "Aggiungi una ricetta",
-    "addSubmit": "Crea la ricetta",
-    "hint": "Le ricette sono facoltative — puoi anche inserire direttamente un pasto nel giorno.",
-    "empty": "Ancora nessuna ricetta.",
-    "nameLabel": "Nome della ricetta",
-    "namePlaceholder": "ad es. Spaghetti alla bolognese",
-    "ingredientsLabel": "Ingredienti",
-    "ingredientNamePlaceholder": "Ingrediente",
-    "ingredientStorePlaceholder": "Negozio (facoltativo)",
-    "ingredientAmountPlaceholder": "Quantità",
-    "ingredientAdd": "Ingrediente",
-    "ingredientRemove": "Rimuovi l'ingrediente",
-    "ingredientCount_one": "{{count}} ingrediente",
-    "ingredientCount": "{{count}} ingredienti"
-  },
   "cooking": {
     "persons": "Per quante persone?",
     "personsLess": "Meno persone",

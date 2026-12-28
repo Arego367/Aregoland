@@ -106,7 +106,7 @@ const CARD_BASE = 'bg-surface border border-line shadow-2xl text-fg focus:outlin
  * Ein Blatt ist auf dem Handy volle Breite und steht damit in derselben Flucht
  * wie die Seite darunter; es ist keine eigene Welt. Vorher waren die Stufen
  * 0 / 16 / 24 px und damit **zwei weitere Zahlen für dieselbe Sache** — jetzt
- * 0 / 12 / 16, also `FLUSH_EDGE` / `CARD_EDGE` / `SCREEN_EDGE` aus `AppHeader`.
+ * 0 / 12 / 16, also `FLUSH_EDGE` / 12 px (die Kartenkante) / `SCREEN_EDGE` aus `AppHeader`.
  *
  * Warum hier die Werte nochmal stehen und nicht die Konstanten importiert
  * werden: die drei dort sind **waagerecht** (`px-*`), der Dialog polstert aber

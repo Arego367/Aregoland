@@ -4193,23 +4193,6 @@
       "bodyOld2": "Θες να ασχοληθείς με το «{{title}}»; Έχει περάσει αρκετός καιρός."
     }
   },
-  "cookbook": {
-    "title": "Βιβλίο συνταγών",
-    "add": "Προσθήκη συνταγής",
-    "addSubmit": "Δημιουργία συνταγής",
-    "hint": "Οι συνταγές είναι προαιρετικές — μπορείς να καταχωρίσεις ένα γεύμα και απευθείας στην ημέρα.",
-    "empty": "Δεν υπάρχουν ακόμη συνταγές.",
-    "nameLabel": "Όνομα συνταγής",
-    "namePlaceholder": "π.χ. Μακαρόνια μπολονέζ",
-    "ingredientsLabel": "Υλικά",
-    "ingredientNamePlaceholder": "Υλικό",
-    "ingredientStorePlaceholder": "Κατάστημα (προαιρετικό)",
-    "ingredientAmountPlaceholder": "Ποσότητα",
-    "ingredientAdd": "Υλικό",
-    "ingredientRemove": "Αφαίρεση υλικού",
-    "ingredientCount_one": "{{count}} υλικό",
-    "ingredientCount": "{{count}} υλικά"
-  },
   "cooking": {
     "persons": "Για πόσα άτομα;",
     "personsLess": "Λιγότερα άτομα",

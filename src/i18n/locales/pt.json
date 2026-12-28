@@ -4193,23 +4193,6 @@
       "bodyOld2": "Quer atacar «{{title}}»? Faz tempo que está aí."
     }
   },
-  "cookbook": {
-    "title": "Livro de receitas",
-    "add": "Adicionar uma receita",
-    "addSubmit": "Criar a receita",
-    "hint": "As receitas são opcionais — no dia também podes registar uma refeição diretamente.",
-    "empty": "Ainda sem receitas.",
-    "nameLabel": "Nome da receita",
-    "namePlaceholder": "por ex. Esparguete à bolonhesa",
-    "ingredientsLabel": "Ingredientes",
-    "ingredientNamePlaceholder": "Ingrediente",
-    "ingredientStorePlaceholder": "Loja (opcional)",
-    "ingredientAmountPlaceholder": "Quantidade",
-    "ingredientAdd": "Ingrediente",
-    "ingredientRemove": "Remover o ingrediente",
-    "ingredientCount_one": "{{count}} ingrediente",
-    "ingredientCount": "{{count}} ingredientes"
-  },
   "cooking": {
     "persons": "Para quantas pessoas?",
     "personsLess": "Menos pessoas",

@@ -4195,23 +4195,6 @@
       "bodyOld2": "Może zabierzesz się za „{{title}}”? Trochę już to leży."
     }
   },
-  "cookbook": {
-    "title": "Książka kucharska",
-    "add": "Dodaj przepis",
-    "addSubmit": "Utwórz przepis",
-    "hint": "Przepisy są opcjonalne — możesz też wpisać posiłek bezpośrednio w danym dniu.",
-    "empty": "Jeszcze brak przepisów.",
-    "nameLabel": "Nazwa przepisu",
-    "namePlaceholder": "np. Spaghetti Bolognese",
-    "ingredientsLabel": "Składniki",
-    "ingredientNamePlaceholder": "Składnik",
-    "ingredientStorePlaceholder": "Sklep (opcjonalnie)",
-    "ingredientAmountPlaceholder": "Ilość",
-    "ingredientAdd": "Składnik",
-    "ingredientRemove": "Usuń składnik",
-    "ingredientCount_one": "{{count}} składnik",
-    "ingredientCount": "{{count}} składników"
-  },
   "cooking": {
     "persons": "Dla ilu osób?",
     "personsLess": "Mniej osób",

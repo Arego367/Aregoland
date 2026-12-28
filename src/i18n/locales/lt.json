@@ -4196,23 +4196,6 @@
       "bodyOld2": "Gal imkis „{{title}}“? Jau kuris laikas."
     }
   },
-  "cookbook": {
-    "title": "Receptų knyga",
-    "add": "Pridėti receptą",
-    "addSubmit": "Sukurti receptą",
-    "hint": "Receptai nebūtini — dienai galite tiesiog įrašyti patiekalą.",
-    "empty": "Kol kas receptų nėra.",
-    "nameLabel": "Recepto pavadinimas",
-    "namePlaceholder": "pvz. Spagečiai bolonieze",
-    "ingredientsLabel": "Ingredientai",
-    "ingredientNamePlaceholder": "Ingredientas",
-    "ingredientStorePlaceholder": "Parduotuvė (neprivaloma)",
-    "ingredientAmountPlaceholder": "Kiekis",
-    "ingredientAdd": "Ingredientas",
-    "ingredientRemove": "Pašalinti ingredientą",
-    "ingredientCount_one": "{{count}} ingredientas",
-    "ingredientCount": "{{count}} ingredientų"
-  },
   "cooking": {
     "persons": "Kiek asmenų?",
     "personsLess": "Mažiau asmenų",

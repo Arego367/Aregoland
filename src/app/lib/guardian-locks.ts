@@ -95,7 +95,7 @@ export const GUARDIAN_LOCKS_KEY = localKey("aregoland_guardian_locks", {
  */
 export const GUARDIAN_LOCKS_EVENT = "aregoland-guardian-locks-changed";
 
-/** Die Kategorien, die der Verwalter beim Kind festsetzen kann (`guardianSettingCategories()`). */
+/** Die Kategorien, die der Verwalter beim Kind festsetzen kann (die Liste steht im Kern). */
 export type GuardianLockCategory =
   | "language"
   | "start_screen"

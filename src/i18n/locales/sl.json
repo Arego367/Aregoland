@@ -4195,23 +4195,6 @@
       "bodyOld2": "Bi se lotil „{{title}}“? Že nekaj časa stoji."
     }
   },
-  "cookbook": {
-    "title": "Kuharska knjiga",
-    "add": "Dodaj recept",
-    "addSubmit": "Ustvari recept",
-    "hint": "Recepti so neobvezni — jed lahko vneseš tudi neposredno v Dan.",
-    "empty": "Še ni receptov.",
-    "nameLabel": "Ime recepta",
-    "namePlaceholder": "npr. špageti bolonjese",
-    "ingredientsLabel": "Sestavine",
-    "ingredientNamePlaceholder": "Sestavina",
-    "ingredientStorePlaceholder": "Trgovina (neobvezno)",
-    "ingredientAmountPlaceholder": "Količina",
-    "ingredientAdd": "Sestavina",
-    "ingredientRemove": "Odstrani sestavino",
-    "ingredientCount_one": "{{count}} sestavina",
-    "ingredientCount": "{{count}} sestavin"
-  },
   "cooking": {
     "persons": "Za koliko oseb?",
     "personsLess": "Manj oseb",

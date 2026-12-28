@@ -4192,23 +4192,6 @@
       "bodyOld2": "Tu veux tenter « {{title}} » ? Ça traîne depuis un moment."
     }
   },
-  "cookbook": {
-    "title": "Livre de recettes",
-    "add": "Ajouter une recette",
-    "addSubmit": "Créer la recette",
-    "hint": "Les recettes sont facultatives — tu peux aussi noter un repas directement dans la journée.",
-    "empty": "Pas encore de recettes.",
-    "nameLabel": "Nom de la recette",
-    "namePlaceholder": "p. ex. Spaghetti bolognaise",
-    "ingredientsLabel": "Ingrédients",
-    "ingredientNamePlaceholder": "Ingrédient",
-    "ingredientStorePlaceholder": "Magasin (facultatif)",
-    "ingredientAmountPlaceholder": "Quantité",
-    "ingredientAdd": "Ingrédient",
-    "ingredientRemove": "Enlever l'ingrédient",
-    "ingredientCount_one": "{{count}} ingrédient",
-    "ingredientCount": "{{count}} ingrédients"
-  },
   "cooking": {
     "persons": "Pour combien de personnes ?",
     "personsLess": "Moins de personnes",

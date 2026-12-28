@@ -4197,23 +4197,6 @@
       "bodyOld2": "Не хочешь подобраться к «{{title}}»? Уже какое-то время висит."
     }
   },
-  "cookbook": {
-    "title": "Кулинарная книга",
-    "add": "Добавить рецепт",
-    "addSubmit": "Создать рецепт",
-    "hint": "Рецепты необязательны — вы также можете сразу указать блюдо на день.",
-    "empty": "Пока нет рецептов.",
-    "nameLabel": "Название рецепта",
-    "namePlaceholder": "напр., спагетти болоньезе",
-    "ingredientsLabel": "Ингредиенты",
-    "ingredientNamePlaceholder": "Ингредиент",
-    "ingredientStorePlaceholder": "Магазин (необязательно)",
-    "ingredientAmountPlaceholder": "Количество",
-    "ingredientAdd": "Ингредиент",
-    "ingredientRemove": "Удалить ингредиент",
-    "ingredientCount_one": "{{count}} ингредиент",
-    "ingredientCount": "{{count}} ингредиентов"
-  },
   "cooking": {
     "persons": "На сколько человек?",
     "personsLess": "Меньше человек",

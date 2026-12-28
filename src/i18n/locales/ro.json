@@ -4678,23 +4678,6 @@
       "bodyOld2": "Vrei să ataci „{{title}}”? E de ceva vreme."
     }
   },
-  "cookbook": {
-    "title": "Carte de bucate",
-    "add": "Adaugă rețetă",
-    "addSubmit": "Creează rețeta",
-    "hint": "Rețetele sunt opționale — poți introduce o masă direct în Zi.",
-    "empty": "Încă nicio rețetă.",
-    "nameLabel": "Numele rețetei",
-    "namePlaceholder": "de ex. Spaghete Bolognese",
-    "ingredientsLabel": "Ingrediente",
-    "ingredientNamePlaceholder": "Ingredient",
-    "ingredientStorePlaceholder": "Magazin (opțional)",
-    "ingredientAmountPlaceholder": "Cantitate",
-    "ingredientAdd": "Ingredient",
-    "ingredientRemove": "Elimină ingredientul",
-    "ingredientCount_one": "{{count}} ingredient",
-    "ingredientCount": "{{count}} ingrediente"
-  },
   "cooking": {
     "persons": "Pentru câte persoane?",
     "personsLess": "Mai puține persoane",

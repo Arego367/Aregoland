@@ -4193,23 +4193,6 @@
       "bodyOld2": "¿Quieres atacar «{{title}}»? Hace tiempo que está ahí."
     }
   },
-  "cookbook": {
-    "title": "Recetario",
-    "add": "Añadir receta",
-    "addSubmit": "Crear receta",
-    "hint": "Las recetas son opcionales — también puedes anotar directamente una comida en el día.",
-    "empty": "Aún no hay recetas.",
-    "nameLabel": "Nombre de la receta",
-    "namePlaceholder": "p. ej. Espaguetis a la boloñesa",
-    "ingredientsLabel": "Ingredientes",
-    "ingredientNamePlaceholder": "Ingrediente",
-    "ingredientStorePlaceholder": "Tienda (opcional)",
-    "ingredientAmountPlaceholder": "Cantidad",
-    "ingredientAdd": "Ingrediente",
-    "ingredientRemove": "Quitar ingrediente",
-    "ingredientCount_one": "{{count}} ingrediente",
-    "ingredientCount": "{{count}} ingredientes"
-  },
   "cooking": {
     "persons": "¿Para cuántas personas?",
     "personsLess": "Menos personas",
