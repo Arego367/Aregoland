@@ -289,7 +289,7 @@ import { claimOverContactLine } from '@/app/lib/nest/nest-contact-line';
 import { heldV3Matches } from '@/app/lib/nest/nest-piece-client';
 import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergency-code';
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData, nestForPeer } from '@/app/lib/nest/nest-mail-send';
-import { getNestMailProbeLine, holdNestMailProbe, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
+import { getNestMailProbeLine, getNestMailSink, holdNestMailProbe, NEST_MAIL_PROBE_TAG } from '@/app/lib/nest/nest-mail-sink';
 import { takeNestMailOnWake } from '@/app/lib/nest/nest-sync-bridge';
 import { CONFLICT_DISMISSAL_KEY, conflictTarget, dismissConflictKey, loadConflictDismissals, takenOver } from '@/app/lib/calendar-conflict-actions';
 import type { ReceivedEventAlternativeProposal } from '@/app/lib/event-alternative-proposals';
@@ -480,7 +480,7 @@ import { circleQueueLive, circleQueueLiveRooms, pollReceipts } from '@/app/lib/c
 import { stampReceipt } from '@/app/lib/circle-receipts';
 import { readChatSendingStates, readCircleGroupStates, readWithdrawalState } from '@/app/lib/sending-read';
 import { loadWithdrawalEchoes, noteWithdrawalEcho, withdrawnFreeTaskStandsOn } from '@/app/lib/withdrawal-echo';
-import { applyHaveAnswer, beginHaveAsk, buildContactDelta } from '@/app/lib/contact-delivery';
+import { applyHaveAnswer, beginHaveAsk, buildContactDelta, recordIssuedAcks, wasTurnedAway } from '@/app/lib/contact-delivery';
 import { sendingSignOf, deliveredCountOf } from '@/app/components/SendingSign';
 import type { ChatSign } from '@/app/lib/sending-read';
 import type { SendingState } from '@/app/lib/sending-state';
@@ -13188,7 +13188,7 @@ const requestSwitch = scenarioOf({
  * device's own stored state: a calls rule never set carries the messages
  * value; a stranger's packet falls under the messages rule, a stranger's call
  * under the calls rule (and the self-unlock) — each gate follows its own rule
- * and not the other. Read only: setting a rule would travel to the sister
+ * and not the other. No rule is set here: that would travel to the sister
  * devices. Nothing leaves the device.
  */
 const strangerRules = scenarioOf({
@@ -13215,6 +13215,32 @@ const strangerRules = scenarioOf({
       if (allowed !== want) throw new Error(`calls rule ${calls} (self-unlock ${canSelfUnlockReachability() ? 'on' : 'off'}), stranger calls ${allowed ? 'allowed' : 'refused'}; messages rule ${messages}`);
       const dropped = shouldDropIncomingFrom(stranger);
       if (dropped !== !want) throw new Error(`a stranger's call ${dropped ? 'dropped' : 'let through'} while stranger calls are ${want ? 'allowed' : 'refused'}`);
+    });
+    // 7097: the way a sealed copy from the relay mailbox takes. Strangers off: the
+    // running app turns the message away and remembers it. Strangers allowed: the
+    // memory of an earlier turning away is laid by hand, and the copy still stays out.
+    await ctx.step('again', async () => {
+      const me = loadIdentity()?.deviceId;
+      const sink = getNestMailSink();
+      if (!me || !sink) throw new Error('no identity or no running line on this device');
+      const room = deriveRoomId(me, stranger);
+      const id = `testlauf-${newNonce()}`;
+      const copy = () => sink(room, 'untagged:message', JSON.stringify({ _t: 'msg', id, text: 'test: turned away', at: Date.now() }));
+      const filed = () => loadHistory(room).length > 0 || loadPersistedChats().some((c) => c.id === stranger);
+      try {
+        if (messages === 'allow') recordIssuedAcks(room, [id], true);
+        else if (!(await copy())) throw new Error('a message turned away was not taken off the mailbox');
+        const until = Date.now() + 3_000;
+        while (!wasTurnedAway(room, [id])) {
+          if (Date.now() > until) throw new Error('the device does not remember the message it turned away');
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        if (wasTurnedAway(room, [`${id}-other`])) throw new Error('another message counts as turned away');
+        if (!(await copy())) throw new Error('the second copy was not taken off the mailbox');
+        if (filed()) throw new Error('a message turned away was filed when its second copy came');
+      } finally {
+        dropLocal(`aregoland_contact_acked_${room}`);
+      }
     });
   },
 });

@@ -9,6 +9,7 @@ import { momentWithOwnNameGated, ownNameTo } from "@/app/lib/own-name-gate";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
+  isOlderInHistory,
   updateChatLastMessage,
   loadHistory, saveHistory, receiptFromWrite, receiptFromHistory, type HistoryVerdict,
   incrementChatUnread, clearChatUnread, getTotalUnread,
@@ -280,6 +281,7 @@ import {
   REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
+import { turnedAway } from "@/app/lib/receipt-verdict";
 import type { P2PManager, P2PStatus, CallSignal, HistoryRestoreRequestMessage } from "@/app/lib/p2p-manager";
 import type { CalendarEvent } from "@/app/types";
 import {
@@ -785,7 +787,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // wäre gerade DAS die Auskunft „hier sitzt ein geschirmtes Konto"
             // — genau das Orakel, das 1816 aus der Nachfrage geschnitten hat
             // (**P9**).
-            return neverFiled(
+            return turnedAway(
               'Kind-Schirm: die Nachricht eines Fremden geht an die Verwalter (`routeStrangerForChildLock`) und nie in den Verlauf dieses Geräts. Ein Nachsenden nähme denselben Weg.',
             );
           }
@@ -966,8 +968,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
       if (chatId) {
         const lastMessageText = msg.callback ? i18n.t('absence.callbackAsks') : messagePreview(msg);
-        // The row shows the message's own time (`at`), not the arrival.
-        updateChatLastMessage(chatId, lastMessageText, stored.at);
+        // The row shows the message's own time (`at`), not the arrival. 7097: and
+        // only the newest message — an older one that comes late does not replace it.
+        if (!isOlderInHistory(roomId, msgId)) updateChatLastMessage(chatId, lastMessageText, stored.at);
         setChatListVersion((v) => v + 1);
         if (!isOpen) {
           incrementChatUnread(chatId);
@@ -4715,7 +4718,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // keine Meldung: das Nachsenden bringt sie wieder und meldet sie dann.
         if (filed.filed !== 'yes') return filed;
         if (fromOwnDevice) {
-          updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at);
+          if (!isOlderInHistory(groupRoomId, msgId)) updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at);
           setChatListVersion((v) => v + 1);
           return filed;
         }
@@ -4833,7 +4836,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wieder, darum blieb ein geschlossener Gruppen-Chat ohne Ungelesen-Punkt.
       // updateChatLastMessage fasst den Zähler nun nicht mehr an (s. chats.ts),
       // die Reihenfolge ist damit unkritisch.
-      updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at);
+      if (!isOlderInHistory(groupRoomId, msgId)) updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at); // 7097
       setChatListVersion((v) => v + 1);
       // 1844/2013: das Urteil des Verlaufs aus dem Zweig oben, nicht die Annahme,
       // der Schreibaufruf habe geklappt.

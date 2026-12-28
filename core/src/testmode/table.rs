@@ -376,8 +376,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.seal-key-open", "connection", &[], &["2.5.8", "6.7", "6.74"], &["target", "guardian", "join", "cloud"], None),
     row("connection.no-directory", "connection", &[], &["2.4.6"], &["bare", "search"], None),
     row("connection.request-switch", "connection", &[], &["4.30"], &["read", "gate"], None),
-    // 4936o: messages and calls from strangers, each its own rule; read only, nothing is set.
-    row("connection.stranger-rules", "connection", &[], &["4.12"], &["carry", "messages", "calls"], None),
+    // 4936o: messages and calls from strangers, each its own rule; nothing is set. 7097: `again` hands a made-up stranger's message in twice.
+    row("connection.stranger-rules", "connection", &[], &["4.12"], &["carry", "messages", "calls", "again"], None),
     // 5444g: the browser's call push gate (service worker mirror and its adapter); read only.
     row("connection.sw-call-gate", "connection", &[], &["4.111"], &["payload", "stored", "contact", "stranger", "group"], None),
     // 4936af: the Menschen list and its settings on the device's own data; read only.

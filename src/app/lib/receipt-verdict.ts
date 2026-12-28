@@ -56,7 +56,7 @@ export type ReceiptVerdict =
   /** Abgelegt. */
   | { filed: "yes" }
   /** Nicht abgelegt und wird es hier nie — quittiert wird trotzdem. */
-  | { filed: "never"; why: string }
+  | { filed: "never"; why: string; turnedAway?: true }
   /** Nicht abgelegt; ein späterer Anlauf kann anders ausgehen — keine Quittung. */
   | { filed: "not-yet"; why: string };
 
@@ -73,6 +73,17 @@ export const FILED: ReceiptVerdict = { filed: "yes" };
 /** Es wird hier nie liegen; `why` sagt, warum ein Nachsenden nichts änderte. */
 export function neverFiled(why: string): NotFiledVerdict {
   return { filed: "never", why };
+}
+
+/**
+ * 7097: never filed AND turned away for good — the person's own rule refused the
+ * SENDER (strangers off, the child's screen), not this packet's form. The receipt
+ * is remembered with that mark, so a second copy of the packet (the sealed one from
+ * the relay mailbox or a Nest, taken at the next start) is dropped as well, even
+ * when the rule has changed by then.
+ */
+export function turnedAway(why: string): NotFiledVerdict {
+  return { filed: "never", why, turnedAway: true };
 }
 
 /** Jetzt nicht — `why` sagt, woran es lag, und der Satz bleibt auf dem Gerät. */

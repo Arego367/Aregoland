@@ -11112,7 +11112,8 @@
           "steps": {
             "carry": "Anruf-Regel übernimmt die alte Wahl",
             "messages": "Nachricht eines Fremden folgt der Nachrichten-Regel",
-            "calls": "Anruf eines Fremden folgt der Anruf-Regel"
+            "calls": "Anruf eines Fremden folgt der Anruf-Regel",
+            "again": "Verworfene Nachricht kommt nicht später doch"
           }
         },
         "sw-call-gate": {

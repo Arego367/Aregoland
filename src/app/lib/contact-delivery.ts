@@ -411,8 +411,18 @@ const issuedKeyOf = localKeyFamily(ISSUED_ACK_PREFIX, {
  * Zweitschrift der ausgestellten Quittung, nie mehr als sie. Die Frage stellt
  * `receipt-verdict.ts`, die Antwort führt `P2PManager.ackWhenFiled` aus.
  */
-export function recordIssuedAcks(roomId: string, ids: readonly string[]): void {
-  deliveryAct({ op: "cIssued", room: roomId, ids: ids.filter((id) => typeof id === "string"), now: Date.now() });
+export function recordIssuedAcks(roomId: string, ids: readonly string[], turnedAway = false): void {
+  deliveryAct({ op: "cIssued", room: roomId, ids: ids.filter((id) => typeof id === "string"), dropped: turnedAway, now: Date.now() });
+}
+
+/** 7097: does this room remember any packet turned away for good? Asked first, so a usual frame is not read twice. */
+export function anyTurnedAway(roomId: string): boolean {
+  return deliveryAct<boolean>({ op: "cAnyDropped", room: roomId, now: Date.now() });
+}
+
+/** 7097: was a packet with one of these receipt ids turned away for good here? */
+export function wasTurnedAway(roomId: string, ids: readonly string[]): boolean {
+  return ids.length > 0 && deliveryAct<boolean>({ op: "cDropped", room: roomId, ids: [...ids], now: Date.now() });
 }
 
 /** Hat dieses Gerät in diesem Raum für die Kennung schon eine Quittung ausgestellt? */

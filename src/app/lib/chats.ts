@@ -176,6 +176,12 @@ export function updateChatLastMessage(id: string, text: string, at?: number): vo
   if (r.changed) notifyChatsChanged();
 }
 
+/** 7097: does this message stand in its chat with a newer one behind it? Then the row's preview is not its own. */
+export function isOlderInHistory(roomId: string, messageId: string): boolean {
+  const history = loadHistory(roomId);
+  return history.at(-1)?.id !== messageId && history.some((m) => m.id === messageId);
+}
+
 /** My device id (card 2), as the core takes it. */
 function myId(): string | null {
   return loadIdentity()?.deviceId ?? null;

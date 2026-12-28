@@ -62,14 +62,16 @@ import type { PeerPresence } from '@/app/lib/delivery-diag';
 import { logIcePath } from '@/app/lib/ice-path-diag';
 import {
   answerHaveItems,
+  anyTurnedAway,
   applyHaveAnswer,
   forgetFreshSendsOfClosedLine,
   parseHaveItems,
   recordIssuedAcks,
   shouldAnswerHaveRequest,
+  wasTurnedAway,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { CHAT_SIGNAL_MALFORMED_WHY, CO_MEMBER_FRAME_WHY, neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { CHAT_SIGNAL_MALFORMED_WHY, CO_MEMBER_FRAME_WHY, neverFiled, receiptIsDue, turnedAway, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
 
 /** Why a slot packet of an older client is receipted without being kept (3300g). */
 const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein Nachsenden änderte nichts.';
@@ -3927,8 +3929,20 @@ export class P2PManager {
     const found = JSON.parse(rxAck<string>('strangerIds', { room: roomId, text })) as { messageIds: string[]; ob: string | null } | null;
     if (!found) return;
     const why = 'Fremder bei „Nachrichten und Anrufe von Unbekannten: Blockieren" (`shouldDropFromUnknown`): quittiert und verworfen, nie abgelegt. Ein Nachsenden fiele genauso aus.';
-    if (found.messageIds.length) this.ackWhenFiled(roomId, found.messageIds, neverFiled(why), 'message-ack');
-    if (found.ob) this.ackWhenFiled(roomId, [found.ob], neverFiled(why), 'door-ack');
+    if (found.messageIds.length) this.ackWhenFiled(roomId, found.messageIds, turnedAway(why), 'message-ack');
+    if (found.ob) this.ackWhenFiled(roomId, [found.ob], turnedAway(why), 'door-ack');
+  }
+
+  /**
+   * 7097: a second copy of a packet this device turned away for good. The live
+   * line's copy was acknowledged and dropped while strangers were off; the sealed
+   * copy on the relay mailbox (or a Nest) is taken only at the next start — with
+   * strangers allowed by then it was filed, and an old message came back.
+   */
+  private turnedAwayBefore(roomId: string, text: string): boolean {
+    if (!anyTurnedAway(roomId)) return false;
+    const found = JSON.parse(rxAck<string>('strangerIds', { room: roomId, text })) as { messageIds: string[]; ob: string | null } | null;
+    return !!found && wasTurnedAway(roomId, found.ob ? [...found.messageIds, found.ob] : found.messageIds);
   }
 
   private ackWhenFiled(
@@ -3956,7 +3970,7 @@ export class P2PManager {
         for (const w of plan.withheld) {
           noteReceiptWithheld(roomId, JSON.parse(w.ids) as string[], w.why === 'vouched' ? VOUCHED_ELSEWHERE_WHY : (v as { why: string }).why);
         }
-        return plan.issue === null ? undefined : this.issueReceipt(roomId, JSON.parse(plan.issue) as string[], via);
+        return plan.issue === null ? undefined : this.issueReceipt(roomId, JSON.parse(plan.issue) as string[], via, v.filed === 'never' && v.turnedAway === true);
       })
       // Die Quittung war immer best-effort; daran ändert die Tür nichts. Was
       // hier wirft (voller Speicher beim Gedächtnis), fällt auf denselben Fall
@@ -3970,8 +3984,8 @@ export class P2PManager {
    * {@link ackWhenFiled} und von {@link acknowledgePacket} gerufen — wer hier
    * hereinkommt, hat die Frage „liegt es?" schon beantwortet.
    */
-  private async issueReceipt(roomId: string, ids: string[], via: 'message-ack' | 'door-ack'): Promise<void> {
-    recordIssuedAcks(roomId, ids);
+  private async issueReceipt(roomId: string, ids: string[], via: 'message-ack' | 'door-ack', forGood = false): Promise<void> {
+    recordIssuedAcks(roomId, ids, forGood);
     if (rxAck<string>('route', { via }) === 'msg_ack') await this.sendDeliveryAck(roomId, ids);
     else await this.sendPacketAck(roomId, ids);
   }
@@ -7100,6 +7114,11 @@ export class P2PManager {
           // 3509ao: a group call frame from someone who is no contact and in
           // no group of mine vouched for — said in the call diagnostics.
           if (onward === 'ackRing') logCallDiag('Gruppen-Klingeln verworfen', `grund=fremd-kein-mitglied von=${diagShortId(this.peerForRoom(c.roomId) ?? '')}`);
+          this.acknowledgeDroppedStranger(c.roomId, text);
+          return;
+        }
+        if (onward === 'pass' && this.turnedAwayBefore(c.roomId, text)) {
+          logDiag('delivery', 'second copy of a packet turned away — dropped', `room=${diagShortId(c.roomId)}`);
           this.acknowledgeDroppedStranger(c.roomId, text);
           return;
         }

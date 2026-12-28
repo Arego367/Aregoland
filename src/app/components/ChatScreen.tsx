@@ -38,6 +38,7 @@ import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useTailWindow } from "@/app/hooks/use-tail-window";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
+import { isOlderInHistory } from "@/app/lib/chats";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -2087,7 +2088,8 @@ export default function ChatScreen({
         // 3522bz: in its place by the sender's send time within one sender's burst.
         return insertReceived(prev, msg);
       });
-      onLastMessageRef.current?.(messagePreview(msg));
+      // 7097: an older message that comes late keeps the newer one's preview.
+      if (!isOlderInHistory(roomId, msg.id)) onLastMessageRef.current?.(messagePreview(msg));
     };
     registerMessageHandler(handler);
     return () => unregisterMessageHandler();

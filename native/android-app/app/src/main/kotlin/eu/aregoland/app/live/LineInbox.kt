@@ -187,6 +187,12 @@ class LineInbox(
                 return
             }
         }
+        // 7097: a second copy (relay mailbox, Nest) of a packet turned away for good stays out, whatever the switch says now.
+        if (verdict == "pass" && turnedAwayBefore(room, text)) {
+            log(room, "frame ${appType ?: "chat"} was turned away before: acknowledged, dropped")
+            ackStranger(room, text)
+            return
+        }
         when (appType) {
             null -> untagged(room, me, text)
             "msg_ack" -> {
@@ -500,7 +506,7 @@ class LineInbox(
                     ))
                 }.getOrDefault(false)
                 log(room, "stranger to a child account: not filed" + if (name == null) "" else if (queued) ", held for the guardians" else ", guardians' queue refused it")
-                if (id != null) receipt(room, listOf(id), "never", null)
+                if (id != null) receipt(room, listOf(id), "never", null, turnedAway = true)
                 return
             }
             if (unknownPolicy() == "allow" && !rowFor(peer)) {
@@ -549,7 +555,8 @@ class LineInbox(
         log(room, "message filed ${msgId.takeLast(6)}${if (chat == null) " (no chat row)" else ""}")
         val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
         val rowText = if (media == null) preview(body, p, kind) else mediaPreview(stored, body)
-        act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(rowText)).put("at", at).put("me", me).put("now", now), label = true)
+        // 7097: only the newest message is the row's preview; an older one that comes late counts, but does not replace it.
+        if (place.getInt("index") >= history.length()) act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(rowText)).put("at", at).put("me", me).put("now", now), label = true)
         act("chats", JSONObject().put("op", "unread").put("id", chatId))
     }
 
@@ -593,7 +600,7 @@ class LineInbox(
      * history holds as [vouched], `never`, `not-yet`): card 0 part `delivery`
      * `rvDue` says whether one is due, `rxack` `plan` what goes.
      */
-    private fun receipt(room: String, ids: List<String>, filed: String, vouched: String?, via: String = "message-ack") {
+    private fun receipt(room: String, ids: List<String>, filed: String, vouched: String?, via: String = "message-ack", turnedAway: Boolean = false) {
         // The delivery part answers JSON text.
         val due = app("delivery", JSONObject().put("q", "rvDue").put("filed", filed)).let { if (it is String) parse(it) else it } == true
         val plan = rxack("plan", JSONObject().put("ids", JSONArray(ids)).put("vouched", vouched ?: JSONObject.NULL)
@@ -602,13 +609,13 @@ class LineInbox(
         nestVerdicts.get()?.add(plan?.optBoolean("nest") == true)
         if (plan == null) return
         val issue = plan.opt("issue") as? String ?: return
-        issue(room, strings(JSONArray(issue)), via)
+        issue(room, strings(JSONArray(issue)), via, turnedAway)
     }
 
-    private fun issue(room: String, ids: List<String>, via: String) {
+    private fun issue(room: String, ids: List<String>, via: String, turnedAway: Boolean = false) {
         if (ids.isEmpty()) return
         // 1816: the receipt memory a later have ask is answered from (`recordIssuedAcks`).
-        runCatching { deliveryAct(JSONObject().put("op", "cIssued").put("room", room).put("ids", JSONArray(ids)).put("now", System.currentTimeMillis())) }
+        runCatching { deliveryAct(JSONObject().put("op", "cIssued").put("room", room).put("ids", JSONArray(ids)).put("dropped", turnedAway).put("now", System.currentTimeMillis())) }
         val packet = if (rxack("route", JSONObject().put("via", via)) == "msg_ack") {
             val body = rxack("ackBody", JSONObject().put("ids", JSONArray(ids)).put("spread", JSONObject.NULL)) as String
             PeerPacket("sendDeliveryAck", null, body, ids.size.toUInt())
@@ -626,8 +633,19 @@ class LineInbox(
     private fun ackStranger(room: String, text: String) {
         val s = rxack("strangerIds", JSONObject().put("room", room).put("text", text)) as? String ?: return
         val o = JSONObject(s)
-        issue(room, strings(o.getJSONArray("messageIds")), "message-ack")
-        (o.opt("ob") as? String)?.let { issue(room, listOf(it), "door-ack") }
+        issue(room, strings(o.getJSONArray("messageIds")), "message-ack", turnedAway = true)
+        (o.opt("ob") as? String)?.let { issue(room, listOf(it), "door-ack", turnedAway = true) }
+        // 7097: turned away for good is an answer — a copy from the relay mailbox or my Nest goes off it, as on the web.
+        nestVerdicts.get()?.add(true)
+    }
+
+    /** 7097: does this frame carry the receipt id of a packet this device turned away for good (card 0 `delivery` `cDropped`)? */
+    private fun turnedAwayBefore(room: String, text: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (deliveryAct(JSONObject().put("op", "cAnyDropped").put("room", room).put("now", now)) != true) return false
+        val o = JSONObject(rxack("strangerIds", JSONObject().put("room", room).put("text", text)) as? String ?: return false)
+        val ids = strings(o.getJSONArray("messageIds")) + listOfNotNull(o.opt("ob") as? String)
+        return ids.isNotEmpty() && deliveryAct(JSONObject().put("op", "cDropped").put("room", room).put("ids", JSONArray(ids)).put("now", now)) == true
     }
 
     // ── the sender gate (rxgate sender) ────────────────────────────────────

@@ -252,10 +252,21 @@ pub fn act(m: &mut ContactMemory, spacing: &mut ResendSpacing, store: &dyn Store
             js_num(m.packet_due_in(&text(o, "key")?, number(o, "unacked")?, now(o)?) as f64)
         }
         "cIssued" => {
+            only(o, &["op", "room", "ids", "dropped", "now"], what)?;
+            let ids: Vec<String> = o.get("ids").and_then(Value::as_array).ok_or_else(|| bad("ids"))?.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+            let dropped = matches!(o.get("dropped"), Some(Value::Bool(true)));
+            m.record_issued(store, &text(o, "room")?, &ids, dropped, now(o)?);
+            "null".into()
+        }
+        // 7097: does this room hold a packet turned away for good — and is one of these ids such a one?
+        "cAnyDropped" => {
+            only(o, &["op", "room", "now"], what)?;
+            (!m.dropped(store, &text(o, "room")?, now(o)?).is_empty()).to_string()
+        }
+        "cDropped" => {
             only(o, &["op", "room", "ids", "now"], what)?;
             let ids: Vec<String> = o.get("ids").and_then(Value::as_array).ok_or_else(|| bad("ids"))?.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
-            m.record_issued(store, &text(o, "room")?, &ids, now(o)?);
-            "null".into()
+            m.was_dropped(store, &text(o, "room")?, &ids, now(o)?).to_string()
         }
         "cHasIssued" => {
             only(o, &["op", "room", "id", "now"], what)?;

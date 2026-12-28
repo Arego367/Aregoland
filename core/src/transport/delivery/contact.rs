@@ -14,7 +14,10 @@
 //!   (not those whose spacing had let up).
 //! * **The issued receipts** per room (`aregoland_contact_acked_<room>`):
 //!   kept 30 days, the last 200, swept at most hourly — the receiver answers a
-//!   have-ask from them alone, never from its history (P9).
+//!   have-ask from them alone, never from its history (P9). A packet turned
+//!   away for good (7097: a stranger's while strangers are off, a stranger's to
+//!   a screened child) carries a mark there: a second copy of it that comes later
+//!   (relay mailbox, Nest) is acknowledged and dropped as well.
 //! * **The have-ask**: what a request may carry, one open ask per room, which
 //!   ids were asked recently, and how an answer splits into the two receipts.
 //!
@@ -210,13 +213,35 @@ pub fn delta(store: &dyn Store, room: &str, since: Option<f64>, now: Millis, lon
 
 // ── the issued receipts ─────────────────────────────────────────────────────
 
-fn load_issued(store: &dyn Store, room: &str, now: Millis) -> Vec<(String, f64)> {
+/// One issued receipt: the id, when, and whether the packet was turned away for
+/// good (7097): acknowledged and never filed, so a second copy of it — the sealed
+/// one from the relay mailbox or a Nest — is dropped like the first, whatever the
+/// switch says by then.
+#[derive(Debug, Clone)]
+struct Issued {
+    id: String,
+    at: f64,
+    dropped: bool,
+}
+
+/// The order's id of a part's (`<ob>#<idx>/<total>`, the web's `partOf`), else the id itself.
+fn order_of(id: &str) -> &str {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match id.rsplit_once('#') {
+        Some((ob, part)) if !ob.is_empty() && part.split_once('/').is_some_and(|(i, n)| digits(i) && digits(n)) => ob,
+        _ => id,
+    }
+}
+
+fn load_issued(store: &dyn Store, room: &str, now: Millis) -> Vec<Issued> {
     let raw = read_text(store, &families::AREGOLAND_CONTACT_ACKED_.key(room)).filter(|r| !r.is_empty());
     let Some(Json::Arr(list)) = raw.and_then(|r| js::parse(&r)) else { return vec![] };
     list.into_iter()
         .filter_map(|x| match x {
             Json::Arr(p) => match p.as_slice() {
-                [Json::Str(id), Json::Num(t), ..] if (now as f64) - t < ISSUED_ACK_KEEP_MS as f64 => Some((id.clone(), *t)),
+                [Json::Str(id), Json::Num(t), rest @ ..] if (now as f64) - t < ISSUED_ACK_KEEP_MS as f64 => {
+                    Some(Issued { id: id.clone(), at: *t, dropped: matches!(rest.first(), Some(Json::Num(d)) if *d == 1.0) })
+                }
                 _ => None,
             },
             _ => None,
@@ -224,13 +249,16 @@ fn load_issued(store: &dyn Store, room: &str, now: Millis) -> Vec<(String, f64)>
         .collect()
 }
 
-fn save_issued(store: &dyn Store, room: &str, entries: &[(String, f64)]) {
+fn save_issued(store: &dyn Store, room: &str, entries: &[Issued]) {
     let key = families::AREGOLAND_CONTACT_ACKED_.key(room);
     if entries.is_empty() {
         let _ = store.remove(&key);
         return;
     }
-    let parts: Vec<String> = entries.iter().map(|(id, t)| format!("[{},{}]", crate::js::js_str(id), num(*t))).collect();
+    let parts: Vec<String> = entries
+        .iter()
+        .map(|e| format!("[{},{}{}]", crate::js::js_str(&e.id), num(e.at), if e.dropped { ",1" } else { "" }))
+        .collect();
     write_text(store, &key, &format!("[{}]", parts.join(",")));
 }
 
@@ -366,7 +394,8 @@ impl ContactMemory {
     }
 
     /// `recordIssuedAcks`: only for a pair room, only ids of 1..=128 units, the last 200, then the sweep.
-    pub fn record_issued(&mut self, store: &dyn Store, room: &str, ids: &[String], now: Millis) {
+    /// `dropped` (7097): the packet was turned away for good; the mark stays through later receipts of the id.
+    pub fn record_issued(&mut self, store: &dyn Store, room: &str, ids: &[String], dropped: bool, now: Millis) {
         if !room.contains(':') {
             return;
         }
@@ -375,9 +404,10 @@ impl ContactMemory {
             return;
         }
         let set: BTreeSet<&str> = fresh.iter().map(|s| s.as_str()).collect();
-        let mut kept: Vec<(String, f64)> = load_issued(store, room, now).into_iter().filter(|(id, _)| !set.contains(id.as_str())).collect();
+        let (old, mut kept): (Vec<Issued>, Vec<Issued>) = load_issued(store, room, now).into_iter().partition(|e| set.contains(e.id.as_str()));
         for id in fresh {
-            kept.push((id.clone(), now as f64));
+            let was = old.iter().any(|e| e.dropped && &e.id == id);
+            kept.push(Issued { id: id.clone(), at: now as f64, dropped: dropped || was });
         }
         let from = kept.len().saturating_sub(ISSUED_ACK_KEEP);
         save_issued(store, room, &kept[from..]);
@@ -406,12 +436,23 @@ impl ContactMemory {
     }
 
     pub fn has_issued(&self, store: &dyn Store, room: &str, id: &str, now: Millis) -> bool {
-        load_issued(store, room, now).iter().any(|(x, _)| x == id)
+        load_issued(store, room, now).iter().any(|e| e.id == id)
+    }
+
+    /// 7097: the ids this device turned away for good in this room (a frame with one of them is never filed).
+    pub fn dropped(&self, store: &dyn Store, room: &str, now: Millis) -> Vec<String> {
+        load_issued(store, room, now).into_iter().filter(|e| e.dropped).map(|e| e.id).collect()
+    }
+
+    /// 7097: is one of `ids` (a part counts for its order) turned away for good here?
+    pub fn was_dropped(&self, store: &dyn Store, room: &str, ids: &[String], now: Millis) -> bool {
+        let gone = self.dropped(store, room, now);
+        ids.iter().any(|id| gone.iter().any(|g| g == id || order_of(g) == order_of(id)))
     }
 
     /// `answerHaveItems`: of the first 200 asked, the ids this device acknowledged.
     pub fn answer_have(&self, store: &dyn Store, room: &str, items: &[HaveItem], now: Millis) -> Vec<String> {
-        let issued: BTreeSet<String> = load_issued(store, room, now).into_iter().map(|(id, _)| id).collect();
+        let issued: BTreeSet<String> = load_issued(store, room, now).into_iter().map(|e| e.id).collect();
         items.iter().take(ASK_MAX_ITEMS).filter(|(_, id)| issued.contains(id)).map(|(_, id)| id.clone()).collect()
     }
 
