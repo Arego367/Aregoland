@@ -3772,6 +3772,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   const key = consentKey(req);
                   const newParent = resolveKnownContactRequestName({ deviceId: req.newParentId, displayName: req.newParentName, alId: req.newParentAlId });
                   const newParentAlId = resolveContactAlId(req.newParentId) ?? req.newParentAlId;
+                  // 7105d: who asks stands first, then what it is about — the order of the
+                  // guardian inbox card below. Nobody known: the sentence leads.
+                  const who = newParent ?? newParentAlId;
+                  const about = t('settings.childLinkConsentFrom', { name });
                   return (
                     <div key={key} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
@@ -3779,10 +3783,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <Users size={18} className="text-white" aria-hidden="true" />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm text-fg">{t('settings.childLinkConsentFrom', { name })}</div>
+                          <div className="font-medium text-sm text-fg break-words">{who ?? about}</div>
                           {/* 1101a/0.1.60: nie die rohe Geräte-Kennung. */}
-                          {newParent && newParent !== newParentAlId && <div className="text-sm text-fg break-words">{newParent}</div>}
-                          <div className={`text-[11px] text-fg-muted break-all ${newParentAlId ? 'font-mono' : ''}`}>{newParentAlId ?? t('profile.alIdUnknown')}</div>
+                          {(!newParentAlId || newParentAlId !== who) && <div className={`text-[11px] text-fg-muted break-all ${newParentAlId ? 'font-mono' : ''}`}>{newParentAlId ?? t('profile.alIdUnknown')}</div>}
+                          {who && <div className="text-xs text-accent mt-1 break-words">{about}</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
