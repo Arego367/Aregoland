@@ -32,6 +32,27 @@ export interface LinkWho {
 /** The longest sealed part taken, as at a contact request. */
 const SEALED_MAX = 4096;
 
+/**
+ * How often one request is asked about, and answered, by this device. A copy
+ * without a readable name makes the guardian ask, and an ask makes the child
+ * send a copy: where the guardian cannot open it (a passkey with no certified
+ * seal key), the two would go round for as long as both are online. A few
+ * tries cover a lost frame; after the span it may heal by itself, for example
+ * once a seal key was certified.
+ */
+export const NAME_ASKS = { times: 5, withinMs: 10 * 60_000 };
+const rounds = new Map<string, number[]>();
+
+/** May one more frame go out for this request? Counts it when it may. */
+export function nameRoundLeft(side: "ask" | "answer", childId: string, parentId: string, timestamp: string, now = Date.now()): boolean {
+  for (const [k, at] of rounds) if (at.every((t) => now - t >= NAME_ASKS.withinMs)) rounds.delete(k);
+  const key = `${side}|${childId}|${parentId}|${timestamp}`;
+  const recent = (rounds.get(key) ?? []).filter((t) => now - t < NAME_ASKS.withinMs);
+  if (recent.length >= NAME_ASKS.times) return false;
+  rounds.set(key, [...recent, now]);
+  return true;
+}
+
 /** What this account says of itself to somebody it is not connected with yet. */
 export function ownLinkWho(identity: UserIdentity): LinkWho {
   const own = createSharePayload(identity, sentPayloadTtl());

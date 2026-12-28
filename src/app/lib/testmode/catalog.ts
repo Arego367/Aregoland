@@ -25022,7 +25022,7 @@ const familyLinkName = scenarioOf({
     const { linkNameRun } = await import('@/app/lib/testmode/child-link-name-check');
     const run = await linkNameRun(identity, VIRTUAL_SERVER, ctx.signal);
     try {
-      for (const step of ['asked', 'named', 'kept'] as const) await ctx.step(step, () => run[step]());
+      for (const step of ['asked', 'named', 'kept', 'shut'] as const) await ctx.step(step, () => run[step]());
       const why = requiresTouchToSign(identity) ? 'the key asks for a touch: this device signs no request by itself' : null;
       for (const step of ['told', 'second'] as const) { if (why) ctx.skip(step, why); else await ctx.step(step, () => run[step]()); }
     } finally {

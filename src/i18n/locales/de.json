@@ -12975,6 +12975,7 @@
             "asked": "Kommt eine Bitte ohne Namen, fragt dieses Gerät nach",
             "named": "Danach steht der Name an der Bitte",
             "kept": "Eine spätere Bitte ohne Namen nimmt ihn nicht weg",
+            "shut": "Lässt sich der Name nicht öffnen, hört das Nachfragen auf",
             "told": "Den eigenen Namen erfährt nur der Verwalter, dessen Code eingegeben wurde",
             "second": "Der vorhandene Verwalter liest, wer der zweite werden soll"
           }

@@ -54,7 +54,7 @@ import { localKey } from "@/app/lib/local-store";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { getVerwalter, loadIdentity } from "@/app/auth/identity";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
-import { ownLinkWho, openLinkWho, sealLinkWho, type LinkWho } from "@/app/lib/child-link-name";
+import { nameRoundLeft, ownLinkWho, openLinkWho, sealLinkWho, type LinkWho } from "@/app/lib/child-link-name";
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { isKeySelfCertifying, learnIdentityKeyFromPresence, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -453,10 +453,12 @@ export async function answerChildLinkNameAsk(msg: Record<string, unknown>): Prom
   if (!open || !key || !(await isKeySelfCertifying(parentId, key))) return false;
   await learnIdentityKeyFromPresence(parentId, key);
   if (msg.seal_cert) await learnSealCert(parentId, key, msg.seal_cert).catch(() => false);
+  // The key is learned: past the limit the next regular round carries the name.
+  if (!nameRoundLeft("answer", open.childId, parentId, open.timestamp)) return true;
   // Kept also when it does not open here (an empty name): else the request
-  // would ask back for it again and again.
+  // would ask back for it again and again. A name already told stays.
   const who = await openLinkWho(open.childId, msg.sealed);
-  written(pendingAct<SaveAnswer>({ op: "parentNamed", parent: parentId, name: who?.displayName ?? "", alId: who?.alId ?? "" }));
+  if (who || open.parentName === undefined) written(pendingAct<SaveAnswer>({ op: "parentNamed", parent: parentId, name: who?.displayName ?? "", alId: who?.alId ?? "" }));
   await sendFrames({ parentId });
   return true;
 }

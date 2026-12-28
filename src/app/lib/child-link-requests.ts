@@ -37,7 +37,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ChildLinkConsent } from "@/app/lib/child-link-pending";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
-import { openLinkWho, ownLinkWho, sealLinkWho } from "@/app/lib/child-link-name";
+import { nameRoundLeft, openLinkWho, ownLinkWho, sealLinkWho } from "@/app/lib/child-link-name";
 import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { learnSealCert } from "@/app/lib/learned-identity-keys";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -175,12 +175,18 @@ export async function acceptIncomingChildLinkRequest(
  * not know my key yet (the code holds my id only). Asked once per copy that
  * arrives: the child repeats its request, so a lost question is asked again.
  * Also when the child itself still needs MY name (`ask_back`): it has to tell
- * the guardian it already has who the second one is.
+ * the guardian it already has who the second one is. At most a few times per
+ * request ({@link nameRoundLeft}), and not for a name this device has no key to
+ * open.
  */
 async function askWhoAsks(msg: Record<string, unknown>): Promise<void> {
   const identity = loadIdentity();
   if (!identity?.deviceId) return;
   const childId = String(msg.child_id);
+  // A key that opens no seal, and none certified that does: the child could
+  // only seal to the first, so its answer would stay shut here.
+  if (msg.ask_back !== true && !identity.privateKeyJwk && !getOwnSealCert()) return;
+  if (!nameRoundLeft("ask", childId, identity.deviceId, String(msg.timestamp))) return;
   const childKey = msg.child_public_key_jwk as JsonWebKey;
   if (msg.seal_cert) await learnSealCert(childId, childKey, msg.seal_cert).catch(() => false);
   const sealed = await sealLinkWho(childId, ownLinkWho(identity), childKey);

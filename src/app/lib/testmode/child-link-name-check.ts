@@ -9,7 +9,7 @@
 import { getSigningKey, normalizeAlId, type UserIdentity } from '@/app/auth/identity';
 import { deriveDeviceIdFromJwk, signData } from '@/app/auth/crypto';
 import { resolveKnownContactRequestName } from '@/app/lib/app-helpers';
-import { ownLinkWho } from '@/app/lib/child-link-name';
+import { NAME_ASKS, ownLinkWho } from '@/app/lib/child-link-name';
 import { childLinkConsentRequestSignedData, childLinkSignedData, clearPendingChildLink, flushChildLinkRequests, loadPendingChildLinks, savePendingChildLink } from '@/app/lib/child-link-pending';
 import { loadIncomingChildLinkRequests, removeIncomingChildLinkRequest } from '@/app/lib/child-link-requests';
 import { CHILD_LINK_TICKETS_KEY, issueChildLinkTicket } from '@/app/lib/child-link-tickets';
@@ -34,6 +34,8 @@ export interface LinkNameRun {
   named(): Promise<void>;
   /** A nameless copy of the request that comes later leaves the name. */
   kept(): Promise<void>;
+  /** An answer this device cannot open: it stops asking, and the request stays without a name. */
+  shut(): Promise<void>;
   /** This device's own request tells the guardian asking back its name, and nobody else. */
   told(): Promise<void>;
   /** The guardian the account already has reads who the second one is. */
@@ -50,11 +52,11 @@ async function person(): Promise<Person> {
 }
 
 export async function linkNameRun(me: UserIdentity, server: VirtualServer, signal: AbortSignal): Promise<LinkNameRun> {
-  const [child, guardian, existing, other] = await Promise.all([person(), person(), person(), person()]);
-  const people = [child, guardian, existing];
+  const [child, closed, guardian, existing, other] = await Promise.all([person(), person(), person(), person(), person()]);
+  const people = [child, closed, guardian, existing];
   const frames = new Map<string, Frame[]>(people.map((p) => [p.id, []]));
   const lines: VirtualLine[] = [];
-  let ticket = '';
+  const tickets: string[] = [];
   const waiting = () => loadIncomingChildLinkRequests().find((r) => r.childId === child.id);
   const got = (acc: VirtualAccount, type: string) => (frames.get(acc.id) ?? []).filter((f) => f.type === type);
 
@@ -83,16 +85,29 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
   const end = () => {
     for (const l of lines) l.ws.close();
     removeIncomingChildLinkRequest(child.id);
+    removeIncomingChildLinkRequest(closed.id);
     clearPendingChildLink(guardian.id);
-    // The one-time part of this run goes; the ones a person's open code holds stay.
-    const tickets = readLocal(CHILD_LINK_TICKETS_KEY);
-    if (ticket && tickets?.includes(ticket)) writeLocal(CHILD_LINK_TICKETS_KEY, JSON.stringify((JSON.parse(tickets) as { ticket: string }[]).filter((x) => x.ticket !== ticket)));
+    // The one-time parts of this run go; the ones a person's open code holds stay.
+    const issued = readLocal(CHILD_LINK_TICKETS_KEY);
+    if (issued && tickets.some((x) => issued.includes(x))) writeLocal(CHILD_LINK_TICKETS_KEY, JSON.stringify((JSON.parse(issued) as { ticket: string }[]).filter((x) => !tickets.includes(x.ticket))));
     const learned = readLocal(LEARNED_IDENTITY_KEYS_KEY);
     if (learned && people.some((p) => learned.includes(p.id))) {
       const rest = JSON.parse(learned) as Record<string, unknown>;
       for (const p of people) delete rest[p.id];
       writeLocal(LEARNED_IDENTITY_KEYS_KEY, JSON.stringify(rest));
     }
+  };
+
+  /** A child's signed request to this device, with a one-time part of its own. */
+  const requestOf = async (acc: Person): Promise<Frame> => {
+    const issued = issueChildLinkTicket();
+    if (!issued.stored) throw new Error('der Einmal-Teil ließ sich nicht ablegen (Speicher voll?)');
+    tickets.push(issued.ticket);
+    const timestamp = new Date().toISOString();
+    return {
+      type: 'child_link_request', parent_id: me.deviceId, child_id: acc.id, child_public_key_jwk: acc.jwk,
+      signature: await signAs(acc, childLinkSignedData(acc.id, me.deviceId, timestamp, issued.ticket)), timestamp, link_ticket: issued.ticket,
+    };
   };
 
   let request: Frame = {};
@@ -106,14 +121,7 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
       // As the app: relayed frames reach only a line that sits in its own inbox room.
       line.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${p.id}` }));
     }
-    const issued = issueChildLinkTicket();
-    if (!issued.stored) throw new Error('der Einmal-Teil ließ sich nicht ablegen (Speicher voll?)');
-    ticket = issued.ticket;
-    const timestamp = new Date().toISOString();
-    request = {
-      type: 'child_link_request', parent_id: me.deviceId, child_id: child.id, child_public_key_jwk: child.jwk,
-      signature: await signAs(child, childLinkSignedData(child.id, me.deviceId, timestamp, ticket)), timestamp, link_ticket: ticket,
-    };
+    request = await requestOf(child);
   } catch (err) {
     end();
     throw err;
@@ -145,6 +153,26 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
       relayToInbox(me.deviceId, request, undefined, { once: true });
       if (!await until(() => (waiting()?.receivedAt ?? 0) > before)) throw new Error('die zweite Bitte ohne Namen kam nicht an');
       if (waiting()?.childName !== CHILD.displayName) throw new Error('eine Bitte ohne Namen nahm den Namen wieder weg');
+    },
+    async shut() {
+      const plain = await requestOf(closed);
+      // Sealed to a key this device does not hold, sent at once at every question — as the child's app answers.
+      const answer = { ...plain, sealed: await encryptStringForRecipient(me.deviceId, other.jwk, JSON.stringify(CHILD)) };
+      let answered = 0;
+      relayToInbox(me.deviceId, plain, undefined, { once: true });
+      let quietSince = Date.now();
+      await until(() => {
+        const asks = got(closed, 'child_link_name_ask').length;
+        if (asks > NAME_ASKS.times) return true;
+        for (; answered < asks; answered++) { relayToInbox(me.deviceId, answer, undefined, { once: true }); quietSince = Date.now(); }
+        return asks > 0 && Date.now() - quietSince > 3_000;
+      });
+      const asks = got(closed, 'child_link_name_ask').length;
+      if (!asks) throw new Error('dieses Gerät fragt nicht nach, wer bittet');
+      if (asks > NAME_ASKS.times) throw new Error(`dieses Gerät fragt ohne Ende nach (${asks}-mal), obwohl es die Antwort nicht öffnen kann`);
+      const r = loadIncomingChildLinkRequests().find((x) => x.childId === closed.id);
+      if (!r) throw new Error('die Bitte ohne lesbaren Namen steht nicht mehr da');
+      if (r.childName !== undefined) throw new Error('an der Bitte steht ein Name, der sich nicht öffnen ließ');
     },
     async told() {
       const timestamp = new Date().toISOString();
@@ -183,6 +211,17 @@ export async function linkNameRun(me: UserIdentity, server: VirtualServer, signa
       const f = got(existing, 'child_link_consent_request').find((x) => 'sealed' in x);
       says('die Frage an den vorhandenen Verwalter', await opened(existing, f), { ...GUARDIAN, al_id: normalizeAlId(GUARDIAN.al_id) ?? undefined });
       if (got(guardian, 'child_link_request').at(-1)?.ask_back) throw new Error('die Bitte fragt weiter nach einem Namen, den sie schon hat');
+      // Asked over and over, this device does not answer each time.
+      const before = got(guardian, 'child_link_request').length;
+      const { timestamp } = got(guardian, 'child_link_request').at(-1)!;
+      for (let i = 0; i < NAME_ASKS.times + 4; i++) {
+        relayToInbox(me.deviceId, { type: 'child_link_name_ask', parent_id: guardian.id, child_id: me.deviceId, timestamp, guardian_public_key_jwk: guardian.jwk }, undefined, { once: true });
+      }
+      await new Promise((r) => setTimeout(r, 3_000));
+      const more = got(guardian, 'child_link_request').length - before;
+      // The request's own copies of the first send can still fall into this span.
+      if (more > NAME_ASKS.times + 2) throw new Error(`auf ${NAME_ASKS.times + 4} Rückfragen gingen ${more} Bitten hinaus`);
+      if (loadPendingChildLinks().find((e) => e.parentId === guardian.id)?.parentName !== GUARDIAN.displayName) throw new Error('eine Rückfrage ohne Namen nahm den Namen des neuen Verwalters weg');
     },
   };
 }
