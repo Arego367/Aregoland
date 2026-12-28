@@ -51,6 +51,7 @@ import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -249,7 +250,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                     Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
                 }
             }
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+            Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
                 error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.danger) }
             }
         }

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -141,7 +142,7 @@ fun ReportSheet(
             HorizontalDivider(color = c.line)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+            Box(Modifier.refusalInView(state.refused.takeIf { it }, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
                 if (state.refused) Text(label(R.string.chat__report__refusalSave), color = c.danger, style = MaterialTheme.typography.bodySmall)
             }
             if (!state.full) {

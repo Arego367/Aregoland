@@ -51,10 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.glyphSize
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -213,6 +215,9 @@ internal class Refusal(reason: String? = null) {
     var reason by mutableStateOf(reason)
         private set
 
+    /** Not kept: a line that stands when its page opens moves nothing. */
+    val press = RefusedPress()
+
     fun clear() {
         reason = null
     }
@@ -220,11 +225,13 @@ internal class Refusal(reason: String? = null) {
     /** The press was refused: what was typed stays, the line at the button says why. */
     suspend fun tell(day: DayView) {
         reason = storage(day) ?: NOT_THE_STORAGE
+        press.tell()
     }
 
     /** A wish went to nobody: no guardian is linked. */
     fun noGuardian() {
         reason = NO_GUARDIAN
+        press.tell()
     }
 
     /** Whether the reason still holds; one that was not the storage stays until the next press. */
@@ -262,7 +269,8 @@ internal fun rememberRefusal(day: DayView): Refusal {
  * The web's `InlineError` directly under the button that was pressed. The place
  * stands always, empty while nothing was refused, so the sentence is read out
  * when it comes. A full device brings the button „Speicher" along; beside the
- * sentence, at a large font below it, where both need the whole width.
+ * sentence, at a large font below it, where both need the whole width. After a
+ * press it brings itself into view.
  */
 @Composable
 internal fun RefusalLine(refusal: Refusal, modifier: Modifier = Modifier) {
@@ -283,12 +291,12 @@ internal fun RefusalLine(refusal: Refusal, modifier: Modifier = Modifier) {
     }
     val gap = if (reason != null) 8.dp else 0.dp
     if (LocalDensity.current.fontScale > LARGE_FONT) {
-        Column(modifier.fillMaxWidth().padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Column(modifier.refusalInView(refusal.press).fillMaxWidth().padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
             sentence(Modifier.fillMaxWidth())
             if (full) StorageButton()
         }
     } else {
-        Row(modifier.fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier.refusalInView(refusal.press).fillMaxWidth().padding(top = gap), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             sentence(Modifier.weight(1f))
             if (full) StorageButton()
         }

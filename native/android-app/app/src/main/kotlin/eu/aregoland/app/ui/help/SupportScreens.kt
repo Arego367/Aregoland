@@ -69,6 +69,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
 import kotlinx.coroutines.Dispatchers
@@ -463,7 +464,7 @@ private fun Refusal(reason: String) {
     )
     Text(
         text,
-        Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive },
+        Modifier.refusalInView(reason).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Assertive },
         style = MaterialTheme.typography.bodySmall,
         color = Aregoland.colors.danger,
     )
@@ -571,7 +572,8 @@ internal fun NewRequestScreen(
             placeholder = { Text(label(R.string.help__newRequestPlaceholder)) },
             supportingText = {
                 if (tooLong || failure == "too-long") {
-                    Text(label(R.string.help__supportWindowTooLong, max), Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                    // Typed too long says itself at the cursor; the server's own refusal answers the press.
+                    Text(label(R.string.help__supportWindowTooLong, max), Modifier.refusalInView(failure.takeIf { it == "too-long" }).semantics { liveRegion = LiveRegionMode.Assertive })
                 } else {
                     Text(label(R.string.help__newRequestHint, trimmed.length, max))
                 }
@@ -730,7 +732,7 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
 private fun RefusalLine(text: String) {
     Text(
         text,
-        Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+        Modifier.refusalInView(text).semantics { liveRegion = LiveRegionMode.Assertive },
         style = MaterialTheme.typography.bodySmall,
         color = Aregoland.colors.danger,
     )

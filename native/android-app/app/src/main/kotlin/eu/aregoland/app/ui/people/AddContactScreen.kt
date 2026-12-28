@@ -60,6 +60,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.HelpPageFrame
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -340,7 +341,7 @@ private fun CodeField(value: String, enabled: Boolean, refusal: String?, onChang
                 }
             },
         )
-        Box(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
+        Box(Modifier.refusalInView(refusal, standing = true).semantics { liveRegion = LiveRegionMode.Assertive }) {
             if (refusal != null) {
                 Text(refusal, style = MaterialTheme.typography.bodySmall, color = c.danger)
             } else {

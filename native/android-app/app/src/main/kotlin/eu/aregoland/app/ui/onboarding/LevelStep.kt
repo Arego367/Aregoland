@@ -49,6 +49,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
 import eu.aregoland.app.ui.legal.glyphSize
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
 import kotlinx.coroutines.Dispatchers
@@ -169,7 +170,7 @@ internal fun LevelChoice(
             }
         }
         // The reason stands where it failed and stays (P14); the region is there before it (0.1.64).
-        Column(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
+        Column(Modifier.refusalInView(errorCode, standing = true).semantics { liveRegion = LiveRegionMode.Assertive }) {
             errorCode?.let {
                 Text(LegalPages.text(context, OwnLevel.reasonKey(it)), style = MaterialTheme.typography.bodyMedium, color = c.danger)
             }

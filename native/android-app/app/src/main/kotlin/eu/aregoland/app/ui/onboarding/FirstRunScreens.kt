@@ -53,6 +53,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.legal.glyphSize
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
 
@@ -238,6 +239,7 @@ internal fun DoorChoice(
                 shape = RoundedCornerShape(AregolandShape.radiusLg),
                 border = BorderStroke(1.dp, c.danger.copy(alpha = 0.3f)),
                 modifier = Modifier
+                    .refusalInView(failed)
                     .fillMaxWidth()
                     .semantics { liveRegion = LiveRegionMode.Assertive },
             ) {

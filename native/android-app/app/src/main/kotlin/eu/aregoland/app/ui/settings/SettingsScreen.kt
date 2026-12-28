@@ -67,6 +67,7 @@ import eu.aregoland.app.ui.help.HelpPageFrame
 import eu.aregoland.app.ui.help.ManualSearchField
 import eu.aregoland.app.ui.help.MenuCard
 import eu.aregoland.app.ui.help.MenuGroup
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
@@ -382,6 +383,7 @@ private fun RequestsSwitchRows(requests: RequestPolicy, enabled: Boolean) {
         RequestsSwitchRow(text, now[which] == RequestPolicy.ALLOW, enabled, failed == which) { next ->
             val p = if (next) RequestPolicy.ALLOW else RequestPolicy.BLOCK
             values = now + (which to p)
+            failed = null
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { requests.set(which, p) }
                 failed = if (ok) null else which
@@ -397,7 +399,7 @@ private fun RequestsSwitchRow(text: String, on: Boolean, enabled: Boolean, faile
     ListItem(
         headlineContent = { Text(text) },
         supportingContent = if (failed) {
-            { Text(label(R.string.settings__contactRequestPolicySyncFailed), color = c.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            { Text(label(R.string.settings__contactRequestPolicySyncFailed), color = c.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.refusalInView(failed).semantics { liveRegion = LiveRegionMode.Polite }) }
         } else null,
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

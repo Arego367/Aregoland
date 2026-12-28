@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -100,6 +102,7 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
     var pin by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
+    val refused = remember { RefusedPress() }
     var busy by remember { mutableStateOf(false) }
 
     val togglePin = {
@@ -121,7 +124,9 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
                 pin != again -> R.string.help__moreRequestsPinMismatch
                 else -> null
             }
-            if (error == null) {
+            if (error != null) {
+                refused.tell()
+            } else {
                 busy = true
                 val chosen = pin
                 scope.launch {
@@ -134,6 +139,7 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
                         again = ""
                     } else {
                         error = R.string.help__moreRequestsPinShort
+                        refused.tell()
                     }
                 }
             }
@@ -176,7 +182,7 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
                 error?.let {
                     Text(
                         label(it),
-                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+                        Modifier.refusalInView(refused).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
                         style = MaterialTheme.typography.bodySmall,
                         color = c.danger,
                     )

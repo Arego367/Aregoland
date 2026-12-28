@@ -33,6 +33,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ internal fun FoundFeedback(tickets: SupportTickets, chapter: String?, query: Str
                     }
                     Text(label(goes), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
                     if (state == Found.FAILED) {
-                        Text(label(R.string.help__foundFailed), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                        Text(label(R.string.help__foundFailed), Modifier.refusalInView(state).padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.danger)
                     }
                 }
             }

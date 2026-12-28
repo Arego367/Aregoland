@@ -50,6 +50,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -136,7 +137,7 @@ internal fun MoreRequestsGate(lock: ReportsLock, onOpen: () -> Unit, onCancel: (
                 if (wrong) {
                     Text(
                         label(R.string.help__moreRequestsPinWrong),
-                        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+                        Modifier.refusalInView(wrong).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
                         style = MaterialTheme.typography.bodySmall,
                         color = c.danger,
                     )

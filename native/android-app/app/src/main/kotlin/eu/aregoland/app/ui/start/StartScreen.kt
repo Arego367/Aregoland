@@ -59,8 +59,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.core.CoreHost
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 
 /** Test tag of the start screen's surfaces (the gallery pictures and the JVM tests). */
@@ -152,9 +154,14 @@ private fun ProblemCard(problem: StartProblem, onRetry: () -> Unit, onWipe: () -
     val c = Aregoland.colors
     var confirm by rememberSaveable { mutableStateOf(confirmOpen) }
     var wipeLeft by rememberSaveable { mutableStateOf(false) }
+    val wipeRefused = remember { RefusedPress() }
     if (confirm) {
         WipeConfirm(
-            onDelete = { confirm = false; wipeLeft = !onWipe() },
+            onDelete = {
+                confirm = false
+                wipeLeft = !onWipe()
+                if (wipeLeft) wipeRefused.tell()
+            },
             onCancel = { confirm = false },
         )
     }
@@ -210,7 +217,7 @@ private fun ProblemCard(problem: StartProblem, onRetry: () -> Unit, onWipe: () -
                 ) { Text(stringResource(R.string.settings__accountEndedDelete)) }
                 if (wipeLeft) {
                     Spacer(Modifier.size(8.dp))
-                    Text(stringResource(R.string.settings__localWipeIncomplete), style = MaterialTheme.typography.bodySmall, color = c.danger)
+                    Text(stringResource(R.string.settings__localWipeIncomplete), Modifier.refusalInView(wipeRefused), style = MaterialTheme.typography.bodySmall, color = c.danger)
                 }
             }
             Spacer(Modifier.size(20.dp))

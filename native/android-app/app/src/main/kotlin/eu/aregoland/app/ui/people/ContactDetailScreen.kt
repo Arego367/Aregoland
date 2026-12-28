@@ -76,6 +76,7 @@ import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -385,7 +386,7 @@ private fun ShareDialog(shown: ContactDetail.Shown, state: ShareState, onPick: (
                     ) {
                         for ((target, name) in shown.shareTargets) ShareRow(shown.name, target, name, state, onPick)
                     }
-                    Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+                    Box(Modifier.refusalInView(state.failed.takeIf { it }, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
                         if (state.failed) Text(label(R.string.contactDetail__shareContactError), color = c.danger, style = MaterialTheme.typography.bodySmall)
                     }
                 }
