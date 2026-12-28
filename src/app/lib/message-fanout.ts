@@ -59,7 +59,7 @@ import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/deliv
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { WireReply } from "@/app/lib/reply-quote";
-import type { P2PManager } from "@/app/lib/p2p-manager";
+import type { ChatClearReach, P2PManager } from "@/app/lib/p2p-manager";
 import {
   addDeletePending, addEditPending, clearPendingChatClear, removeDeletePending, removeEditPending, savePendingChatClear,
 } from "@/app/lib/chat-signals";
@@ -295,7 +295,7 @@ export async function fanOutFile(
 export type ChatSignal =
   | { kind: "message-edit"; msgId: string; text: string }
   | { kind: "message-delete"; msgId: string }
-  | { kind: "chat-clear" };
+  | { kind: "chat-clear"; reach: ChatClearReach };
 
 export async function fanOutChatSignal(
   manager: P2PManager,
@@ -309,7 +309,7 @@ export async function fanOutChatSignal(
     acknowledges: (t) => manager.peerSupportsChatSignalAck(t.roomId),
     park: (t, ack) => signal.kind === "message-edit" ? addEditPending(t.roomId, signal.msgId, signal.text, ack)
       : signal.kind === "message-delete" ? addDeletePending(t.roomId, signal.msgId, ack)
-        : savePendingChatClear(t.roomId, ack),
+        : savePendingChatClear(t.roomId, ack, signal.reach),
     unpark: (t) => {
       if (signal.kind === "message-edit") removeEditPending(t.roomId, signal.msgId);
       else if (signal.kind === "message-delete") removeDeletePending(t.roomId, signal.msgId);
@@ -319,7 +319,7 @@ export async function fanOutChatSignal(
       const ob = ack ? { _ob: ack } : {};
       return signal.kind === "message-edit" ? manager.sendEdit(t.room, { msgId: signal.msgId, text: signal.text, ...ob })
         : signal.kind === "message-delete" ? manager.sendDelete(t.room, { msgId: signal.msgId, ...ob })
-          : manager.sendChatClear(t.room, { roomId: t.roomId, ...ob });
+          : manager.sendChatClear(t.room, { roomId: t.roomId, ...signal.reach, ...ob });
     },
     wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
   };

@@ -20,6 +20,13 @@
 //! mirrored message is taken once (by id); the snapshot for an own device that
 //! was away carries per room the newest 50 without inline bytes.
 //!
+//! **What was deleted or corrected (7137).** A deletion and a correction hold on
+//! every own device. `sweep` takes messages out: by id wherever they lie (a
+//! deletion note of the mirror), or by a mark of ONE conversation — `upTo`:
+//! everything up to that moment („delete for both" of the chat), `id`: the one
+//! message there that the OTHER side wrote. `correct` takes a sibling's newer
+//! text of a message that stands here (`editedAt`, ms; newer wins).
+//!
 //! What stays on the web: the parse cache of the last histories (the adapter
 //! keeps it on the raw text, 3796), the inline-media warning, the storage
 //! state's note and event (`chat-storage-state.ts`, session memory), the
@@ -48,6 +55,21 @@ pub enum HistoryAction {
     Status { room: String, ids: String, status: String },
     /// `mergeMirrored(roomId, message)` — the message as JSON text.
     Merge { room: String, message: String },
+    /// 7137: take messages out — `ids` in every history (or in `room` alone),
+    /// and what the marks cover in their rooms.
+    Sweep { room: Option<String>, ids: Vec<String>, marks: Vec<Mark> },
+    /// 7137: a message's newer text (`{id, text, editedAt}` as JSON text).
+    Correct { room: String, message: String },
+}
+
+/// What a mark of one conversation covers.
+#[derive(Debug, Clone)]
+pub struct Mark {
+    pub room: String,
+    /// Everything up to this moment (ms).
+    pub up_to: Option<f64>,
+    /// This message, when the other side wrote it.
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -62,6 +84,8 @@ pub enum HistoryQuery {
     Has { room: String, id: String },
     /// `isNewInHistory(roomId, id)` of the mirror — `id` as JSON text.
     IsNew { room: String, id: String },
+    /// 7137: every stored id, per room: `[[room, [id, …]], …]`.
+    Ids {},
     /// The mirror's snapshot: `[roomId, identityId | null]` per room.
     Snapshot { rooms: Vec<(String, Option<String>)> },
 }
@@ -247,6 +271,82 @@ fn remember_written(cx: &Context, key: &crate::doors::LocalKey, text: String, li
     }
 }
 
+fn rooms(cx: &Context) -> Vec<String> {
+    let prefix = families::AREGOLAND_MSG_.prefix();
+    cx.store.members(&families::AREGOLAND_MSG_).unwrap_or_default().iter().map(|k| k.name()[prefix.len()..].to_string()).collect()
+}
+
+/// The moment a message stands for: its `at`, else the send time its id is
+/// (own ids are `Date.now()` as text), else 0 — a message without a moment is
+/// older than every mark.
+fn moment(m: &Jv) -> f64 {
+    if let Some(at) = js::num_of(m.get("at")).filter(|n| n.is_finite()) {
+        return at;
+    }
+    let id = js::as_str(m.get("id")).map(crate::jsv::jv::lossy).unwrap_or_default();
+    if id.len() == 13 && id.bytes().all(|b| b.is_ascii_digit()) { id.parse().unwrap_or(0.0) } else { 0.0 }
+}
+
+/// `editedAt` in ms, 0 without one.
+fn edited_at(m: &Jv) -> f64 {
+    js::num_of(m.get("editedAt")).filter(|n| n.is_finite()).unwrap_or(0.0)
+}
+
+fn covered(m: &Jv, ids: &[String], marks: &[&Mark]) -> bool {
+    let id = m.get("id");
+    ids.iter().any(|x| js::is_text(id, x))
+        || marks.iter().any(|k| {
+            k.up_to.is_some_and(|t| moment(m) <= t)
+                || k.id.as_deref().is_some_and(|x| js::is_text(id, x) && !js::is_text(m.get("sender"), "me"))
+        })
+}
+
+/// 7137: per room that lost something, the ids that went, and whether the
+/// newest message (`last`) is among them. A history left
+/// empty goes as a whole (an empty list is no write).
+fn sweep(cx: &Context, only: Option<&str>, ids: &[String], marks: &[Mark]) -> Result<Value, CoreError> {
+    let asked: Vec<String> = match only {
+        Some(room) => vec![room.to_string()],
+        None if ids.is_empty() => {
+            let mut l: Vec<String> = Vec::new();
+            for k in marks {
+                if !l.contains(&k.room) {
+                    l.push(k.room.clone());
+                }
+            }
+            l
+        }
+        None => rooms(cx),
+    };
+    let mut out = Vec::new();
+    for room in asked {
+        if !storable(&room) {
+            continue;
+        }
+        let here: Vec<&Mark> = marks.iter().filter(|k| k.room == room).collect();
+        let gone: Vec<Jv> = with_stored(cx, &room, |v, _| match v {
+            Some(Jv::Arr(a)) => a.iter().filter(|m| m.is_obj() && covered(m, ids, &here)).map(|m| m.get("id").cloned().unwrap_or(Jv::Null)).collect(),
+            _ => Vec::new(),
+        });
+        if gone.is_empty() {
+            continue;
+        }
+        // The one the chat's row shows (a call line is not shown there).
+        let last = with_stored(cx, &room, |v, _| match v {
+            Some(Jv::Arr(a)) => a.iter().rev().find(|m| !js::is_text(m.get("type"), "call")).is_some_and(|m| m.is_obj() && covered(m, ids, &here)),
+            _ => false,
+        });
+        let rest: Vec<Jv> = load(cx, &room).into_iter().filter(|m| !covered(m, ids, &here)).collect();
+        if rest.is_empty() {
+            js::drop(cx, &families::AREGOLAND_MSG_.key(&room));
+        } else if save(cx, &room, rest, false)?["outcome"] == "unsaved" {
+            continue; // the history stands as it was
+        }
+        out.push(json!({ "room": room, "ids": gone.iter().map(Jv::to_value).collect::<Vec<_>>(), "last": last }));
+    }
+    Ok(json!(out))
+}
+
 pub fn act(cx: &Context, a: HistoryAction) -> Result<Value, CoreError> {
     match a {
         HistoryAction::Save { room, messages, mirror } => {
@@ -281,6 +381,26 @@ pub fn act(cx: &Context, a: HistoryAction) -> Result<Value, CoreError> {
             }
             Ok(json!({ "saved": save(cx, &room, history, true)? }))
         }
+        HistoryAction::Sweep { room, ids, marks } => sweep(cx, room.as_deref(), &ids, &marks),
+        HistoryAction::Correct { room, message } => {
+            let message = js::parse(&message)?;
+            let mut history = load(cx, &room);
+            let id = message.get("id").cloned();
+            let Some(m) = history.iter_mut().find(|m| js::same(m.get("id"), id.as_ref())) else {
+                return Ok(json!({ "taken": false, "saved": null }));
+            };
+            let at = edited_at(&message);
+            if at <= edited_at(m) || js::as_str(message.get("text")).is_none() {
+                return Ok(json!({ "taken": false, "saved": null }));
+            }
+            if let Jv::Obj(o) = m {
+                o.set("text", message.get("text").cloned().unwrap_or(Jv::Null));
+                o.set("isEdited", Jv::Bool(true));
+                o.set("editedAt", Jv::Num(at));
+            }
+            let saved = save(cx, &room, history, false)?;
+            Ok(json!({ "taken": saved["outcome"] != "unsaved", "saved": saved }))
+        }
         HistoryAction::Merge { room, message } => {
             if !storable(&room) {
                 return Ok(json!({ "taken": false, "saved": null }));
@@ -291,7 +411,11 @@ pub fn act(cx: &Context, a: HistoryAction) -> Result<Value, CoreError> {
                 return Ok(json!({ "taken": false, "saved": null }));
             }
             let id = message.get("id").cloned();
-            history.push(message);
+            // 7137: a corrected message comes late (the Nest hands out by change,
+            // not by age): it goes to its own moment, not below the newer ones.
+            let at = if edited_at(&message) > 0.0 { moment(&message) } else { 0.0 };
+            let place = if at > 0.0 { history.iter().position(|m| moment(m) > at) } else { None };
+            history.insert(place.unwrap_or(history.len()), message);
             // Not mirrored on: it comes from an own device.
             let saved = save(cx, &room, history, false)?;
             let held = saved["held"].as_str().and_then(|t| Jv::parse(t)).map(|v| match v {
@@ -307,10 +431,15 @@ pub fn query(cx: &Context, q: HistoryQuery) -> Result<Value, CoreError> {
     Ok(match q {
         HistoryQuery::Load { room } => json!(Jv::Arr(load(cx, &room)).text()),
         HistoryQuery::Storable { room } => json!(storable(&room)),
-        HistoryQuery::Rooms {} => {
-            let prefix = families::AREGOLAND_MSG_.prefix();
-            let rooms: Vec<String> = cx.store.members(&families::AREGOLAND_MSG_).unwrap_or_default().iter().map(|k| k.name()[prefix.len()..].to_string()).collect();
-            json!(rooms)
+        HistoryQuery::Rooms {} => json!(rooms(cx)),
+        HistoryQuery::Ids {} => {
+            let list = |room: &str| {
+                with_stored(cx, room, |v, _| match v {
+                    Some(Jv::Arr(a)) => a.iter().filter_map(|m| m.get("id").map(Jv::to_value)).collect::<Vec<_>>(),
+                    _ => Vec::new(),
+                })
+            };
+            json!(rooms(cx).iter().filter(|r| storable(r)).map(|r| json!([r, list(r)])).collect::<Vec<_>>())
         }
         HistoryQuery::Has { room, id } => json!(storable(&room) && stored_has(cx, &room, Some(&js::parse(&id)?))?),
         HistoryQuery::IsNew { room, id } => {

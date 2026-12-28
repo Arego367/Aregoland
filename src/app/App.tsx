@@ -270,7 +270,7 @@ import { flushChildSettingsResend, hasChildSettingsResend } from "@/app/lib/chil
 import { flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audit-notify";
 import { flushSpaceDeaths, flushSpacePurges } from "@/app/lib/space-death-sync";
 import { hasPendingSpaceDeaths, hasPendingSpacePurges } from "@/app/lib/space-death";
-import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
+import { P2PManager, type P2PStatus, type CallSignal, type ChatClearReach } from "@/app/lib/p2p-manager";
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
@@ -4228,12 +4228,12 @@ export default function App() {
    * Liefert 'delivered' wenn live geschickt, 'pending' wenn in der Sende-Box
    * vorgemerkt (Peer offline), false wenn nicht persistierbar (kein P2P-Room).
    */
-  const sendP2PChatClear = useCallback(async (): Promise<'delivered' | 'pending' | false> => {
+  const sendP2PChatClear = useCallback(async (reach: ChatClearReach): Promise<'delivered' | 'pending' | false> => {
     const sides = chatSignalSides();
     if (!sides) return false;
     // 4349: through the delivery door (row `chat-clear`), to every device of
     // the contact; 2912w: a mark that could not be stored never goes out — say so.
-    const out = await fanOutChatSignal(manager, sides.me.deviceId, sides.peerId, { kind: 'chat-clear' }, sides.waker);
+    const out = await fanOutChatSignal(manager, sides.me.deviceId, sides.peerId, { kind: 'chat-clear', reach }, sides.waker);
     return out.delivered ? 'delivered' : out.parked ? 'pending' : false;
   }, [manager, chatSignalSides]);
 

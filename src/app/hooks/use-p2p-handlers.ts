@@ -11,7 +11,7 @@ import {
   loadPersistedChats, savePersistedChat,
   isOlderInHistory,
   updateChatLastMessage,
-  loadHistory, saveHistory, receiptFromWrite, receiptFromHistory, type HistoryVerdict,
+  loadHistory, saveHistory, receiptFromWrite, receiptFromHistory, receiptFromDeletion, type HistoryVerdict,
   incrementChatUnread, clearChatUnread, getTotalUnread,
   type ContactStatus,
   type StoredMessage,
@@ -29,6 +29,7 @@ import {
   loadAllPendingFiles,
   identityChatRowFor,
 } from "@/app/lib/chats";
+import "@/app/lib/chat-removals"; // 7137: `receiptFromDeletion` asks it
 import {
   forgetContactSend,
   loadContactPeerSeq,
@@ -850,6 +851,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Verlauf stellt das `yes` aus, nicht die Erinnerung an den Blick oben.
         return receiptFromHistory(roomId, msgId);
       }
+      // 7137: deleted here or on another own device — a copy that comes later
+      // (the mailbox, a resend) does not bring it back; filed, so it ends.
+      const deleted = msg.senderMsgId ? receiptFromDeletion(roomId, msgId) : null;
+      if (deleted) return deleted;
       // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
       // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
       // Bild in den ~5-MB-localStorage und flöge (ungefangen) mit einem
@@ -1661,9 +1666,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ops: chatClearReceipts,
         peerAcknowledges: manager.peerSupportsChatSignalAck(roomId),
         items: loadChatClearPending(roomId),
-        send: (_item, ob, marks) => resendFromQueue(
+        send: (item, ob, marks) => resendFromQueue(
           { kind: 'chat-clear', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
-          (raum) => manager.sendChatClear(raum, { roomId, ...(ob ? { _ob: ob } : {}) }),
+          (raum) => manager.sendChatClear(raum, { roomId, upTo: item.upTo, last: item.last, ...(ob ? { _ob: ob } : {}) }),
         ),
         clearOnSendOk: () => clearPendingChatClear(roomId),
       });
@@ -4624,6 +4629,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
         return receiptFromHistory(groupRoomId, alreadyInGroup.id); // 1844/2013: die Kennung liegt hier
       }
+      // 7137: deleted on an own device — see the 1:1 receive.
+      const deleted = msg.senderMsgId ? receiptFromDeletion(groupRoomId, msgId) : null;
+      if (deleted) return deleted;
       // 3495: written by me on another of my devices (an app from before
       // `buildGroupContentRecipients` still sends there when my member entry is
       // this device). Filed as mine — no unread mark, no toast, no notice: my
@@ -5919,11 +5927,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // Chat-Clear-Signal vom Peer empfangen → kompletten Verlauf lokal löschen
-    manager.onChatClear((transportRoomId) => {
-      const out = applyIncomingChatClear(transportRoomId);
+    manager.onChatClear((transportRoomId, reach) => {
+      const out = applyIncomingChatClear(transportRoomId, reach);
+      if (!out.changed) return out.verdict;
       const roomId = out.roomId;
       const chat = loadPersistedChats().find((c) => c.roomId === roomId);
-      if (chat) {
+      if (chat && loadHistory(roomId).length > 0) {
+        setChatListVersion((v) => v + 1); // 7137: newer messages stay, their row and count too
+      } else if (chat) {
         updateChatLastMessage(chat.id, '');
         // Der Peer hat den Verlauf geleert — ein jetzt leerer Chat darf keinen
         // Ungelesen-Punkt behalten. updateChatLastMessage nullt den Zähler nicht

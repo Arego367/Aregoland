@@ -52,6 +52,7 @@
 
 import { type ShareableName } from "@/app/lib/shareable-name";
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
+import { wasMessageDeleted } from "@/app/lib/chat-removals";
 import { getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
@@ -456,7 +457,9 @@ export function stageRestorePacketFull(input: {
   if (r.restored !== null) {
     // 1649: NICHT an die eigenen Geräte spiegeln — ein ganzer alter Block vom
     // Kontakt, den dieses Gerät angefordert hat.
-    saveHistory(input.canonicalRoomId, [...(JSON.parse(r.restored) as StoredMessage[]), ...loadHistory(input.canonicalRoomId)], { mirror: false });
+    // 7137: a message deleted on an own device stays deleted.
+    const restored = (JSON.parse(r.restored) as StoredMessage[]).filter((m) => !wasMessageDeleted(input.canonicalRoomId, m.id));
+    saveHistory(input.canonicalRoomId, [...restored, ...loadHistory(input.canonicalRoomId)], { mirror: false });
     if (typeof window !== "undefined") {
       try {
         window.dispatchEvent(new CustomEvent("aregoland-chat-history-changed", { detail: { roomId: input.canonicalRoomId } }));

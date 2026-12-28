@@ -1810,7 +1810,27 @@ export interface ChatDeleteMessage {
 /** 4349: „delete for both" of a whole 1:1 chat (`chat_clear`). The room the sender names is not read. */
 export interface ChatClearMessage {
   roomId?: string;
+  /** 7137: how far it reaches — see {@link ChatClearReach}. Missing from an app before 7137. */
+  upTo?: number;
+  last?: string;
   _ob?: string;
+}
+
+/**
+ * 7137: how far a „delete for both" of a chat reaches: the newest message its
+ * sender held (`last`, an id both sides know) and that message's moment
+ * (`upTo`, ms). A device that takes the signal late — after a newer message —
+ * keeps what came after it.
+ */
+export interface ChatClearReach { upTo: number; last?: string }
+
+/** The reach a clear names; null from an app before 7137 (its body need not even be JSON). */
+function chatClearReachOf(text: string): ChatClearReach | null {
+  try {
+    const p = JSON.parse(text) as ChatClearMessage | null;
+    if (typeof p?.upTo !== 'number' || !Number.isFinite(p.upTo)) return null;
+    return { upTo: p.upTo, ...(typeof p.last === 'string' && p.last ? { last: p.last } : {}) };
+  } catch { return null; }
 }
 
 /** Geteilter Einschalt-Stand der Gruppen-Bereiche (11.17) — LWW über updatedAt. */
@@ -2745,7 +2765,7 @@ export class P2PManager {
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
   private messageEditCb: ((roomId: string, msgId: string, newText: string) => ReceiptResult) | null = null;
   private messageDeleteCb: ((roomId: string, msgId: string) => ReceiptResult) | null = null;
-  private chatClearCb: ((roomId: string) => ReceiptResult) | null = null;
+  private chatClearCb: ((roomId: string, reach: ChatClearReach | null) => ReceiptResult) | null = null;
   private globalIdentityPayload: string | undefined;
   /** Der Identitäts-Store der Seite (Registrierungs-ID + Identitätskennung,
    *  `signal-store.ts`; lazy-loaded). Erst mit ihm stehen Olm-Konto und Bündel. */
@@ -3271,7 +3291,7 @@ export class P2PManager {
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
   onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => ReceiptResult) { this.messageEditCb = cb; }
   onMessageDelete(cb: (roomId: string, msgId: string) => ReceiptResult) { this.messageDeleteCb = cb; }
-  onChatClear(cb: (roomId: string) => ReceiptResult) { this.chatClearCb = cb; }
+  onChatClear(cb: (roomId: string, reach: ChatClearReach | null) => ReceiptResult) { this.chatClearCb = cb; }
 
   setIdentityPayload(payload: string | undefined) {
     this.globalIdentityPayload = payload;
@@ -7042,7 +7062,7 @@ export class P2PManager {
         ack(!s.valid ? neverFiled(CHAT_SIGNAL_MALFORMED_WHY)
           : s.v === 'edit' ? this.messageEditCb?.(c.roomId, p.msgId as string, p.text as string) : this.messageDeleteCb?.(c.roomId, p.msgId as string));
       } else if (s.v === 'clear') {
-        ack(this.chatClearCb?.(c.roomId));
+        ack(this.chatClearCb?.(c.roomId, chatClearReachOf(text)));
       } else if (s.v === 'slotGone') {
         ack(neverFiled(SLOT_REQUEST_GONE_WHY));
       } else if (s.v === 'welcome') {

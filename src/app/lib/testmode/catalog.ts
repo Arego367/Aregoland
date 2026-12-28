@@ -1021,6 +1021,32 @@ const signalQueues = scenarioOf({
 });
 
 /**
+ * 7137 (card 4 4.49): what is corrected or deleted in a chat holds on every own
+ * device, a new one too (deleted-stays-check.ts) — the text a new device gets,
+ * a deleted message handed over again, a deletion that is here before its
+ * message, a chat deleted for both, and an id two chats share. Two made-up
+ * conversations, cleared at the end.
+ */
+const deletedStays = scenarioOf({
+  id: 'chat.deleted-stays',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const { deletedStaysRun } = await import('@/app/lib/testmode/deleted-stays-check');
+    const run = deletedStaysRun(newNonce());
+    try {
+      await ctx.step('corrected', () => run.corrected());
+      await ctx.step('deleted', () => run.deleted());
+      await ctx.step('early', () => run.early());
+      await ctx.step('cleared', () => run.cleared());
+      await ctx.step('foreign', () => run.foreign());
+    } finally {
+      run.done();
+    }
+  },
+});
+
+/**
  * 5595d (card 0 0.1.111): a file on its way into a chat, as the receiving
  * device keeps it — its kind, the bar running and stopped after 20 s without a
  * piece, a piece never running back, a second head (another of the sender's
@@ -28912,6 +28938,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   deliveryTicks,
   incomingTransfer,
   signalQueues,
+  deletedStays,
   picture,
   pictures,
   momentVideoCellular,

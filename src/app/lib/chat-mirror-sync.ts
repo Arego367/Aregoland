@@ -50,6 +50,11 @@
  * Bytes gespiegelt (Text, Zeit und Verlauf stimmen drüben). Die Bytes holt die
  * Blase dort auf Antippen von einem eigenen Gerät, das sie hat (1830).
  *
+ * 7137: DELETED AND CORRECTED messages travel too (`chat-removals.ts`): a
+ * deletion as a deletion note of this pot, a correction as the message again
+ * with its `editedAt` (newer wins) — so a new own device gets neither the old
+ * text nor a deleted message, from a sibling or from the Nest.
+ *
  * 3882c: the record rules — what is new to a history, the merge by id, the
  * snapshot of the newest 50 without bytes — run in the core (card 4,
  * `core/src/cards/people/history.rs`). Here: the pot, the media bytes, the
@@ -57,6 +62,9 @@
  */
 
 import { definePot, potTravels, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import {
+  applyMirroredCorrection, applyMirroredRemoval, isMarkId, isRemovedByNote, isRemovedFromChat, pruneRemovedMessages, startChatRemovals,
+} from "@/app/lib/chat-removals";
 import { hasMedia, resolveMediaDataUrl, internalizeMedia, fillMissingChatMedia } from "@/app/lib/chat-media";
 import {
   loadHistory,
@@ -84,7 +92,7 @@ import { messagePreview } from "@/app/lib/message-preview";
 import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
-const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
+export const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
 
 /** Wire-Gestalt: Nachricht + kanonische Room-ID des Senders als Topf-Eintrag. */
 interface ChatMirrorItem {
@@ -194,7 +202,7 @@ export function mirrorChatMessage(canonicalRoomId: string, message: StoredMessag
 
 // ── Registrierung am Verteiler (idempotent) ──────────────────────────────────
 //
-// Insert-only-Topf, Entdopplung nach `message.id`. Voll-Stand: je Room die
+// Entdopplung nach `message.id`; Löschen und Korrigieren: `chat-removals.ts` (7137). Voll-Stand: je Room die
 // letzten {@link SNAPSHOT_PER_ROOM} Nachrichten OHNE Datei-Bytes — ein
 // Medien-Eintrag reist nur mit seiner `mediaId`, die Bytes holt die Blase drüben
 // selbst (1830). Bleibt klein. Ein Spiegel MIT Datei-Bytes läuft nur live (`volatileItem` → keine
@@ -210,7 +218,9 @@ let chatMirrorWired = false;
 export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   pot: POT_CHAT_MESSAGE,
   idOf: (item) => item.message?.id ?? "",
-  updatedAtOf: (item) => item.message?.timestamp ?? "",
+  // 7137: a corrected message is newer than the row the Nest holds; an
+  // uncorrected one has no stamp a date reads (its clock text), as before.
+  updatedAtOf: (item) => (item.message?.editedAt ? new Date(item.message.editedAt).toISOString() : item.message?.timestamp ?? ""),
   // Medien-Nachrichten reisen NICHT über die Outbox: sie tragen für die Reise
   // die vollen Bytes (siehe `mirrorChatMessage`), und eine 5-MB-Base64-Datei
   // würde das localStorage-Kontingent der Outbox sprengen — sie laufen rein
@@ -218,9 +228,9 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
   // der Bestand, den die Migration noch nicht angefasst hat.
   volatileItem: (item) => mirrorLiveOnly(item.message?.mediaId, !!item.message?.fileData),
   applyUpsert: async (item, ctx) => {
-    const localRoomId = item.identityId
-      ? localizeIdentityRoomId(item.roomId, item.identityId)
-      : localizeMirroredRoomId(item.roomId);
+    const localRoomId = localRoomOfMirror(item.roomId, item.identityId);
+    // 7137: deleted on an own device — it does not come back, not even corrected later.
+    if (isRemovedFromChat(localRoomId, item.message)) return false;
     // ERST prüfen, ob die Nachricht überhaupt neu ist, DANN die Bytes ablegen.
     // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Nachricht: eine
     // eingehende Datei erreicht ein Schwestergerät zweimal — direkt über den
@@ -237,7 +247,8 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
         const existing = loadHistory(localRoomId).find((m) => m.id === item.message.id);
         await fillMissingChatMedia(existing, item.message, "direct");
       }
-      return false;
+      // 7137: a correction made on another own device (or heard of there first).
+      return !!item.message.editedAt && applyMirroredCorrection(localRoomId, item.message);
     }
     const message = await internalizeMedia(item.message, "direct");
     // Zweite Prüfung: das `await` oben ist ein Spalt, in dem der Fan-out die
@@ -267,7 +278,9 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
     );
     return true;
   },
-  applyRemove: () => false, // Spiegel ist Insert-only (kein Fern-Löschen)
+  applyRemove: applyMirroredRemoval,
+  removalFinal: true,
+  pruneNoted: pruneRemovedMessages,
   // Bestand mit Bytes IN der Nachricht (`fileData`, vor der Trennung) bleibt
   // draußen: ohne `mediaId` gäbe es drüben nichts, womit die Blase fragen könnte,
   // und mit den Bytes wäre der Stand nicht mehr klein. Je Room die letzten 50
@@ -304,9 +317,10 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
  */
 function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
   if (!mirrorsMessage(message.type, message.sender)) return;
+  // 7137: an id that was deleted is never announced again (it would lift the note).
+  if (isMarkId(message.id) || isRemovedByNote(message.id)) return;
   // 3301 (H5g): a profile's room keeps its own side (its canonical form is its own).
-  const own = ownIdentityForRoom(roomId);
-  mirrorChatMessage(resolveCanonicalRoomId(roomId, own?.deviceId ?? loadIdentity()?.deviceId), message);
+  mirrorChatMessage(mirrorRoomOf(roomId), message);
 }
 
 /**
@@ -314,7 +328,7 @@ function mirrorNewlyStored(roomId: string, message: StoredMessage): void {
  * 1:1) — by its key here, or by the identity list for a room whose keys are
  * not here (a conversation that travelled to this device) — or null.
  */
-function furtherIdentityOfRoom(roomId: string): string | null {
+export function furtherIdentityOfRoom(roomId: string): string | null {
   // 5985h: the rule is the core's (`identityOwner`); here what each side is.
   const page = loadIdentity()?.deviceId ?? null;
   const parts = roomId.includes(":") ? roomId.split(":") : [];
@@ -338,6 +352,16 @@ function localizeIdentityRoomId(incomingRoomId: string, identityId: string): str
   const record = mine ? listIdentities().find((r) => r.id === identityId) : undefined;
   const peer = identityRoom(incomingRoomId, mine, record?.deviceIds ?? []);
   return peer ? resolveCanonicalRoomId(deriveRoomId(mine!, peer), mine!) : incomingRoomId;
+}
+
+/** Where a mirrored conversation (`roomId` as the sending device names it) lies on THIS device. */
+export function localRoomOfMirror(roomId: string, identityId?: string): string {
+  return identityId ? localizeIdentityRoomId(roomId, identityId) : localizeMirroredRoomId(roomId);
+}
+
+/** The room a conversation of this device is mirrored under. */
+export function mirrorRoomOf(roomId: string): string {
+  return resolveCanonicalRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId ?? loadIdentity()?.deviceId);
 }
 
 /**
@@ -366,4 +390,5 @@ export function initChatMirrorSync(): void {
   chatMirrorWired = true;
   registerSyncPot(chatMirrorPot);
   setHistoryMirror(mirrorNewlyStored);
+  startChatRemovals();
 }

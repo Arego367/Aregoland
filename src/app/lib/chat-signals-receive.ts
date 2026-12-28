@@ -13,8 +13,10 @@
  *
  * The hook (`use-p2p-handlers.ts`) calls these and refreshes the screen.
  */
-import { clearChatLocal, clearHistory, loadHistory, saveHistory } from "@/app/lib/chats";
+import { loadHistory } from "@/app/lib/chats";
+import { clearChatByContact, correctChatMessage, deleteChatMessages, noteTheirsDeleted, wasMessageDeleted } from "@/app/lib/chat-removals";
 import { getPeerIdFromRoomId, resolveCanonicalRoomId } from "@/app/lib/app-helpers";
+import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { deriveRoomId } from "@/app/auth/share";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
@@ -40,12 +42,14 @@ export function applyIncomingEdit(transportRoomId: string, msgId: string, text: 
   const roomId = chatRoomOfLine(transportRoomId);
   const history = loadHistory(roomId);
   const idx = history.findIndex((m) => m.id === msgId);
+  // 7137: deleted here meanwhile — nothing left to correct, and no reason to ask again.
+  if (idx === -1 && wasMessageDeleted(roomId, msgId)) return { verdict: FILED, roomId, changed: false };
   if (idx === -1) return { verdict: notYetFiled(EDIT_NO_MESSAGE_WHY), roomId, changed: false };
   if (history[idx].sender !== "them") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false };
   // The same text again (a resend whose receipt was lost) is filed as it stands.
   if (history[idx].text === text && history[idx].isEdited) return { verdict: FILED, roomId, changed: false };
-  history[idx] = { ...history[idx], text, isEdited: true };
-  if (!saveHistory(roomId, history).holds(msgId)) return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
+  // 7137: stored, and on to the own devices and the Nest.
+  if (!correctChatMessage(roomId, msgId, text)) return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
   return { verdict: FILED, roomId, changed: true };
 }
 
@@ -56,23 +60,24 @@ export function applyIncomingDelete(transportRoomId: string, msgId: string): Cha
   const hit = history.find((m) => m.id === msgId);
   // Nothing here under that id: nothing to delete — filed. A message its
   // sender deleted no longer goes out from any of its devices (the deletion
-  // takes it out of the pot first).
-  if (!hit) return { verdict: FILED, roomId, changed: false };
+  // takes it out of the pot first). 7137: another own device or the Nest may
+  // hold it — they hear of it, bound to this conversation and to THEIR messages.
+  if (!hit) {
+    noteTheirsDeleted(roomId, msgId);
+    return { verdict: FILED, roomId, changed: false };
+  }
   if (hit.sender !== "them") return { verdict: neverFiled(CHAT_SIGNAL_NOT_THEIRS_WHY), roomId, changed: false };
-  const rest = history.filter((m) => m.id !== msgId);
-  // The last message of the chat: an empty list is no write (`saveHistory`
-  // writes nothing for it) — the history goes as a whole.
-  if (rest.length === 0) clearHistory(roomId);
-  else if (saveHistory(roomId, rest).outcome === "unsaved") {
+  // 7137: here, on the own devices and in the Nest.
+  if (!deleteChatMessages(roomId, [msgId])) {
     return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
   }
   return { verdict: FILED, roomId, changed: true };
 }
 
 /** „Delete for both" of the whole 1:1 chat. */
-export function applyIncomingChatClear(transportRoomId: string): ChatSignalOutcome {
+export function applyIncomingChatClear(transportRoomId: string, reach: ChatClearReach | null): ChatSignalOutcome {
   const roomId = chatRoomOfLine(transportRoomId);
-  clearChatLocal(roomId);
+  if (!clearChatByContact(roomId, reach)) return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
   return { verdict: FILED, roomId, changed: true };
 }
 

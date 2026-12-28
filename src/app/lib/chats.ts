@@ -400,6 +400,11 @@ export interface StoredMessage {
   replyTo?: { id: string; text: string; sender: string };
   isEdited?: boolean;
   /**
+   * 7137: when the text was corrected here (ms) — the newer correction wins
+   * between the own devices. Missing on corrections from before.
+   */
+  editedAt?: number;
+  /**
    * Verweis auf die Bytes im Medien-Speicher (`chat-media.ts`, IndexedDB) —
    * der Normalfall für Bilder, Videos, Sprachnachrichten und Anhänge.
    *
@@ -630,6 +635,21 @@ export function receiptFromHistory(roomId: string, messageId: string): HistoryVe
     : notYetFiled(HISTORY_NOT_STORED_WHY.gone);
 }
 
+/** 7137: asks the deletion notes (`chat-removals.ts`, which stands above this file). */
+let deletedCheck: ((roomId: string, messageId: string) => boolean) | null = null;
+export function setDeletedMessageCheck(check: (roomId: string, messageId: string) => boolean): void {
+  deletedCheck = check;
+}
+
+/**
+ * 7137: a message that was deleted here or on another own device arrives again
+ * (the mailbox, a resend). It was filed once and is gone on purpose: the sender
+ * gets its yes and stops. `null` = not deleted, the arrival goes on.
+ */
+export function receiptFromDeletion(roomId: string, messageId: string): HistoryVerdict | null {
+  return deletedCheck?.(roomId, messageId) ? stored(roomId, messageId) : null;
+}
+
 /**
  * Der Aussteller des Speicher-Ja — gehört diesem Modul, geholt beim Laden
  * (`receipt-verdict.ts`, 2013). Jedes `yes` ist ein frisches, registriertes
@@ -753,7 +773,14 @@ interface SavedHistory {
   mirror: unknown[];
 }
 
+/** 7137: grows with every write of a history on this page — `chat-removals.ts` keeps its id index by it. */
+let historyWrites = 0;
+export function historyWriteCount(): number {
+  return historyWrites;
+}
+
 function afterSave(roomId: string, r: SavedHistory, messages: readonly StoredMessage[], mirror: HistoryMirror | null): HistoryWrite {
+  historyWrites += 1;
   // Der Zustand wird gemerkt, nicht eingeblendet: angezeigt wird er über dem
   // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
   if (r.outcome === 'written') clearChatStorageState(roomId);
@@ -773,6 +800,7 @@ function afterSave(roomId: string, r: SavedHistory, messages: readonly StoredMes
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
 export function clearHistory(roomId: string): void {
+  historyWrites += 1;
   waitingStatuses.delete(roomId);
   peopleAct("history", { op: "clear", room: roomId });
 }

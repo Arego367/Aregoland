@@ -11490,6 +11490,16 @@
             "clear": "„Für beide löschen“ geht nur im 1:1-Chat und ersetzt das vorige",
             "restore": "Den Verlauf fragt nur ein leerer 1:1-Chat, höchstens 200 Nachrichten, 7 Tage lang"
           }
+        },
+        "deleted-stays": {
+          "title": "Gelöscht bleibt gelöscht auf eigenen Geräten",
+          "steps": {
+            "corrected": "Eine Korrektur gilt auch auf einem neuen eigenen Gerät, die neueste gewinnt",
+            "deleted": "Eine gelöschte Nachricht kommt von keinem eigenen Gerät zurück",
+            "early": "Ein Löschen gilt auch, wenn die Nachricht erst danach ankommt, aber nie für meine eigene",
+            "cleared": "Ein für beide gelöschter Chat bleibt leer, Neues kommt an",
+            "foreign": "Dieselbe Kennung in einem anderen Chat bleibt stehen"
+          }
         }
       },
       "media": {

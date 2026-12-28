@@ -26,6 +26,7 @@ import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import RadioCardGroup from "./RadioCardGroup";
 import { messagePreview, quotedText, VOICE_STORED_TEXT } from "@/app/lib/message-preview";
 import { REPLY_OWN_LABEL, replyForWire, type WireReply } from "@/app/lib/reply-quote";
+import { clearChatEverywhere, correctChatMessage, deleteChatMessages } from "@/app/lib/chat-removals";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
 import { useContactAbsence } from "@/app/hooks/use-contact-absence";
 import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@/app/lib/contact-absence-store";
@@ -84,7 +85,7 @@ import { getInitials } from "@/app/lib/initials";
 import { localImageSrc } from "@/app/lib/safe-image-src";
 import GroupMemberSheet from "./GroupMemberSheet";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
-import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
+import type { P2PStatus, CallSignal, CallTransport, ChatClearReach } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, ringAcceptMaxMs } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
@@ -164,7 +165,7 @@ interface ChatScreenProps {
   sendP2PEdit: (msgId: string, newText: string) => Promise<boolean>;
   sendP2PDelete: (msgId: string) => Promise<boolean>;
   /** „Für beide löschen": sendet ein chat_clear-Signal oder queued bei Offline */
-  sendP2PChatClear: () => Promise<'delivered' | 'pending' | false>;
+  sendP2PChatClear: (reach: ChatClearReach) => Promise<'delivered' | 'pending' | false>;
   /** Toast-Anzeige (wird in App.tsx zentral gerendert) */
   /** App.tsx ruft handler(msg) auf wenn eine P2P-Nachricht für diesen Room ankommt */
   registerMessageHandler: (handler: (msg: StoredMessage) => void) => void;
@@ -2109,8 +2110,11 @@ export default function ChatScreen({
   // Edit-Signal vom Peer: Nachricht im lokalen State aktualisieren
   useEffect(() => {
     const handler = (msgId: string, newText: string) => {
+      // 7137: with the stored moment of the correction — this state is written
+      // back, and without it the Nest and my other devices keep the old text.
+      const editedAt = loadHistory(roomId).find((m) => m.id === msgId)?.editedAt ?? Date.now();
       setMessages((prev) => prev.map((m) =>
-        m.id === msgId ? { ...m, text: newText, isEdited: true } : m
+        m.id === msgId ? { ...m, text: newText, isEdited: true, editedAt } : m
       ));
     };
     registerEditHandler(handler);
@@ -2129,7 +2133,9 @@ export default function ChatScreen({
   // Chat-Clear-Signal vom Peer: kompletten lokalen State leeren
   useEffect(() => {
     const handler = () => {
-      setMessages([]);
+      // 7137: what came after the clear stays.
+      const here = new Set(loadHistory(resolveCanonicalRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId)).map((m) => m.id));
+      setMessages((all) => all.filter((m) => here.has(m.id)));
       // Ereignis von der Gegenseite, kein Ergebnis einer eigenen Handlung —
       // das darf ein Toast bleiben (0.1.20). Ein Ziel braucht er nicht: der
       // betroffene Verlauf steht bereits offen vor dem Nutzer. Gerufen wird der
@@ -2170,13 +2176,15 @@ export default function ChatScreen({
     if (!isPersistableRoom(roomId)) return;
     const canonical = resolveCanonicalRoomId(roomId, ownIdentityForRoom(roomId)?.deviceId);
     const onHistoryChanged = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ roomId?: string }>).detail;
+      const detail = (ev as CustomEvent<{ roomId?: string; removed?: string[] }>).detail;
       if (detail?.roomId !== canonical && detail?.roomId !== roomId) return;
       const stored = loadHistory(canonical);
-      setMessages((prev) => {
-        const have = new Set(prev.map((m) => m.id));
-        const fresh = stored.filter((m) => !have.has(m.id));
-        if (fresh.length === 0) return prev;
+      // 7137: what another own device deleted goes here too, and its correction shows.
+      const removed = new Set(detail?.removed ?? []);
+      setMessages((all) => {
+        const prev = all.some((m) => removed.has(m.id)) ? all.filter((m) => !removed.has(m.id)) : all;
+        const have = new Map(prev.map((m) => [m.id, m]));
+        if (!stored.some((m) => !have.has(m.id) || (m.editedAt ?? 0) > (have.get(m.id)!.editedAt ?? 0))) return prev;
         // Die REIHENFOLGE aus dem Speicher übernehmen, nicht nur hinten anhängen.
         // Eine Chat-Nachricht trägt bloß die Uhrzeit („14:32"), kein Datum — die
         // Reihenfolge IST die Zeitangabe. Der Spiegel hängt zwar immer hinten an
@@ -2385,8 +2393,10 @@ export default function ChatScreen({
     askNotificationPermissionOnUse();
 
     if (editingMessageId) {
+      // 7137: stored at once, and on to the own devices and the Nest.
+      const editedAt = correctChatMessage(roomId, editingMessageId, inputText)?.editedAt ?? Date.now();
       setMessages((prev) => prev.map((msg) =>
-        msg.id === editingMessageId ? { ...msg, text: inputText, isEdited: true } : msg
+        msg.id === editingMessageId ? { ...msg, text: inputText, isEdited: true, editedAt } : msg
       ));
       // Edit-Signal an Peer senden
       sendP2PEdit(editingMessageId, inputText);
@@ -2639,9 +2649,14 @@ export default function ChatScreen({
 
   const handleReply = (msg: Message) => { setReplyTo(msg); clearEditingDraft(); };
   const handleEdit = (msg: Message) => { setEditingMessageId(msg.id); setInputText(msg.text); setReplyTo(null); };
-  const handleDeleteMessage = (msgId: string) => { setMessages((prev) => prev.filter((m) => m.id !== msgId)); };
-  const handleDeleteForBoth = (msgId: string) => {
+  // 7137: out of the stored history at once (the effect above never writes an
+  // empty list, so a chat's only message came back), and on every own device.
+  const handleDeleteMessage = (msgId: string) => {
     setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    deleteChatMessages(roomId, [msgId]);
+  };
+  const handleDeleteForBoth = (msgId: string) => {
+    handleDeleteMessage(msgId);
     sendP2PDelete(msgId);
   };
 
@@ -2681,7 +2696,7 @@ export default function ChatScreen({
 
   /** „Zurücknehmen": gone here, out of the queue (so an undelivered one never goes), and deleted for both. */
   const withdrawCallbackRequest = (msgId: string) => {
-    setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    handleDeleteMessage(msgId);
     withdrawTextSending(msgId);
     sendP2PDelete(msgId);
   };
@@ -2694,9 +2709,11 @@ export default function ChatScreen({
    * unverändert. Am Pair-Room-Gate leert `setMessages([])` nur die Ansicht: der
    * Verlauf steht beim nächsten Öffnen wieder da und die Bilder bleiben liegen.
    */
-  const performLocalClear = () => {
+  const performLocalClear = (everywhere = false): ChatClearReach | null => {
     setMessages([]);
-    if (isPersistableRoom(roomId)) clearChatLocal(roomId);
+    let reach: ChatClearReach | null = null;
+    if (everywhere) reach = clearChatEverywhere(roomId); // 7137: my other devices and the Nest too
+    else if (isPersistableRoom(roomId)) clearChatLocal(roomId);
     // 901: Mit dem Verlauf geht auch alles Rückhol-Zubehör dieses Chats — eine
     // offene Frage hätte keinen Gegenstand mehr, und eine eigene Anfrage würde
     // sonst genau das zurückholen, was gerade bewusst gelöscht wurde.
@@ -2705,6 +2722,7 @@ export default function ChatScreen({
     setRestoreAsked(false);
     setIsClearDialogOpen(false);
     onChatCleared?.();
+    return reach;
   };
 
   const handleClearLocal = () => {
@@ -2712,10 +2730,10 @@ export default function ChatScreen({
   };
 
   const handleClearForBoth = async () => {
-    performLocalClear();
-    if (!isPairRoom(roomId)) return;
+    const reach = performLocalClear(isPairRoom(roomId));
+    if (!reach) return;
     try {
-      const result = await sendP2PChatClear();
+      const result = await sendP2PChatClear(reach);
       // Der eigene Verlauf ist sichtbar leer — was beim GEGENÜBER daraus wurde,
       // sieht man dagegen nicht. Genau das sagt die Zeile oben im Verlauf, und
       // sie bleibt stehen (0.1.56), statt nach sechs Sekunden zu verschwinden.

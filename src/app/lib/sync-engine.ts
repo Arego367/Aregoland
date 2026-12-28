@@ -154,6 +154,17 @@ export interface SyncPotSpec<T = unknown> {
   applyRemove(id: string): boolean;
   /** Aktueller Voll-Stand (für Antworten/Sicherung); darf deckeln/filtern. */
   readState(): T[];
+  /**
+   * 7137: a removed entry of this pot never comes back — a removal is not
+   * weighed against the entry's stamp (the pot need not be read for it).
+   */
+  removalFinal?: boolean;
+  /**
+   * 7137: after a full state's deletion notes were merged: take out what they
+   * cover, and say which ids went. For a pot whose `readState()` is only a
+   * part of what lies here (the chat mirror's newest 50 per room).
+   */
+  pruneNoted?(): string[];
   /** Prüf-Haken: false → Fern-Eintrag verwerfen (z.B. Selbst-Zertifizierung). */
   accept?(item: T, fromDeviceId: string): boolean | Promise<boolean>;
   /** Nach-Abgleich-Haken: NUR für wirklich übernommene Fern-Änderungen. */
@@ -611,19 +622,24 @@ export function syncRemove(pot: SyncPot<unknown>, id: string, deletedAtMs: numbe
   announceRemoves(pot, [id], deletedAtMs, false);
 }
 
-export function syncRemoveMany(pot: SyncPot<unknown>, ids: readonly string[], deletedAtMs: number = Date.now()): void {
+/**
+ * 7137: `live: false` — noted and in the history (so the next delta and the
+ * Nest carry them), but no packet per id: for many ids whose siblings already
+ * hear of it by one removal (a cleared conversation).
+ */
+export function syncRemoveMany(pot: SyncPot<unknown>, ids: readonly string[], deletedAtMs: number = Date.now(), opts?: { live?: boolean }): void {
   if (!pots.get(pot)) return missingPot("syncRemoveMany", pot);
-  announceRemoves(pot, ids, deletedAtMs, true);
+  announceRemoves(pot, ids, deletedAtMs, true, opts?.live === false);
 }
 
-function announceRemoves(pot: string, ids: readonly unknown[], deletedAtMs: number, many: boolean): void {
+function announceRemoves(pot: string, ids: readonly unknown[], deletedAtMs: number, many: boolean, quiet = false): void {
   const home = homeMatcher();
   const given = ids.map((id) => (id ? String(id) : ""));
   const plan = historyAct<{ sends: { id: string; updatedAt: string; ts: string }[]; notes: boolean; arm: boolean }>({
     op: "remove", pot, ids: given, many, origin: getOwnDeviceName(),
     // JSON has no NaN or Infinity: those travel as their names (the core removes nothing then).
     at: Number.isFinite(deletedAtMs) ? deletedAtMs : String(deletedAtMs),
-    hidden: given.map((id) => !!id && !!home?.(pot, id)),
+    hidden: given.map((id) => quiet || (!!id && !!home?.(pot, id))),
   });
   if (plan.notes) tombstonesChangedByCore();
   if (plan.arm) armHistoryWrite();
@@ -962,7 +978,7 @@ function applyIncomingRemoval(pot: string, id: string, when: RemovalAt, origin: 
   const spec = pots.get(pot);
   const rejectionsBefore = localWriteRejections();
   const at = typeof when === "number" ? { at: when } : when.rawAt === undefined ? {} : { rawAt: when.rawAt };
-  const start = historyAct<Verdict & { at?: number }>({ op: "removalStart", pot, known: !!spec, id: coreId(id), ...at, ...(spec && id ? localStamp(spec, id) : {}) });
+  const start = historyAct<Verdict & { at?: number }>({ op: "removalStart", pot, known: !!spec, id: coreId(id), ...at, ...(spec && id && !spec.removalFinal ? localStamp(spec, id) : {}) });
   if (!start.go || !spec) return verdict(start);
   const deletedAtMs = start.at!;
   tombstonesChangedByCore();
@@ -992,6 +1008,7 @@ function localStamp(spec: SyncPotSpec, id: string): { localTs?: number } {
 function pruneTombstonedLocals(pot: string): string[] {
   const spec = pots.get(pot);
   if (!spec) return [];
+  if (spec.pruneNoted) return spec.pruneNoted();
   const all = spec.readState();
   const ids = all.map((item) => spec.idOf(item));
   const covered = historyAsk<number[]>({

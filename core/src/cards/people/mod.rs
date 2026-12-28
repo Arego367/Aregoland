@@ -529,6 +529,19 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("history", "clear") => PeopleAction::History(history::HistoryAction::Clear { room: m.string("room")? }),
         ("history", "status") => PeopleAction::History(history::HistoryAction::Status { room: m.string("room")?, ids: m.string("ids")?, status: m.string("status")? }),
         ("history", "merge") => PeopleAction::History(history::HistoryAction::Merge { room: m.string("room")?, message: m.string("message")? }),
+        ("history", "sweep") => PeopleAction::History(history::HistoryAction::Sweep {
+            room: m.opt_string("room")?,
+            ids: opt_strings(&mut m, "ids")?.unwrap_or_default(),
+            marks: m
+                .list("marks")?
+                .into_iter()
+                .map(|v| match v["room"].as_str() {
+                    Some(room) => Ok(history::Mark { room: room.to_string(), up_to: v["upTo"].as_f64(), id: v["id"].as_str().map(str::to_string) }),
+                    None => Err("a mark names no room".to_string()),
+                })
+                .collect::<Result<_, _>>()?,
+        }),
+        ("history", "correct") => PeopleAction::History(history::HistoryAction::Correct { room: m.string("room")?, message: m.string("message")? }),
         ("marks", "mark") => PeopleAction::Marks(marks::MarksAction::Mark { room: m.string("room")?, id: m.string("id")?, on: m.bool("on")? }),
         ("marks", "mute") => PeopleAction::Marks(marks::MarksAction::Mute { id: m.string("id")?, on: m.bool("on")? }),
         ("read", "mark") => PeopleAction::Read(read::ReadAction::Mark { id: m.string("id")?, now: num(&mut m, "now")? }),
@@ -653,6 +666,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("history", "rooms") => PeopleQuery::History(history::HistoryQuery::Rooms {}),
         ("history", "has") => PeopleQuery::History(history::HistoryQuery::Has { room: m.string("room")?, id: m.string("id")? }),
         ("history", "isNew") => PeopleQuery::History(history::HistoryQuery::IsNew { room: m.string("room")?, id: m.string("id")? }),
+        ("history", "ids") => PeopleQuery::History(history::HistoryQuery::Ids {}),
         ("history", "snapshot") => PeopleQuery::History(history::HistoryQuery::Snapshot {
             rooms: m
                 .list("rooms")?
