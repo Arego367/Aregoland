@@ -379,6 +379,10 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if ShellDownloads.takes(navigationAction) {
+            decisionHandler(.download)
+            return
+        }
         if mainFrame, navigationAction.navigationType == .reload, let url, ShellOrigin.matches(url),
            let host, host.webView === webView, renewAtReload(webView) {
             decisionHandler(.cancel)
@@ -400,6 +404,11 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
             #endif
         }
         decisionHandler(.cancel)
+    }
+
+    /// 7169: a file the page saves (ShellDownloads.swift).
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = ShellDownloads.shared
     }
 
     /// 5496: the page's own reload goes to a fresh process once its process aged.

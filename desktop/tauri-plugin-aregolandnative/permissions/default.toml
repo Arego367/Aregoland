@@ -92,4 +92,9 @@ permissions = [
     "allow-folder-write-done",
     "allow-folder-remove",
     "allow-folder-free-space",
+    "allow-save-begin",
+    "allow-save-chunk",
+    "allow-save-done",
+    "allow-save-drop",
+    "allow-save-folder-open",
 ]

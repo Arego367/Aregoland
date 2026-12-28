@@ -776,3 +776,38 @@ pub(crate) fn folder_remove<R: Runtime>(app: AppHandle<R>, root: String, path: S
 pub(crate) fn folder_free_space<R: Runtime>(app: AppHandle<R>, root: String) -> Result<Option<u64>> {
     app.aregolandnative().folder_free_space(root)
 }
+
+// ── 7169: files the page saves (Android, PhoneSaves.kt) ──────────────────────
+//
+// Android's WebView drops a page's downloads; the page hands the bytes over in
+// pieces instead (src/app/lib/native/saves.ts). Desktop: `android_only`.
+
+/// A new file in the phone's download folder; the answer names the save.
+#[tauri::command]
+pub(crate) fn save_begin<R: Runtime>(app: AppHandle<R>, name: String, mime: String) -> Result<String> {
+    app.aregolandnative().save_begin(name, mime)
+}
+
+/// The next piece (base64).
+#[tauri::command]
+pub(crate) fn save_chunk<R: Runtime>(app: AppHandle<R>, id: String, data_b64: String) -> Result<()> {
+    app.aregolandnative().save_chunk(id, data_b64)
+}
+
+/// The file is whole; the answer is its folder's name.
+#[tauri::command]
+pub(crate) fn save_done<R: Runtime>(app: AppHandle<R>, id: String) -> Result<String> {
+    app.aregolandnative().save_done(id)
+}
+
+/// The file goes again.
+#[tauri::command]
+pub(crate) fn save_drop<R: Runtime>(app: AppHandle<R>, id: String) -> Result<()> {
+    app.aregolandnative().save_drop(id)
+}
+
+/// Opens the phone's list of downloads.
+#[tauri::command]
+pub(crate) fn save_folder_open<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().save_folder_open()
+}

@@ -62,6 +62,11 @@
 	<!-- The keychain group app and notification extension share (NotifShared, 3375ac). -->
 	<key>AregolandKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(AREGOLAND_SHARED_GROUP)</string>
+	<!-- iPhone, iPad: the app's folder stands in „Files"; files the page saves lie there (7169, ShellDownloads.swift). -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<!-- iPhone: PushKit wakes the app for a call (3375cm), the call's audio goes on in the background. -->
 	<key>UIBackgroundModes</key>
 	<array>

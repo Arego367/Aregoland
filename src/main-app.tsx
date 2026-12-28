@@ -17,6 +17,7 @@
   import { takeBootWatchdogReload } from "./app/lib/chunk-reload-guard";
   import { finishBoot } from "./app/lib/load-times";
   import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
+  import { takeSavesOnAndroid } from "./app/lib/native/saves";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics, mirrorCallDiagnosticsSwitch } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes, logDiag } from "./app/lib/diagnostics";
@@ -116,6 +117,8 @@ import { diagErrorText } from "./app/lib/diag-error";
   // Aufgabe 497n (Fortsetzung): jetzt erst die Brücke — ihre Melde-Zeilen
   // landen ab hier in der Sonde.
   void initNativeBridge().finally(async () => {
+    // 7169: Android's web view cannot save a file; its shell takes every save.
+    takeSavesOnAndroid();
     // Speicher-Umbau: localStorage-Spiegel in die native Ablage scharf schalten
     // (nur Hülle; Browser No-Op). Früh, damit auch die Boot-Schreiber gespiegelt
     // werden — die Rückholung dazu lief schon in main.tsx VOR diesem Modul.

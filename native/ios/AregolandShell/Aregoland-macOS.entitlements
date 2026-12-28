@@ -3,7 +3,7 @@
 <!--
   The Mac app's sandbox (cover sheet 3375): the Mac App Store requires it, the
   direct download carries the same. Exactly what the page uses: the network,
-  camera and microphone for calls, and files the person picks.
+  camera and microphone for calls, files the person picks, and the Downloads folder.
 -->
 <plist version="1.0">
 <dict>
@@ -16,6 +16,9 @@
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
 	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<!-- 7169: files the page saves go to the Downloads folder (ShellDownloads.swift). -->
+	<key>com.apple.security.files.downloads.read-write</key>
 	<true/>
 	<!-- 4238: a folder picked for folder sync stays reachable after a restart —
 	     its security-scoped bookmark, kept in the keychain (FolderHands.swift). -->

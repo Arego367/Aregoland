@@ -19,7 +19,8 @@ import WebKit
 /// (5662, PushWake.swift); and on both
 /// the mirror seal `mirror_seal`/`mirror_open` (N4, 3501); on the Mac only, the
 /// folder hands `folder_*` of the Windows/Linux shell (4238, FolderHands.swift) —
-/// desktop host commands, which a phone shell does not answer.
+/// desktop host commands, which a phone shell does not answer; and on all of them
+/// how a save of the page ended, `download_ended`/`download_folder_open` (7169).
 /// Every other name is refused with `command <name> not found` — Tauri's
 /// wording, which the bundle reads as „this shell lacks the command".
 ///
@@ -177,6 +178,12 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             guard let request = args["request"] as? [String: Any] else { throw CommandError("invalid args: request") }
             return try await nativeHttp(request)
         case "ota_staged_version", "ota_check_now":
+            return nil
+        // 7169: how a save of the page ended, and its folder (ShellDownloads.swift) — the Linux shell's names.
+        case "download_ended":
+            return await ShellDownloads.shared.ended(try str(args, "url"))
+        case "download_folder_open":
+            try await ShellDownloads.shared.openFolder(try str(args, "url"))
             return nil
         #if os(macOS)
         // 4238 (card 10 10.61): the Mac's folder hands for folder sync — the

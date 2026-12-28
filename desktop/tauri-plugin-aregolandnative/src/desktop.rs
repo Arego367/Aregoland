@@ -433,4 +433,25 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn folder_free_space(&self, _root: String) -> crate::Result<Option<u64>> {
         Err(Error::Other("android_only".into()))
     }
+
+    // 7169: the PC shells save through the web view's own downloads; these are the phone's.
+    pub fn save_begin(&self, _name: String, _mime: String) -> crate::Result<String> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn save_chunk(&self, _id: String, _data_b64: String) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn save_done(&self, _id: String) -> crate::Result<String> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn save_drop(&self, _id: String) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
+
+    pub fn save_folder_open(&self) -> crate::Result<()> {
+        Err(Error::Other("android_only".into()))
+    }
 }

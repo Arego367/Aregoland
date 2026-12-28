@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
@@ -196,6 +197,14 @@ class ReadMediaRangeArgs {
 
 /** 4239: folder sync — a root (the picked tree's URI) and a path below it. */
 @InvokeArg
+class SaveArgs {
+    var id: String? = null
+    var name: String? = null
+    var mime: String? = null
+    var dataB64: String? = null
+}
+
+@InvokeArg
 class FolderArgs {
     var root: String? = null
     var path: String? = null
@@ -324,6 +333,11 @@ class CallScreenVisibleArgs {
         Permission(
             strings = [Manifest.permission.POST_NOTIFICATIONS],
             alias = "notifications",
+        ),
+        // 7169: saving into the download folder, asked at the first save and only before Android 10.
+        Permission(
+            strings = [Manifest.permission.WRITE_EXTERNAL_STORAGE],
+            alias = "saves",
         ),
     ]
 )
@@ -631,6 +645,64 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun folderRemove(invoke: Invoke) = folderCall(invoke) { folders.remove(it.rootArg(), it.pathArg()); JSObject() }
 
+    // ── 7169: files the page saves ([PhoneSaves]) ───────────────────────────
+    private val saves by lazy { PhoneSaves(activity.applicationContext) }
+    private val saveWorker by lazy { Executors.newSingleThreadExecutor() }
+
+    private fun saveCall(invoke: Invoke, work: (SaveArgs) -> JSObject) {
+        val args: SaveArgs = (try { invoke.parseArgs(SaveArgs::class.java) } catch (_: Exception) { null }) ?: SaveArgs()
+        saveWorker.execute {
+            try {
+                invoke.resolve(work(args))
+            } catch (t: Throwable) {
+                // No name: it can tell who was called.
+                Log.w(TAG, "save failed: ${t.javaClass.simpleName}")
+                invoke.reject(t.message ?: t.javaClass.simpleName)
+            }
+        }
+    }
+
+    private fun SaveArgs.idArg(): String = id ?: throw IllegalStateException("invalid args: id")
+
+    private fun mayNotSave(): Boolean = PhoneSaves.needsPermission() &&
+        activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+
+    @Command
+    fun saveBegin(invoke: Invoke) {
+        if (mayNotSave()) requestPermissionForAlias("saves", invoke, "onSavePermissionResult") else beginSave(invoke)
+    }
+
+    @PermissionCallback
+    fun onSavePermissionResult(invoke: Invoke) {
+        if (mayNotSave()) invoke.reject("permission_denied") else beginSave(invoke)
+    }
+
+    private fun beginSave(invoke: Invoke) = saveCall(invoke) {
+        JSObject().put("value", saves.begin(it.name ?: throw IllegalStateException("invalid args: name"), it.mime ?: ""))
+    }
+
+    @Command
+    fun saveChunk(invoke: Invoke) = saveCall(invoke) {
+        saves.chunk(it.idArg(), it.dataB64 ?: throw IllegalStateException("invalid args: dataB64"))
+        JSObject()
+    }
+
+    @Command
+    fun saveDone(invoke: Invoke) = saveCall(invoke) { JSObject().put("value", saves.done(it.idArg())) }
+
+    @Command
+    fun saveDrop(invoke: Invoke) = saveCall(invoke) { saves.drop(it.idArg()); JSObject() }
+
+    @Command
+    fun saveFolderOpen(invoke: Invoke) {
+        try {
+            activity.startActivity(PhoneSaves.folderIntent())
+            invoke.resolve(JSObject())
+        } catch (e: ActivityNotFoundException) {
+            invoke.reject("no_file_app")
+        }
+    }
+
     @Command
     fun folderFreeSpace(invoke: Invoke) = folderCall(invoke) { JSObject().put("value", folders.freeSpace(it.rootArg())) }
 
@@ -654,6 +726,8 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // 4317: photos through the system photo picker, not the app „Dateien"
         // (Family Link holds it under an expired screen-time limit).
         PhotoPickerChromeClient.install(activity, webView)
+        // 7169: half-written files of the page before this one go.
+        saveWorker.execute { saves.dropAll() }
         // 4317: what another app shared — the page reads the inbox when it changes.
         SharedInbox.onChanged = { activity.runOnUiThread { trigger("sharedFilesChanged", JSObject()) } }
         // 3378: the first frame — wordmark and spinner at once, not a black

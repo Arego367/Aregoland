@@ -43,6 +43,7 @@ import eu.aregoland.plugin.nativebridge.AregolandGeocoder
 import eu.aregoland.plugin.nativebridge.AregolandLocation
 import eu.aregoland.plugin.nativebridge.CallAudioRouter
 import eu.aregoland.plugin.nativebridge.FolderHands
+import eu.aregoland.plugin.nativebridge.PhoneSaves
 import eu.aregoland.plugin.nativebridge.CallContactsStore
 import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.plugin.nativebridge.CallForegroundService
@@ -119,6 +120,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     /** 4239: the folder hands of folder sync (shared with the Tauri plugin). */
     private val folders by lazy { FolderHands(ctx) }
+    private val saves by lazy { PhoneSaves(ctx) }
 
     private val photoBackupLazy = lazy {
         PhotoBackupObserver(ctx) { batch -> activity.runOnUiThread { events.trigger("photoBackupBatch", batch) } }
@@ -237,6 +239,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
      */
     fun pageStarted() {
         synchronized(callEventLock) { callJsReady = false }
+        // 7169: half-written files of the page before this one go.
+        saves.dropAll()
         // 5406j: new native trail lines go to a listening page at once, as in the plugin.
         CallDiagStore.onWritten = { entries ->
             if (synchronized(callEventLock) { callJsReady }) {
@@ -602,6 +606,13 @@ class NativeCommands(private val activity: MainActivity, private val events: She
             "folder_write_done" -> guarded("folderWriteDone") { folders.writeDone(call.str("root"), call.str("path")); call.resolve() }
             "folder_remove" -> guarded("folderRemove") { folders.remove(call.str("root"), call.str("path")); call.resolve() }
             "folder_free_space" -> guarded("folderFreeSpace") { call.resolve(folders.freeSpace(call.str("root"))) }
+
+            // 7169: files the page saves — the same PhoneSaves as the Tauri plugin.
+            "save_begin" -> guarded("saveBegin") { call.resolve(saves.begin(call.str("name"), call.str("mime"))) }
+            "save_chunk" -> guarded("saveChunk") { saves.chunk(call.str("id"), call.str("dataB64")); call.resolve() }
+            "save_done" -> guarded("saveDone") { call.resolve(saves.done(call.str("id"))) }
+            "save_drop" -> guarded("saveDrop") { saves.drop(call.str("id")); call.resolve() }
+            "save_folder_open" -> guarded("saveFolderOpen") { ctx.startActivity(PhoneSaves.folderIntent()); call.resolve() }
 
             else -> throw CommandError("command plugin:aregolandnative|$name not found")
         }

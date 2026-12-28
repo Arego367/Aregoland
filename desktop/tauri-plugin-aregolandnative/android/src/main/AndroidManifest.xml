@@ -97,6 +97,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- 7169: a file saved into the download folder; from Android 10 on it needs no permission (PhoneSaves.kt). -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!--
       Anruf (Aufgabe 497s): die eingehende-Anruf-Benachrichtigung

@@ -106,6 +106,12 @@ const COMMANDS: &[&str] = &[
     "folder_write_done",
     "folder_remove",
     "folder_free_space",
+    // 7169: files the page saves, into the phone's download folder (PhoneSaves.kt).
+    "save_begin",
+    "save_chunk",
+    "save_done",
+    "save_drop",
+    "save_folder_open",
 ];
 
 fn main() {

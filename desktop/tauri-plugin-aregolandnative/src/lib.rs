@@ -209,6 +209,11 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::folder_write_done,
             commands::folder_remove,
             commands::folder_free_space,
+            commands::save_begin,
+            commands::save_chunk,
+            commands::save_done,
+            commands::save_drop,
+            commands::save_folder_open,
         ]))
         .setup(|app, api| {
             #[cfg(mobile)]

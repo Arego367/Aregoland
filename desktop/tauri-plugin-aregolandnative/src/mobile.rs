@@ -823,6 +823,47 @@ impl<R: Runtime> AregolandNative<R> {
         let r: FolderSpaceResult = self.0.run_mobile_plugin("folderFreeSpace", FolderPayload { root, ..Default::default() })?;
         Ok(r.value)
     }
+
+    // ── 7169: files the page saves ───────────────────────────────────────────
+
+    pub fn save_begin(&self, name: String, mime: String) -> crate::Result<String> {
+        let r: FolderTextResult = self.0.run_mobile_plugin("saveBegin", SavePayload { name: Some(name), mime: Some(mime), ..Default::default() })?;
+        Ok(r.value)
+    }
+
+    pub fn save_chunk(&self, id: String, data_b64: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("saveChunk", SavePayload { id: Some(id), data_b64: Some(data_b64), ..Default::default() })?;
+        Ok(())
+    }
+
+    pub fn save_done(&self, id: String) -> crate::Result<String> {
+        let r: FolderTextResult = self.0.run_mobile_plugin("saveDone", SavePayload { id: Some(id), ..Default::default() })?;
+        Ok(r.value)
+    }
+
+    pub fn save_drop(&self, id: String) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("saveDrop", SavePayload { id: Some(id), ..Default::default() })?;
+        Ok(())
+    }
+
+    pub fn save_folder_open(&self) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>("saveFolderOpen", ())?;
+        Ok(())
+    }
+}
+
+/// The arguments of every save call (SaveArgs in Kotlin); unset ones stay out.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct SavePayload {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mime: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data_b64: Option<String>,
 }
 
 /// The arguments of every folder call (FolderArgs in Kotlin); unset ones stay out.
