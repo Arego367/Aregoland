@@ -34,11 +34,32 @@ function controlOf(region: HTMLElement): Element | null {
   return null;
 }
 
-function bringIntoView(region: HTMLElement): void {
+function scrollTo(region: HTMLElement): void {
   // The control first, then the sentence: scrolled upwards, the field would
   // otherwise stay hidden above its own error.
   controlOf(region)?.scrollIntoView({ block: 'nearest' });
   region.scrollIntoView({ block: 'nearest' });
+}
+
+/** The on-screen keyboard has come or gone after this, on a slow phone too. */
+const HOLD_MS = 1500;
+let endHold = (): void => {};
+
+/**
+ * Shown, and kept in view while the surface still changes its height (7071g): a
+ * refused save puts the cursor into its field, the keyboard comes, the sheet
+ * shrinks — and the sentence would be cut off again right after it was shown.
+ */
+function bringIntoView(region: HTMLElement): void {
+  endHold();
+  scrollTo(region);
+  if (typeof ResizeObserver === 'undefined') return;
+  const sizes = new ResizeObserver(() => { if (region.isConnected) scrollTo(region); });
+  for (let el = region.parentElement; el; el = el.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(el).overflowY)) sizes.observe(el);
+  }
+  const timer = setTimeout(() => endHold(), HOLD_MS);
+  endHold = () => { clearTimeout(timer); sizes.disconnect(); endHold = () => {}; };
 }
 
 /** Does it answer the last press? In another surface it does not; a closed one (a confirmation) counts. */
@@ -72,6 +93,7 @@ export function refusalStands(region: HTMLElement, arrives: boolean): () => void
 function onPress(event: Event): void {
   const target = event.target;
   if (!(target instanceof Element)) return;
+  endHold();
   press = { target, at: performance.now() };
   // Pressed again with the same outcome: the sentence does not change, so none
   // arrives — the one that stands is shown again.
@@ -121,7 +143,7 @@ export function saveStopped(): void {
 }
 
 /** The person moves on by themselves: nothing is brought into view any more. */
-function endPress(): void { press = null; stop += 1; }
+function endPress(): void { press = null; stop += 1; endHold(); }
 
 if (typeof window !== 'undefined') {
   const quiet = { capture: true, passive: true } as const;

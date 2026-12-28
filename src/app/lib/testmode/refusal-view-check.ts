@@ -1,7 +1,8 @@
 /**
  * 7071 (cards 0.1.56, 0.1.64, 6.71) — a refusal is seen where it was pressed. A
  * real sheet taller than the window, its button at the end of the visible part:
- * `press`: the sentence comes into view with the press. `again`: scrolled away
+ * `press`: the sentence comes into view with the press, and stays there while the
+ * sheet shrinks as it does for the on-screen keyboard. `again`: scrolled away
  * and pressed again with the same outcome, it is shown again. `field`: a field
  * above the visible part refuses — field and sentence are both seen. `quiet`: a
  * sentence nobody pressed for, and one after the person scrolled on, moves
@@ -44,6 +45,21 @@ function Sheet({ hand }: { hand: Partial<Hand> }) {
   });
 }
 
+/** The sheet takes the cursor into its field; on a phone the keyboard would come in the middle of a step. */
+async function settled(sheet: HTMLElement, signal: AbortSignal): Promise<void> {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  const place = () => { const b = sheet.getBoundingClientRect(); return `${b.top}/${b.bottom}/${window.visualViewport?.height}`; };
+  let last = place(); let since = performance.now();
+  const until = since + 4000;
+  while (performance.now() - since < 500) {
+    if (performance.now() > until) throw new Error('das Blatt kommt nicht zur Ruhe');
+    await pause(50);
+    signal.throwIfAborted();
+    const now = place();
+    if (now !== last) { last = now; since = performance.now(); }
+  }
+}
+
 const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 export async function checkRefusalView(step: RefusalViewStep, signal: AbortSignal): Promise<void> {
@@ -51,10 +67,9 @@ export async function checkRefusalView(step: RefusalViewStep, signal: AbortSigna
   const { root, done } = probeRoot(signal);
   try {
     flushSync(() => root.render(createElement(Sheet, { hand })));
-    await pause(400); // The sheet's opening animation.
-    signal.throwIfAborted();
     const sheet = document.querySelector<HTMLElement>(`.${MARK}`);
     if (!sheet) throw new Error('das Blatt ist nicht aufgegangen');
+    await settled(sheet, signal);
     const button = sheet.querySelector<HTMLElement>('[data-press="button"]')!;
     const line = () => [...sheet.querySelectorAll<HTMLElement>('p')].find((p) => p.textContent?.includes(SENTENCE)) ?? null;
     const seen = (el: Element) => {
@@ -74,7 +89,14 @@ export async function checkRefusalView(step: RefusalViewStep, signal: AbortSigna
       button.click();
       await pause(150);
       mustBeSeen('nach dem Drücken');
-      if (step === 'press') return;
+      if (step === 'press') {
+        const full = sheet.clientHeight;
+        sheet.style.maxHeight = `${full * 0.6}px`; // It gets there in steps, by its own transition.
+        await settled(sheet, signal);
+        if (sheet.clientHeight > full * 0.7) throw new Error('der Aufbau stimmt nicht: das Blatt ist nicht kleiner geworden');
+        mustBeSeen('nachdem das Blatt kleiner wurde');
+        return;
+      }
       buttonLast();
       if (seen(line()!)) throw new Error('der Aufbau stimmt nicht: der Satz ist nach dem Rollen noch zu sehen');
       button.click();
