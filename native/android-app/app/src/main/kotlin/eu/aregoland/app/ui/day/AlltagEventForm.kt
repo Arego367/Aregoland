@@ -64,6 +64,7 @@ import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -72,6 +73,7 @@ import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.help.HelpChapterPage
 import eu.aregoland.app.ui.help.HelpLink
 import eu.aregoland.app.ui.help.MANUAL_DAY
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -245,6 +247,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     val refusal = rememberRefusal(day)
     val defaultsRefusal = rememberRefusal(day)
     var triedSave by rememberSaveable { mutableStateOf(false) }
+    val stopped = remember { RefusedPress() }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     // „Für wen" (4477nu): the invited device ids, and whether I am there myself
     // (5.66: the field absent = there, as before).
@@ -268,7 +271,15 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     val dateMissing = !isDate(date)
     val timeMissing = !allDay && !TIME.matches(startTime)
     val untilError = if (ruleLocked) null else repeatUntilError(rep, date, R.string.calendar__recurEndUntilBeforeStart)
-    val canSave = !dateMissing && !timeMissing && !endDateInvalid && untilError == null
+    // The first place in the form a save stops at; the press brings it into view (4477aih).
+    val stopsAt = when {
+        dateMissing -> "date"
+        timeMissing -> "time"
+        endDateInvalid -> "end"
+        untilError != null -> "until"
+        else -> null
+    }
+    val canSave = stopsAt == null
 
     val draft = JSONObject().put("date", date).put("startTime", startTime).put("duration", duration)
     if (isDate(endDate) && endDate > date) draft.put("endDate", endDate)
@@ -355,6 +366,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     fun save() {
         if (!canSave) {
             triedSave = true
+            stopped.tell()
             return
         }
         if (writing) return
@@ -463,7 +475,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         DateField(
                             label(R.string.calendar__date), date, ::changeDate, { picking = "date" },
                             error = if (triedSave && dateMissing) label(R.string.calendar__form__dateMissing) else null,
-                            modifier = half,
+                            modifier = if (stopsAt == "date") half.refusalInView(stopped) else half,
                         )
                     }) { half ->
                         DateField(label(R.string.calendar__endDate), endDate, { endDate = it }, { picking = "end" }, error = null, modifier = half)
@@ -472,7 +484,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         TimeField(
                             label(R.string.calendar__time), if (allDay) "00:00" else startTime, enabled = !allDay,
                             error = if (triedSave && timeMissing) label(R.string.calendar__form__timeMissing) else null,
-                            modifier = half,
+                            modifier = if (stopsAt == "time") half.refusalInView(stopped) else half,
                         ) { startTime = it }
                     }) { half ->
                         TimeField(label(R.string.calendar__endTime), if (allDay) day.durationClock(DAY_MIN) else endShown, enabled = !allDay, error = null, modifier = half) { next ->
@@ -519,7 +531,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         }
                     }
                     span?.let { s -> spanSentence(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) } }
-                    if (endDateInvalid) Text(label(R.string.calendar__endDateBeforeStart), style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                    if (endDateInvalid) Text(label(R.string.calendar__endDateBeforeStart), if (stopsAt == "end") Modifier.refusalInView(stopped) else Modifier, style = MaterialTheme.typography.bodySmall, color = colors.danger)
                     HorizontalDivider(color = colors.line)
                     val locked = r.lockedRule
                     if (locked != null) {
@@ -529,7 +541,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                             Text(label(R.string.calendar__recurLockedHint), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
                         }
                     } else {
-                        RepeatPart(rep, date, untilError, onPickUntil = { picking = "until" }) { rep = it }
+                        RepeatPart(rep, date, untilError, onPickUntil = { picking = "until" }, stopped = stopped.takeIf { stopsAt == "until" }) { rep = it }
                     }
                 }
                 // The time-block hint stands on its own under „Wann": it needs an answer.

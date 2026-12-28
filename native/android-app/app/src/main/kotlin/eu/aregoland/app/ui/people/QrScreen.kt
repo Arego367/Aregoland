@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -347,9 +348,14 @@ internal fun FoldCard(
     tone: Pair<Color, Color>,
     open: Boolean,
     onToggle: () -> Unit,
+    onUnfolded: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val c = Aregoland.colors
+    val unfold = remember { MutableTransitionState(open) }
+    unfold.targetState = open
+    // Only once the card has its full height can something in it be brought into view (4477aih).
+    LaunchedEffect(unfold.isIdle, unfold.currentState) { if (unfold.isIdle && unfold.currentState) onUnfolded() }
     Card(colors = CardDefaults.cardColors(containerColor = c.surface), modifier = Modifier.fillMaxWidth().border(1.dp, c.line, MaterialTheme.shapes.large)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -364,7 +370,7 @@ internal fun FoldCard(
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null, tint = c.textMuted)
         }
-        AnimatedVisibility(open) { Box(Modifier.fillMaxWidth()) { content() } }
+        AnimatedVisibility(unfold) { Box(Modifier.fillMaxWidth()) { content() } }
     }
 }
 

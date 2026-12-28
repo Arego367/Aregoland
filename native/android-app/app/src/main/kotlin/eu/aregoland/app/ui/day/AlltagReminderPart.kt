@@ -82,7 +82,7 @@ internal fun putReminders(ev: JSONObject, rows: List<ReminderRow>) {
 
 /** The card „Weitere Angaben", opening onto [content]. */
 @Composable
-internal fun MoreCard(open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+internal fun MoreCard(open: Boolean, onToggle: () -> Unit, onUnfolded: () -> Unit = {}, content: @Composable () -> Unit) {
     val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.calendar__form__more),
@@ -90,6 +90,7 @@ internal fun MoreCard(open: Boolean, onToggle: () -> Unit, content: @Composable 
         tone = colors.tone(AccentTone.INDIGO),
         open = open,
         onToggle = onToggle,
+        onUnfolded = onUnfolded,
     ) {
         Column {
             HorizontalDivider(color = colors.line)

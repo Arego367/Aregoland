@@ -37,9 +37,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import org.json.JSONObject
 
@@ -149,9 +151,9 @@ private val UNIT_MANY = mapOf(
 )
 private val ENDS = listOf("never", "count", "until")
 
-/** [blockedBy] = why it cannot repeat yet (a task without a due date): the switch stands grey with that line. */
+/** [stopped]: the presses on „Speichern" the wrong „bis" stopped (4477aih). [blockedBy] = why it cannot repeat yet (a task without a due date): the switch stands grey with that line. */
 @Composable
-internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?, onPickUntil: () -> Unit, blockedBy: String? = null, onChange: (RepeatValue) -> Unit) {
+internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?, onPickUntil: () -> Unit, blockedBy: String? = null, stopped: RefusedPress? = null, onChange: (RepeatValue) -> Unit) {
     val colors = Aregoland.colors
     val preset = weekdayCodeOf(anchorDate)
     val on = v.on && blockedBy == null
@@ -217,7 +219,7 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
                 NumberBox(v.count, label(R.string.calendar__recurEndCountLabel), Modifier.width(88.dp)) { onChange(v.copy(count = it)) }
                 Text(label(R.string.calendar__recurEndCountSuffix), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             }
-            "until" -> DateField(label(R.string.calendar__recurEndUntilLabel), v.until, { onChange(v.copy(until = it)) }, onPickUntil, error = untilError, modifier = Modifier.fillMaxWidth())
+            "until" -> DateField(label(R.string.calendar__recurEndUntilLabel), v.until, { onChange(v.copy(until = it)) }, onPickUntil, error = untilError, modifier = (if (stopped != null) Modifier.refusalInView(stopped) else Modifier).fillMaxWidth())
         }
     }
 }

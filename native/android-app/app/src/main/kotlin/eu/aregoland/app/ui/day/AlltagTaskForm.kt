@@ -63,6 +63,7 @@ import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -211,6 +212,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    // Presses the wrong „bis" stopped (4477aih); with the card still closed they wait until it stands open.
+    val stopped = remember { RefusedPress() }
+    var stopWaits by remember { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
     // What the date choice is open for: "due", "until" or the number of a reminder row.
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -400,6 +404,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         if (locked) return
         // Never greyed; only a wrong end of the repetition holds it, red at its field.
         if (untilError != null) {
+            if (moreOpen) stopped.tell() else stopWaits = true
             moreOpen = true
             return
         }
@@ -564,7 +569,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     )
                 }
                 val repeats = hasDue && (ruleLocked || rep.on)
-                MoreCard(moreOpen, { moreOpen = !moreOpen }) {
+                val onUnfolded = {
+                    if (stopWaits) stopped.tell()
+                    stopWaits = false
+                }
+                MoreCard(moreOpen, { moreOpen = !moreOpen }, onUnfolded) {
                     val locked = r.lockedRule
                     val needsDue = if (hasDue) null else label(R.string.day__editorRecurNeedsDueDate)
                     if (locked != null) {
@@ -574,7 +583,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                             if (needsDue != null) Small(needsDue)
                         }
                     } else {
-                        RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue) { rep = it }
+                        RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue, stopped = stopped) { rep = it }
                     }
                     TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onNewBlock = { makingBlock = true }, onDepends = { depends = it }) { sw = it }
                 }
