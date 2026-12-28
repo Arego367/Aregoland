@@ -9,8 +9,8 @@
 
 const FETCH_TIMEOUT_MS = 15_000;
 
-/** `getToken()` → the proven line's session token, or null. */
-export function createIceSource({ serverUrl, getToken, fetchImpl = fetch, now = () => Date.now() }) {
+/** `getToken()` → the proven line's session token, or null; `onRefused(token)` hears of a 401 (5584aa). */
+export function createIceSource({ serverUrl, getToken, onRefused, fetchImpl = fetch, now = () => Date.now() }) {
   let cached = null; // { servers, until }
   return async function iceServers() {
     if (cached && cached.until > now()) return cached.servers;
@@ -21,6 +21,7 @@ export function createIceSource({ serverUrl, getToken, fetchImpl = fetch, now = 
         headers: { 'x-session-token': token },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
+      if (res.status === 401) onRefused(token);
       if (!res.ok) return cached?.servers ?? [];
       const c = await res.json();
       const servers = [];

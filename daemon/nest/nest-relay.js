@@ -393,9 +393,11 @@ export function reachFits(reach, r) {
  * store. A failed ask keeps nothing and is tried again after
  * RELAY_REACH_RETRY_MS. Never throws.
  *   serverUrl, getToken() → the line's session token or null
+ *   onRefused(token) → the server answered 401; true when a fresh token is on
+ *     its way — then the next tick asks again instead of waiting (5584aa)
  *   readStatus() → status.json or null;  store { get, set }
  */
-export function createRelayReach({ serverUrl, getToken, readStatus, store, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
+export function createRelayReach({ serverUrl, getToken, onRefused, readStatus, store, fetchImpl = fetch, now = () => Date.now(), log = () => {} }) {
   let lastFail = 0;
   let busy = false;
   const kept = () => { try { return JSON.parse(store.get(RELAY_REACH_STORE_KEY) || 'null'); } catch { return null; } };
@@ -417,6 +419,7 @@ export function createRelayReach({ serverUrl, getToken, readStatus, store, fetch
         signal: AbortSignal.timeout(15_000),
       });
       const a = await res.json().catch(() => null);
+      if (res.status === 401 && onRefused(token)) return 'renewing';
       if (!res.ok || typeof a?.reachable !== 'boolean') {
         lastFail = now();
         log(`[nest-relay] outside check not answered (${res.status}${a?.error ? ` ${a.error}` : ''}).`);

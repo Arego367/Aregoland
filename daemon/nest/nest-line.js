@@ -38,6 +38,17 @@ export const AUTH_ERROR_DELAY_MS = 15 * 60_000;
  */
 export const LOGIN_TIMEOUT_MS = 30_000;
 
+/**
+ * 5584aa: the session token that comes with `auth_ok` ends after 12 h
+ * (`session_token_ttl_ms`), however long the line stands. The line proves
+ * itself again this long before the end and gets a fresh one. Must stay below
+ * the server's SESSION_TOKEN_RENEW_MARGIN_MS (30 min): earlier, the server
+ * hands back the same token.
+ */
+export const TOKEN_RENEW_BEFORE_MS = 15 * 60_000;
+/** Between two renewals on one line, also when one got no answer or a 401 asks for one. */
+export const TOKEN_RENEW_MIN_MS = 5 * 60_000;
+
 // 5674: cover traffic of a child's place on a guardian's Nest. Root on the
 // host sees the line's frames come and go (sizes and times, not content). The
 // server sends a line that asks (`cover: true` in its `auth`) `cover` frames at
@@ -118,6 +129,51 @@ export function startNestLine({
   let lineNonce = null;
   // 4220ax: the session token of the proven line (TURN credentials ask for it).
   let sessionToken = null;
+  // 5584aa: when it ends, on the monotonic clock (the wall clock may jump).
+  let tokenEndsAt = Infinity;
+  let renewTimer = null;
+  let renewedAt = -Infinity;
+  const clock = () => performance.now();
+  // Set per line while it is logged in: proves it again (see `renewSession`).
+  let proveAgain = null;
+
+  const dropToken = () => {
+    clearTimeout(renewTimer);
+    renewTimer = null;
+    sessionToken = null;
+    tokenEndsAt = Infinity;
+    renewedAt = -Infinity;
+    proveAgain = null;
+  };
+
+  const keepToken = (msg) => {
+    clearTimeout(renewTimer);
+    renewTimer = null;
+    sessionToken = typeof msg.session_token === 'string' && msg.session_token ? msg.session_token : null;
+    const ttl = msg.session_token_ttl_ms;
+    const known = Number.isFinite(ttl) && ttl >= 0;
+    tokenEndsAt = known ? clock() + ttl : Infinity;
+    if (known) planRenewal(Math.max(TOKEN_RENEW_MIN_MS, ttl - TOKEN_RENEW_BEFORE_MS));
+  };
+
+  function planRenewal(delay) {
+    clearTimeout(renewTimer);
+    renewTimer = setTimeout(() => { renewSession(); }, delay);
+    renewTimer.unref?.();
+  }
+
+  /**
+   * 5584aa: a second `auth` on the standing line; its `auth_ok` brings the fresh
+   * token (`keepToken`). true when it was started. A renewal nobody answers is
+   * tried again after TOKEN_RENEW_MIN_MS; a dead line is the heartbeat's matter.
+   */
+  function renewSession() {
+    if (!online || !proveAgain || clock() - renewedAt < TOKEN_RENEW_MIN_MS) return false;
+    renewedAt = clock();
+    planRenewal(TOKEN_RENEW_MIN_MS + 1_000);
+    void proveAgain();
+    return true;
+  }
 
   const stopHeartbeat = () => {
     clearInterval(heartbeatTimer);
@@ -164,6 +220,7 @@ export function startNestLine({
       const wasOnline = online;
       online = false;
       lineNonce = null;
+      dropToken();
       stopHeartbeat();
       if (stopped) return;
       const delay = authRefused ? authErrorDelayMs : nextReconnectDelay(failures++, baseDelayMs);
@@ -179,17 +236,22 @@ export function startNestLine({
     };
     loginTimer = setTimeout(() => drop(`nicht angemeldet nach ${Math.round(loginTimeoutMs / 1000)} s`), loginTimeoutMs);
     loginTimer.unref?.();
+    // The proof for this line, at the login and at every renewal (5584aa: the
+    // server keeps the line's nonce, a second `auth` signs the same one).
+    const sendAuth = async (nonce) => {
+      const frame = await buildNestAuthFrame({
+        deviceId, publicKeyJwk: identity.publicKeyJwk, privateKeyJwk: identity.privateKeyJwk, nonce,
+      });
+      if (line !== ws || line.readyState !== 1) return;
+      // 5674: a child's place asks the server for cover frames (inside TLS, root does not see it).
+      line.send(JSON.stringify(cover ? { ...frame, cover: true } : frame));
+    };
     line.on('open', async () => {
       try {
         const nonce = await askLineNonce(line);
         if (!nonce) throw new Error('Server gab dieser Leitung keine Zufallszahl');
         if (line === ws) lineNonce = nonce;
-        const frame = await buildNestAuthFrame({
-          deviceId, publicKeyJwk: identity.publicKeyJwk, privateKeyJwk: identity.privateKeyJwk, nonce,
-        });
-        if (line !== ws || line.readyState !== 1) return;
-        // 5674: a child's place asks the server for cover frames (inside TLS, root does not see it).
-        line.send(JSON.stringify(cover ? { ...frame, cover: true } : frame));
+        await sendAuth(nonce);
       } catch (err) {
         log(`[nest-line] Anmeldung nicht möglich: ${err.message}`);
         drop('Anmeldung nicht möglich');
@@ -210,9 +272,14 @@ export function startNestLine({
         }
         if (line !== ws) return;
         clearTimeout(loginTimer);
+        keepToken(msg);
+        // 5584aa: the answer to a renewal — the line stood all along, nothing starts anew.
+        if (online) { markOk(); return; }
         online = true;
         failures = 0;
-        sessionToken = typeof msg.session_token === 'string' && msg.session_token ? msg.session_token : null;
+        proveAgain = async () => {
+          try { await sendAuth(lineNonce); } catch (err) { log(`[nest-line] Anmeldung nicht erneuert: ${err.message}`); }
+        };
         markOk();
         log('[nest-line] Online (angemeldet als Gerät des Kontos).');
         stopHeartbeat();
@@ -270,6 +337,7 @@ export function startNestLine({
     close() {
       stopped = true;
       online = false;
+      dropToken();
       stopHeartbeat();
       clearTimeout(reconnectTimer);
       try { ws?.close(); } catch { /* gone */ }
@@ -277,8 +345,20 @@ export function startNestLine({
     isOnline: () => online,
     /** 4220ax: this line's nonce, for proofs bound to it (room joins); null when no line stands. */
     nonce: () => (online ? lineNonce : null),
-    /** 4220ax: the proven line's session token, or null. */
-    sessionToken: () => (online ? sessionToken : null),
+    /** 4220ax: the proven line's session token, or null — also null once it has ended (5584aa). */
+    sessionToken: () => (online && clock() < tokenEndsAt ? sessionToken : null),
+    /**
+     * 5584aa: the server answered 401 to `token`. If it is still the current one,
+     * it stops counting and the line proves itself again. true when a renewal started.
+     */
+    tokenRefused(token) {
+      if (!token || token !== sessionToken) return false;
+      sessionToken = null;
+      if (renewSession()) return true;
+      // Renewed only just now: once more after the pause, not at the old plan's time.
+      if (online) planRenewal(TOKEN_RENEW_MIN_MS);
+      return false;
+    },
     lastOkAt: () => lastOk,
     send(frame) {
       if (!online || !ws || ws.readyState !== 1) return false;

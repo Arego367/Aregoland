@@ -347,7 +347,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   // machine's), asked over the line's proven session; the root updater has none.
   let reachTimer = null;
   relayReach = owner && line && store && cfg.updateStatusDir
-    ? createRelayReach({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken(), readStatus: () => readStatusFile(cfg.updateStatusDir), store, log })
+    ? createRelayReach({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken(), onRefused: (t) => line.tokenRefused(t), readStatus: () => readStatusFile(cfg.updateStatusDir), store, log })
     : null;
   if (relayReach) {
     reachTimer = setInterval(() => { void relayReach.tick(); }, 60_000);
@@ -365,7 +365,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       const { RTCPeerConnection } = await import('werift');
       mesh = createNestMesh({
         line, deviceId: account.deviceId, identity, channelId: nestChannelId(account.eudiHash), RTCPeerConnection,
-        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken(), onRefused: (t) => line.tokenRefused(t) }),
         // 5723: a child's place reaches its own devices over our TURN only, too —
         // root on the guardian's host sees no device's address (the contact line
         // decides the same by the store, nest-contact-line.js).
@@ -391,7 +391,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
           return mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' };
         },
         line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
-        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
+        iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken(), onRefused: (t) => line.tokenRefused(t) }),
         joinInbox: !mailbox, log, onRefuse: noteRefused,
         // 5145: a body is sealed as it comes once the account laid its mail key.
         sealBodies: () => !!mailStore?.sealsBodies(),
