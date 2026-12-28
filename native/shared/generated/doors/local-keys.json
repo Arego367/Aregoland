@@ -4529,7 +4529,7 @@
       "reach": {
         "stays": "secret"
       },
-      "declaredIn": "src/app/lib/testmode/catalog.ts"
+      "declaredIn": "src/app/lib/testmode/scenario-shared.ts"
     },
     {
       "name": "aregoland_theme",
