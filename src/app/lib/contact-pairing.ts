@@ -1148,12 +1148,12 @@ async function postCounted(kind: PairingKind, targetDeviceId: string, url: strin
   // 4458z (core `count`): the minute's posts after this one.
   pairingPosts[kind] = pairingAsk<number[]>({ q: "count", posts: pairingPosts[kind], now: Date.now() });
   const answer = await postWithRetry(url, body, onSealCert);
-  for (const told of pairingPostObservers) told({ kind, targetDeviceId, status: answer.status });
+  for (const told of pairingPostObservers) told({ kind, targetDeviceId, status: answer.status, delivered: answer.delivered ?? null });
   return answer;
 }
 
-/** 7008: one answered post to a pairing endpoint (`status` 0 = no answer at all). */
-export interface PairingPostAnswer { kind: PairingKind; targetDeviceId: string; status: number }
+/** 7008: one answered post to a pairing endpoint (`status` 0 = no answer at all); 7157: `delivered` as the server said it (null = no information). */
+export interface PairingPostAnswer { kind: PairingKind; targetDeviceId: string; status: number; delivered: boolean | null }
 const pairingPostObservers = new Set<(answer: PairingPostAnswer) => void>();
 
 /** 7008: hears what the server answered to this device's own pairing posts; returns the remover. For the test devices. */

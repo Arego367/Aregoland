@@ -43,6 +43,8 @@ const DROP_WAIT_MS = 4_000;
  * than `WAIT_MS`. Only a brake seen on the last post is waited out, this long.
  */
 const BRAKE_WAIT_MS = 100_000;
+/** What the server said of a pairing it took (`delivered`; null: it keeps it to itself). */
+const HANDED: Record<string, string> = { true: '(zugestellt)', false: '(nicht zugestellt)', null: '(ohne Auskunft)' };
 
 export interface GroupContactRun {
   /** The co-member's request stands under Menschen although the switches are off. */
@@ -81,8 +83,8 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   const frames: Record<string, unknown>[] = [];
   const pastBrake = brakeWaiter(signal, 60_000);
   /** The server's answers to this device's own posts to the member, since the step began. */
-  const answers: { kind: string; status: number }[] = [];
-  const unobserve = observePairingPosts(({ kind, targetDeviceId, status }) => { if (targetDeviceId === member.id) answers.push({ kind, status }); });
+  const answers: { kind: string; status: number; delivered: boolean | null; at: number }[] = [];
+  const unobserve = observePairingPosts(({ kind, targetDeviceId, status, delivered }) => { if (targetDeviceId === member.id) answers.push({ kind, status, delivered, at: Date.now() }); });
   let line: VirtualLine | null = null;
   let closeWindow: (() => void) | null = null;
 
@@ -138,6 +140,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   const got = (type: string) => frames.some((f) => f.type === type);
   /** The app's own post reached the member; a red names what the server answered and whether the member's line still stood. */
   const reached = async (kinds: ('contact-request' | 'sym-pairing')[], missing: () => string) => {
+    const since = Date.now();
     const here = () => kinds.every((k) => got(k.replace('-', '_')));
     const braked = () => kinds.some((k) => !got(k.replace('-', '_')) && answers.filter((a) => a.kind === k).at(-1)?.status === 429);
     if (await until(here)) return;
@@ -146,8 +149,30 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
       if (await until(() => here() || !braked(), stop - Date.now()) && await until(here, 5_000)) return;
     }
     if (braked()) throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
-    const said = answers.map((a) => `${a.kind} ${a.status || 'ohne Antwort'}`).join(', ') || 'nichts gesendet';
-    throw new Error(`${missing()} (Server: ${said}; Leitung des Mitglieds ${line?.ws.readyState === WebSocket.OPEN ? 'offen' : 'zu'})`);
+    const said = answers.map((a) => `${a.kind} ${a.status || 'ohne Antwort'}${a.status === 202 ? ` ${HANDED[String(a.delivered)]}` : ''} nach ${(Math.max(0, a.at - since) / 1000).toFixed(1)} s`).join(', ') || 'nichts gesendet';
+    throw new Error(`${missing()} (Server: ${said}; ${await memberLine()})`);
+  };
+  /**
+   * 7157: the server took the pairing (202) and the member's line, open as this
+   * page sees it, never brought it. The red says where it was lost: what the
+   * line did bring, whether the server still answers on it, and whether a
+   * pairing of another account gets through to the member.
+   */
+  const memberLine = async (): Promise<string> => {
+    const ws = line?.ws;
+    if (ws?.readyState !== WebSocket.OPEN) return 'Leitung des Mitglieds zu';
+    const brought = frames.map((f) => String(f.type)).join(', ') || 'nichts';
+    const echo = async () => {
+      const seen = frames.filter((f) => f.type === 'auth_challenge').length;
+      const t = Date.now();
+      ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
+      return await until(() => frames.filter((f) => f.type === 'auth_challenge').length > seen, 5_000) ? `antwortet nach ${Date.now() - t} ms` : 'antwortet 5 s nicht';
+    };
+    const answered = await echo();
+    const mine = frames.filter((f) => f.type === 'sym_pairing').length;
+    const other = await askAsApp(server, { ...me, deviceId: member.id, publicKeyJwk: member.jwk }, stranger, pastBrake, { displayName: NAME })
+      .then(async () => (await until(() => frames.filter((f) => f.type === 'sym_pairing').length > mine, 5_000) ? 'kam an' : 'kam nicht an'), (e: unknown) => `ging nicht hinaus: ${(e as Error).message}`);
+    return `Leitung des Mitglieds offen, brachte: ${brought}; der Server ${answered} darauf; die Kopplung eines anderen Kontos ${other}`;
   };
   /** What this device sealed for the member, opened as a phone with a seal key only; null when it stays shut. */
   const opened = (type: string) => decryptStringFromSender(sealPrivate, member.id, String(frames.find((f) => f.type === type)?.sealed ?? ''))
