@@ -12802,6 +12802,14 @@
             "braked": "In der Zeile steht, in wie vielen Minuten es wieder geht"
           }
         },
+        "history": {
+          "title": "Verlauf der Änderungen am Kind-Konto",
+          "steps": {
+            "forged": "Gefälschte Einträge kommen nicht in den Verlauf",
+            "newest": "Die zehn neuesten Einträge stehen da, der neueste oben",
+            "all": "Ein Tipp zeigt alle, ein zweiter wieder nur zehn"
+          }
+        },
         "child-calendar-invite": {
           "title": "Termin-Einladung für ein Kind unter 12",
           "steps": {

@@ -469,6 +469,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.child-code", "family", &["partner"], &["4.9", "4.17"], &["linked", "redeem", "asked", "kept"], None),
     // 7099: a braked release names the wait in the contact's row — real page, the server's answer made up (2.5.8, 4.26).
     row("family.release-brake", "family", &[], &["2.5.8", "4.26"], &["linked", "open", "braked"], None),
+    // 7099: the change history, guardian's and child's page with made-up entries, forged notes refused; nothing recorded (2.5.9).
+    row("family.history", "family", &[], &["2.5.9"], &["forged", "newest", "all"], None),
     // 4150c: card 2's guardian delivery on the core (2.10 core module, 2.5.20), asked only — nothing sent, no mark written.
     row("family.guardian-delivery", "family", &[], &["2.10", "2.5.20"], &["refusals", "stamp", "forms", "waiting"], None),
     // 4175i: a child under 12, an invitation not from its guardian waits for his yes (4.81, 11.5, 0.1.88), asked only — nothing held, nothing sent.

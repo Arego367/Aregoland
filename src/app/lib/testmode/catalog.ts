@@ -18385,6 +18385,35 @@ const releaseBrake = scenarioOf({
 });
 
 /**
+ * 7099 (card 2 2.5.9): the change history (family-history-check.ts). `forged` on
+ * every device — a note nobody entitled signed writes nothing; `newest` and `all`
+ * on the real page, a guardian's „Aktivität" of a linked child or a child's own
+ * history, with made-up entries the page alone reads. Nothing is recorded.
+ */
+const familyHistory = scenarioOf({
+  id: 'family.history',
+  timeoutMs: 90_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity } = getTestBridge();
+    const { familyHistoryRun, forgedNotesRefused } = await import('@/app/lib/testmode/family-history-check');
+    await ctx.step('forged', () => forgedNotesRefused(identity));
+    const child = isChildAccount() ? null : loadLinkedChildren()[0]?.childId;
+    if (child === undefined) {
+      for (const step of ['newest', 'all']) ctx.skip(step, 'kein Kind verknüpft und selbst kein Kind-Konto — hier gibt es keinen Verlauf');
+      return;
+    }
+    const run = familyHistoryRun(child, ctx.signal);
+    try {
+      await ctx.step('newest', () => run.newest());
+      await ctx.step('all', () => run.all());
+    } finally {
+      run.done();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -28771,6 +28800,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   releaseAnswer,
   releaseAsked,
   releaseBrake,
+  familyHistory,
   rosterTrust,
   nestCardTravel,
   updateReady,
