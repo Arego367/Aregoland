@@ -23,6 +23,7 @@ import type { StandKeyClass } from './profile-merge-plan';
 import { identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 import type { ProfileMeta } from '@/app/lib/profiles';
 import { readLocal } from '@/app/lib/local-store';
+import { largeWritesSettled } from '@/app/lib/vault/local-vault';
 
 /** A listing as it crosses: its id and how separated it says it is. */
 const metaFacts = (list: ProfileMeta[]) => list.map((p) => ({ id: p.id, separated: p.isSeparated ?? null }));
@@ -58,6 +59,8 @@ export async function returnToMainNamespace(): Promise<'stay' | 'switched'> {
   const main = candidates[at];
   try {
     profiles.switchProfile(main.id);
+    // 7123: the chat texts of both stands move in the large home; the caller reloads.
+    await largeWritesSettled();
     return 'switched';
   } catch {
     return 'stay';

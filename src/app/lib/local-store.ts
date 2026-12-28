@@ -52,7 +52,7 @@
  * sinnvoll benutzbar ist, ist einer.
  */
 
-import { localStoreCost } from "./vault/local-vault";
+import { largeEntryKept, localStoreCost, onLargeTrouble } from "./vault/local-vault";
 
 // ── Ein Schlüssel trägt seine Reichweite (1685) ─────────────────────────────
 
@@ -324,6 +324,23 @@ export function lastLocalWriteRejection(): LocalWriteFailure | null {
   return lastRejection;
 }
 
+/*
+ * 7123: a chat text goes to the vault's large home, which answers after
+ * `setItem` has returned. When neither home took it, that is the same refusal,
+ * said later. Its size proves nothing about the small store, so no other
+ * write's success ends it — only its own.
+ */
+onLargeTrouble((key, kept) => {
+  if (kept) {
+    if (failing.delete(key)) emit();
+    return;
+  }
+  rejections += 1;
+  lastRejection = "full";
+  failing.set(key, { reason: "full", chars: Number.MAX_SAFE_INTEGER });
+  emit();
+});
+
 function shelfChars(): number {
   let n = 0;
   for (const [key, value] of shelf) n += key.length + value.length;
@@ -513,7 +530,8 @@ export function placeLocal(key: LocalKey, value: string): LocalPlacement {
     // durch. Für alle anderen Merker zählt nur, wie viel Platz dieser Erfolg
     // WIRKLICH beweist — siehe `provenFreeChars`.
     const bewiesen = provenFreeChars(key, value, vorherigeLaenge);
-    let changed = failing.delete(key);
+    // 7123: a chat text neither home took is proven by its own write's end only.
+    let changed = largeEntryKept(key) && failing.delete(key);
     for (const [other, tried] of failing) {
       if (tried.chars <= bewiesen) { failing.delete(other); changed = true; }
     }

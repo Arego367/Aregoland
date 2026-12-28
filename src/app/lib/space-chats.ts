@@ -54,6 +54,7 @@ import {
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
 import { localKey } from "@/app/lib/local-store";
+import { largeEntryKept, largeWritesSettled } from "@/app/lib/vault/local-vault";
 import { houseRoles, houseRolesAct, houseText } from "@/app/lib/core/house-core";
 import { judgeChannelSender, channelSenderIsOutsider } from "@/app/lib/space-member-gate";
 
@@ -399,9 +400,12 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
     // in dem er gilt, und er bleibt dort stehen (`chat-storage-state.ts`).
     if (outcome === "trimmed") noteChatStorageTrimmed(channelId);
     dispatchSpaceChatsChanged(channelId);
-    return true;
   }
-  if (outcome === "duplicate") return true;
+  if (outcome !== "unsaved") {
+    // 7123: the history lies in the large home; it counts once it is on disk.
+    await largeWritesSettled();
+    if (largeEntryKept(SPACE_CHATS_KEY)) return true;
+  }
   // Nicht einmal die jüngste Nachricht allein passt — sie geht beim Schließen
   // der App verloren. Melden statt verstecken; die Wiederholung dämpft der
   // Flut-Schutz im Toast-Store, solange die Meldung noch steht.

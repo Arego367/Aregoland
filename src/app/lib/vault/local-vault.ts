@@ -9,6 +9,13 @@
  * header, the short list of plain keys below, and sealed entries — no key
  * names, no values.
  *
+ * The chat texts have a second home (7123): the same sealed entries, but in
+ * IndexedDB (`large-store.ts`), which does not end at 5 MiB. Both homes are
+ * read before the app starts, so the view answers for both alike. A write there
+ * is on its way when `setItem` returns, not on disk: whoever promises
+ * something on its strength (a receipt) waits for {@link largeWritesSettled}
+ * and asks {@link largeEntryKept}.
+ *
  * Deliberately free of app imports: everything here runs before the app code
  * and must not read the store before it is open.
  */
@@ -20,6 +27,7 @@ import {
   type VaultHeader,
 } from './header';
 import { vaultProviders, type VaultProvider } from './providers';
+import { LARGE_DB, LargeStore, isLargeName, mergeLargeCopies, withLargeStore } from './large-store';
 
 /** Prefix of every sealed entry's stored name. */
 export const VAULT_ENTRY_PREFIX = 'av1.';
@@ -39,6 +47,15 @@ export const VAULT_PLAIN_KEYS: Readonly<Record<string, string>> = {
 
 const FORMAT = 1;
 const FLAG_UTF16 = 1;
+/**
+ * 7123: a chat entry in `localStorage` that is NEWER than its large home, which
+ * refused the write — it wins at the next start. Without this flag such an entry
+ * is the old state being moved, or one a page of an older version wrote.
+ */
+const FLAG_NEWER = 2;
+/** 7123: together with FLAG_NEWER — the large home refused the removal; the entry there is to go. */
+const FLAG_GONE = 4;
+const KNOWN_FLAGS = FLAG_UTF16 | FLAG_NEWER | FLAG_GONE;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 /** format + flags + nonce + tag + name length */
@@ -111,6 +128,22 @@ interface OpenVault {
   storedByName: Map<string, string>;
   nameByStored: Map<string, string>;
   keysCache: string[] | null;
+  /** The chat texts' home; `null` where the browser has no IndexedDB (they lie in `localStorage` then). */
+  large: LargeHome | null;
+}
+
+/** 7123: what this page knows of the entries in the large home. */
+interface LargeHome {
+  store: LargeStore;
+  /** Stored names there → the sealed bytes, kept only where the native mirror reads them. */
+  held: Map<string, Uint8Array | null>;
+  /** The number of the latest write per name: an older one's outcome no longer counts. */
+  latest: Map<string, number>;
+  seq: number;
+  running: Set<Promise<void>>;
+  /** Names whose current value lies in neither home. */
+  lost: Set<string>;
+  retry: ReturnType<typeof setTimeout> | null;
 }
 
 let vault: OpenVault | null = null;
@@ -192,8 +225,8 @@ function entryAad(flags: number, storedKey: string): Uint8Array {
   return aad;
 }
 
-function sealEntry(v: OpenVault, storedKey: string, name: string, value: string): Uint8Array {
-  const flags = isWellFormed(value) ? 0 : FLAG_UTF16;
+function sealEntry(v: OpenVault, storedKey: string, name: string, value: string, extraFlags = 0): Uint8Array {
+  const flags = (isWellFormed(value) ? 0 : FLAG_UTF16) | extraFlags;
   const nameBytes = utf16Bytes(name);
   let plain: Uint8Array;
   if (flags & FLAG_UTF16) {
@@ -221,10 +254,10 @@ function openEntry(v: OpenVault, storedKey: string, storedValue: string): { name
   return openEntryBytes(v, storedKey, denseToBytes(storedValue));
 }
 
-function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | null): { name: string; value: string } | null {
+function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | null): { name: string; value: string; flags: number } | null {
   if (!bytes || bytes.length < ENTRY_OVERHEAD || bytes[0] !== FORMAT) return null;
   const flags = bytes[1];
-  if (flags & ~FLAG_UTF16) return null;
+  if (flags & ~KNOWN_FLAGS) return null;
   const plain = chacha20Poly1305Open(v.valueKey, bytes.subarray(2, 2 + NONCE_BYTES), bytes.subarray(2 + NONCE_BYTES), entryAad(flags, storedKey));
   if (!plain || plain.length < 4) return null;
   const nameLength = new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0, true);
@@ -241,7 +274,7 @@ function openEntryBytes(v: OpenVault, storedKey: string, bytes: Uint8Array | nul
   } else {
     try { value = utf8Decoder.decode(valueBytes); } catch { return null; }
   }
-  return { name, value };
+  return { name, value, flags };
 }
 
 // ── Parts: a sealed entry above MAX_RAW_CHARS (5393) ─────────────────────────
@@ -442,9 +475,10 @@ export function isVaultOpen(): boolean {
 /**
  * Characters a write of `value` under `name` occupies in the browser's store.
  * The quota counts these, not the plaintext (0.48 reasons about freed room).
- * Computed without encrypting.
+ * Computed without encrypting. A chat text costs nothing there (7123).
  */
 export function localStoreCost(name: string, value: string): number {
+  if (vault?.large && isLargeName(name)) return 0;
   if (!vault || isPlainKey(name)) return name.length + value.length;
   const valueBytes = isWellFormed(value) ? utf8Length(value) : value.length * 2;
   const bytes = ENTRY_OVERHEAD + name.length * 2 + valueBytes;
@@ -467,10 +501,13 @@ export function isVaultRawKey(rawKey: string): boolean {
 
 /**
  * Every stored name the vault owns right now, an entry in parts once, by its
- * head's name (5393: the native mirror keeps a sealed entry whole).
+ * head's name (5393: the native mirror keeps a sealed entry whole). Both homes.
  */
 export function vaultRawKeys(): string[] {
-  return vault ? vault.raw.keys().filter((k) => isVaultRawKey(k) && !isPartKey(k)) : [];
+  if (!vault) return [];
+  const keys = new Set(vault.raw.keys().filter((k) => isVaultRawKey(k) && !isPartKey(k)));
+  for (const k of vault.large?.held.keys() ?? []) keys.add(k);
+  return [...keys];
 }
 
 /**
@@ -480,6 +517,8 @@ export function vaultRawKeys(): string[] {
  */
 export function vaultRawGet(rawKey: string): string | null {
   if (!vault || isPartKey(rawKey)) return null;
+  const large = vault.large?.held.get(rawKey);
+  if (large) return bytesToDense(large);
   const value = vault.raw.get(rawKey);
   if (!rawKey.startsWith(VAULT_ENTRY_PREFIX) || !parseHead(value)) return value;
   const bytes = readSealedBytes(vault.raw, rawKey, value);
@@ -509,6 +548,203 @@ export function rawStoreView(): Pick<Storage, 'length' | 'key' | 'getItem'> | nu
   const raw = vault.raw;
   const keys = raw.keys();
   return { length: keys.length, key: (i) => keys[i] ?? null, getItem: (k) => raw.get(k) };
+}
+
+// ── The large home (7123) ────────────────────────────────────────────────────
+
+/** A value in neither home is tried again this often, besides at its next write. */
+const LARGE_RETRY_MS = 30_000;
+
+type LargeListener = (name: string, kept: boolean) => void;
+const largeListeners = new Set<LargeListener>();
+
+/** Called when a chat text finds room in neither home (`false`), and when it does again. */
+export function onLargeTrouble(fn: LargeListener): () => void {
+  largeListeners.add(fn);
+  return () => largeListeners.delete(fn);
+}
+
+/** Every write to the large home made so far has ended, one way or the other. */
+export async function largeWritesSettled(): Promise<void> {
+  const h = vault?.large;
+  if (h?.running.size) await Promise.all(h.running);
+}
+
+/** Does the current value of `name` lie on disk? Ask after {@link largeWritesSettled}. */
+export function largeEntryKept(name: string): boolean {
+  return !vault?.large?.lost.has(name);
+}
+
+/** The names whose current value lies in neither home. */
+export function largeEntriesLost(): string[] {
+  return [...(vault?.large?.lost ?? [])];
+}
+
+/** Is the large home open, how many chat texts are there, and how many still lie in the small one? */
+export function largeHomeState(): { open: boolean; chats: number; inSmall: number } {
+  const v = vault;
+  if (!v) return { open: false, chats: 0, inSmall: 0 };
+  const names = [...v.view.keys()].filter(isLargeName);
+  return { open: v.large !== null, chats: names.length, inSmall: names.filter((n) => v.raw.get(storedKeyFor(v, n)) !== null).length };
+}
+
+/** What the large home holds under `name` ON DISK, read over a connection of its own: sealed and opened. */
+export async function largeEntryOnDisk(name: string): Promise<{ sealed: Uint8Array; value: string } | null> {
+  const v = vault;
+  if (!v) return null;
+  const storedKey = storedKeyFor(v, name);
+  const found = (await withLargeStore((s) => s.entries())).find(([k]) => k === storedKey);
+  const entry = found ? openEntryBytes(v, storedKey, found[1]) : null;
+  return found && entry ? { sealed: found[1], value: entry.value } : null;
+}
+
+/** The native mirror (Tauri) reads the sealed form; a browser has none and saves the memory. */
+function mirrorReads(): boolean {
+  const w = globalThis as unknown as Record<string, unknown>;
+  return !!(w.__TAURI_INTERNALS__ ?? w.__TAURI__);
+}
+
+function setLost(h: LargeHome, name: string, lost: boolean): void {
+  if (lost === h.lost.has(name)) return;
+  if (lost) h.lost.add(name); else h.lost.delete(name);
+  for (const fn of largeListeners) {
+    try { fn(name, !lost); } catch { /* a listener never breaks a write */ }
+  }
+}
+
+/** Write (`null`: remove) one entry of the large home. The view is the caller's. */
+function writeLarge(v: OpenVault, h: LargeHome, storedKey: string, name: string, value: string | null): void {
+  const bytes = value === null ? null : sealEntry(v, storedKey, name, value);
+  if (bytes) h.held.set(storedKey, mirrorReads() ? bytes : null);
+  else h.held.delete(storedKey);
+  const seq = ++h.seq;
+  h.latest.set(name, seq);
+  const current = () => h.latest.get(name) === seq;
+  const run = h.store.apply(storedKey, bytes)
+    .catch(async () => {
+      if (!current()) return;
+      // The connection may be gone (the iPhone ends it in the background).
+      await h.store.reconnect();
+      if (current()) await h.store.apply(storedKey, bytes);
+    })
+    .then(() => {
+      if (!current()) return;
+      // A copy still in the small home is older now. It goes before anything
+      // counts as kept: at the next start it would be read beside this one.
+      if (v.raw.get(storedKey) !== null) removeSealed(v.raw, storedKey);
+      setLost(h, name, false);
+    })
+    .catch(() => {
+      if (!current()) return;
+      try {
+        putSealed(v.raw, storedKey, sealEntry(v, storedKey, name, value ?? '', value === null ? FLAG_NEWER | FLAG_GONE : FLAG_NEWER));
+        setLost(h, name, false);
+      } catch {
+        setLost(h, name, true);
+        armLargeRetry(v, h);
+      }
+    })
+    .finally(() => { h.running.delete(run); });
+  h.running.add(run);
+}
+
+function armLargeRetry(v: OpenVault, h: LargeHome): void {
+  if (h.retry) return;
+  h.retry = setTimeout(() => {
+    h.retry = null;
+    if (vault !== v) return;
+    for (const name of [...h.lost]) writeLarge(v, h, storedKeyFor(v, name), name, v.view.get(name) ?? null);
+  }, LARGE_RETRY_MS);
+}
+
+/**
+ * Open the large home, read it into the view and move over what still lies in
+ * the small one. Entry by entry: its sealed bytes are committed there before
+ * they go here, so an interrupted move leaves one readable copy or two equal
+ * ones, and the next start goes on. `null`: no IndexedDB, and nothing was ever
+ * moved. Once something was, a home that does not open stops the start — an
+ * app that shows empty chats would also sweep their pictures away.
+ */
+async function openLargeHome(v: OpenVault, freshVault: boolean): Promise<LargeHome | null> {
+  const used = v.header.migrated.idb[LARGE_DB] === true;
+  let store: LargeStore;
+  let entries: Array<[string, Uint8Array]>;
+  try {
+    if (typeof indexedDB === 'undefined') throw new Error('vault_large_no_idb');
+    store = await LargeStore.open();
+    // A new vault: what lies there was sealed under a key that is gone.
+    if (freshVault) await store.clear();
+    entries = await store.entries();
+  } catch (error) {
+    if (used) throw error;
+    console.warn('[vault] no large home, chat texts stay in localStorage', error);
+    return null;
+  }
+  const h: LargeHome = { store, held: new Map(), latest: new Map(), seq: 0, running: new Set(), lost: new Set(), retry: null };
+  if (!used) {
+    // Said before the first entry moves: from then on this home must open.
+    const next = signHeader(v.dek, { ...v.header, migrated: { ...v.header.migrated, idb: { ...v.header.migrated.idb, [LARGE_DB]: true } } });
+    try {
+      v.raw.set(VAULT_HEADER_KEY, serializeHeader(next));
+      v.header = next;
+    } catch {
+      store.close();
+      return null; // not even the header fits: as before, next start again
+    }
+  }
+  const keep = (storedKey: string, bytes: Uint8Array) => h.held.set(storedKey, mirrorReads() ? bytes : null);
+
+  const large = new Map(entries);
+  const stray: Array<[string, string, Uint8Array]> = [];
+  const inLarge = new Map<string, string>();
+  for (const [storedKey, bytes] of large) {
+    const entry = openEntryBytes(v, storedKey, bytes);
+    keep(storedKey, bytes); // an unreadable one is kept, too (P16)
+    if (!entry) continue;
+    if (isLargeName(entry.name)) inLarge.set(entry.name, entry.value);
+    // A native restore puts here what the small home could not take.
+    else stray.push([storedKey, entry.name, bytes]);
+  }
+
+  // What the small home still holds of them.
+  for (const name of [...v.view.keys()].filter(isLargeName)) {
+    const storedKey = storedKeyFor(v, name);
+    const bytes = readSealedBytes(v.raw, storedKey, v.raw.get(storedKey));
+    const here = openEntryBytes(v, storedKey, bytes);
+    if (!bytes || !here) continue; // plaintext the migration could not seal yet
+    const there = inLarge.get(name);
+    let value: string | null = here.value;
+    if (here.flags & FLAG_GONE) value = null;
+    else if (!(here.flags & FLAG_NEWER) && there !== undefined && there !== here.value) value = mergeLargeCopies(there, here.value);
+    inLarge.delete(name);
+    if (value === null) v.view.delete(name);
+    else v.view.set(name, value);
+    try {
+      if (value === null) {
+        await store.apply(storedKey, null);
+        h.held.delete(storedKey);
+      } else if (value !== there) {
+        const moved = value === here.value && here.flags === (here.flags & FLAG_UTF16) ? bytes : sealEntry(v, storedKey, name, value);
+        await store.apply(storedKey, moved);
+        keep(storedKey, moved);
+      }
+      removeSealed(v.raw, storedKey);
+    } catch (error) {
+      // It stays where it is and readable; the next write or start moves it.
+      console.warn('[vault] a chat text did not move to the large home', error);
+    }
+  }
+  for (const [name, value] of inLarge) v.view.set(name, value);
+
+  for (const [storedKey, name, bytes] of stray) {
+    const entry = openEntryBytes(v, storedKey, bytes)!;
+    if (!v.view.has(name)) {
+      v.view.set(name, entry.value);
+      try { putSealed(v.raw, storedKey, bytes); } catch { continue; }
+    }
+    try { await store.apply(storedKey, null); h.held.delete(storedKey); } catch { /* next start */ }
+  }
+  return h;
 }
 
 /** Called with the stored name after every change this page makes. */
@@ -751,7 +987,7 @@ async function openLocked(store: Storage, raced = false): Promise<VaultOpenResul
     store, raw, header, provider, hardware, dek,
     valueKey: vaultSubkey(dek, 'local-value'),
     nameKey: vaultSubkey(dek, 'local-name'),
-    view: new Map(), storedByName: new Map(), nameByStored: new Map(), keysCache: null,
+    view: new Map(), storedByName: new Map(), nameByStored: new Map(), keysCache: null, large: null,
   };
 
   if (freshVault) {
@@ -802,7 +1038,7 @@ async function openLocked(store: Storage, raced = false): Promise<VaultOpenResul
       const entry = openEntryBytes(v, k, bytes);
       if (entry) {
         v.view.set(entry.name, entry.value);
-        if (value!.length > MAX_RAW_CHARS) whole.push([k, bytes!]);
+        if (value!.length > MAX_RAW_CHARS && !isLargeName(entry.name)) whole.push([k, bytes!]);
       }
       // Unreadable sealed entries are kept, never deleted: they may come from
       // a newer format, and deleting is not ours to decide (P16).
@@ -828,6 +1064,8 @@ async function openLocked(store: Storage, raced = false): Promise<VaultOpenResul
       try { raw.remove(k); notAccepted++; } catch { /* nothing to do */ }
     }
   }
+
+  v.large = await openLargeHome(v, freshVault);
 
   // 5393: an entry still in one long value goes into parts once. Reading it
   // here cost one more stuck read in Apple's WebKit; the WAL empties at the
@@ -1111,6 +1349,10 @@ function install(v: OpenVault): void {
     if (isPlainKey(name)) {
       rawName = name;
       rawSet.call(target, name, text);
+    } else if (v.large && isLargeName(name)) {
+      rawName = storedKeyFor(v, name);
+      writeLarge(v, v.large, rawName, name, text);
+      dropUnmoved(name, rawName);
     } else {
       rawName = storedKeyFor(v, name);
       // Throws exactly like the plain store when the quota is full; the view
@@ -1129,7 +1371,10 @@ function install(v: OpenVault): void {
     if (reserved(name)) return;
     const rawName = isPlainKey(name) ? name : storedKeyFor(v, name);
     if (isPlainKey(name)) rawRemove.call(target, rawName);
-    else {
+    else if (v.large && isLargeName(name)) {
+      if (v.view.has(name)) writeLarge(v, v.large, rawName, name, null);
+      dropUnmoved(name, rawName);
+    } else {
       removeSealed(v.raw, rawName);
       dropUnmoved(name, rawName);
     }
@@ -1139,8 +1384,14 @@ function install(v: OpenVault): void {
 
   proto.clear = function clear(this: Storage): void {
     if (this !== target) return rawClear.call(this);
-    const before = v.raw.keys().filter((k) => isVaultRawKey(k) && !isPartKey(k));
+    const before = vaultRawKeys();
     rawClear.call(target);
+    if (v.large) {
+      // One by one, so that each removal has the way out a refused one takes.
+      for (const name of [...v.view.keys()].filter(isLargeName)) writeLarge(v, v.large, storedKeyFor(v, name), name, null);
+      v.large.held.clear();
+      void v.large.store.clear().catch(() => undefined);
+    }
     void transitClear();
     v.view.clear();
     v.keysCache = null;

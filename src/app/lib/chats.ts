@@ -24,6 +24,7 @@ import { clearEditPending } from '@/app/lib/chat-signals';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
 import { localKey, localKeyFamily, listLocalKeys, readLocal } from "@/app/lib/local-store";
+import { onLargeTrouble } from "@/app/lib/vault/local-vault";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines, resendOrder,
   targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
@@ -369,6 +370,17 @@ const HISTORY_PREFIX = 'aregoland_msg_';
 // Declared here for the door list (card 0.78); the core names the keys itself.
 const historyKey = localKeyFamily(HISTORY_PREFIX, { travels: "pot", pot: "chat_message" });
 void historyKey;
+/**
+ * 7123: the histories lie in the vault's large home (IndexedDB), whose answer
+ * comes after `saveHistory` has returned. When neither home took one, the note
+ * above that chat says so, until it is kept.
+ */
+onLargeTrouble((name, kept) => {
+  if (!name.startsWith(HISTORY_PREFIX)) return;
+  const roomId = name.slice(HISTORY_PREFIX.length);
+  if (kept) clearChatStorageState(roomId);
+  else noteChatStorageUnsaved(roomId);
+});
 const MAX_MESSAGES = 500;
 
 /**

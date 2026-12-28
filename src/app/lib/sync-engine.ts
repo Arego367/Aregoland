@@ -62,6 +62,7 @@ import {
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
 import { actCard, CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { largeWritesSettled } from "@/app/lib/vault/local-vault";
 import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { hiddenItemMatcher } from "@/app/lib/identities/hidden-identities";
@@ -957,6 +958,8 @@ async function applyIncomingEntry(pot: string, item: unknown, fromDeviceId: stri
     const rejectionsBefore = localWriteRejections();
     const deferralsBefore = valueDeferrals;
     applied = !!(await spec.applyUpsert(item, { live }));
+    // 7123: a chat text the pot wrote is on its way to the large home; a refusal there comes late.
+    await largeWritesSettled();
     rejected = localWriteRejections() !== rejectionsBefore; // liegt nicht wirklich da
     deferred = valueDeferrals !== deferralsBefore;
   }

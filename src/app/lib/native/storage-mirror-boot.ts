@@ -117,6 +117,52 @@ async function readStoreFile(invoke: InvokeFn, file: string): Promise<Uint8Array
   return buf;
 }
 
+/** The stored names in the vault's large home; none where it does not open (the vault says so then). */
+async function largeNames(): Promise<Set<string>> {
+  try {
+    return new Set(await withLargeStore(async (s) => (await s.entries()).map(([k]) => k)));
+  } catch {
+    return new Set();
+  }
+}
+
+/** All or nothing: one transaction. */
+async function putLarge(entries: Array<[string, Uint8Array]>): Promise<void> {
+  await withLargeStore(async (s) => {
+    await Promise.all(entries.map(([key, bytes]) => s.apply(key, bytes)));
+  });
+}
+
+/**
+ * 7123: localStorage is whole, but the large home with the chat texts is empty
+ * although it was in use — the browser cleared IndexedDB alone. Then what the
+ * mirror holds and localStorage does not is what was lost there. An account
+ * without a chat reads the list of names once per start and finds nothing.
+ */
+async function restoreLargeHomeIfWiped(): Promise<void> {
+  try {
+    const header = parseHeader(localStorage.getItem(VAULT_HEADER_KEY));
+    if (!header || header === "invalid" || !header.migrated.idb[LARGE_DB]) return;
+    if ((await withLargeStore((s) => s.entries())).length > 0) return;
+    const { invoke } = await import("@tauri-apps/api/core");
+    const files = await invoke<string[]>("app_storage_list", { prefix: MIRROR_PREFIX });
+    const found: Array<[string, Uint8Array]> = [];
+    for (const file of files) {
+      if (file.endsWith(".part") || !file.startsWith(`${MIRROR_PREFIX}/`)) continue;
+      const key = base64UrlToKey(file.slice(MIRROR_PREFIX.length + 1));
+      if (!key?.startsWith(VAULT_ENTRY_PREFIX) || localStorage.getItem(key) !== null) continue;
+      const buf = await readStoreFile(invoke, file);
+      if (buf) found.push([key, buf]);
+    }
+    if (found.length) await putLarge(found);
+  } catch (err) {
+    // The mirror sweeps away what the page does not hold: it stays as it is
+    // until a start has read it.
+    window.__aregolandRestoreFailed = true;
+    window.__aregolandRestoreError = String((err as Error)?.message ?? err).slice(0, 300);
+  }
+}
+
 export async function restoreLocalStorageIfWiped(): Promise<void> {
   if (typeof window === "undefined") return;
   const w = window as unknown as Record<string, unknown>;
@@ -124,7 +170,10 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
   try {
     // Läuft VOR dem Tresor (0.88): hier wird roh gelesen. Bestand da heißt
     // Tresor-Kopf da — oder, bei einem Stand von vor dem Tresor, die Identität.
-    if (localStorage.getItem(VAULT_HEADER_KEY) !== null) return;
+    if (localStorage.getItem(VAULT_HEADER_KEY) !== null) {
+      await restoreLargeHomeIfWiped();
+      return;
+    }
     if (localStorage.getItem(IDENTITY_KEY) !== null) return;
   } catch {
     return; // localStorage gesperrt — hier ist nichts zu retten
@@ -163,15 +212,36 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     const rank = (k: string) => (k === VAULT_HEADER_KEY ? 0 : k === IDENTITY_KEY ? 1 : 2);
     entries.sort(([a], [b]) => rank(a) - rank(b));
     const written: string[] = [];
+    // 7123: the mirror holds the chat texts of the large home too, more than
+    // localStorage may take. Which name is a chat only the open vault can say,
+    // so what does not fit goes into the large home as it is; the vault puts
+    // each entry where it belongs. One that home still holds is the newer.
+    const inLarge = await largeNames();
+    const overflow: Array<[string, Uint8Array]> = [];
     for (const [key, value] of entries) {
+      if (inLarge.has(key)) continue;
       // 1445: Der ehrliche Schreibweg wirft nicht mehr — ein abgelehnter
       // Eintrag muss die Rückholung darum SELBST als gescheitert melden. Sonst
       // sähe eine halbe Rückholung wie eine ganze aus, und der Spiegel würde
       // beim nächsten Abzug mit dem Bruchstück überschrieben.
       written.push(key);
       if (!writeLocal(movedLocalKey(key), value)) {
+        const bytes = key.startsWith(VAULT_ENTRY_PREFIX) ? denseToBytes(value) : null;
+        if (bytes) {
+          dropLocal(key); // off the shelf of refused writes, too
+          overflow.push([key, bytes]);
+          continue;
+        }
         window.__aregolandRestoreFailed = true;
         break;
+      }
+    }
+    if (overflow.length && !window.__aregolandRestoreFailed) {
+      try {
+        await putLarge(overflow);
+      } catch (err) {
+        window.__aregolandRestoreFailed = true;
+        window.__aregolandRestoreError = String((err as Error)?.message ?? err).slice(0, 300);
       }
     }
     // 2942: All or nothing. With the anchor already back, the retry would find
@@ -210,9 +280,10 @@ import {
   type MirroredDbSpec,
 } from "./idb-mirror";
 import { writeLocal, movedLocalKey, dropLocal } from "@/app/lib/local-store";
-import { VAULT_HEADER_KEY } from "@/app/lib/vault/header";
+import { VAULT_HEADER_KEY, parseHeader } from "@/app/lib/vault/header";
+import { LARGE_DB, withLargeStore } from "@/app/lib/vault/large-store";
 import { VAULT_ENTRY_PREFIX } from "@/app/lib/vault/local-vault";
-import { bytesToDense } from "@/app/lib/vault/dense";
+import { bytesToDense, denseToBytes } from "@/app/lib/vault/dense";
 
 async function dbNeedsRestore(spec: MirroredDbSpec): Promise<boolean> {
   const db = await openExistingDb(spec.db);

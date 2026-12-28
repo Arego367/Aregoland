@@ -51,6 +51,7 @@
 /** Was mit dem Paket geschehen ist — die Frage, die über die Quittung entscheidet. */
 
 import { deliveryAct, deliveryAsk } from "@/app/lib/core/delivery-core";
+import { largeEntryKept, largeWritesSettled } from "@/app/lib/vault/local-vault";
 
 export type ReceiptVerdict =
   /** Abgelegt. */
@@ -113,7 +114,11 @@ export async function settleReceipt(
 ): Promise<ReceiptVerdict> {
   if (result === undefined) return notYetFiled(NO_HANDLER_WHY);
   try {
-    return await result;
+    const verdict = await result;
+    // 7123: a chat text is on its way to the large home when the branch says
+    // yes, not on disk. No receipt leaves before that write has ended.
+    if (verdict.filed === "yes") await largeWritesSettled();
+    return verdict;
   } catch {
     return notYetFiled(HANDLER_THREW_WHY);
   }
@@ -214,6 +219,8 @@ export async function settleStoredReceipt(
   if (r.is === "reused") return notYetFiled(REUSED_YES_WHY);
   // The id fits; whether the room does is the caller's question.
   if (r.is === "misbound" || !expect.roomMatches(r.room ?? "")) return notYetFiled(MISBOUND_YES_WHY);
+  // 7123: the write settled ({@link settleReceipt}), but found room in neither home.
+  if (!largeEntryKept(`aregoland_msg_${r.room ?? ""}`)) return notYetFiled(NOT_ON_DISK_WHY);
   return verdict;
 }
 
@@ -230,6 +237,9 @@ export function vouchedIdOf(verdict: ReceiptVerdict): string | null {
 /** Ein Speicher-Ja, das die Quittungs-Tür für keine der Paket-Kennungen quittieren darf. */
 export const VOUCHED_ELSEWHERE_WHY =
   "Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).";
+
+const NOT_ON_DISK_WHY =
+  "Der Verlauf steht nur im Arbeitsspeicher: weder der große noch der kleine Speicher nahm ihn an. Er wird weiter versucht; bis dahin keine Quittung, die Nachricht soll wiederkommen (**P16**).";
 
 const REUSED_YES_WHY =
   "Dieses Ja des Chat-Verlaufs ist schon einmal eingelöst worden. Ein Ja gilt für genau ein Paket — die Nachricht bleibt beim Absender liegen (**P16**).";

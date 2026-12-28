@@ -106,6 +106,8 @@ export const HANDOVER_SKIPPED_DBS: Readonly<Record<string, string>> = {
     'Values the full localStorage refused (2943); the localStorage dump already holds them.',
   'aregoland-vault-transit':
     'Sealed copies of localStorage values while they move; the localStorage dump already holds the result.',
+  'aregoland-vault-large':
+    'The chat texts of the device vault (7123), sealed; the localStorage dump holds them opened, as the vault answers for both homes.',
   'aregoland-cloud-file-cache': 'Cache of cloud files; the cloud holds them.',
   'aregoland-cloud-preview': 'Previews made on the device from the cloud originals.',
   'aregoland-nest-preview': 'Previews made on the device from Nest originals the holders keep.',
