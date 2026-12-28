@@ -229,72 +229,82 @@ export default function WebsiteSection({
       <div key={def.id} className="border-t border-line first:border-t-0">
         <div className="flex items-center gap-3 py-2.5">
           <SectionTile icon={def.icon} tone={def.ton} className="w-8 h-8 rounded-lg shrink-0" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold">{name}</p>
-            <p className="text-[11px] text-fg-muted leading-snug">
-              {def.pflicht && <span className="text-warning font-semibold">{t("spaces.siteMandatory")} · </span>}
-              {stand}
-            </p>
+          {/* 7108: the words keep 11rem; where the controls do not fit beside
+              them they move together onto the line below, at the same edge. */}
+          <div className="flex-1 min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="grow basis-44 min-w-0">
+              <p className="text-sm font-semibold break-words">{name}</p>
+              <p className="text-[11px] text-fg-muted leading-snug wrap-anywhere">
+                {def.pflicht && <span className="text-warning font-semibold">{t("spaces.siteMandatory")} · </span>}
+                {stand}
+              </p>
+            </div>
+            <div className="ms-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+              {/* 3312az (card 0.1.102 piece 7): steht der Baustein oben offen oder
+                  als Kachel? Nur an eingeschalteten Bausteinen, die oben stehen
+                  können. Ändert nicht, WAS hinausgeht — darum ohne Rückfrage. */}
+              {an && siteOffenBausteine().includes(def.id) && (() => {
+                const offen = siteBlockOffen(def.id, inhalt);
+                return (
+                  <Button
+                    variant={offen ? "soft" : "secondary"}
+                    size="sm"
+                    aria-pressed={offen}
+                    disabled={laeuft === def.id}
+                    onClick={() => void schalte(def, true, { ...inhalt, open: !offen })}
+                    className="text-[11px] px-2.5"
+                  >
+                    {/* Name as content: Android drops an aria-label on a toggle (3636). */}
+                    <span className="sr-only">{t("spaces.siteOpenTopNamed", { name })}</span>
+                    <span aria-hidden="true">{t(offen ? "spaces.siteOpenTop" : "spaces.siteFolded")}</span>
+                  </Button>
+                );
+              })()}
+              {formular && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("spaces.siteEditNamed", { name })}
+                  onClick={() => setBlatt({ def, wollteEinschalten: false })}
+                >
+                  <Pencil size={15} aria-hidden="true" />
+                </Button>
+              )}
+              {def.pflicht ? (
+                // Kein Schalter, sondern ein Schloss mit Grund daneben: ein
+                // gesperrter Schalter wäre ein „geht nicht" ohne Erklärung (P14).
+                <span
+                  className="w-11 flex items-center justify-center text-fg-muted"
+                  title={t("spaces.siteMandatoryTitle")}
+                >
+                  <Lock size={16} aria-hidden="true" />
+                  <span className="sr-only">{t("spaces.siteAlwaysThere")}</span>
+                </span>
+              ) : (
+                // The switch takes 10 px above and below out of the layout; given back
+                // here, or its tap area lies over the line above.
+                <span className="flex py-[10px]">
+                  <Toggle
+                    checked={an}
+                    onChange={() => {
+                      // 1435: Einschalten, wo nichts drinsteht, führt nicht in eine
+                      // Absage, sondern dorthin, wo es weitergeht — ins Blatt. Nach
+                      // dem Speichern fragt der S6-Dialog wie sonst auch; der
+                      // Schalter selbst schaltet nach wie vor nicht (**P16**).
+                      if (!an && siteBlockBrauchtInhalt(def.id) && !siteBlockHatInhalt(def.id, standVon(def))) {
+                        setFehler(null);
+                        setBlatt({ def, wollteEinschalten: true });
+                        return;
+                      }
+                      setFrage({ def, einschalten: !an });
+                    }}
+                    disabled={laeuft === def.id}
+                    aria-label={t("spaces.siteShowNamed", { name })}
+                  />
+                </span>
+              )}
+            </div>
           </div>
-          {/* 3312az (card 0.1.102 piece 7): steht der Baustein oben offen oder
-              als Kachel? Nur an eingeschalteten Bausteinen, die oben stehen
-              können. Ändert nicht, WAS hinausgeht — darum ohne Rückfrage. */}
-          {an && siteOffenBausteine().includes(def.id) && (() => {
-            const offen = siteBlockOffen(def.id, inhalt);
-            return (
-              <Button
-                variant={offen ? "soft" : "secondary"}
-                size="sm"
-                aria-pressed={offen}
-                disabled={laeuft === def.id}
-                onClick={() => void schalte(def, true, { ...inhalt, open: !offen })}
-                className="text-[11px] px-2.5"
-              >
-                {/* Name as content: Android drops an aria-label on a toggle (3636). */}
-                <span className="sr-only">{t("spaces.siteOpenTopNamed", { name })}</span>
-                <span aria-hidden="true">{t(offen ? "spaces.siteOpenTop" : "spaces.siteFolded")}</span>
-              </Button>
-            );
-          })()}
-          {formular && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("spaces.siteEditNamed", { name })}
-              onClick={() => setBlatt({ def, wollteEinschalten: false })}
-            >
-              <Pencil size={15} aria-hidden="true" />
-            </Button>
-          )}
-          {def.pflicht ? (
-            // Kein Schalter, sondern ein Schloss mit Grund daneben: ein
-            // gesperrter Schalter wäre ein „geht nicht" ohne Erklärung (P14).
-            <span
-              className="w-11 flex items-center justify-center text-fg-muted"
-              title={t("spaces.siteMandatoryTitle")}
-            >
-              <Lock size={16} aria-hidden="true" />
-              <span className="sr-only">{t("spaces.siteAlwaysThere")}</span>
-            </span>
-          ) : (
-            <Toggle
-              checked={an}
-              onChange={() => {
-                // 1435: Einschalten, wo nichts drinsteht, führt nicht in eine
-                // Absage, sondern dorthin, wo es weitergeht — ins Blatt. Nach
-                // dem Speichern fragt der S6-Dialog wie sonst auch; der
-                // Schalter selbst schaltet nach wie vor nicht (**P16**).
-                if (!an && siteBlockBrauchtInhalt(def.id) && !siteBlockHatInhalt(def.id, standVon(def))) {
-                  setFehler(null);
-                  setBlatt({ def, wollteEinschalten: true });
-                  return;
-                }
-                setFrage({ def, einschalten: !an });
-              }}
-              disabled={laeuft === def.id}
-              aria-label={t("spaces.siteShowNamed", { name })}
-            />
-          )}
         </div>
         {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
         <InlineError className="pb-2">{fehler?.id === def.id ? fehlerText(fehler.err) : null}</InlineError>

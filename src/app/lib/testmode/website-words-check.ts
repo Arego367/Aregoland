@@ -3,6 +3,8 @@
  * `house.website-words`, card 6.107): the section in each of its states, the
  * question before a block goes public, and the edit sheet of every block with
  * its refusals. Made-up node and blocks; nothing is stored or sent.
+ * 7108: the rows with every block on are measured too, on three phone widths:
+ * no text and no control of a row lies over another or leaves the row.
  */
 
 import { createElement, type ComponentProps } from 'react';
@@ -47,9 +49,41 @@ async function section(over: Partial<SectionProps>) {
 
 const page = (online: boolean): SectionProps['knotenStand'] => ({ kind: 'domain', name: NODE, url: `https://${HOST}`, online });
 
+const PHONES = [320, 360, 420];
+/** Shared edges and rounding are no overlap. */
+const SLACK = 1;
+
+/** Throws when, in a row of the list, a text or control lies over another or past the row's edge. */
+function rowsApart(state: string, host: Element): void {
+  const switches = host.querySelectorAll('[role="switch"]');
+  if (!switches.length) throw new Error(`${state}: keine Zeile mit Schalter`);
+  for (const toggle of switches) {
+    let row: Element = toggle;
+    while (!row.querySelector('p')) {
+      if (!row.parentElement || row === host) throw new Error(`${state}: Schalter ohne Zeile`);
+      row = row.parentElement;
+    }
+    const edge = row.getBoundingClientRect();
+    const parts = [...row.querySelectorAll('p, button')].map((el) => {
+      if (el.tagName === 'BUTTON') return { name: el.getAttribute('aria-label') ?? el.textContent ?? '', box: el.getBoundingClientRect() };
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return { name: el.textContent ?? '', box: range.getBoundingClientRect() };
+    });
+    parts.forEach(({ name, box: a }, i) => {
+      if (a.left < edge.left - SLACK || a.right > edge.right + SLACK) throw new Error(`${state}: „${name}“ ragt aus der Zeile`);
+      for (const { name: other, box: b } of parts.slice(i + 1)) {
+        const wide = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const high = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (wide > SLACK && high > SLACK) throw new Error(`${state}: „${name}“ und „${other}“ liegen übereinander`);
+      }
+    });
+  }
+}
+
 /** The section without a node, with a node without a domain, and with the page on its node. */
 export function checkSectionWords(signal: AbortSignal): Promise<void> {
-  return drawnInGreek(signal, async ({ draw }) => {
+  return drawnInGreek(signal, async ({ host, draw }) => {
     noFixedWord('ohne Knoten', draw(await section({ knotenStand: { kind: 'none' } })), FIXED);
     noFixedWord('Knoten ohne Adresse', draw(await section({ knotenStand: { kind: 'no-domain', name: NODE } })), FIXED);
     noFixedWord('Knoten online', draw(await section({ knotenStand: page(true) })), FIXED);
@@ -68,6 +102,15 @@ export function checkSectionWords(signal: AbortSignal): Promise<void> {
       dialog(state);
     }
     noFixedWord('Knoten offline, nichts an', draw(await section({ knotenStand: page(false), bausteine: {} })), FIXED);
+    // 7108: every block on, so each row carries all its controls.
+    const all = Object.fromEntries(['kopf', 'app', 'willkommen', 'links', 'angebot', 'beitreten', 'kontakt', 'news', 'termine', 'dateien']
+      .map((id) => [id, { enabled: true, payload: { ...ITEMS, ...TEXT, email: 'post@example.org' } }]));
+    const own = host.style.width;
+    for (const width of PHONES) {
+      host.style.width = `${width}px`;
+      rowsApart(`Zeilen bei ${width} px`, draw(await section({ knotenStand: page(true), bausteine: all })));
+    }
+    host.style.width = own;
   });
 }
 
