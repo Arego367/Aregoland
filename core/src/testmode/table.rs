@@ -564,7 +564,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5365l: the chat camera — Plus › Kamera: camera opens video-only, the frame is a photo at most PHOTO_MAX_EDGE, sent to a partner (drawn to 64 px), confirmed.
     row("media.chat-camera", "media", &["camera", "partner"], &["4.74"], &["open", "shot", "partner", "send", "receipt"], None),
     // 5438c (card 4 4.63, card 6 6.24, card 12 12.4): the chat's, house chat's and diary's voice recorders ask the microphone with the 48 kHz wish and record in this engine's type; a short recording hands back bytes of that type. Nothing stored or sent.
-    row("media.voice-recorders", "media", &["microphone"], &["4.63", "6.24", "12.4"], &["type", "record", "words"], None),
+    row("media.voice-recorders", "media", &["microphone"], &["4.63", "6.24", "11.9", "12.4"], &["type", "record", "length", "words"], None),
     // 4949k: Einstellungen › Kreis as read on this device (11.8, 11.9) — the keep rule as its two switches, Empfangen, Teilen, the Kreis Vorrang, „An diesem Tag", „Ausgeblendet", the group words; nothing is set.
     row("media.kreis-settings", "media", &[], &["11.8", "11.9"], &["keep", "receive", "sharing", "transfer", "on-this-day", "hidden", "words"], None),
     // 4006 (card 11 11.20): the group attachments' head, sender binding and

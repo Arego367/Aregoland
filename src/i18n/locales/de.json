@@ -11598,6 +11598,7 @@
           "steps": {
             "type": "Aufnahmeformat dieses Geräts",
             "record": "Mikrofon öffnen und kurz aufnehmen",
+            "length": "Aufnahme zeigt ihre wirkliche Länge",
             "words": "Texte der Aufnahme"
           }
         }

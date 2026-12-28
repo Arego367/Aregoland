@@ -1,5 +1,6 @@
 import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
+import { recordedFile } from "@/app/lib/mp4-length";
 import { TEST_APP, TEST_HANGUP_EVENT } from "@/app/lib/test-app";
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { identityIdOfChat, shownPlaceOf } from '@/app/lib/identities/identity-place';
@@ -2575,6 +2576,7 @@ export default function ChatScreen({
 
       const recorder = new MediaRecorder(stream, { mimeType });
       mediaRecorderRef.current = recorder;
+      const fileOf = recordedFile(recorder);
 
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) recordingChunksRef.current.push(e.data);
@@ -2585,7 +2587,7 @@ export default function ChatScreen({
         recordingStreamRef.current?.getTracks().forEach((t) => t.stop());
         recordingStreamRef.current = null;
 
-        const blob = new Blob(recordingChunksRef.current, { type: mimeType });
+        const blob = await fileOf(recordingChunksRef.current, mimeType);
         if (blob.size < 1000) return; // zu kurz, verwerfen
 
         // Base64 konvertieren

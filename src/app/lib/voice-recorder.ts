@@ -9,6 +9,7 @@
  * WebView), so the caller can say so plainly instead of nothing happening.
  */
 import { logDiag } from "@/app/lib/diagnostics";
+import { recordedFile } from "@/app/lib/mp4-length";
 
 /** Below this a recording is a slip of the finger, not a message (the chat's bound). */
 export const VOICE_MIN_BYTES = 1000;
@@ -67,6 +68,7 @@ export async function openVoiceRecorder(minBytes: number = VOICE_MIN_BYTES): Pro
     release();
     return null;
   }
+  const fileOf = recordedFile(recorder);
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
     if (e.data.size > 0) chunks.push(e.data);
@@ -83,7 +85,7 @@ export async function openVoiceRecorder(minBytes: number = VOICE_MIN_BYTES): Pro
         });
       }
       release();
-      const blob = new Blob(chunks, { type: mime.split(";")[0] });
+      const blob = await fileOf(chunks, mime.split(";")[0]);
       chunks.length = 0;
       return blob.size < minBytes ? null : blob;
     },

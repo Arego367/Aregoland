@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { canvasBlob } from "@/app/lib/canvas-blob";
 import { logDiag } from "@/app/lib/diagnostics";
+import { recordedFile } from "@/app/lib/mp4-length";
 import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame, hasVideoInput, type CameraMode } from "@/app/lib/camera-capture";
 
 /** `true` while the device names at least one camera; only asked where `enabled`. */
@@ -57,6 +58,8 @@ export function useCameraCapture(onTaken: (file: File) => void): CameraCapture {
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  /** Makes the file of the running recording. */
+  const fileOfRef = useRef<ReturnType<typeof recordedFile> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const openingRef = useRef(false);
   const onTakenRef = useRef(onTaken);
@@ -125,12 +128,13 @@ export function useCameraCapture(onTaken: (file: File) => void): CameraCapture {
       // and only then the camera and microphone go.
       const chunks = chunksRef.current;
       chunksRef.current = [];
+      const fileOf = fileOfRef.current ?? recordedFile(running);
       const mime = baseMime(running.mimeType || cameraRecorderMime());
       streamRef.current = null;
-      running.onstop = () => {
+      running.onstop = async () => {
         s.getTracks().forEach((track) => track.stop());
         logDiag("sensors", "camera off (moment)");
-        const blob = new Blob(chunks, { type: mime });
+        const blob = await fileOf(chunks, mime);
         const ext = mime === "video/mp4" ? "mp4" : "webm";
         if (blob.size > 0) onTakenRef.current(new File([blob], `video_${Date.now()}.${ext}`, { type: mime }));
       };
@@ -150,6 +154,7 @@ export function useCameraCapture(onTaken: (file: File) => void): CameraCapture {
     } catch {
       try { rec = new MediaRecorder(s); } catch { return; }
     }
+    fileOfRef.current = recordedFile(rec);
     const chunks: Blob[] = [];
     chunksRef.current = chunks;
     rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };

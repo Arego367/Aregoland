@@ -39,3 +39,25 @@ export async function withMp4Length(file: Blob, seconds: number): Promise<Blob> 
   else view.setUint32(length[0] + 4, real);
   return new Blob([bytes, file.slice(bytes.length)], { type: file.type });
 }
+
+/**
+ * Times `recorder` — call it once it is built, before `start()`. What comes
+ * back makes the file of its chunks after the stop, with the measured length
+ * in the header of an MP4. A header that cannot be read costs the length,
+ * never the recording.
+ */
+export function recordedFile(recorder: MediaRecorder): (chunks: Blob[], type: string) => Promise<Blob> {
+  let startedAt = 0;
+  let endedAt = 0;
+  recorder.addEventListener('start', () => { startedAt = performance.now(); });
+  recorder.addEventListener('stop', () => { endedAt = performance.now(); });
+  return async (chunks, type) => {
+    const file = new Blob(chunks, { type });
+    if (!startedAt || !endedAt || !type.includes('mp4')) return file;
+    try {
+      return await withMp4Length(file, (endedAt - startedAt) / 1000);
+    } catch {
+      return file;
+    }
+  };
+}

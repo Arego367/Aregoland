@@ -1,6 +1,7 @@
 import { appLocale, formatClock } from "@/app/lib/clock-format";
 import CustomEmojiDeleteDialog from "@/app/components/CustomEmojiDeleteDialog";
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
+import { recordedFile } from "@/app/lib/mp4-length";
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { findIdentityContact, IDENTITY_CONTACTS_CHANGED_EVENT, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
@@ -8474,6 +8475,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const recStream = stream;
       const recMime = voiceRecorderMime();
       const mr = new MediaRecorder(recStream, { mimeType: recMime });
+      const fileOf = recordedFile(mr);
       audioChunksRef.current = [];
       let discarded = false;
       discardRecordingRef.current = () => {
@@ -8485,11 +8487,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setIsRecording(false);
       };
       mr.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
-      mr.onstop = () => {
+      mr.onstop = async () => {
         recStream.getTracks().forEach(t => t.stop());
         if (discardRecordingRef.current && mediaRecorderRef.current === mr) discardRecordingRef.current = null;
         if (discarded) return;
-        const blob = new Blob(audioChunksRef.current, { type: recMime });
+        const blob = await fileOf(audioChunksRef.current, recMime);
         const reader = new FileReader();
         reader.onload = () => {
           if (!openChannel || !identity) return;

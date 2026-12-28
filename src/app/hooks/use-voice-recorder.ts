@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logDiag } from "@/app/lib/diagnostics";
+import { recordedFile } from "@/app/lib/mp4-length";
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 
 /**
@@ -47,6 +48,8 @@ export function useVoiceRecorder(): VoiceRecorder {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  /** Makes the file of the running recording. */
+  const fileOfRef = useRef<ReturnType<typeof recordedFile> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mimeRef = useRef<string>("audio/webm");
   /** A start is under way (the microphone prompt may take seconds). */
@@ -85,6 +88,7 @@ export function useVoiceRecorder(): VoiceRecorder {
       mimeRef.current = mimeType;
       const recorder = new MediaRecorder(stream, { mimeType });
       recorderRef.current = recorder;
+      fileOfRef.current = recordedFile(recorder);
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -119,10 +123,11 @@ export function useVoiceRecorder(): VoiceRecorder {
     }
     const mimeType = mimeRef.current;
     const result = await new Promise<VoiceStopResult>((resolve) => {
-      recorder.onstop = () => {
+      recorder.onstop = async () => {
         stopStream();
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const chunks = chunksRef.current;
         chunksRef.current = [];
+        const blob = await (fileOfRef.current ?? recordedFile(recorder))(chunks, mimeType);
         if (blob.size < MIN_BLOB_BYTES) { resolve({ dataUrl: null, reason: "short" }); return; }
         try {
           const reader = new FileReader();

@@ -222,6 +222,7 @@ import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame
 import { PHOTO_MAX_EDGE } from '@/app/lib/moments';
 import { stripMediaMetadata } from '@/app/lib/media-metadata';
 import { resolveMediaDuration } from '@/app/lib/media-duration';
+import { recordedFile } from '@/app/lib/mp4-length';
 import { TEST_OPUS_PLACE, TEST_OPUS_SOUND, testOpusWithPlace, testWavDataUrl } from '@/app/lib/testmode/audio-samples';
 import { LANGUAGES } from '@/app/lib/languages';
 import { computeStoragePressure, loadStorageLimit, measureKeyStore } from '@/app/lib/storage-limit';
@@ -1687,21 +1688,24 @@ const chatCamera = scenarioOf({
  * `new MediaRecorder(stream, { mimeType: voiceRecorderMime() })`, `start()`
  * without a slice. `type` — this engine records the type they ask for (Linux
  * WebKitGTK offers only MP4; the house chat asked WebM there until 5438);
- * `record` — 1.5 s that way hand back bytes of that type (WebKitGTK gave 0
+ * `record` — 3.5 s that way hand back bytes of that type (WebKitGTK gave 0
  * bytes from a microphone without a sample rate before the wish). The test
  * benches' microphones are silent, so only bytes at all are asked, not the
- * 1000-byte bound. Nothing is stored or sent; the microphone is let go.
+ * 1000-byte bound. `length` — the file (`recordedFile`) shows the length that
+ * was recorded; the Linux app's header named its first second or two (7130).
+ * Nothing is stored or sent; the microphone is let go.
  */
+const VOICE_CHECK_MS = 3_500;
 const voiceRecorders = scenarioOf({
   id: 'media.voice-recorders',
-  timeoutMs: 20_000,
+  timeoutMs: 30_000,
   async run(ctx) {
     const mime = voiceRecorderMime();
     await ctx.step('type', async () => {
       if (typeof MediaRecorder === 'undefined') throw new Error('this WebView has no MediaRecorder');
       if (!MediaRecorder.isTypeSupported(mime)) throw new Error(`this engine does not record ${mime}, the type the recorders ask for`);
     });
-    await ctx.step('record', async () => {
+    const file = await ctx.step('record', async () => {
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
@@ -1710,20 +1714,42 @@ const voiceRecorders = scenarioOf({
       }
       try {
         const recorder = new MediaRecorder(stream, { mimeType: mime });
+        const fileOf = recordedFile(recorder);
         const chunks: Blob[] = [];
         recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
         const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
         recorder.start();
-        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        await new Promise((resolve) => setTimeout(resolve, VOICE_CHECK_MS));
         recorder.stop();
         await stopped;
-        const blob = new Blob(chunks, { type: mime });
+        const blob = await fileOf(chunks, mime);
         const rate = stream.getAudioTracks()[0]?.getSettings().sampleRate ?? 0;
-        if (blob.size === 0) throw new Error(`1.5 s of recording in ${mime} handed back no bytes at all (microphone rate ${rate})`);
+        if (blob.size === 0) throw new Error(`${VOICE_CHECK_MS / 1000} s of recording in ${mime} handed back no bytes at all (microphone rate ${rate})`);
         const took = (recorder.mimeType || mime).split(';')[0];
         if (took !== mime.split(';')[0]) throw new Error(`the recorder took ${took}, asked was ${mime}`);
+        return blob;
       } finally {
         stream.getTracks().forEach((track) => track.stop());
+      }
+    });
+    await ctx.step('length', async () => {
+      const url = URL.createObjectURL(file);
+      const el = new Audio();
+      el.preload = 'metadata';
+      try {
+        const seconds = await new Promise<number>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('the audio element read no length within 8 s')), 8_000);
+          el.onloadedmetadata = () => { clearTimeout(timer); void resolveMediaDuration(el).then(resolve); };
+          el.onerror = () => { clearTimeout(timer); reject(new Error(`this device cannot read its own recording (media error ${el.error?.code ?? '?'})`)); };
+          el.src = url;
+        });
+        const spoken = VOICE_CHECK_MS / 1000;
+        if (!(seconds > spoken - 1 && seconds < spoken + 1.5)) throw new Error(`a voice message of ${spoken} s shows ${seconds} s`);
+      } finally {
+        el.onloadedmetadata = null;
+        el.onerror = null;
+        el.removeAttribute('src');
+        URL.revokeObjectURL(url);
       }
     });
     await ctx.step('words', async () => {
