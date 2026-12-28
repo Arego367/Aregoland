@@ -375,6 +375,13 @@ JSON
 JSON
   fi
 
+  # 7185: brotli copies of the hashed pieces, served by nginx as they lie. Here:
+  # after the archives above (the native apps carry none), before SHA256SUMS.
+  # Level 11 for live, built once a night; dev is built with every landing.
+  local brotli_level=9
+  [[ "$suffix" == "app" ]] && brotli_level=11
+  node "$SCRIPT_DIR/scripts/pack-brotli.mjs" "$out_dir" "$brotli_level"
+
   # 2650bz — the Nest installer (aregoland.eu/nest/) belongs to the live bundle,
   # inside the signed list: the new delivery path ships only what the list
   # names, and the main site is served from that bundle.

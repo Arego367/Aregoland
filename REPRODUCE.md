@@ -29,6 +29,10 @@ unsigned `SHA256SUMS` of its own. Compared line by line, it differs from ours on
 `version.json` (it carries the build time) and under `bundles/` (app only). Unlike `hash`,
 the per-file values do not depend on file modes or on which gzip you have.
 
+The `.br` files under `assets/` are brotli copies of the pieces beside them, for browsers that
+take brotli. `restart-frontend.sh` makes them after `hash` is formed (`scripts/pack-brotli.mjs`,
+Node's own zlib), so they are in the list but not part of `hash`.
+
 ## Tools
 
 | Tool | Version | Where it is pinned |
