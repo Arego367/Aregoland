@@ -26,6 +26,7 @@ import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow, setPartnerPick } from '@/app/lib/testmode/peer';
+import { earlyUpkeep } from '@/app/lib/testmode/upkeep-early';
 import { heldForAwayPartner } from '@/app/lib/testmode/partner-away';
 import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { holdsReload, houseCallHeld, noteReload, partnerCallRuns, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
@@ -383,7 +384,10 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     const off = putOffNow(now);
     const redAgain = catalog.filter((s) => !list.includes(s) && (s.everyMs ?? 0) >= 24 * 60 * 60_000 && lastRun(s.id)?.red === true
       && owed(s.id, lastRun(s.id), now) && s.needs.every((n) => caps.has(n)) && !off.includes(s.id));
-    const due = [...turning, ...redAgain].filter((s) => lifted.has(s.id) || owed(s.id, lastRun(s.id), now));
+    // 6527j: a role set up anew lacks its place in the Testhaus or its guardian — that upkeep does not wait for its day.
+    const early = await earlyUpkeep(role, lastRun, now);
+    const earlyRun = catalog.filter((s) => s.id === early && !turning.includes(s) && s.needs.every((n) => caps.has(n)) && !off.includes(s.id));
+    const due = [...turning, ...redAgain, ...earlyRun].filter((s) => s.id === early || lifted.has(s.id) || owed(s.id, lastRun(s.id), now));
     // Upkeep first: a fresh device needs its contacts and its house before the rest means anything.
     const waiting = [...due.filter((s) => s.id in UPKEEP), ...due.filter((s) => !(s.id in UPKEEP))];
     const acts = shuffledActs(list, actDone);
