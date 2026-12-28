@@ -142,6 +142,15 @@
 # stand-in for the cure none in 14; it was needed three times there. Upstream (2.54, main)
 # waits for the main thread instead, with the lock still held: the same standstill.
 #
+# `window-view` (6842): whoever shared ONE window did not see it in their own big view; the
+# others did. Two causes, both measured 28.12 with the app's own library, a real
+# getDisplayMedia and GNOME's mutter 46.2. One: a window that stands still sends one picture
+# only, and the app's view comes after it: empty until the window changes. Now PipeWire's
+# source sends the last picture again twice a second (`keepalive-time`). Two: a window comes
+# as BGRA with everything around it transparent (a whole screen as BGRx), so the page's own
+# colour stood there; the encoder drops the transparency, the others saw black. Now a shared
+# picture goes on under the format without it. Both tried with a preloaded stand-in.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -158,7 +167,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast live-no-wait one-clock whole-recording main-dispose window-view'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -974,6 +983,71 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-dispose.log"
  
 PATCH
 log "patched (main-dispose)"
+
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-window.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-window.log"; fail "our window-view patch does not apply"; }
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerCapturer.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerCapturer.cpp
+@@ -159,6 +159,10 @@
+         auto path = AtomString::number(m_pipewireDevice->objectId());
+         // FIXME: The path property is deprecated in favor of target-object but the portal doesn't expose this object.
+         g_object_set(m_src.get(), "path", path.string().ascii().data(), "fd", m_pipewireDevice->fd(), nullptr);
++        // Aregoland 6842: a window that stands still sends one picture only, and a view that
++        // comes after it stayed empty. The last picture is sent again twice a second.
++        if (gstObjectHasProperty(GST_OBJECT_CAST(m_src.get()), "keepalive-time"_s))
++            g_object_set(m_src.get(), "keepalive-time", 500, nullptr);
+     } else {
+         ASSERT(m_device);
+         ASSERT(gst_device_has_classes(m_device->device(), GST_ELEMENT_FACTORY_KLASS_SRC));
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCapturer.cpp
+@@ -55,8 +55,45 @@
+     initializeVideoCapturerDebugCategory();
+ }
+ 
++// Aregoland 6842: a desktop hands on a single window with everything around it transparent.
++// The own view was see-through there, while the encoder drops the transparency. A shared
++// screen is never see-through: the same picture under the name of the format without it.
++static GRefPtr<GstSample> withoutTransparency(GRefPtr<GstSample>&& sample)
++{
++    auto* caps = gst_sample_get_caps(sample.get());
++    GstVideoInfo info;
++    if (!caps || !gst_video_info_from_caps(&info, caps))
++        return WTF::move(sample);
++
++    const char* opaqueFormat = nullptr;
++    switch (GST_VIDEO_INFO_FORMAT(&info)) {
++    case GST_VIDEO_FORMAT_BGRA:
++        opaqueFormat = "BGRx";
++        break;
++    case GST_VIDEO_FORMAT_RGBA:
++        opaqueFormat = "RGBx";
++        break;
++    case GST_VIDEO_FORMAT_ARGB:
++        opaqueFormat = "xRGB";
++        break;
++    case GST_VIDEO_FORMAT_ABGR:
++        opaqueFormat = "xBGR";
++        break;
++    default:
++        return WTF::move(sample);
++    }
++
++    GST_TRACE("AREGOLAND-WINDOW-VIEW: transparency dropped, now %s", opaqueFormat);
++    auto opaqueCaps = adoptGRef(gst_caps_copy(caps));
++    gst_caps_set_simple(opaqueCaps.get(), "format", G_TYPE_STRING, opaqueFormat, nullptr);
++    return adoptGRef(gst_sample_new(gst_sample_get_buffer(sample.get()), opaqueCaps.get(), gst_sample_get_segment(sample.get()), nullptr));
++}
++
+ void GStreamerVideoCapturer::handleSample(GRefPtr<GstSample>&& sample)
+ {
++    if (isCapturingDisplay())
++        sample = withoutTransparency(WTF::move(sample));
++
+     VideoFrameTimeMetadata metadata;
+     metadata.captureTime = MonotonicTime::now().secondsSinceEpoch();
+ 
+PATCH
+log "patched (window-view)"
 
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
