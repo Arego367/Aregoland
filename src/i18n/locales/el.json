@@ -788,6 +788,7 @@
       "copy": "Αντιγραφή",
       "edit": "Επεξεργασία",
       "deleteForMe": "Διαγραφή για μένα",
+      "deleteForEveryone": "Διαγραφή για όλους",
       "deleteForBoth": "Διαγραφή και για τους δύο"
     },
     "delivery": {

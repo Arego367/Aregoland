@@ -36,7 +36,7 @@ pub const FRAMES_TAG: &str = "nest:frames";
 pub const FRAME_TAGS: [&str; 6] = ["file", "file:group", "moment_start", "moment_chunk", "attachment_start", "attachment_chunk"];
 
 /// 4220ba: the send tags a sender hands to a Nest and a device takes back.
-pub const INGEST_TAGS: [&str; 50] = [
+pub const INGEST_TAGS: [&str; 52] = [
     "untagged:message", "untagged:group-message", "group_event",
     "calendar_invite", "calendar_invite_cancel", "calendar_rsvp", "calendar_proposal", "calendar_proposal_response", "event_alternative_proposal",
     "task_invite", "task_invite_revoke", "task_list_invite", "task_list_invite_revoke", "task_status_update", "task_list_item_status",
@@ -45,6 +45,7 @@ pub const INGEST_TAGS: [&str; 50] = [
     "pinboard_post", "bring_list_post", "food_offer_post", "meal_suggestion_post", "poll_post", "timetable_plan", "cost_item", "budget_item",
     "group_areas", // 4348d
     "msg_edit", "msg_delete", "chat_clear", // 4349
+    "group_msg_edit", "group_msg_delete", // 7140
     "history_restore_request", "history_restore_chunk", // 4349b
     "calendar_resync_offer", // 4349c
     "booking_relay", "absence_relay", // 4350a

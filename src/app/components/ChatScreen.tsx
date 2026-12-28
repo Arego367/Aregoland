@@ -3475,11 +3475,12 @@ export default function ChatScreen({
                   separatorBefore: true,
                   onClick: () => handleDeleteMessage(msg.id),
                 },
-                ...(membershipEnded
+                // 7140: only my own message — nobody's device takes out what another person wrote.
+                ...(membershipEnded || msg.sender !== 'me'
                   ? []
                   : [{
                       id: 'delete-both',
-                      label: t('chat.actions.deleteForBoth'),
+                      label: t(isGroup ? 'chat.actions.deleteForEveryone' : 'chat.actions.deleteForBoth'),
                       icon: Trash2,
                       danger: true,
                       onClick: () => handleDeleteForBoth(msg.id),

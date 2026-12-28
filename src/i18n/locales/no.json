@@ -787,6 +787,7 @@
       "copy": "Kopier",
       "edit": "Rediger",
       "deleteForMe": "Slett for meg",
+      "deleteForEveryone": "Slett for alle",
       "deleteForBoth": "Slett for begge"
     },
     "delivery": {

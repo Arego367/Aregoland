@@ -137,7 +137,7 @@ import { hasFskFor, isScreenFskBlocked, FSK_UPDATED_EVENT } from "@/app/lib/fsk-
 import { isTileReachable, isTileShown, subscribeTileGate } from "@/app/lib/tile-gate";
 import { OPEN_COOKING_EVENT, OPEN_FOOD_OFFER_EVENT, SHARE_RECIPE_EVENT, type CircleEventPreset, type OpenCookingDetail, type OpenFoodOfferDetail, type ShareRecipeDetail } from "@/app/lib/cooking-nav";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
-import { fanOutText, fanOutFile, fanOutChatSignal, deleteMessageForBoth } from "@/app/lib/message-fanout";
+import { fanOutText, fanOutFile, fanOutChatSignal, correctGroupMessage, deleteGroupMessage, deleteMessageForBoth } from "@/app/lib/message-fanout";
 import {
   loadContacts, saveContact, blockContact, wirePersonQueues,
 } from "@/app/auth/contacts";
@@ -4183,8 +4183,19 @@ export default function App() {
     return { roomId, me, peerId, waker: waker(me) };
   }, []);
 
+  /** 7140: the same for an open group — who I am there, and the members a message of mine goes to. */
+  const groupSignalSides = useCallback(() => {
+    const groupId = activeChatDataRef.current?.isGroup ? activeChatDataRef.current.roomId : null;
+    if (!groupId || !isGroupId(groupId)) return null;
+    const me = kreisIdentity(groupId);
+    if (!me || groupMembershipEnded(groupId, me.deviceId)) return null;
+    return { groupId, me, members: buildGroupContentRecipients(me.deviceId, loadGroupMembers(groupId)).map((r) => r.deviceId), waker: waker(me) };
+  }, []);
+
   /** Sendet ein Edit-Signal an den Peer */
   const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {
+    const group = groupSignalSides();
+    if (group) return correctGroupMessage(manager, group.me.deviceId, group.groupId, group.members, msgId, newText, group.waker);
     const sides = chatSignalSides();
     if (!sides) return false;
     const { me, peerId } = sides;
@@ -4214,14 +4225,16 @@ export default function App() {
     // markiert die Nachricht drüben als bearbeitet — so wie hier auch.
     const out = await fanOutChatSignal(manager, me.deviceId, peerId, { kind: 'message-edit', msgId, text: newText }, sides.waker);
     return out.delivered;
-  }, [manager, chatSignalSides]);
+  }, [manager, chatSignalSides, groupSignalSides]);
 
   /** Sendet ein Delete-Signal an den Peer */
   const sendP2PDelete = useCallback(async (msgId: string): Promise<boolean> => {
+    const group = groupSignalSides();
+    if (group) return deleteGroupMessage(manager, group.me.deviceId, group.groupId, group.members, msgId, group.waker);
     const sides = chatSignalSides();
     if (!sides) return false;
     return deleteMessageForBoth(manager, sides.me.deviceId, sides.peerId, msgId, sides.waker);
-  }, [manager, chatSignalSides]);
+  }, [manager, chatSignalSides, groupSignalSides]);
 
   /**
    * „Für beide löschen"-Signal an Peer.

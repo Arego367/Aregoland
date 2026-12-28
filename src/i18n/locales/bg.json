@@ -787,6 +787,7 @@
       "copy": "Копиране",
       "edit": "Редактиране",
       "deleteForMe": "Изтриване за мен",
+      "deleteForEveryone": "Изтриване за всички",
       "deleteForBoth": "Изтриване за двамата"
     },
     "delivery": {

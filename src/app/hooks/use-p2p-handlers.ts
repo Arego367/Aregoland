@@ -180,7 +180,8 @@ import {
   restoreAskReceipts, restoreGrantReceipts, type PendingRestoreAsk, type PendingRestoreGrant,
   addCalendarResyncPending, calendarResyncReceipts, clearCalendarResyncPending, loadCalendarResyncPending, type PendingCalendarResync,
 } from "@/app/lib/chat-signals";
-import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit, restoreAskerRoom } from "@/app/lib/chat-signals-receive";
+import { sendMessageDelete, sendMessageEdit } from "@/app/lib/message-fanout";
+import { applyIncomingChatClear, applyIncomingDelete, applyIncomingEdit, applyIncomingGroupDelete, applyIncomingGroupEdit, restoreAskerRoom } from "@/app/lib/chat-signals-receive";
 import { handleIncomingWelcome, type MlsWelcomeInner } from "@/app/lib/mls/welcome";
 import { loadWelcomePending, addWelcomePending, removeWelcomePending, WELCOME_ADOPTED_EVENT } from "@/app/lib/mls/welcome-pending";
 import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
@@ -1639,7 +1640,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         items: loadEditPending(roomId),
         send: (item, ob, marks) => resendFromQueue(
           { kind: 'message-edit', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
-          (raum) => manager.sendEdit(raum, { msgId: item.msgId, text: item.text, ...(ob ? { _ob: ob } : {}) }),
+          (raum) => sendMessageEdit(manager, raum, item, ob ? { _ob: ob } : {}),
         ),
         clearOnSendOk: (item) => removeEditPending(roomId, item.msgId),
       });
@@ -1651,7 +1652,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         items: loadDeletePending(roomId),
         send: (item, ob, marks) => resendFromQueue(
           { kind: 'message-delete', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
-          (raum) => manager.sendDelete(raum, { msgId: item.msgId, ...(ob ? { _ob: ob } : {}) }),
+          (raum) => sendMessageDelete(manager, raum, item, ob ? { _ob: ob } : {}),
         ),
         clearOnSendOk: (item) => removeDeletePending(roomId, item.msgId),
       });
@@ -4630,7 +4631,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         return receiptFromHistory(groupRoomId, alreadyInGroup.id); // 1844/2013: die Kennung liegt hier
       }
       // 7137: deleted on an own device — see the 1:1 receive.
-      const deleted = msg.senderMsgId ? receiptFromDeletion(groupRoomId, msgId) : null;
+      const deleted = msg.senderMsgId ? receiptFromDeletion(groupRoomId, msgId, msg.senderDeviceId) : null;
       if (deleted) return deleted;
       // 3495: written by me on another of my devices (an app from before
       // `buildGroupContentRecipients` still sends there when my member entry is
@@ -5909,8 +5910,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // (`pkt_ack` on `_ob`) hangs on it (1844).
 
     // Edit-Signal vom Peer empfangen → Nachricht in History + ChatScreen aktualisieren
-    manager.onMessageEdit((transportRoomId, msgId, newText) => {
-      const out = applyIncomingEdit(transportRoomId, msgId, newText);
+    manager.onMessageEdit((transportRoomId, msgId, newText, groupId) => {
+      const out = groupId ? applyIncomingGroupEdit(transportRoomId, groupId, msgId, newText) : applyIncomingEdit(transportRoomId, msgId, newText);
       if (out.changed && activeChatDataRef.current?.roomId === out.roomId && activeChatEditRef.current) {
         activeChatEditRef.current(msgId, newText);
       }
@@ -5918,8 +5919,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     });
 
     // Delete-Signal vom Peer empfangen → Nachricht aus History + ChatScreen entfernen
-    manager.onMessageDelete((transportRoomId, msgId) => {
-      const out = applyIncomingDelete(transportRoomId, msgId);
+    manager.onMessageDelete((transportRoomId, msgId, groupId) => {
+      const out = groupId ? applyIncomingGroupDelete(transportRoomId, groupId, msgId) : applyIncomingDelete(transportRoomId, msgId);
       if (out.changed && activeChatDataRef.current?.roomId === out.roomId && activeChatDeleteRef.current) {
         activeChatDeleteRef.current(msgId);
       }

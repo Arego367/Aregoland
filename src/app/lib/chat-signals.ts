@@ -21,6 +21,12 @@
  * (`chatSignalAckCapable`) only its receipt (`_ob` → `pkt_ack`) clears the
  * entry; towards an older one the send success clears it, as before.
  *
+ * 7140: the correction and the deletion of a message in a GROUP lie in the same
+ * two queues, one entry per member, with the group's id. They go out under tags of
+ * their own (`group_msg_edit`, `group_msg_delete`): an app from before 7140 knows
+ * them not and so gives no receipt — the entry waits until that app is updated,
+ * instead of being called filed by one that looked for it in the 1:1 chat.
+ *
  * The marks (`_receipt`: receipt id, counter, deadline) and their rules are
  * the circle queues' (`circle-receipts.ts`, card 11 in the core) — the same
  * queue, a different family.
@@ -45,11 +51,15 @@ export interface PendingEditItem {
   msgId: string;
   /** The last corrected text (never an intermediate one). */
   text: string;
+  /** 7140: the group the message stands in; missing for a 1:1 chat. */
+  groupId?: string;
 }
 
 /** A deletion of one message waiting for its devices. */
 export interface PendingDeleteItem {
   msgId: string;
+  /** 7140: as in {@link PendingEditItem}. */
+  groupId?: string;
 }
 
 /** „Delete for both" of a whole chat, waiting — one per line. */
@@ -155,9 +165,9 @@ export function loadEditPending(roomId: string): WithReceipt<PendingEditItem>[] 
  * (its order clears on every device). `ack`: the receipt id the door minted
  * for this target. `false`: nothing stored (1409f).
  */
-export function addEditPending(roomId: string, msgId: string, text: string, ack: AckId = null): boolean {
+export function addEditPending(roomId: string, msgId: string, text: string, ack: AckId = null, groupId?: string): boolean {
   const rest = kept("edit", () => loadEditPending(roomId), msgId);
-  return writeEditPending(roomId, [...rest, stampReceipt({ msgId, text }, "message-edit", ack)]);
+  return writeEditPending(roomId, [...rest, stampReceipt({ msgId, text, ...(groupId ? { groupId } : {}) }, "message-edit", ack)]);
 }
 
 export function removeEditPending(roomId: string, msgId: string): void {
@@ -175,9 +185,9 @@ export function loadDeletePending(roomId: string): WithReceipt<PendingDeleteItem
 }
 
 /** Queue „delete for both" of one message. `false`: nothing stored. */
-export function addDeletePending(roomId: string, msgId: string, ack: AckId = null): boolean {
+export function addDeletePending(roomId: string, msgId: string, ack: AckId = null, groupId?: string): boolean {
   const rest = kept("delete", () => loadDeletePending(roomId), msgId);
-  return writeDeletePending(roomId, [...rest, stampReceipt({ msgId }, "message-delete", ack)]);
+  return writeDeletePending(roomId, [...rest, stampReceipt({ msgId, ...(groupId ? { groupId } : {}) }, "message-delete", ack)]);
 }
 
 export function removeDeletePending(roomId: string, msgId: string): void {

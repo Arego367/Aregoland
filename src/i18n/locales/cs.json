@@ -787,6 +787,7 @@
       "copy": "Kopírovat",
       "edit": "Upravit",
       "deleteForMe": "Smazat pro mě",
+      "deleteForEveryone": "Smazat pro všechny",
       "deleteForBoth": "Smazat pro oba"
     },
     "delivery": {

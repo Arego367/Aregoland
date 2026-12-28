@@ -1048,6 +1048,30 @@ const deletedStays = scenarioOf({
 });
 
 /**
+ * 7140 (card 4 4.89, 4.64): a message its author corrects or deletes in a group
+ * changes on a member's device, nobody else's does (group-signals-check.ts); the
+ * menu of the real chat screen offers „Für alle löschen" on my own message only.
+ */
+const groupSignals = scenarioOf({
+  id: 'chat.group-signals',
+  timeoutMs: 45_000,
+  async run(ctx) {
+    await whenCards();
+    const { groupSignalsRun } = await import('@/app/lib/testmode/group-signals-check');
+    const run = await groupSignalsRun(ctx.signal);
+    try {
+      await ctx.step('author', () => run.author());
+      await ctx.step('foreign', () => run.foreign());
+      await ctx.step('early', () => run.early());
+      await ctx.step('queue', () => run.queue());
+      await ctx.step('menu', () => run.menu());
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 5595d (card 0 0.1.111): a file on its way into a chat, as the receiving
  * device keeps it — its kind, the bar running and stopped after 20 s without a
  * piece, a piece never running back, a second head (another of the sender's
@@ -29010,6 +29034,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   incomingTransfer,
   signalQueues,
   deletedStays,
+  groupSignals,
   picture,
   pictures,
   momentVideoCellular,

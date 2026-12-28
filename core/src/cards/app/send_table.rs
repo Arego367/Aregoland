@@ -85,6 +85,8 @@ const KINDS: &[(&str, &[&str])] = &[
     ("sendGroupAreaConfig", &["group-area-switch"]),
     ("sendEdit", &["message-edit"]),
     ("sendDelete", &["message-delete"]),
+    ("sendGroupEdit", &["message-edit"]), // 7140
+    ("sendGroupDelete", &["message-delete"]),
     ("sendChatClear", &["chat-clear"]),
     ("sendHistoryRestoreRequest", &["history-restore-ask"]),
     ("sendHistoryRestoreChunk", &["history-restore-grant"]),
@@ -184,6 +186,7 @@ const AFTER: &[(&str, &str)] = &[("send", "ack"), ("sendMlsWelcome", "welcome"),
 const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendMealSuggestion", CONTENT, "meal_suggestion_post"),
     ("sendEdit", CONTENT, "msg_edit"),
+    ("sendGroupEdit", CONTENT, "group_msg_edit"), // 7140
     ("sendCalendarInvite", CONTENT, "calendar_invite"),
     ("sendCalendarRsvp", CONTENT, "calendar_rsvp"),
     ("sendCalendarProposal", CONTENT, "calendar_proposal"),
@@ -222,6 +225,7 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendRoomTaskUpsert", CONTENT, "room_task_upsert"),
     ("sendRoomTaskComment", CONTENT, "room_task_comment"),
     ("sendDelete", REVOKE, "msg_delete"),
+    ("sendGroupDelete", REVOKE, "group_msg_delete"), // 7140
     ("sendChatClear", REVOKE, "chat_clear"),
     ("sendCalendarInviteCancel", REVOKE, "calendar_invite_cancel"),
     ("sendMomentRevoke", REVOKE, "moment_revoke"),

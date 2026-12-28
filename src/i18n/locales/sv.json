@@ -787,6 +787,7 @@
       "copy": "Kopiera",
       "edit": "Redigera",
       "deleteForMe": "Ta bort för mig",
+      "deleteForEveryone": "Ta bort för alla",
       "deleteForBoth": "Ta bort för båda"
     },
     "delivery": {

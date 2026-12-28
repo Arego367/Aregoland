@@ -371,6 +371,12 @@ export const CHAT_SIGNAL_MALFORMED_WHY =
 /** 4349: a correction or deletion that names a message this side wrote itself. */
 export const CHAT_SIGNAL_NOT_THEIRS_WHY =
   "Die genannte Nachricht hat dieses Gerät selbst geschrieben, nicht der Absender. Die Gegenseite ändert oder löscht nur ihre eigenen Nachrichten; dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 7140: a change to a group message whose author is somebody else. */
+export const GROUP_SIGNAL_NOT_AUTHOR_WHY =
+  "Die genannte Nachricht hat in dieser Gruppe jemand anderes geschrieben. Jeder ändert oder löscht nur seine eigenen Nachrichten; dasselbe Paket noch einmal zu schicken ändert daran nichts.";
+/** 7140: a correction of a group message from before this device had the group, or in a group removed here. */
+export const GROUP_EDIT_NEVER_HERE_WHY =
+  "Die Nachricht stammt aus der Zeit, bevor dieses Gerät die Gruppe hatte, oder die Gruppe ist hier entfernt. Sie kommt nicht mehr an, also gibt es auch später nichts zu ändern.";
 /** 4349: the changed history could not be written (the store is full). */
 export const CHAT_SIGNAL_NOT_STORED_WHY =
   "Der geänderte Verlauf ließ sich hier nicht speichern (Speicher voll). Darum keine Quittung: das Signal soll wiederkommen, wenn wieder Platz ist.";

@@ -7,7 +7,7 @@
  * contact's signal reached, and nothing told the Nest or a device that came
  * later. A new device then showed the old text and the deleted message.
  *
- * THREE NOTES, all deletion notes of the mirror's pot `chat_message` (they
+ * FOUR NOTES, all deletion notes of the mirror's pot `chat_message` (they
  * travel, expire and reach the Nest like any other pot's):
  *
  * - the message's id — it goes wherever it lies, and the Nest drops its row.
@@ -17,6 +17,8 @@
  *   does not hold (yet). Bound to that conversation and to the OTHER side's
  *   messages: a contact knows the ids of my messages to it and must not delete
  *   them on a device by naming one where it is missing.
+ * - `from|<room>|<identity>|<author>|<id>` — the same in a GROUP (7140), bound to the
+ *   author too: a member must not take out another member's message by naming it.
  * - `clear|<room>|<identity>|<moment>|<deleted at>` — the whole chat was deleted
  *   for both: all messages up to that moment and all call lines up to the
  *   deletion (the contact names both, `ChatClearReach`), also what this device no longer held. The ids it
@@ -38,6 +40,7 @@ import { syncRemove, syncRemoveMany } from "@/app/lib/sync-engine";
 import { exportTombstones, tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { messagePreview } from "@/app/lib/message-preview";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
@@ -46,14 +49,15 @@ const HISTORY_EVENT = "aregoland-chat-history-changed";
 
 const CLEAR = "clear|";
 const THEIRS = "theirs|";
+const FROM = "from|";
 
 /** A note of a conversation, not a message's id. */
 export function isMarkId(id: string): boolean {
-  return id.startsWith(CLEAR) || id.startsWith(THEIRS);
+  return id.startsWith(CLEAR) || id.startsWith(THEIRS) || id.startsWith(FROM);
 }
 
-/** What the core's `sweep` takes: a mark in this device's own room. */
-interface Mark { room: string; upTo?: number; callsUpTo?: number; id?: string }
+/** What the core's `sweep` takes: a mark in this device's own room. `from`: only that author's message (looked up here, 7140). */
+interface Mark { room: string; upTo?: number; callsUpTo?: number; id?: string; from?: string }
 
 function readMark(note: string): Mark | null {
   const [kind, room, identity, ...rest] = note.split("|");
@@ -61,6 +65,7 @@ function readMark(note: string): Mark | null {
   if (!room || !last) return null;
   const here = localRoomOfMirror(room, identity || undefined);
   if (kind === "theirs") return { room: here, id: last };
+  if (kind === "from") return rest[0] && rest.length > 1 ? { room: here, from: rest[0], id: rest.slice(1).join("|") } : null;
   const [upTo, callsUpTo] = [Number(rest[0]), Number(rest[1])];
   return kind === "clear" && Number.isFinite(upTo) && Number.isFinite(callsUpTo) ? { room: here, upTo, callsUpTo } : null;
 }
@@ -89,10 +94,15 @@ export function isRemovedByNote(id: string): boolean {
  * Was this one message deleted here or on another own device? For a message or
  * a correction that arrives again: it is turned away as filed, so its sender
  * stops. A cleared chat does not count — a message still on its way when the
- * chat was cleared was never seen.
+ * chat was cleared was never seen. `author`: who wrote it, asked in a group.
  */
-export function wasMessageDeleted(roomId: string, id: string): boolean {
-  return isRemovedByNote(id) || marksHere().some((m) => m.id === id && m.room === roomId);
+export function wasMessageDeleted(roomId: string, id: string, author?: string): boolean {
+  return isRemovedByNote(id) || marksHere().some((m) => m.id === id && m.room === roomId && (!m.from || writtenBy(author, m.from)));
+}
+
+/** 7140: did this person write it — from this device or another proven one of the same account? */
+export function writtenBy(senderDeviceId: string | undefined, author: string): boolean {
+  return !!senderDeviceId && (senderDeviceId === author || isSenderAccountProven(senderDeviceId, author));
 }
 
 setDeletedMessageCheck(wasMessageDeleted);
@@ -111,7 +121,7 @@ const isCall = (m: Pick<StoredMessage, "type">) => m.type === "call";
 /** May a mirrored message not come (back) into this conversation? */
 export function isRemovedFromChat(roomId: string, m: StoredMessage): boolean {
   if (isMarkId(m.id) || isRemovedByNote(m.id)) return true;
-  return marksHere().some((k) => k.room === roomId && (k.upTo !== undefined ? momentOf(m) <= (isCall(m) ? k.callsUpTo ?? k.upTo : k.upTo) : k.id === m.id && m.sender !== "me"));
+  return marksHere().some((k) => k.room === roomId && (k.upTo !== undefined ? momentOf(m) <= (isCall(m) ? k.callsUpTo ?? k.upTo : k.upTo) : k.id === m.id && m.sender !== "me" && (!k.from || writtenBy(m.senderDeviceId, k.from))));
 }
 
 // ── Which conversation holds an id ───────────────────────────────────────────
@@ -137,10 +147,16 @@ function roomsHolding(id: string): Set<string> {
 interface Swept { room: string; ids: string[]; last: boolean }
 
 function sweep(what: { room?: string; ids?: string[]; marks?: Mark[] }): Swept[] {
-  const swept = peopleAct<Swept[]>("history", { op: "sweep", ...(what.room ? { room: what.room } : {}), ids: what.ids ?? [], marks: what.marks ?? [] });
+  const swept = peopleAct<Swept[]>("history", { op: "sweep", ...(what.room ? { room: what.room } : {}), ids: what.ids ?? [], marks: (what.marks ?? []).filter((m) => !m.from) });
   for (const s of swept) {
     for (const id of s.ids) index?.rooms.get(id)?.delete(s.room);
     if (s.last) refreshRow(s.room);
+  }
+  // 7140: a mark bound to an author takes its message out by the id, once it is that author's.
+  for (const k of what.marks ?? []) {
+    if (!k.from || !k.id || !roomsHolding(k.id).has(k.room)) continue;
+    const hit = loadHistory(k.room).find((m) => m.id === k.id);
+    if (hit && hit.sender !== "me" && writtenBy(hit.senderDeviceId, k.from)) swept.push(...sweep({ room: k.room, ids: [k.id] }));
   }
   return swept;
 }
@@ -184,7 +200,7 @@ function noteDeleted(roomId: string, ids: string[], live = true): void {
   if (plain.length) whenRegistered(() => syncRemoveMany(POT_CHAT_MESSAGE, plain, Date.now(), { live }));
 }
 
-function noteMark(kind: typeof CLEAR | typeof THEIRS, roomId: string, last: string): void {
+function noteMark(kind: typeof CLEAR | typeof THEIRS | typeof FROM, roomId: string, last: string): void {
   const id = `${kind}${mirrorRoomOf(roomId)}|${furtherIdentityOfRoom(roomId) ?? ""}|${last}`;
   whenRegistered(() => syncRemove(POT_CHAT_MESSAGE, id));
 }
@@ -206,6 +222,11 @@ export function deleteChatMessages(roomId: string, ids: string[]): boolean {
 /** The contact deleted a message this device does not hold. */
 export function noteTheirsDeleted(roomId: string, id: string): void {
   if (!wasMessageDeleted(roomId, id)) noteMark(THEIRS, roomId, id);
+}
+
+/** 7140: a member deleted a message of its own in a group, and this device does not hold it. */
+export function noteAuthorDeleted(groupId: string, author: string, id: string): void {
+  if (!wasMessageDeleted(groupId, id, author)) noteMark(FROM, groupId, `${author}|${id}`);
 }
 
 /** The whole chat deleted for both by the person — here, and on every own device. What it reaches goes to the contact. */

@@ -787,6 +787,7 @@
       "copy": "Kopiraj",
       "edit": "Uredi",
       "deleteForMe": "Izbriši zase",
+      "deleteForEveryone": "Izbriši za vse",
       "deleteForBoth": "Izbriši za oba"
     },
     "delivery": {

@@ -636,8 +636,8 @@ export function receiptFromHistory(roomId: string, messageId: string): HistoryVe
 }
 
 /** 7137: asks the deletion notes (`chat-removals.ts`, which stands above this file). */
-let deletedCheck: ((roomId: string, messageId: string) => boolean) | null = null;
-export function setDeletedMessageCheck(check: (roomId: string, messageId: string) => boolean): void {
+let deletedCheck: ((roomId: string, messageId: string, author?: string) => boolean) | null = null;
+export function setDeletedMessageCheck(check: (roomId: string, messageId: string, author?: string) => boolean): void {
   deletedCheck = check;
 }
 
@@ -646,8 +646,8 @@ export function setDeletedMessageCheck(check: (roomId: string, messageId: string
  * (the mailbox, a resend). It was filed once and is gone on purpose: the sender
  * gets its yes and stops. `null` = not deleted, the arrival goes on.
  */
-export function receiptFromDeletion(roomId: string, messageId: string): HistoryVerdict | null {
-  return deletedCheck?.(roomId, messageId) ? stored(roomId, messageId) : null;
+export function receiptFromDeletion(roomId: string, messageId: string, author?: string): HistoryVerdict | null {
+  return deletedCheck?.(roomId, messageId, author) ? stored(roomId, messageId) : null;
 }
 
 /**

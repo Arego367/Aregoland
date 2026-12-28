@@ -53,7 +53,7 @@
  * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
  */
 
-import { savePendingMessage, savePendingFile, removePendingMessages, removePendingFiles, type PendingFile } from "@/app/lib/chats";
+import { savePendingMessage, savePendingFile, removePendingMessages, removePendingFiles, updatePendingMessageText, type PendingFile } from "@/app/lib/chats";
 import { recordContactSend, forgetContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
@@ -61,8 +61,9 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { WireReply } from "@/app/lib/reply-quote";
 import type { ChatClearReach, P2PManager } from "@/app/lib/p2p-manager";
 import {
-  addDeletePending, addEditPending, clearPendingChatClear, removeDeletePending, removeEditPending, savePendingChatClear,
+  addDeletePending, addEditPending, clearPendingChatClear, removeDeletePending, removeEditPending, savePendingChatClear, type PendingDeleteItem, type PendingEditItem,
 } from "@/app/lib/chat-signals";
+import type { SendRoom } from "@/app/lib/send-room";
 import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 
 /** Ergebnis eines Fan-outs über alle Geräte eines Kontakts. */
@@ -293,22 +294,24 @@ export async function fanOutFile(
  * into the pot; neither: nothing went out and nothing waits (the store refused it).
  */
 export type ChatSignal =
-  | { kind: "message-edit"; msgId: string; text: string }
-  | { kind: "message-delete"; msgId: string }
+  | { kind: "message-edit"; msgId: string; text: string; groupId?: string }
+  | { kind: "message-delete"; msgId: string; groupId?: string }
   | { kind: "chat-clear"; reach: ChatClearReach };
 
+/** `to`: the contact — or, for a message in a group (`signal.groupId`, 7140), its members. */
 export async function fanOutChatSignal(
   manager: P2PManager,
   myDeviceId: string,
-  contactDeviceId: string,
+  to: string | string[],
   signal: ChatSignal,
   waker: FanoutWaker,
 ): Promise<{ delivered: boolean; parked: boolean }> {
+  const groupId = signal.kind === "chat-clear" ? undefined : signal.groupId;
   const wire: DeliveryWire = {
     ensure: (t) => manager.ensureFreshConnection(t.roomId),
     acknowledges: (t) => manager.peerSupportsChatSignalAck(t.roomId),
-    park: (t, ack) => signal.kind === "message-edit" ? addEditPending(t.roomId, signal.msgId, signal.text, ack)
-      : signal.kind === "message-delete" ? addDeletePending(t.roomId, signal.msgId, ack)
+    park: (t, ack) => signal.kind === "message-edit" ? addEditPending(t.roomId, signal.msgId, signal.text, ack, groupId)
+      : signal.kind === "message-delete" ? addDeletePending(t.roomId, signal.msgId, ack, groupId)
         : savePendingChatClear(t.roomId, ack, signal.reach),
     unpark: (t) => {
       if (signal.kind === "message-edit") removeEditPending(t.roomId, signal.msgId);
@@ -317,14 +320,61 @@ export async function fanOutChatSignal(
     },
     send: (t, ack) => {
       const ob = ack ? { _ob: ack } : {};
-      return signal.kind === "message-edit" ? manager.sendEdit(t.room, { msgId: signal.msgId, text: signal.text, ...ob })
-        : signal.kind === "message-delete" ? manager.sendDelete(t.room, { msgId: signal.msgId, ...ob })
+      return signal.kind === "message-edit" ? sendMessageEdit(manager, t.room, { msgId: signal.msgId, text: signal.text, groupId }, ob)
+        : signal.kind === "message-delete" ? sendMessageDelete(manager, t.room, { msgId: signal.msgId, groupId }, ob)
           : manager.sendChatClear(t.room, { roomId: t.roomId, ...signal.reach, ...ob });
     },
-    wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: t.roomId }),
+    // As the message itself: a group is named by its id (3495cd).
+    wake: (t, how) => sendDeliveryWake(waker, t, how, { chat: groupId ?? t.roomId }),
   };
-  const out = await deliver(signal.kind, { fromDeviceId: myDeviceId, anchors: [contactDeviceId] }, wire);
+  const out = await deliver(signal.kind, { fromDeviceId: myDeviceId, anchors: typeof to === "string" ? [to] : to }, wire);
   return { delivered: out.delivered, parked: out.parkedDeviceIds.length > 0 };
+}
+
+/** One correction on one line, in the 1:1 or the group form — the first send and every resend (7140). */
+export function sendMessageEdit(manager: P2PManager, room: SendRoom, item: PendingEditItem, ob: { _ob?: string }): Promise<boolean> {
+  const { msgId, text, groupId } = item;
+  return groupId ? manager.sendGroupEdit(room, { groupId, msgId, text, ...ob }) : manager.sendEdit(room, { msgId, text, ...ob });
+}
+
+/** One deletion on one line — as {@link sendMessageEdit}. */
+export function sendMessageDelete(manager: P2PManager, room: SendRoom, item: PendingDeleteItem, ob: { _ob?: string }): Promise<boolean> {
+  const { msgId, groupId } = item;
+  return groupId ? manager.sendGroupDelete(room, { groupId, msgId, ...ob }) : manager.sendDelete(room, { msgId, ...ob });
+}
+
+/**
+ * 7140: my corrected message in a group, to every member: a copy still waiting
+ * for one takes the new text, and the correction goes out beside it.
+ */
+export async function correctGroupMessage(
+  manager: P2PManager, myDeviceId: string, groupId: string, members: string[], msgId: string, text: string, waker: FanoutWaker,
+): Promise<boolean> {
+  if (members.length === 0) return true;
+  for (const t of members.flatMap((m) => resolveAllKnownRooms(myDeviceId, m))) updatePendingMessageText(t.roomId, msgId, text);
+  return (await fanOutChatSignal(manager, myDeviceId, members, { kind: "message-edit", msgId, text, groupId }, waker)).delivered;
+}
+
+/** 7140: „Für alle löschen" of my message in a group: out of what still waits, then the deletion to every member. */
+export async function deleteGroupMessage(
+  manager: P2PManager, myDeviceId: string, groupId: string, members: string[], msgId: string, waker: FanoutWaker,
+): Promise<boolean> {
+  if (members.length === 0) return true;
+  for (const m of members) dropWaiting(myDeviceId, m, msgId);
+  return (await fanOutChatSignal(manager, myDeviceId, members, { kind: "message-delete", msgId, groupId }, waker)).delivered;
+}
+
+/** A deleted message leaves every queue that could still send it to this person. */
+function dropWaiting(myDeviceId: string, peerId: string, msgId: string): void {
+  for (const t of resolveAllKnownRooms(myDeviceId, peerId)) {
+    removePendingMessages(t.roomId, [msgId]);
+    // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
+    // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
+    removeEditPending(t.roomId, msgId);
+    void removePendingFiles(t.roomId, [msgId]);
+    forgetContactSend(t.roomId, "msg", msgId);
+    forgetContactSend(t.roomId, "file", msgId);
+  }
 }
 
 /**
@@ -345,15 +395,7 @@ export async function deleteMessageForBoth(
   // auf (der Empfänger-Dedupe greift nach seinem eigenen Delete nicht mehr).
   // Der WEITE Satz, aus demselben Grund wie beim Bearbeiten (1561): einen
   // Room zu viel zu räumen ist folgenlos, einen zu wenig nicht.
-  for (const t of resolveAllKnownRooms(myDeviceId, peerId)) {
-    removePendingMessages(t.roomId, [msgId]);
-    // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das
-    // Löschen ersetzt sie. Sonst käme die Korrektur nach dem Löschen an.
-    removeEditPending(t.roomId, msgId);
-    void removePendingFiles(t.roomId, [msgId]);
-    forgetContactSend(t.roomId, "msg", msgId);
-    forgetContactSend(t.roomId, "file", msgId);
-  }
+  dropWaiting(myDeviceId, peerId, msgId);
   // 4349: through the delivery door (row `message-delete`) — until 4349 a
   // one-way call that was lost while the other side was off.
   const out = await fanOutChatSignal(manager, myDeviceId, peerId, { kind: "message-delete", msgId }, waker);

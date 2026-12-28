@@ -2104,6 +2104,7 @@
       "copy": "Kopieren",
       "edit": "Bearbeiten",
       "deleteForMe": "Für mich löschen",
+      "deleteForEveryone": "Für alle löschen",
       "deleteForBoth": "Für beide löschen",
       "resend": "Erneut senden",
       "report": "Nachricht melden",
@@ -11491,6 +11492,16 @@
             "delete": "Ein Löschen wartet einmal je Nachricht, die Quittung räumt es nur mit Ziel",
             "clear": "„Für beide löschen“ geht nur im 1:1-Chat und ersetzt das vorige",
             "restore": "Den Verlauf fragt nur ein leerer 1:1-Chat, höchstens 200 Nachrichten, 7 Tage lang"
+          }
+        },
+        "group-signals": {
+          "title": "Geändert und gelöscht in einer Gruppe",
+          "steps": {
+            "author": "Ändert oder löscht jemand seine Nachricht, ist sie auch hier geändert oder weg",
+            "foreign": "Ein anderes Mitglied ändert weder fremde Nachrichten noch meine",
+            "early": "Ein Löschen gilt auch, wenn die Nachricht erst danach ankommt",
+            "queue": "Was auf ein Mitglied wartet, behält seine Gruppe",
+            "menu": "„Für alle löschen“ steht nur an meiner eigenen Nachricht"
           }
         },
         "deleted-stays": {

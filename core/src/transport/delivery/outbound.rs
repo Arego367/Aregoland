@@ -53,6 +53,8 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("event_alternative_proposal", "{\"row\":\"calendar-counter\"}"),
     ("msg_edit", "{\"row\":\"message-edit\"}"),
     ("msg_delete", "{\"row\":\"message-delete\"}"),
+    ("group_msg_edit", "{\"row\":\"message-edit\"}"), // 7140
+    ("group_msg_delete", "{\"row\":\"message-delete\"}"),
     ("chat_clear", "{\"row\":\"chat-clear\"}"),
     ("history_restore_request", "{\"row\":\"history-restore-ask\"}"),
     ("history_restore_chunk", "{\"row\":\"history-restore-grant\"}"),

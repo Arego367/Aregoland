@@ -44,6 +44,8 @@ export type WireTag =
   | "file"
   | "msg_edit"
   | "msg_delete"
+  | "group_msg_edit"
+  | "group_msg_delete"
   | "chat_clear"
   | "calendar_invite"
   | "calendar_invite_cancel"

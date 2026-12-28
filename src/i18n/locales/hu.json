@@ -788,6 +788,7 @@
       "copy": "Másolás",
       "edit": "Szerkesztés",
       "deleteForMe": "Törlés nálam",
+      "deleteForEveryone": "Törlés mindenkinél",
       "deleteForBoth": "Törlés mindkettőnknél"
     },
     "delivery": {

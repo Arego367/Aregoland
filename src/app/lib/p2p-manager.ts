@@ -695,7 +695,7 @@ function restFrame(c: { roomId: string }, t: unknown, text: string, heldOf: (key
 function signalRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { signalrx: { q, a: JSON.stringify(a) } });
 }
-type Signal = { v: 'other' | 'ignore' | 'edit' | 'delete' | 'clear' | 'slotGone' | 'welcome' | 'profile' | 'roster'; valid?: boolean; ob?: string | null };
+type Signal = { v: 'other' | 'ignore' | 'edit' | 'delete' | 'clear' | 'slotGone' | 'welcome' | 'profile' | 'roster'; valid?: boolean; group?: boolean; ob?: string | null };
 /** 4931aa: the live line's packet table on the core (card App part `packetrx`, `packet_rx.rs`). */
 function packetRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { packetrx: { q, a: JSON.stringify(a) } });
@@ -1807,6 +1807,12 @@ export interface ChatDeleteMessage {
   _ob?: string;
 }
 
+/** 7140: the corrected text of a message in a group (`group_msg_edit`), to one member. */
+export interface GroupEditMessage extends ChatEditMessage { groupId: string }
+
+/** 7140: „delete for everyone" of one message in a group (`group_msg_delete`), to one member. */
+export interface GroupDeleteMessage extends ChatDeleteMessage { groupId: string }
+
 /** 4349: „delete for both" of a whole 1:1 chat (`chat_clear`). The room the sender names is not read. */
 export interface ChatClearMessage {
   roomId?: string;
@@ -2765,8 +2771,8 @@ export class P2PManager {
   private historyRestoreChunkCb: ((roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) | null = null;
   private calendarResyncOfferCb: ((roomId: string, msg: CalendarResyncOfferMessage) => ReceiptResult) | null = null;
   private mlsWelcomeCb: MlsWelcomeCb | null = null;
-  private messageEditCb: ((roomId: string, msgId: string, newText: string) => ReceiptResult) | null = null;
-  private messageDeleteCb: ((roomId: string, msgId: string) => ReceiptResult) | null = null;
+  private messageEditCb: ((roomId: string, msgId: string, newText: string, groupId?: string) => ReceiptResult) | null = null;
+  private messageDeleteCb: ((roomId: string, msgId: string, groupId?: string) => ReceiptResult) | null = null;
   private chatClearCb: ((roomId: string, reach: ChatClearReach | null) => ReceiptResult) | null = null;
   private globalIdentityPayload: string | undefined;
   /** Der Identitäts-Store der Seite (Registrierungs-ID + Identitätskennung,
@@ -3291,8 +3297,8 @@ export class P2PManager {
   onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => ReceiptResult) { this.historyRestoreChunkCb = cb; }
   onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => ReceiptResult) { this.calendarResyncOfferCb = cb; }
   onMlsWelcome(cb: MlsWelcomeCb) { this.mlsWelcomeCb = cb; }
-  onMessageEdit(cb: (roomId: string, msgId: string, newText: string) => ReceiptResult) { this.messageEditCb = cb; }
-  onMessageDelete(cb: (roomId: string, msgId: string) => ReceiptResult) { this.messageDeleteCb = cb; }
+  onMessageEdit(cb: (roomId: string, msgId: string, newText: string, groupId?: string) => ReceiptResult) { this.messageEditCb = cb; }
+  onMessageDelete(cb: (roomId: string, msgId: string, groupId?: string) => ReceiptResult) { this.messageDeleteCb = cb; }
   onChatClear(cb: (roomId: string, reach: ChatClearReach | null) => ReceiptResult) { this.chatClearCb = cb; }
 
   setIdentityPayload(payload: string | undefined) {
@@ -4658,6 +4664,20 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendDelete');
     if (roomId === null) return false;
     return this.sendPlain('sendDelete', roomId, () => JSON.stringify(signal));
+  }
+
+  /** 7140: {@link sendEdit} for a message in a group, to one member. */
+  async sendGroupEdit(room: SendRoom, signal: GroupEditMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendGroupEdit');
+    if (roomId === null) return false;
+    return this.sendPlain('sendGroupEdit', roomId, () => JSON.stringify(signal));
+  }
+
+  /** 7140: {@link sendDelete} for a message in a group, to one member. */
+  async sendGroupDelete(room: SendRoom, signal: GroupDeleteMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendGroupDelete');
+    if (roomId === null) return false;
+    return this.sendPlain('sendGroupDelete', roomId, () => JSON.stringify(signal));
   }
 
   /**
@@ -7060,9 +7080,10 @@ export class P2PManager {
     try {
       const ack = (filed: ReceiptResult | undefined) => { if (s.ob) this.ackWhenFiled(c.roomId, [JSON.parse(s.ob) as string], filed as ReceiptResult, 'door-ack'); };
       if (s.v === 'edit' || s.v === 'delete') {
-        const p = JSON.parse(text) as Partial<ChatEditMessage>;
+        const p = JSON.parse(text) as Partial<GroupEditMessage>;
+        const group = s.group ? p.groupId : undefined; // 7140
         ack(!s.valid ? neverFiled(CHAT_SIGNAL_MALFORMED_WHY)
-          : s.v === 'edit' ? this.messageEditCb?.(c.roomId, p.msgId as string, p.text as string) : this.messageDeleteCb?.(c.roomId, p.msgId as string));
+          : s.v === 'edit' ? this.messageEditCb?.(c.roomId, p.msgId as string, p.text as string, group) : this.messageDeleteCb?.(c.roomId, p.msgId as string, group));
       } else if (s.v === 'clear') {
         ack(this.chatClearCb?.(c.roomId, chatClearReachOf(text)));
       } else if (s.v === 'slotGone') {

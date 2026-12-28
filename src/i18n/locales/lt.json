@@ -787,6 +787,7 @@
       "copy": "Kopijuoti",
       "edit": "Redaguoti",
       "deleteForMe": "Ištrinti man",
+      "deleteForEveryone": "Ištrinti visiems",
       "deleteForBoth": "Ištrinti abiem"
     },
     "delivery": {

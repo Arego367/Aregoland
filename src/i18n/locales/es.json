@@ -788,6 +788,7 @@
       "copy": "Copiar",
       "edit": "Editar",
       "deleteForMe": "Borrar para mí",
+      "deleteForEveryone": "Borrar para todos",
       "deleteForBoth": "Borrar para los dos"
     },
     "delivery": {

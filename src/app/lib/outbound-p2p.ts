@@ -119,6 +119,9 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   // 4349: the chat signals, in the travelling pot (`chat-signals.ts`).
   msg_edit: {},
   msg_delete: {},
+  // 7140: the same two for a message in a group, one per member.
+  group_msg_edit: {},
+  group_msg_delete: {},
   chat_clear: {},
   // 4349b: the history restore, in the pot too.
   history_restore_request: {},

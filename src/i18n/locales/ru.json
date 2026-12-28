@@ -787,6 +787,7 @@
       "copy": "Копировать",
       "edit": "Редактировать",
       "deleteForMe": "Удалить у меня",
+      "deleteForEveryone": "Удалить у всех",
       "deleteForBoth": "Удалить у обоих"
     },
     "delivery": {

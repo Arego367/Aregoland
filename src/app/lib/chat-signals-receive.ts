@@ -14,14 +14,16 @@
  * The hook (`use-p2p-handlers.ts`) calls these and refreshes the screen.
  */
 import { loadHistory } from "@/app/lib/chats";
-import { clearChatByContact, correctChatMessage, deleteChatMessages, noteTheirsDeleted, wasMessageDeleted } from "@/app/lib/chat-removals";
+import { clearChatByContact, correctChatMessage, deleteChatMessages, noteAuthorDeleted, noteTheirsDeleted, wasMessageDeleted, writtenBy } from "@/app/lib/chat-removals";
 import { getPeerIdFromRoomId, resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { deriveRoomId } from "@/app/auth/share";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { groupRemovedByMe } from "@/app/lib/group-removal";
+import { loadGroupMembers, loadGroupMeta } from "@/app/lib/menschen-group-members";
 import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import {
-  CHAT_SIGNAL_NOT_STORED_WHY, CHAT_SIGNAL_NOT_THEIRS_WHY, EDIT_NO_MESSAGE_WHY, FILED, neverFiled, notYetFiled, type ReceiptVerdict,
+  CHAT_SIGNAL_NOT_STORED_WHY, CHAT_SIGNAL_NOT_THEIRS_WHY, EDIT_NO_MESSAGE_WHY, FILED, GROUP_EDIT_NEVER_HERE_WHY, GROUP_SIGNAL_NOT_AUTHOR_WHY, neverFiled, notYetFiled, type ReceiptVerdict,
 } from "@/app/lib/receipt-verdict";
 
 /** The conversation a signal on this line belongs to. */
@@ -72,6 +74,56 @@ export function applyIncomingDelete(transportRoomId: string, msgId: string): Cha
     return { verdict: notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY), roomId, changed: false };
   }
   return { verdict: FILED, roomId, changed: true };
+}
+
+// ── 7140: the same two for a message in a group ──────────────────────────────
+
+/** The member at the other end of this line. */
+function memberOfLine(lineRoomId: string): string | null {
+  const me = ownIdentityForRoom(lineRoomId)?.deviceId;
+  return me ? getPeerIdFromRoomId(lineRoomId, me) : null;
+}
+
+/** Two clocks need not agree on when this device got the group. */
+const GROUP_CLOCK_SLACK_MS = 10 * 60_000;
+
+/** Was the message (its id is the moment it was sent) written before this device had the group? */
+function olderThanGroupHere(groupId: string, msgId: string): boolean {
+  const here = Date.parse(loadGroupMeta(groupId)?.createdAt ?? "");
+  return /^\d{13}$/.test(msgId) && Number(msgId) < here - GROUP_CLOCK_SLACK_MS;
+}
+
+/**
+ * A correction in a group. Only the author's own message changes: in a group
+ * „not mine" is not „theirs", every member writes there.
+ */
+export function applyIncomingGroupEdit(lineRoomId: string, groupId: string, msgId: string, text: string): ChatSignalOutcome {
+  const out = (verdict: ReceiptVerdict, changed = false): ChatSignalOutcome => ({ verdict, roomId: groupId, changed });
+  const author = memberOfLine(lineRoomId);
+  const hit = loadHistory(groupId).find((m) => m.id === msgId);
+  if (!author) return out(neverFiled(GROUP_SIGNAL_NOT_AUTHOR_WHY));
+  if (!hit) {
+    if (wasMessageDeleted(groupId, msgId, author)) return out(FILED);
+    return out(groupRemovedByMe(groupId) || olderThanGroupHere(groupId, msgId) ? neverFiled(GROUP_EDIT_NEVER_HERE_WHY) : notYetFiled(EDIT_NO_MESSAGE_WHY));
+  }
+  if (hit.sender !== "them" || !writtenBy(hit.senderDeviceId, author)) return out(neverFiled(GROUP_SIGNAL_NOT_AUTHOR_WHY));
+  if (hit.text === text && hit.isEdited) return out(FILED);
+  return correctChatMessage(groupId, msgId, text) ? out(FILED, true) : out(notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY));
+}
+
+/** „Für alle löschen" of a message its author wrote in a group. */
+export function applyIncomingGroupDelete(lineRoomId: string, groupId: string, msgId: string): ChatSignalOutcome {
+  const out = (verdict: ReceiptVerdict, changed = false): ChatSignalOutcome => ({ verdict, roomId: groupId, changed });
+  const author = memberOfLine(lineRoomId);
+  if (!author) return out(neverFiled(GROUP_SIGNAL_NOT_AUTHOR_WHY));
+  const hit = loadHistory(groupId).find((m) => m.id === msgId);
+  if (!hit) {
+    // Another own device or the Nest may hold it. Noted for a member only: nobody else fills this account with notes.
+    if (loadGroupMembers(groupId).some((m) => writtenBy(m.deviceId, author))) noteAuthorDeleted(groupId, author, msgId);
+    return out(FILED);
+  }
+  if (hit.sender !== "them" || !writtenBy(hit.senderDeviceId, author)) return out(neverFiled(GROUP_SIGNAL_NOT_AUTHOR_WHY));
+  return deleteChatMessages(groupId, [msgId]) ? out(FILED, true) : out(notYetFiled(CHAT_SIGNAL_NOT_STORED_WHY));
 }
 
 /** „Delete for both" of the whole 1:1 chat. */

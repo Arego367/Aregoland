@@ -3,6 +3,8 @@
 //! 380a/1039b/3300g/4349/4354m). Asked as card App part `signalrx`, question
 //! `signal` — for an envelope type of these:
 //!
+//! * 7140: `group_msg_edit` and `group_msg_delete` are the same for a message in a
+//!   group and need its `groupId` too (`group` in the answer);
 //! * `msg_edit` needs a text message id and a text, `msg_delete` a text
 //!   message id; malformed, they are acknowledged as never filed (the sender
 //!   stops), the receipt id a text that is set (4349);
@@ -69,14 +71,16 @@ fn signal(a: &Jv) -> Value {
     };
     // `edit?._ob`: null and any value have none; only an object has fields.
     let obj = parsed.as_ref().filter(|p| matches!(p, Jv::Obj(_)));
-    if is("msg_edit") || is("msg_delete") {
+    let group = is("group_msg_edit") || is("group_msg_delete");
+    let edit = is("msg_edit") || is("group_msg_edit");
+    if edit || group || is("msg_delete") {
         // Text that is no JSON throws on the web: nothing, not even a receipt.
         if parsed.is_none() {
             return ignore;
         }
         let id = obj.is_some_and(|o| text_set(o.get("msgId")));
-        let valid = id && (is("msg_delete") || obj.is_some_and(|o| text_set(o.get("text"))));
-        return json!({ "v": if is("msg_edit") { "edit" } else { "delete" }, "valid": valid, "ob": ob(obj) });
+        let valid = id && (!edit || obj.is_some_and(|o| text_set(o.get("text")))) && (!group || obj.is_some_and(|o| text_set(o.get("groupId"))));
+        return json!({ "v": if edit { "edit" } else { "delete" }, "valid": valid, "group": group, "ob": ob(obj) });
     }
     if is("chat_clear") {
         // An old sender's body (no JSON) still counts as a clear.

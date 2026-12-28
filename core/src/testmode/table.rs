@@ -547,6 +547,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5984ci: the waiting chat signals and the history restore on one device, made-up rooms — correction, deletion, clear, restore (4.89, 4.85). Nothing is stored or sent.
     row("chat.signal-queues", "chat", &[], &["4.89", "4.85"], &["edit", "delete", "clear", "restore"], None),
     // 7137: corrected and deleted messages between the own devices, two made-up conversations — correction, deletion, deletion before the message, chat deleted for both, one id in two chats (4.49). Only notes of made-up ids travel.
+    // 7140: a group message corrected or deleted by its author, as a member's device takes it — nobody else changes it, a deletion before its message holds, the waiting entry keeps its group (4.89); the menu's delete entries (4.64). A made-up group, nothing is sent.
+    row("chat.group-signals", "chat", &[], &["4.89", "4.64"], &["author", "foreign", "early", "queue", "menu"], None),
     row("chat.deleted-stays", "chat", &[], &["4.49"], &["corrected", "deleted", "early", "cleared", "foreign"], None),
     row("media.picture", "media", &["partner"], &["4.72", "4.75", "4.126"], &["partner", "send", "receipt", "delete-both"], None),
     row("media.pictures", "media", &["partner"], &["4.72"], &["partner", "send", "receipt"], None),

@@ -788,6 +788,7 @@
       "copy": "Kopeeri",
       "edit": "Muuda",
       "deleteForMe": "Kustuta minu jaoks",
+      "deleteForEveryone": "Kustuta kõigi jaoks",
       "deleteForBoth": "Kustuta mõlema jaoks"
     },
     "delivery": {

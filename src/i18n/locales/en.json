@@ -2002,6 +2002,7 @@
       "copy": "Copy",
       "edit": "Edit",
       "deleteForMe": "Delete for me",
+      "deleteForEveryone": "Delete for everyone",
       "deleteForBoth": "Delete for both",
       "resend": "Send again",
       "report": "Report message",

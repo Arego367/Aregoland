@@ -787,6 +787,7 @@
       "copy": "Kopiëren",
       "edit": "Bewerken",
       "deleteForMe": "Voor mij verwijderen",
+      "deleteForEveryone": "Voor iedereen verwijderen",
       "deleteForBoth": "Voor beiden verwijderen"
     },
     "delivery": {
