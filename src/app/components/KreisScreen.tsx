@@ -1,4 +1,5 @@
 import { appLocale } from "@/app/lib/clock-format";
+import { saveStopped } from "./refusal-in-view";
 import { AreaSettingsButton, AreaPage, DoneTaskCard, GroupEventsCard, GroupEventsPage, GroupTasksCard, GroupTasksPage, type ComingTaskEntry, type GroupEventEntry, type GroupTaskEntry } from "./GroupTasksArea";
 import { TaskCard, useTaskCardActions, useTaskApprovalActions, useOwnIds, isFinishedForCard, taskBlockedHint } from "./DayView";
 import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from "./TaskApprovalDialogs";
@@ -4754,7 +4755,7 @@ function PinboardComposeSheet({ group, identity: pageIdentity, memberDeviceIds, 
     const rawLink = link.trim();
     if (rawLink) {
       checkedLink = safePinboardLink(/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(rawLink) ? rawLink : `https://${rawLink}`);
-      if (!checkedLink) { setLinkInvalid(true); return; }
+      if (!checkedLink) { setLinkInvalid(true); saveStopped(); return; }
     }
     setLinkInvalid(false);
     setSaveFailed(false);

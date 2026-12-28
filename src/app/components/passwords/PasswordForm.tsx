@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { saveStopped } from "../refusal-in-view";
 import { Dices, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { ConfirmDialog, FullScreenDialog } from "../ui/AppDialog";
@@ -51,6 +52,7 @@ export default function PasswordForm({
   const save = () => {
     if (!name.trim()) {
       setNameError(t("passwords.formNameMissing"));
+      saveStopped();
       return;
     }
     onSave({ name, username, password, url, note, otp });

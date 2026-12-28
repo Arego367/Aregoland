@@ -9,6 +9,9 @@
  * one that comes from the background must not pull the page away. Hence the press
  * is remembered, and scrolling or typing by the person ends it.
  *
+ * A form whose save stops at a field calls `saveStopped()` (7143): the sentence
+ * may have stood there before the press, or in a card that opens only now.
+ *
  * No app vocabulary in here: the public pages carry it too (InlineErrorCore).
  */
 
@@ -79,7 +82,46 @@ function onPress(event: Event): void {
   }, 0);
 }
 
-function endPress(): void { press = null; }
+/** A card that opens takes 0.18 s; after this the field is shown as it stands. */
+const OPENING_MS = 600;
+let stop = 0;
+
+/** Still cut off by a card that is opening (it hides what it has no height for yet). */
+function cutOff(region: HTMLElement): boolean {
+  for (let el = region.parentElement; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY === 'hidden') return true;
+  }
+  return false;
+}
+
+/**
+ * The save of a form stopped at a field (7143): the first field of the pressed
+ * form that refuses comes into view with its sentence, on every press. The form
+ * is the dialog, or the page marked `data-save-form`; a field counts when its
+ * sentence hangs on it by `aria-describedby`. Call it where the save returns.
+ */
+export function saveStopped(): void {
+  const form = press?.target.closest(`[data-save-form], ${SURFACE}`);
+  if (!form) return;
+  const mine = ++stop;
+  const until = performance.now() + OPENING_MS;
+  const look = () => {
+    if (mine !== stop || !form.isConnected) return;
+    const refusing = [...standing].flatMap((region) => {
+      const control = form.contains(region) ? controlOf(region) : null;
+      return control && !(control instanceof HTMLButtonElement) ? [{ region, control }] : [];
+    });
+    const first = refusing.length > 0
+      ? refusing.reduce((a, b) => (a.control.compareDocumentPosition(b.control) & Node.DOCUMENT_POSITION_PRECEDING ? b : a))
+      : null;
+    if ((!first || cutOff(first.region)) && performance.now() < until) { setTimeout(look, 16); return; }
+    if (first) bringIntoView(first.region);
+  };
+  setTimeout(look, 0);
+}
+
+/** The person moves on by themselves: nothing is brought into view any more. */
+function endPress(): void { press = null; stop += 1; }
 
 if (typeof window !== 'undefined') {
   const quiet = { capture: true, passive: true } as const;

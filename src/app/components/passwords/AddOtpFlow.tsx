@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { saveStopped } from "../refusal-in-view";
 import { Camera, ChevronRight, KeyRound, Keyboard, MoveRight, ScanBarcode, Ticket, Image as ImageIcon, Wallet, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
@@ -243,7 +244,7 @@ function TypeKeySheet({
     const keyOk = !!secret && (base32Decode(secret)?.length ?? 0) >= 10;
     setNameError(nameOk ? undefined : t("passwords.typeNameMissing"));
     setKeyError(keyOk ? undefined : key.trim() ? t("passwords.typeKeyBad") : t("passwords.typeKeyMissing"));
-    if (!nameOk || !keyOk || !secret) return;
+    if (!nameOk || !keyOk || !secret) { saveStopped(); return; }
     onSave(
       {
         secret,
@@ -352,6 +353,7 @@ function FoundSheet({
             onClick={() => {
               if (!name.trim()) {
                 setNameError(t("passwords.typeNameMissing"));
+                saveStopped();
                 return;
               }
               onSave(account, name.trim());

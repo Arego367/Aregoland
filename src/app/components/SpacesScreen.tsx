@@ -141,6 +141,7 @@ import type { CameraProblem } from "@/app/lib/camera-problem";
 import type { MicLoss } from "@/app/lib/call-mic";
 import type { ScreenProblem } from "@/app/lib/screen-problem";
 import SettingRow from "./SettingRow";
+import { saveStopped } from "./refusal-in-view";
 import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
@@ -16932,6 +16933,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       if (!hdTitle.trim() || !hdStart || !hdEnd || !identity) return;
                       if (hdEnd < hdStart) {
                         setHdError(t('spaces.schoolHolidayDateError'));
+                        saveStopped();
                         return;
                       }
                       if (editingHoliday) {

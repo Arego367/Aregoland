@@ -18,6 +18,7 @@
  */
 
 import { type EditorTaskPhoto } from "./task-photos";
+import { saveStopped } from "./refusal-in-view";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getAttachment, newAttachmentId } from "@/app/lib/group-attachments";
 import { DEFAULT_REMINDER_MINUTES, newReminderRow, ruleToRow, savedTaskReminders, type ReminderChoice, type ReminderRow } from "./task-reminder-rows";
@@ -570,7 +571,8 @@ export default function TaskEditorModal({
     if (readOnly) return;
     // Nie gesperrt (4390, Q683): ohne Titel heißt sie „Aufgabe". Nur ein
     // falsches Ende der Wiederholung hält an — es steht rot an seinem Feld.
-    if (untilError) return;
+    // Its card may be closed: it opens, and the field comes into view (7143).
+    if (untilError) { setMoreOpen(true); saveStopped(); return; }
     const trimmed = title.trim() || t("day.taskUntitled");
     const recurrence = !canRecur ? undefined : rruleLocked ? initial?.recurrence : repeatToRRule(repeat);
     // Blocker auflösen (805): Drafts werden erst JETZT über den Parent angelegt
@@ -1658,6 +1660,7 @@ export default function TaskEditorModal({
         ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans"
         : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"}
       data-task-page=""
+      data-save-form=""
       onKeyDown={handleKey}
       aria-hidden={(creatingList && !listColumn) || undefined}
       {...(creatingList && !listColumn ? ({ inert: "" } as unknown as { inert?: string }) : null)}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { saveStopped } from "./refusal-in-view";
 import { Camera, Clock, Globe, Image as ImageIcon, Play, Plus, Trash2, Video, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
@@ -348,6 +349,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
     const trimmed = name.trim();
     if (!trimmed) {
       setNameError(t("cooking.formNameMissing"));
+      saveStopped();
       return;
     }
     const rows = ingredients

@@ -1,4 +1,5 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
+import { saveStopped } from "./refusal-in-view";
 import { askDay, spanFields } from "@/app/lib/day-core";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, useContext, type CSSProperties, type ReactNode } from "react";
@@ -4672,7 +4673,7 @@ export function EventFormModal({
   const canSave = !dateMissing && !timeMissing && !endDateInvalid && !recUntilError;
 
   const handleSave = () => {
-    if (!canSave) { setTriedSave(true); return; }
+    if (!canSave) { setTriedSave(true); saveStopped(); return; }
     let rrule: string | undefined;
     // BYDAY nur bei WEEKLY-Wiederholung; in kanonischer Mo-erst-Reihenfolge + dedupliziert.
     if (rruleLocked) {
@@ -4885,6 +4886,7 @@ export function EventFormModal({
                   label={t('calendar.endDate')}
                   value={endDate}
                   onChange={setEndDate}
+                  ariaDescribedBy={endDateInvalid ? "event-span-error" : undefined}
                 />
               </div>
             </div>
@@ -4963,7 +4965,7 @@ export function EventFormModal({
             {spanHint && <p className="text-xs text-fg-muted">{spanHint}</p>}
             {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt beim Ändern
                 des Datums — sonst bliebe sie beim Erscheinen stumm. */}
-            <InlineError>{endDateInvalid ? t('calendar.endDateBeforeStart') : null}</InlineError>
+            <InlineError id="event-span-error">{endDateInvalid ? t('calendar.endDateBeforeStart') : null}</InlineError>
 
             {/* ── Wiederholung: a switch, then „Alle [n] [Einheit]“ (Aras 4115n) ── */}
             <FormPart>
@@ -5213,7 +5215,7 @@ export function EventFormModal({
   // 4873ag (0.1.120): on a wide window it stands as Alltag's next column (slot
   // „eventform"), not over the screen; its head is then the rightmost one.
   const page = (
-    <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-form-page="">
+    <div className={columnPage ? "h-full min-h-0 flex flex-col bg-background text-fg font-sans" : "inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges"} data-event-form-page="" data-save-form="">
       {/* 5812: while its settings page stands, the form stays mounted (input kept) but hidden. */}
       <div className={formSettingsOpen || scopePending ? "hidden" : "contents"}>
       <AppHeader

@@ -27,6 +27,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { saveStopped } from "../refusal-in-view";
 import { X, Plus, Trash2 } from "lucide-react";
 import Button from "../Button";
 import TextField, { type TextFieldElement } from "../TextField";
@@ -333,7 +334,7 @@ export default function WebsiteBlockSheet({
         if (!(bereinigt[f.key] ?? "").trim() && !fehlend[f.key]) fehlend[f.key] = t("spaces.siteErrJoinNeeds");
       }
     }
-    if (Object.keys(fehlend).length) { setFeldFehler(fehlend); return; }
+    if (Object.keys(fehlend).length) { setFeldFehler(fehlend); saveStopped(); return; }
     setWerte(bereinigt);
     const zuSenden = baueNutzlast(bereinigt);
 

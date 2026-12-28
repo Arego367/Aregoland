@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { saveStopped } from "../refusal-in-view";
 import { Keyboard, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, ConfirmDialog, DialogTitle, FullScreenDialog } from "../ui/AppDialog";
@@ -96,6 +97,7 @@ export function CardForm({
     setNameError(nameOk ? undefined : t("passwords.cardNameMissing"));
     if (!number.trim()) {
       setNumberError(t("passwords.cardNumberMissing"));
+      saveStopped();
       return;
     }
     // An unchanged number keeps the format it was read in; a changed one gets the one that fits.
@@ -103,7 +105,7 @@ export function CardForm({
     const unchanged = initial && initial.code.value === number && (initial.code.format === "qr") === (kind === "qr");
     const code: VaultCode | null = unchanged ? initial.code : normalizeCode(number, kind === "qr" ? "qr" : "barcode");
     setNumberError(code ? undefined : t("passwords.cardNumberNoBarcode"));
-    if (!nameOk || !code) return;
+    if (!nameOk || !code) { saveStopped(); return; }
     onSave({ name, code });
   };
 
@@ -195,7 +197,7 @@ export function TicketForm({
     const dateOk = !!date;
     setNameError(nameOk ? undefined : t("passwords.ticketWhatMissing"));
     setDateError(dateOk ? undefined : t("passwords.ticketDateMissing"));
-    if (!nameOk || !dateOk) return;
+    if (!nameOk || !dateOk) { saveStopped(); return; }
     onSave({ name, date, time: time || undefined, doors: from?.doors, place, seats });
   };
 

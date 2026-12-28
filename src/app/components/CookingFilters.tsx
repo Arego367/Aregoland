@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { saveStopped } from "./refusal-in-view";
 import { Check, Lock, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, ConfirmDialog, DialogTitle, FullScreenDialog } from "./ui/AppDialog";
@@ -107,6 +108,7 @@ export function CookingFilterEditor({ filter, recipes, settings, onBack, onSave,
     const trimmed = name.trim();
     if (!trimmed) {
       setNameError(t("cooking.filterNameMissing"));
+      saveStopped();
       return;
     }
     // A factory filter keeps reading in the app's language until it is really renamed.

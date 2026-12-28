@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { saveStopped } from "../refusal-in-view";
 import { ListFilter, Pencil, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { BottomSheet, ConfirmDialog, DialogTitle } from "../ui/AppDialog";
@@ -90,6 +91,7 @@ function FilterSheet({
   const save = () => {
     if (!name.trim()) {
       setNameError(t("passwords.filterNameMissing"));
+      saveStopped();
       return;
     }
     // Picked entries that no longer exist are dropped on save; the rest stays as picked.
