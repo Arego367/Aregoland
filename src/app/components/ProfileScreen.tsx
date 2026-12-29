@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { pressKeys } from "@/app/lib/own-key";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Cake, Globe, Users, EyeOff, CalendarOff } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -916,7 +917,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             aria-label={t('profile.avatarChange')}
             className="relative mb-8 group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             onClick={() => fileInputRef.current?.click()}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
+            onKeyDown={pressKeys(() => fileInputRef.current?.click())}
           >
             <div className="w-32 h-32 rounded-full border-4 border-line shadow-xl bg-icon-blue-solid text-white flex items-center justify-center overflow-hidden">
               {profile.avatarBase64 ? (

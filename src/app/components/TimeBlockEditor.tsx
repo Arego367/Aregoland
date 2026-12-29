@@ -5,6 +5,7 @@
  * Alltag → Wochenansicht as well as from the task editor („+ Zeitblock").
  */
 import { useState, useMemo, useEffect, useId, useCallback, useRef, type CSSProperties } from "react";
+import { pressKeys } from "@/app/lib/own-key";
 import SelectField from "./SelectField";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -229,7 +230,7 @@ export function DndSettingsForm({
           // drops the aria-label there (3636). aria-expanded says it opens.
           aria-label={t('calendar.dndAllowedContacts')}
           aria-describedby={chosenId}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
+          onKeyDown={pressKeys(() => setPickerOpen(!pickerOpen))}
           className={`min-h-[44px] flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${pickerOpen ? 'border-accent' : ''}`}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
@@ -684,20 +685,11 @@ function SortableBlockItem({
         aria-describedby={headId}
         className="flex items-center gap-2 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         onClick={toggleExpanded}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            toggleExpanded();
-          }
-        }}
+        onKeyDown={pressKeys(toggleExpanded)}
       >
         <button
           type="button"
           {...handleProps}
-          // Der Griff sitzt im aufklappbaren Kopf: Tasten-Ereignisse dürfen
-          // nicht weiter nach oben laufen, sonst würde die Leertaste den Block
-          // zusätzlich auf-/zuklappen.
-          onKeyDown={(e) => { e.stopPropagation(); handleProps.onKeyDown(e); }}
           aria-label={t('dragSort.handle', { name: block.name })}
           className="p-1 text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:ring-2 focus-visible:ring-accent rounded min-h-[44px] min-w-[44px] flex items-center justify-center"
           onClick={(e) => e.stopPropagation()}
@@ -730,7 +722,6 @@ function SortableBlockItem({
         <div className="flex items-center gap-1">
           {expanded ? <ChevronUp size={14} className="text-fg-muted" aria-hidden="true" /> : <ChevronDown size={14} className="text-fg-muted" aria-hidden="true" />}
           <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); onRemove(block.id); }}
-            onKeyDown={(e) => e.stopPropagation()}
             aria-label={t('common.delete')} className="hover:text-danger">
             <Trash2 size={14} aria-hidden="true" />
           </Button>

@@ -28,6 +28,7 @@
  * Fokus-Ringe — wie `CloudScreen.tsx`.
  */
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
+import { isOwnKey } from "@/app/lib/own-key";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from "@/i18n/react";
 import {
@@ -1518,7 +1519,8 @@ export default function SpaceCloudTab({
   }, [signingKey, actorDeviceId, spaceId, reloadTrash, t, loadManageGrant, purgeable]);
 
   const handleListKeyDown = useCallback((e: React.KeyboardEvent<HTMLUListElement>) => {
-    if (entries.length === 0) return;
+    // The buttons and menus in the rows act for themselves (7204).
+    if (!isOwnKey(e) || entries.length === 0) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setFocusIndex((i) => Math.min(entries.length - 1, i + 1));

@@ -1,4 +1,5 @@
 import { appLocale } from "@/app/lib/clock-format";
+import { pressKeys } from "@/app/lib/own-key";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import SelectField from "@/app/components/SelectField";
@@ -2543,7 +2544,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   tabIndex={0}
                   aria-label={t('settings.childAvatarChange')}
                   onClick={() => childAvatarInputRef.current?.click()}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); childAvatarInputRef.current?.click(); } }}
+                  onKeyDown={pressKeys(() => childAvatarInputRef.current?.click())}
                   className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">

@@ -276,6 +276,9 @@ export function MenuSurface({
 
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      // 7204: React carries keys on to the row the menu was opened from; they
+      // are the menu's alone. Only Esc goes on, its chain listens at the document.
+      if (event.key !== "Escape") event.stopPropagation();
       if (!content) return;
       const current = document.activeElement as HTMLElement | null;
       // 5310: in a field row only Tab and the up/down arrows are the menu's;
