@@ -44,6 +44,8 @@
 # Ubuntu's GNOME desktop) until something else takes the clipboard; xclip or
 # xsel are used instead when installed. A test tool, never shipped (3273c).
 set -euo pipefail
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 DIR=$HOME/kz
 HOLDER=$DIR/clip-hold.py
@@ -156,7 +158,9 @@ front)
 		case "${2:-}" in start | restart) ;; *) false ;; esac || { echo "error: the real app ($REAL) does not run — linux-clip front start"; exit 2; }
 		[ -x "$REAL" ] || { echo "error: no $REAL"; exit 2; }
 		ulimit -n "$(ulimit -Hn)" 2>/dev/null || true
-		setsid nohup "$REAL" >>"$HOME/Applications/aregoland-check.log" 2>&1 </dev/null &
+		# 7207: a unit of its own, so a memory shortage ends the app and not the session
+		run=$HOME/kz/app-run.sh; [ -x "$run" ] || run=env
+		setsid nohup "$run" "$REAL" >>"$HOME/Applications/aregoland-check.log" 2>&1 </dev/null &
 		for _ in $(seq 1 30); do sleep 2; pids=$(real_pids); [ -n "$pids" ] && break; done
 		sleep 8
 	fi

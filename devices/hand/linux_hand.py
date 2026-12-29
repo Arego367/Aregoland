@@ -1,4 +1,4 @@
-"""The Linux hand (cover sheet 5929): the Ubuntu VM's desktop (DISPLAY :0).
+"""The Linux hand (cover sheet 5929): the Ubuntu VM's desktop (the session's DISPLAY).
 
 Loaded by kz-hand for the device `linux`, on the VM itself (laid in ~/kz/hand by
 `kz-device linux start <folder> hand install`, or `kz-device linux job hand install`).
@@ -87,12 +87,18 @@ class HandError(Exception):
 
 
 def env():
-    os.environ.setdefault("DISPLAY", ":0")
     uid = os.getuid()
     run = f"/run/user/{uid}"
     os.environ.setdefault("XDG_RUNTIME_DIR", run)
     if os.path.exists(f"{run}/bus"):
         os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path={run}/bus")
+    if not os.environ.get("DISPLAY"):
+        # 7207: the session names its display - :0 after a boot, :1 after a new login
+        try:
+            out = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, timeout=10).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        os.environ["DISPLAY"] = next((l[8:] for l in out.splitlines() if l.startswith("DISPLAY=")), "") or ":0"
 
 
 def log(line):
@@ -251,7 +257,7 @@ def resume_test(why="resume-test"):
     else:
         args = [a for a in st.get("args") or [] if isinstance(a, str)]
         with open(TEST_LOG, "a") as out:
-            subprocess.Popen(["bash", "-c", 'ulimit -n "$(ulimit -Hn)" 2>/dev/null; exec "$0" "$@"', TEST_APP, *args],
+            subprocess.Popen(["bash", "-c", 'ulimit -n "$(ulimit -Hn)" 2>/dev/null; run=$HOME/kz/app-run.sh; [ -x "$run" ] || run=env; exec "$run" "$0" "$@"', TEST_APP, *args],
                              stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(10):
             time.sleep(1)

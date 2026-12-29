@@ -45,6 +45,8 @@ if [ "$what" = fresh ]; then
 	echo "profile $profile removed - a fresh check account"
 fi
 mkdir -p "$profile"/{data,config,cache,state}
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 export XDG_DATA_HOME=$profile/data XDG_CONFIG_HOME=$profile/config XDG_CACHE_HOME=$profile/cache XDG_STATE_HOME=$profile/state
@@ -53,7 +55,9 @@ if command -v pw-cli >/dev/null; then
 		|| echo "microphone: no KZ Testmikrofon - start-test-app kind2 makes it; calls cannot be answered here until then"
 fi
 ulimit -n "$(ulimit -Hn)" 2>/dev/null
-setsid nohup "$app" --check-instance >"$log" 2>&1 < /dev/null &
+# 7207: a unit of its own (memory), ended after 4 h at the latest; linux-keeper ends it earlier, 45 min after the last use
+run=$HOME/kz/app-run.sh; [ -x "$run" ] || run=env
+KZ_APP_MAX=4h setsid nohup "$run" "$app" --check-instance >"$log" 2>&1 < /dev/null &
 sleep 8
 [ -n "$(ours)" ] || { echo "the check app did not start:"; tail -20 "$log"; exit 1; }
 echo "check app started (pids $(ours | sort -u | tr '\n' ' ')), profile $profile; the hand reaches it as --app aregoland-checkapp"

@@ -13,6 +13,8 @@
 set -u
 app=$HOME/Applications/aregoland-test.AppImage
 log=$HOME/Applications/aregoland-test.log
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 pids=$(for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
 	[ -r "/proc/$p/environ" ] || continue

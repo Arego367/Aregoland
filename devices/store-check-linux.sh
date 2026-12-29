@@ -25,13 +25,17 @@ ours() {
 	done
 	pgrep -f "$app" 2>/dev/null
 }
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 ulimit -n "$(ulimit -Hn)" 2>/dev/null
 gruen=1
 for start in 1 2; do
 	old=$(ours | sort -u)
 	[ -n "$old" ] && { kill $old 2>/dev/null; sleep 5; left=$(ours | sort -u); [ -n "$left" ] && kill -9 $left 2>/dev/null; sleep 2; }
-	setsid nohup "$app" >"$log" 2>&1 </dev/null &
+	# 7207: a unit of its own, so a memory shortage ends the app and not the session
+	run=$HOME/kz/app-run.sh; [ -x "$run" ] || run=env
+	setsid nohup "$run" "$app" >"$log" 2>&1 </dev/null &
 	echo "start $start: waiting 45 s"
 	sleep 45
 	if [ -n "$(ours)" ]; then

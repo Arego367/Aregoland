@@ -33,6 +33,8 @@ if [ -n "$old" ]; then
 	left=$(ours | sort -u)
 	[ -n "$left" ] && { kill -9 $left 2>/dev/null; sleep 2; }
 fi
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 # 3702m: the VM has no sound card - WebKit found „no device amongst 0 devices"
 # and kind2 could answer no call. PipeWire gets a silent virtual microphone:
@@ -56,7 +58,9 @@ log=$HOME/Applications/aregoland-test.log
 if [ -f "$log" ]; then
 	{ cat "$log"; echo "--- start-test-app $(date -u '+%F %TZ'): $([ -n "$old" ] && echo "this run was still going and was ended" || echo "this run was already gone (last line $(date -u -r "$log" '+%F %TZ'))")"; } >"$log.prev"
 fi
-setsid nohup "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
+# 7207: a unit of its own, so a memory shortage ends the app and not the session
+run=$HOME/kz/app-run.sh; [ -x "$run" ] || run=env
+setsid nohup "$run" "$app" --einrichten "$role" >"$HOME/Applications/aregoland-test.log" 2>&1 < /dev/null &
 sleep 5
 [ -n "$(ours)" ] || { echo "the test app did not start:"; tail -20 "$HOME/Applications/aregoland-test.log"; exit 1; }
 echo "test app started for role $role (pids $(ours | sort -u | tr '\n' ' ')); its page sets itself up within a few minutes"

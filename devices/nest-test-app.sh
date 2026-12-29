@@ -43,6 +43,8 @@
 # A test tool, never shipped (3273c).
 set -uo pipefail
 HAND=$HOME/kz/hand/kz-hand
+# 7207: the session names its display - :0 after a boot, :1 after a new login
+DISPLAY=${DISPLAY:-$(systemctl --user show-environment 2>/dev/null | sed -n 's/^DISPLAY=//p')}
 export DISPLAY=${DISPLAY:-:0}
 RESULT=${KZ_RESULT:-/tmp/nest-test-app}
 mkdir -p "$RESULT"
