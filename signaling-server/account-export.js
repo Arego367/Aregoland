@@ -367,7 +367,7 @@ export const EXPORT_TABELLEN = {
     gruppe: 'support_tickets',
     beschreibung: 'Deine Support-Anliegen: Ticket-Nummer, wann gestellt, und die Antwort, solange sie auf dich wartet.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['ticket', 'al_id', 'device_id', 'created_at', 'attachments_missing', 'reply_text', 'reply_video', 'reply_section', 'answered_at', 'acked_at', 'issue', 'revived', 'followup_req', 'kind'],
+    spalten: ['ticket', 'al_id', 'device_id', 'created_at', 'attachments_missing', 'reply_text', 'reply_video', 'reply_section', 'answered_at', 'acked_at', 'issue', 'revived', 'followup_req', 'kind', 'reply_by', 'closed_at'],
     weggelassen: {},
   },
   // 3375bk — the proofs of the reports you keep: fingerprint, AL-ID, when. No content.

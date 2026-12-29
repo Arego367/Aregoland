@@ -339,7 +339,10 @@ export function readSupportReply(payload) {
     }
     section = { file, heading: heading.trim() };
   }
-  return { ok: true, value: { ticket: payload.ticket, text, video, section } };
+  // 6984f — who wrote it: `person` for an answer a human wrote himself; every
+  // other one (and all before) came from the support AI, released by a human.
+  const by = payload.by === 'person' ? 'person' : null;
+  return { ok: true, value: { ticket: payload.ticket, text, video, section, by } };
 }
 
 /** `Authorization: Bearer <token>` against the configured token, in constant time. */

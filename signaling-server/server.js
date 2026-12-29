@@ -29,6 +29,7 @@
  *  GET  /support/answers, POST /support/answers/ack → die Antworten der eigenen AL-ID (2729x)
  *  POST /support/diagnostics   → der tägliche Diagnose-Bericht der Entwicklungsphase (2166): ein Issue „Diagnose (automatisch)"
  *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
+ *  POST /admin/support-done    → CC meldet ein ohne Antwort erledigtes Anliegen (6984f, SUPPORT_REPLY_TOKEN)
  *  GET  /admin/support-stats   → Zahlen für die Support-Routine, ohne AL-ID (2729aa, SUPPORT_REPLY_TOKEN)
  *  GET  /support-outside/challenge, POST /support-outside/send → „Schreib uns“ ohne App (3480): versiegelt, Rechenaufgabe, Bremsen
  *  POST /admin/support-outside/pickup|ack|block → CC holt die Umschläge ab, quittiert, sperrt einen Absender (3480, SUPPORT_REPLY_TOKEN)
@@ -3327,6 +3328,11 @@ async function initDb() {
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN followup_req TEXT`); } catch {}
   // 3375bi — 'report' for a „Melden“ ticket (POST /support/report); NULL is a support request.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN kind TEXT`); } catch {}
+  // 6984f — `reply_by`: 'person' when a human wrote the answer himself (NULL =
+  // the support AI's, released). `closed_at`: finished without an answer; the
+  // devices are told until one confirms it, then it is cleared.
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN reply_by TEXT`); } catch {}
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN closed_at INTEGER`); } catch {}
   // 6137 (Aras 6137e, Q1519) — reporting stays with you: the rows of reports
   // that came from the app (kind 'report' with an AL-ID) go; none of that kind
   // is written any more (a house from the app is kind 'house' since 6137). A
@@ -24287,7 +24293,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try {
       if (row) {
         db.run(`UPDATE support_tickets SET answered_at = NULL, reply_text = NULL, reply_video = NULL, reply_section = NULL,
-                  acked_at = NULL, followup_req = ?, issue = ? WHERE ticket = ?`, [requestId, issue, ticket]);
+                  reply_by = NULL, closed_at = NULL, acked_at = NULL, followup_req = ?, issue = ? WHERE ticket = ?`, [requestId, issue, ticket]);
       } else {
         db.run(`INSERT INTO support_tickets (ticket, al_id, device_id, created_at, issue, revived, followup_req)
                 VALUES (?, ?, ?, ?, ?, 1, ?)`, [ticket, alId, deviceId, Date.now(), issue, requestId]);
@@ -24354,7 +24360,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───
-  // Body `{ ticket, text, video? }`. Stores the reply at its ticket and pushes
+  // Body `{ ticket, text, video?, by? }` (`by: 'person'`, 6984f: a human wrote it). Stores the reply at its ticket and pushes
   // it to every proven session of the sending device's account that is online
   // (2912ab: not of whoever holds the AL-ID now); the others fetch it with
   // `GET /support/answers`. A ticket gets ONE reply: a second is 409.
@@ -24369,20 +24375,49 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     try { payload = JSON.parse(await readBody(req, 16 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
     const read = readSupportReply(payload);
     if (!read.ok) return reply(400, { error: read.error });
-    const { ticket, text, video, section } = read.value;
+    const { ticket, text, video, section, by } = read.value;
     const row = db.exec(`SELECT device_id, answered_at FROM support_tickets WHERE ticket = ?`, [ticket]);
     if (!row.length || !row[0].values.length) return reply(404, { error: 'ticket_unknown' });
     const [ownerDevice, answered] = row[0].values[0];
     if (answered !== null) return reply(409, { error: 'already_answered' });
     const answeredAt = Date.now();
-    db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, reply_section = ?, answered_at = ? WHERE ticket = ?`,
-      [text, video, section ? JSON.stringify(section) : null, answeredAt, ticket]);
+    db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, reply_section = ?, reply_by = ?, answered_at = ? WHERE ticket = ?`,
+      [text, video, section ? JSON.stringify(section) : null, by, answeredAt, ticket]);
     // 2941i: the frame is only a knock (the app fetches GET /support/answers) — no text, no video on it.
     const frame = JSON.stringify({ type: 'support_reply', ticket, answered_at: answeredAt });
     let delivered = false;
     for (const id of ownerDevice ? getLinkedDeviceIds(ownerDevice) : []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
     console.log(`[support] reply stored${delivered ? ' and pushed' : ''}`);
     return reply(200, { ok: true, delivered });
+  }
+
+  // ── POST /admin/support-done — finished without an answer (6984f) ────────
+  // Body `{ ticket }`, CC's reply token. The person no longer waits: the row
+  // counts as answered without a text, so it leaves the ten unanswered, and
+  // `GET /support/answers` names it under `closed` until a device confirms.
+  // The issue stays open: the person may still ask on. A question that already
+  // has its answer stays as it is.
+  if (req.method === 'POST' && req.url === '/admin/support-done') {
+    const reply = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (!SUPPORT_REPLY_TOKEN) return reply(503, { error: 'reply_token_missing' });
+    if (!bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual)) return reply(403, { error: 'forbidden' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 4 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    if (!isTicketId(payload?.ticket)) return reply(400, { error: 'ticket_invalid' });
+    const row = db.exec(`SELECT device_id, answered_at FROM support_tickets WHERE ticket = ?`, [payload.ticket])[0]?.values[0];
+    if (!row) return reply(404, { error: 'ticket_unknown' });
+    const [ownerDevice, answered] = row;
+    if (answered !== null) return reply(200, { ok: true, closed: false });
+    const now = Date.now();
+    db.run(`UPDATE support_tickets SET answered_at = ?, closed_at = ? WHERE ticket = ?`, [now, now, payload.ticket]);
+    // The same knock as for an answer: the app then asks GET /support/answers.
+    const frame = JSON.stringify({ type: 'support_reply', ticket: payload.ticket, answered_at: now });
+    for (const id of ownerDevice ? getLinkedDeviceIds(ownerDevice) : []) sendToProvenSessions(id, frame, { attest: true });
+    console.log('[support] request finished without an answer');
+    return reply(200, { ok: true, closed: true });
   }
 
   // ── POST /support/found — „Hast du gefunden, was du suchst?" (3295o) ──────
@@ -24507,14 +24542,18 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const owners = supportOwnerDevices(deviceId);
     if (req.method === 'GET' && req.url === '/support/answers') {
       const rows = db.exec(
-        `SELECT ticket, reply_text, reply_video, reply_section, answered_at FROM support_tickets
+        `SELECT ticket, reply_text, reply_video, reply_section, answered_at, reply_by FROM support_tickets
           WHERE ${owners.sql} AND reply_text IS NOT NULL ORDER BY answered_at`, owners.params);
-      const answers = (rows[0]?.values ?? []).map(([ticket, text, video, section, answeredAt]) => {
+      const answers = (rows[0]?.values ?? []).map(([ticket, text, video, section, answeredAt, by]) => {
         let s = null;
         try { s = section ? JSON.parse(section) : null; } catch { s = null; }
-        return { ticket, text, video, section: s, answered_at: answeredAt };
+        return { ticket, text, video, section: s, answered_at: answeredAt, by };
       });
-      return reply(200, { answers });
+      // 6984f — finished without an answer; an app from before reads `answers` alone.
+      const closed = (db.exec(
+        `SELECT ticket, closed_at FROM support_tickets WHERE ${owners.sql} AND closed_at IS NOT NULL ORDER BY closed_at`, owners.params,
+      )[0]?.values ?? []).map(([ticket, closedAt]) => ({ ticket, closed_at: closedAt }));
+      return reply(200, { answers, closed });
     }
     if (req.method === 'POST' && req.url === '/support/answers/ack') {
       let payload;
@@ -24522,8 +24561,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const tickets = Array.isArray(payload?.tickets) ? payload.tickets.filter(isTicketId).slice(0, 50) : [];
       // The answer goes; the bare row stays until the 24 h of the daily cap are over.
       for (const t of tickets) {
-        db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, reply_section = NULL, acked_at = ?
-                 WHERE ticket = ? AND ${owners.sql} AND reply_text IS NOT NULL`, [Date.now(), t, ...owners.params]);
+        db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, reply_section = NULL, reply_by = NULL, closed_at = NULL, acked_at = ?
+                 WHERE ticket = ? AND ${owners.sql} AND (reply_text IS NOT NULL OR closed_at IS NOT NULL)`, [Date.now(), t, ...owners.params]);
       }
       return reply(200, { ok: true });
     }
