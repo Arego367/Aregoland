@@ -38,6 +38,7 @@ import { cameraConstraints, grabPhotoFrame } from "@/app/lib/camera-capture";
 import CameraViewfinder from "./CameraViewfinder";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useTailWindow } from "@/app/hooks/use-tail-window";
+import { useMessageStop } from "@/app/hooks/use-message-stop";
 import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import { isOlderInHistory } from "@/app/lib/chats";
@@ -2231,6 +2232,16 @@ export default function ChatScreen({
   const shownMessageIds = useMemo(() => new Set(messages.map((m) => m.id)), [messages]);
   // 4433e (0.1.118): a long chat draws its newest messages, older ones as the person scrolls up.
   const tail = useTailWindow(messages, roomId, scrollAreaRef);
+  // 7205: one Tab stop for all bubbles, the arrows go between them (call lines and pills have no menu).
+  const messageStop = useMessageStop(
+    useMemo(
+      () => tail.shown
+        .filter((m) => m.type !== 'call' && !(m.callbackRequest && !isGroup) && !(m.type === 'task_discussion_marker' && m.relatedTaskId))
+        .map((m) => m.id),
+      [tail.shown, isGroup],
+    ),
+    scrollAreaRef,
+  );
   const recordingsOfThisCall = useMemo(() => recordingResults.filter((r) => r.callId === null), [recordingResults]);
   const recordingsWithoutRow = useMemo(
     () => (recordingResults.length ? recordingResults.filter((r) => r.callId !== null && !messages.some((m) => m.id === r.callId)) : recordingResults),
@@ -2662,11 +2673,14 @@ export default function ChatScreen({
     recordingChunksRef.current = [];
   }, []);
 
-  const handleReply = (msg: Message) => { setReplyTo(msg); clearEditingDraft(); };
-  const handleEdit = (msg: Message) => { setEditingMessageId(msg.id); setInputText(msg.text); setReplyTo(null); };
+  /** 7205: what comes next is typing. On a touch screen the keyboard stays down until one taps the field (0.1.8). */
+  const toTextField = () => { if (!window.matchMedia('(pointer: coarse)').matches) textareaRef.current?.focus(); };
+  const handleReply = (msg: Message) => { setReplyTo(msg); clearEditingDraft(); toTextField(); };
+  const handleEdit = (msg: Message) => { setEditingMessageId(msg.id); setInputText(msg.text); setReplyTo(null); toTextField(); };
   // 7137: out of the stored history at once (the effect above never writes an
   // empty list, so a chat's only message came back), and on every own device.
   const handleDeleteMessage = (msgId: string) => {
+    messageStop.beforeRemove(msgId);
     setMessages((prev) => prev.filter((m) => m.id !== msgId));
     deleteChatMessages(roomId, [msgId]);
   };
@@ -3416,6 +3430,7 @@ export default function ChatScreen({
               // kurzes Tippen dieses Menü — ein X ist genau die Stelle, auf die
               // man tippt, und der Ausweg steht darin zuoberst.
               openOnTap={sendingStateOf(msg) === 'not-delivered'}
+              openOnKey
               actions={[
                 ...(sendingStateOf(msg) !== 'not-delivered'
                   ? []
@@ -3511,7 +3526,8 @@ export default function ChatScreen({
                     Android-Textauswahl (Griffe + System-Toolbar + Scroll-Sprung)
                     würde gleichzeitig losgehen und kollidieren. Kopieren geht auf
                     Touch über den Menü-Eintrag; am Desktop bleibt Text markierbar. */}
-                <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-accent text-accent-fg rounded-se-none" : "bg-surface text-fg rounded-ss-none border border-line"}`}>
+                {/* The ring stands off the bubble: my own bubble has the ring's colour. */}
+                <div {...messageStop.propsOf(msg.id)} className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-accent text-accent-fg rounded-se-none" : "bg-surface text-fg rounded-ss-none border border-line"}`}>
                   {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat.
                       Forgejo #98: beim Rendern aufgelöst (groupSenderLabelFor). */}
                   {senderLabel && (senderMember

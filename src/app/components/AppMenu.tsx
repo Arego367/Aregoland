@@ -13,6 +13,7 @@ import {
 import { Check, MoreVertical } from "lucide-react";
 import Button from "./Button";
 import { cn } from "./ui/utils";
+import { pressKeys } from "@/app/lib/own-key";
 import { composeHandlers, mergeRefs, type Align, type Side } from "./ui/overlay";
 import { MENU_FIELD_ROW, MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose, useMenuTrigger } from "./ui/menu";
 
@@ -329,6 +330,7 @@ export function AppContextMenu({
   actions,
   children,
   openOnTap = false,
+  openOnKey = false,
 }: {
   actions: AppMenuAction[];
   children: ReactNode;
@@ -339,8 +341,14 @@ export function AppContextMenu({
    * Off by default: a tap on a row normally means „open it".
    */
   openOnTap?: boolean;
+  /**
+   * 7205: the content takes the focus itself (a chat message): Enter and Space
+   * open the menu at its first entry, and so does the press of a screen reader.
+   */
+  openOnKey?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [byKey, setByKey] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const holdTimer = useRef(0);
   const clearHold = useCallback(() => window.clearTimeout(holdTimer.current), []);
@@ -348,7 +356,7 @@ export function AppContextMenu({
   // längst verschwundenen Zeile aufklappen.
   useEffect(() => clearHold, [clearHold]);
 
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => { setOpen(false); setByKey(false); }, []);
 
   // Nothing to offer → no menu: a hold would open an empty sheet.
   if (!isValidElement(children) || actions.length === 0) return <>{children}</>;
@@ -389,15 +397,26 @@ export function AppContextMenu({
     onClick: composeHandlers(
       element.props.onClick as ((event: React.MouseEvent) => void) | undefined,
       (event: React.MouseEvent) => {
-        if (!openOnTap || event.defaultPrevented) return;
+        // No finger and no mouse behind it: an assistive tool pressed the focused content.
+        const pressed = openOnKey && event.detail === 0;
+        if ((!openOnTap && !pressed) || event.defaultPrevented) return;
         const target = event.target as Element | null;
         if (target?.closest?.(OWN_TAP)) return;
+        if (pressed) { setByKey(true); setOpen(true); return; }
         // Whoever just marked text with the mouse is not asking for a menu.
         if (typeof window !== "undefined" && (window.getSelection?.()?.toString() ?? "") !== "") return;
         clearHold();
         setOpen(true);
       },
     ),
+    ...(openOnKey
+      ? {
+          onKeyDown: composeHandlers(
+            element.props.onKeyDown as ((event: React.KeyboardEvent) => void) | undefined,
+            pressKeys(() => { setByKey(true); setOpen(true); }),
+          ),
+        }
+      : {}),
   } as Record<string, unknown>);
 
   return (
@@ -410,6 +429,7 @@ export function AppContextMenu({
         side="bottom"
         align="start"
         sideOffset={4}
+        autoFocus={byKey ? "first" : "surface"}
         lockedItems="reachable"
         className={menuContentClass("animate-in fade-in zoom-in-95 duration-200")}
       >
