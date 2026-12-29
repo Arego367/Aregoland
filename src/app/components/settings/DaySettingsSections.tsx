@@ -70,13 +70,11 @@ import {
   TIME_BLOCKS_CHANGED_EVENT,
 } from "@/app/lib/time-blocks-store";
 import {
-  addOwnBirthday,
-  contactBirthdays,
+  enterOwnBirthday,
   loadOwnBirthdays,
   removeOwnBirthday,
   subscribeBirthdaySources,
 } from "@/app/lib/calendar-birthday-sources";
-import { parseBirthdayDE } from "@/app/lib/calendar-birthdays";
 import { isCookingMealBlock } from "@/app/lib/cooking-blocks";
 import { openCooking } from "@/app/lib/cooking-nav";
 import Badge from "../Badge";
@@ -119,17 +117,10 @@ function useTimeBlocks(): TimeBlock[] {
   return blocks;
 }
 
-function useBirthdayCounts(): { fromContacts: number; own: CalendarBirthday[] } {
-  const read = () => {
-    const fromContacts = contactBirthdays();
-    const covered = new Set(fromContacts.map((b) => b.contactId));
-    // An old imported copy of a contact's birthday stands back behind the contact.
-    const own = loadOwnBirthdays().filter((b) => !b.contactId || !covered.has(b.contactId));
-    return { fromContacts: fromContacts.length, own };
-  };
-  const [state, setState] = useState(read);
-  useEffect(() => subscribeBirthdaySources(() => setState(read())), []);
-  return state;
+function useOwnBirthdays(): CalendarBirthday[] {
+  const [own, setOwn] = useState(loadOwnBirthdays);
+  useEffect(() => subscribeBirthdaySources(() => setOwn(loadOwnBirthdays())), []);
+  return own;
 }
 
 /** Whether a linked child exists — only then the „Aufgaben für …" card is there at all. */
@@ -410,20 +401,18 @@ function unitLabel(t: (k: string, o?: Record<string, unknown>) => string, unit: 
 export function BirthdaysRows() {
   const { t, i18n } = useTranslation();
   const layout = useDayLayout();
-  const counts = useBirthdayCounts();
+  const own = useOwnBirthdays();
   const rules = layout.birthdays.reminders;
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<ReturnType<typeof enterOwnBirthday>>(null);
   const [removing, setRemoving] = useState<CalendarBirthday | null>(null);
 
   const save = () => {
-    if (!name.trim()) { setError(t("daySettings.birthdayNameMissing")); return; }
-    const parsed = parseBirthdayDE(date.trim());
-    if (!parsed) { setError(t("daySettings.birthdayDateInvalid")); return; }
-    const mmdd = `${String(parsed.month).padStart(2, "0")}-${String(parsed.day).padStart(2, "0")}`;
-    if (!addOwnBirthday({ name, date: mmdd, year: parsed.year })) { setError(t("daySettings.birthdaySaveFailed")); return; }
-    setName(""); setDate(""); setError(null);
+    const found = enterOwnBirthday(name, date);
+    setProblem(found);
+    if (found) return;
+    setName(""); setDate("");
   };
 
   const showDate = (bd: CalendarBirthday) => {
@@ -499,9 +488,9 @@ export function BirthdaysRows() {
       {/* Selbst eingetragen: the list, then name + date + tick always open —
           no „Geburtstag eintragen" button, no Abbrechen (4947f). */}
       <Row label={t("daySettings.ownTitle")}>
-        {counts.own.length > 0 && (
+        {own.length > 0 && (
           <div className="space-y-1.5">
-            {counts.own.map((bd) => (
+            {own.map((bd) => (
               <div key={bd.id} className="flex items-center gap-2 ps-3 rounded-xl bg-surface-2 border border-line">
                 <Cake size={15} aria-hidden="true" className="shrink-0 text-icon-pink" />
                 <span className="flex-1 min-w-0 py-2">
@@ -523,18 +512,19 @@ export function BirthdaysRows() {
         <TextField
           ariaLabel={t("daySettings.ownName")}
           value={name}
-          onChange={(v) => { setName(v); setError(null); }}
+          onChange={(v) => { setName(v); setProblem(null); }}
           placeholder={t("daySettings.ownNamePlaceholder")}
+          error={problem === "name" ? t("daySettings.birthdayNameMissing") : undefined}
         />
         <div className="flex items-start gap-2">
           <TextField
             className="flex-1 min-w-0"
             ariaLabel={t("daySettings.ownDate")}
             value={date}
-            onChange={(v) => { setDate(v); setError(null); }}
+            onChange={(v) => { setDate(v); setProblem(null); }}
             placeholder={t("daySettings.ownDatePlaceholder")}
             inputMode="numeric"
-            error={error ?? undefined}
+            error={!problem || problem === "name" ? undefined : t(problem === "date" ? "daySettings.birthdayDateInvalid" : "daySettings.birthdaySaveFailed")}
           />
           <Button size="icon" onClick={save} aria-label={t("daySettings.ownSave")}>
             <Check size={20} aria-hidden="true" />

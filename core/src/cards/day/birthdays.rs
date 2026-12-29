@@ -193,6 +193,38 @@ fn add(cx: &Context, input: Option<&Jv>, id: Option<&Jv>, updated_at: Option<&Jv
     Ok(if write_own(cx, all) { bd } else { Jv::Null })
 }
 
+/// „3112" and „31121980" as „31.12." and „31.12.1980": the digit keyboard of
+/// a phone may have no point (4477ahf). Anything else stays as typed.
+fn with_points(s: &[u16]) -> Vec<u16> {
+    let digits = s.iter().all(|c| (0x30..=0x39).contains(c));
+    if !digits || (s.len() != 4 && s.len() != 8) {
+        return s.to_vec();
+    }
+    let point = [b'.' as u16];
+    [&s[..2], &point[..], &s[2..4], &point[..], &s[4..]].concat()
+}
+
+/// A birthday typed by hand (4477ahf): `{ birthday }`, or `{ problem }` =
+/// `name` (none given), `date` (no day there is, `TT.MM.` or `TT.MM.JJJJ`)
+/// or `store`.
+fn enter(cx: &Context, name: Option<&Jv>, typed: Option<&Jv>, id: Option<&Jv>, updated_at: Option<&Jv>) -> R<Jv> {
+    let problem = |p: &str| Ok(obj(vec![("problem", Jv::s(p))]));
+    if crate::jsv::text::trim(string(name, "trim")?).is_empty() {
+        return problem("name");
+    }
+    let parsed = parse_de(Some(&Jv::Str(with_points(crate::jsv::text::trim(string(typed, "trim")?)))))?;
+    if !parsed.truthy() {
+        return problem("date");
+    }
+    let date = Jv::Str(u16s(&format!("{}-{}", pad2(parsed.get("month")), pad2(parsed.get("day")))));
+    let mut input = vec![("name", name.cloned().unwrap_or_else(undef)), ("date", date)];
+    if let Some(y) = parsed.get("year").filter(|y| y.truthy()) {
+        input.push(("year", y.clone()));
+    }
+    let bd = add(cx, Some(&obj(input)), id, updated_at)?;
+    if bd.truthy() { Ok(obj(vec![("birthday", bd)])) } else { problem("store") }
+}
+
 /// `removeOwnBirthday(id)`: whether it was there (then it is written out).
 fn remove(cx: &Context, id: Option<&Jv>) -> R<bool> {
     let all = own(cx);
@@ -271,14 +303,23 @@ pub fn shown(cx: &Context, contacts: Option<&Jv>) -> R<Vec<Jv>> {
         return Ok(Vec::new());
     }
     let mut out = from_contacts(contacts)?;
-    let covered: Vec<Jv> = out.iter().map(|b| get(Some(b), "contactId").map(|v| v.cloned().unwrap_or_else(undef))).collect::<R<_>>()?;
-    let own = own(cx);
-    let kept = filter(&own, |b| {
-        let cid = get(Some(b), "contactId")?;
-        Ok(!truthy(cid) || position(&covered, |x| Ok(same_value_zero(x, cid.unwrap())))?.is_none())
-    })?;
+    let kept = uncovered(cx, &out)?;
     out.extend(kept);
     Ok(out)
+}
+
+/// The own ones without an old copy whose contact carries a birthday.
+fn uncovered(cx: &Context, contacts: &[Jv]) -> R<Vec<Jv>> {
+    let covered: Vec<Jv> = contacts.iter().map(|b| get(Some(b), "contactId").map(|v| v.cloned().unwrap_or_else(undef))).collect::<R<_>>()?;
+    filter(&own(cx), |b| {
+        let cid = get(Some(b), "contactId")?;
+        Ok(!truthy(cid) || position(&covered, |x| Ok(same_value_zero(x, cid.unwrap())))?.is_none())
+    })
+}
+
+/// What the settings list as entered by hand (4477ahf), also while birthdays are switched off.
+pub fn mine(cx: &Context, contacts: Option<&Jv>) -> R<Vec<Jv>> {
+    uncovered(cx, &from_contacts(contacts)?)
 }
 
 /// `birthdaysMap` (`CalendarScreen.tsx`, 4477hk): the birthdays on each day
@@ -325,8 +366,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "dateInYear" => date_in_year(g("mmdd"), g("year"))?.map_or(Jv::Null, Jv::Str),
         "ages" => ages(g("mmdd"), g("birthYear"), g("year"), g("today"))?,
         "reminderDate" => Jv::Num(birthday_reminder_at(&Zone::read(g("zone")), to_num(g("at")), g("rule"))?),
-        "own" => Jv::Arr(own(cx)),
-        "contacts" => Jv::Arr(from_contacts(g("contacts"))?),
+        "mine" => Jv::Arr(mine(cx, g("contacts"))?),
         "shown" => Jv::Arr(shown(cx, g("contacts"))?),
         "byDay" => by_day(g("birthdays"), g("rangeStart"), g("rangeEnd"))?,
         other => return Err(unknown("birthdays", other)),
@@ -336,7 +376,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
 pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
     Ok(Some(match q {
-        "add" => add(cx, g("input"), g("id"), g("updatedAt"))?,
+        "enter" => enter(cx, g("name"), g("typed"), g("id"), g("updatedAt"))?,
         "remove" => Jv::Bool(remove(cx, g("id"))?),
         other => return Err(unknown("birthdays", other)),
     }))

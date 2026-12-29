@@ -50,8 +50,8 @@ internal class StoredSettings<T : Any>(private val day: DayView, private val sco
         withContext(Dispatchers.Default) { runCatching(read).getOrNull() }?.let { value = it }
     }
 
-    /** One after the other, so every tap counts. */
-    fun write(at: Refusal, onStored: () -> Unit = {}, change: () -> Unit) {
+    /** One after the other, so every tap counts. [onEnd] comes in either case. */
+    fun write(at: Refusal, onStored: () -> Unit = {}, onEnd: () -> Unit = {}, change: () -> Unit) {
         at.clear()
         waiting++
         scope.launch {
@@ -59,6 +59,7 @@ internal class StoredSettings<T : Any>(private val day: DayView, private val sco
                 val stored = withContext(Dispatchers.Default) { runCatching(change).isSuccess }
                 waiting--
                 reread()
+                onEnd()
                 if (stored) {
                     onStored()
                 } else {

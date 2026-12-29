@@ -54,9 +54,9 @@ export const BIRTHDAY_SOURCE_EVENTS: readonly string[] = [
 // The store's key is declared in `calendar-keys.ts` (its reach); the core names it itself.
 void BIRTHDAYS_KEY;
 
-/** The ones entered by hand (and old imported copies), as stored. */
+/** The ones entered by hand (and old imported copies whose contact carries no birthday), also while birthdays are switched off. */
 export function loadOwnBirthdays(): CalendarBirthday[] {
-  return askDay("birthdays", "own", {});
+  return askDay("birthdays", "mine", { contacts: contactSources() });
 }
 
 /**
@@ -82,11 +82,6 @@ function contactSources(): Array<{ deviceId: string; name: string; note: unknown
   }));
 }
 
-/** One entry per contact that carries a birthday with day and month. */
-export function contactBirthdays(): CalendarBirthday[] {
-  return askDay("birthdays", "contacts", { contacts: contactSources() });
-}
-
 /** What the Alltag shows and reminds of — nothing while birthdays are switched off. */
 export function shownBirthdays(): CalendarBirthday[] {
   return askDay("birthdays", "shown", { contacts: contactSources() });
@@ -105,25 +100,32 @@ function notifyOwnBirthdays(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-calendar-birthdays-changed"));
 }
 
+/** Why a typed birthday was not entered: no name, no such day, or the store refused it. */
+export type BirthdayProblem = "name" | "date" | "store";
+
 /**
- * Enter a birthday by hand — only name and date („MM-DD", the year when
- * known). It travels to the own devices; the reminders come from the rules
- * of the settings, the watch plans them. `null` for an empty name or where
- * the store refused it (the change event still goes then, as before).
+ * Enter a birthday by hand — a name and a date as typed („TT.MM." or
+ * „TT.MM.JJJJ"), read by the core (4477ahf). It travels to the own devices;
+ * the reminders come from the rules of the settings, the watch plans them.
+ * `null` once it stands.
  */
-export function addOwnBirthday(input: { name: string; date: string; year?: number }): CalendarBirthday | null {
-  // The core refuses an empty name too (`add`); this pre-check stays because
-  // it also spares the id draw and the change event below (4460dg).
-  if (!input.name.trim()) return null;
-  const bd = actDay<CalendarBirthday | null>("birthdays", "add", {
-    input,
-    id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    updatedAt: new Date().toISOString(),
-  });
+export function enterOwnBirthday(name: string, typed: string): BirthdayProblem | null {
+  let done: { birthday?: CalendarBirthday; problem?: BirthdayProblem };
+  try {
+    done = actDay("birthdays", "enter", {
+      name,
+      typed,
+      id: `bd-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.warn("[birthdays] a birthday was not stored", err);
+    return "store";
+  }
+  if (!done.birthday) return done.problem ?? "store";
   notifyOwnBirthdays();
-  if (!bd) return null;
-  broadcastBirthdayUpsert(bd, "add");
-  return bd;
+  broadcastBirthdayUpsert(done.birthday, "add");
+  return null;
 }
 
 export function removeOwnBirthday(id: string): void {

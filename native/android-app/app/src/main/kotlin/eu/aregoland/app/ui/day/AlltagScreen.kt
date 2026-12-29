@@ -142,8 +142,9 @@ import java.util.Locale
  * The gear before the avatar opens the settings of the shown view: Woche
  * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]).
  *
- * Not yet on this screen (each its own step of cover 4477): the gear of Tag;
- * the tap on a birthday entered by hand; the tap on
+ * A birthday entered by hand opens the page of Monat (4477ahf).
+ *
+ * Not yet on this screen (each its own step of cover 4477): the gear of Tag; the tap on
  * a house's task.
  */
 
@@ -664,6 +665,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             }
         },
         LocalOpenContact provides onContact,
+        LocalOpenBirthdays provides { settingsOf = VIEW_MONTH },
         LocalNewAt provides newAt,
         LocalMoveEntry provides { e, from, to, minute ->
             cardWork.launch {
@@ -1207,10 +1209,12 @@ internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.opt
         }
         is DayPaint.Paint.Free -> Triple(Color(0xFF000000.toInt() or p.rgb).copy(alpha = 0.3f), Color(0xFF000000.toInt() or p.rgb), colors.text)
     }
-    // A contact's birthday opens the contact, where it is changed (3300f); one entered by hand has its page with the gear (4477acs).
+    // A contact's birthday opens the contact, where it is changed (3300f); one entered by hand the page that lists it (4477ahf).
     val contact = (bd.member("contactId") as? String)?.takeIf { it.isNotEmpty() && bd.optString("id").startsWith(CONTACT_BIRTHDAY) }
     val open = LocalOpenContact.current
-    val tap = if (contact != null && open != null) Modifier.clickable(role = Role.Button) { open(contact) } else Modifier
+    val list = LocalOpenBirthdays.current
+    val go: (() -> Unit)? = if (contact != null && open != null) ({ open(contact) }) else list
+    val tap = if (go != null) Modifier.clickable(role = Role.Button, onClick = go) else Modifier
     // A node of its own: the spoken date of the month's cell replaces every text merged into it (7088).
     Box(
         tap.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
@@ -1316,6 +1320,9 @@ internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<
 
 /** Opens a contact — from a birthday that stands on one (4477jk). */
 internal val LocalOpenContact = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+/** Opens the settings that list the birthdays entered by hand (`openBirthday`, 4477ahf). */
+internal val LocalOpenBirthdays = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** 4477jt: opens „Neuer Termin" at a day (`YYYY-MM-DD`) and a start time (`HH:mm`). */
 internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String?) -> Unit)?> { null }

@@ -264,7 +264,12 @@ class DayView(
      * `contactSources` hands them — the name through the shared label, the
      * own note's birthday (card 4 `notes` `map`) and the shared profile's.
      */
-    internal fun shownBirthdays(): List<JSONObject> {
+    internal fun shownBirthdays(): List<JSONObject> = birthdaysOf("shown")
+
+    /** The ones entered by hand (card 5 `birthdays` `mine`), also while birthdays are switched off (4477ahf). */
+    internal fun ownBirthdays(): List<JSONObject> = birthdaysOf("mine")
+
+    private fun birthdaysOf(q: String): List<JSONObject> {
         val notes = runCatching { JSONObject(core.ask(CARD_PEOPLE, "notes", JSONObject().put("q", "map")) as String) }.getOrNull()
         val shared = runCatching { JSONObject(core.local(NameFacts.SHARED_PROFILES) ?: "{}") }.getOrNull()
         val contacts = JSONArray()
@@ -277,7 +282,7 @@ class DayView(
                     .put("shared", shared?.optJSONObject(id)?.opt("birthday") ?: UNDEF),
             )
         }
-        val list = core.askDay("birthdays", "shown", JSONObject().put("contacts", contacts)) as? JSONArray ?: return emptyList()
+        val list = core.askDay("birthdays", q, JSONObject().put("contacts", contacts)) as? JSONArray ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
     }
 
