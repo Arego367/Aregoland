@@ -109,7 +109,9 @@ pub fn status(t: &Jv) -> Result<&'static str, CoreError> {
     if pending_followup(t)?.is_some() {
         return Ok("waiting");
     }
-    Ok(if t.prop("answer")?.is_some_and(Jv::truthy) { "answered" } else { "waiting" })
+    // Any answer counts (7237): a request finished without one, then asked on,
+    // has its only answer at the follow-up.
+    Ok(if latest_answer(t)?.truthy() { "answered" } else { "waiting" })
 }
 
 /// `unreadSupportCount(list)`.
@@ -242,6 +244,8 @@ pub fn followup_edit(t: &Jv, text: Option<&Jv>, at: &Jv) -> Result<Jv, CoreError
     let mut o = t.spread();
     o.set("followups", Jv::Arr(list));
     o.set("unread", Jv::Bool(false));
+    // 7237: finished meanwhile without an answer — the new question opens it again.
+    o.remove("doneAt");
     Ok(Jv::Obj(o))
 }
 
@@ -342,6 +346,10 @@ pub fn read_answers(raw: &Jv, now: f64) -> Result<Vec<Jv>, CoreError> {
         a.set("video", video);
         a.set("section", section);
         a.set("answeredAt", answered_at);
+        // 7237: a person wrote it; every other one came from the support AI.
+        if matches!(x.get("by"), Some(Jv::Str(b)) if *b == u16s("person")) {
+            a.set("by", Jv::Str(u16s("person")));
+        }
         out.push(Jv::Obj(a));
     }
     Ok(out)
@@ -375,6 +383,9 @@ pub fn merge(list: &[Jv], answers: &[Jv]) -> Result<(Vec<Jv>, Vec<Jv>), CoreErro
         });
         if let Some(at) = a.get("answeredAt") {
             answer.set("answeredAt", at.clone());
+        }
+        if let Some(by) = a.get("by") {
+            answer.set("by", by.clone());
         }
         let answer = Jv::Obj(answer);
         // Every request of that id takes the answer (CEO 3642bt item 2): two
@@ -460,6 +471,46 @@ pub fn merge(list: &[Jv], answers: &[Jv]) -> Result<(Vec<Jv>, Vec<Jv>), CoreErro
         }
     }
     Ok((next, neu))
+}
+
+/// The requests the server names as finished without an answer (`closed`,
+/// 7237), each with when; a broken entry is left out.
+pub fn read_closed(raw: &Jv, now: f64) -> Vec<(U16, f64)> {
+    let Some(Jv::Arr(list)) = raw.get("closed") else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|x| match x.get("ticket") {
+            Some(Jv::Str(t)) if is_ticket_id(t) => {
+                let at = match x.get("closed_at") {
+                    Some(Jv::Num(n)) if n.is_finite() && *n > 0.0 => *n,
+                    _ => now,
+                };
+                Some((t.clone(), at))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The list with those requests done, and the ones this device holds — only
+/// they are confirmed: a request asked on another device keeps waiting there
+/// until that device has heard of it. One already done or removed stays as it is.
+pub fn close(list: Vec<Jv>, closed: &[(U16, f64)]) -> (Vec<Jv>, Vec<Jv>) {
+    let mut held = Vec::new();
+    for (ticket, _) in closed {
+        if list.iter().any(|t| same_ticket(t, ticket)) {
+            held.push(Jv::Str(ticket.clone()));
+        }
+    }
+    let next = list
+        .into_iter()
+        .map(|t| match closed.iter().find(|(ticket, _)| same_ticket(&t, ticket)) {
+            Some((_, at)) if !is_hidden(&t) && !t.get("doneAt").is_some_and(Jv::truthy) => done_edit(&t, &Jv::Num(*at)),
+            _ => t,
+        })
+        .collect();
+    (next, held)
 }
 
 /// The ticket ids of answers, for the receipt.

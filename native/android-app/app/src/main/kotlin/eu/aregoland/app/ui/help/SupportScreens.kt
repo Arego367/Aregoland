@@ -413,7 +413,7 @@ private fun EndNote(text: String) {
     Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted, textAlign = TextAlign.End)
 }
 
-/** One answer „Aregoland-KI" with its time and the video (the way into the manual joins with 6097g). */
+/** One answer with who wrote it („Aregoland" a person, „Aregoland-KI" the earlier ones), its time and the video (the way into the manual joins with 6097g). */
 @Composable
 private fun AnswerCard(answer: SupportTickets.Answer) {
     val c = Aregoland.colors
@@ -423,7 +423,7 @@ private fun AnswerCard(answer: SupportTickets.Answer) {
         Row(Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1f)) { MenuCard {
                 Column(Modifier.padding(12.dp)) {
-                    Text(label(R.string.help__supportWindowAgentName), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.textMuted)
+                    Text(label(if (answer.byPerson) R.string.help__supportWindowPersonName else R.string.help__supportWindowAgentName), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.textMuted)
                     Text(answer.text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
                     // 2729z — the how-to video CC chose for the answer's section; only an https address opens.
                     answer.video?.takeIf { it.startsWith("https://") }?.let { video ->

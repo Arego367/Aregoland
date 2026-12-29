@@ -4,8 +4,10 @@
  * At the top where it stands — „Wartet auf Antwort", „Beantwortet",
  * „Erledigt" (a `Badge`, 0.1.39) — and since when. Then the person's message on
  * the right with its attachments and „Diagnose" as chips and „Angekommen ·
- * <time>" under it; later the answer card „Aregoland-KI" with its time, the way
- * into the manual (2729ap) and the video (2729z), as before 3295.
+ * <time>" under it; later the answer card with its time — „Aregoland" when a
+ * person wrote it, „Aregoland-KI" on the earlier ones (7237) —, the way into
+ * the manual (2729ap) and the video (2729z), as before 3295. A request we
+ * finish without an answer turns to „Erledigt" by itself (support-tickets.ts).
  *
  * Right after the send the thread opens with „Angekommen. Die Antwort kommt
  * hierher." in place — the design drew it as a toast, but a toast is never the
@@ -69,13 +71,13 @@ interface SupportThreadTabProps {
  */
 const NICHTS = () => {};
 
-/** One answer „Aregoland-KI" with its time, the way into the manual and the video. */
+/** One answer with who wrote it, its time, the way into the manual and the video. */
 function AnswerCard({ answer }: { answer: SupportAnswer }) {
   const { t } = useTranslation();
   return (
     <div>
       <SettingsCard padding="sm" className="me-10">
-        <p className="text-xs font-semibold text-fg-muted mb-1">{t("help.supportWindowAgentName")}</p>
+        <p className="text-xs font-semibold text-fg-muted mb-1">{t(answer.by === "person" ? "help.supportWindowPersonName" : "help.supportWindowAgentName")}</p>
         <p className="text-sm whitespace-pre-wrap break-words">{answer.text}</p>
         {/* 2729ap — Aras: straight to the asked place in the app's manual. The
             target is the section the answer came from (CC, plain text);

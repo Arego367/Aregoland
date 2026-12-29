@@ -153,6 +153,9 @@ pub enum ReportsQuery {
     /// `mergeAnswers(list, answers)` — both JSON text; answers
     /// `{list: <JSON text>, neu, neuTickets}`.
     Merge { list: String, answers: String },
+    /// What the server's reply makes of a list (7237): answers sorted in, the
+    /// requests finished without one done; `{list: <JSON text>, held}`.
+    Close { list: String, raw: String },
     /// `peekSupportThread`.
     Thread,
     /// `checkSupportFiles`.
@@ -264,6 +267,7 @@ impl ReportsQuery {
             "waitingSince" => ReportsQuery::WaitingSince { ticket: m.string("ticket")? },
             "readAnswers" => ReportsQuery::ReadAnswers { raw: m.string("raw")? },
             "merge" => ReportsQuery::Merge { list: m.string("list")?, answers: m.string("answers")? },
+            "close" => ReportsQuery::Close { list: m.string("list")?, raw: m.string("raw")? },
             "thread" => ReportsQuery::Thread,
             "checkFiles" => ReportsQuery::CheckFiles { files: m.list("files")?.into_iter().map(send::FileInfo::read).collect::<Result<_, _>>()? },
             "sendResult" => ReportsQuery::SendResult { status: m.number("status")?, rest: m.string("rest")? },
@@ -508,6 +512,13 @@ impl Reports {
                 let (next, neu) = tickets::merge(&list, &answers)?;
                 json!({ "list": Jv::Arr(next).text(), "neu": neu.len(), "neuTickets": Jv::Arr(neu).text() })
             }
+            ReportsQuery::Close { list, raw } => {
+                let now = cx.clock.now() as f64;
+                let raw = arg(&raw)?;
+                let (list, _) = tickets::merge(&tickets::read_list(Some(&list)), &tickets::read_answers(&raw, now)?)?;
+                let (next, held) = tickets::close(list, &tickets::read_closed(&raw, now));
+                json!({ "list": Jv::Arr(next).text(), "held": held.iter().map(Jv::to_value).collect::<Vec<_>>() })
+            }
             ReportsQuery::Thread => json!(self.pending_thread),
             ReportsQuery::CheckFiles { files } => json!(send::check_files(&files)),
             ReportsQuery::SendResult { status, rest } => send::send_result(status, &arg(&rest)?),
@@ -633,14 +644,17 @@ impl Reports {
                 self.changed(cx, next)
             }
             ReportsAction::Answers { raw } => {
-                let answers = tickets::read_answers(&arg(&raw)?, now)?;
-                if answers.is_empty() {
+                let raw = arg(&raw)?;
+                let answers = tickets::read_answers(&raw, now)?;
+                let (list, neu) = tickets::merge(&self.all_tickets(cx), &answers)?;
+                // 7237: finished without an answer — done here too, confirmed like an answer.
+                let (list, closed) = tickets::close(list, &tickets::read_closed(&raw, now));
+                if answers.is_empty() && closed.is_empty() {
                     return Ok(ReportsDone::quiet(json!({ "tickets": [], "neu": [] })));
                 }
-                let (list, neu) = tickets::merge(&self.all_tickets(cx), &answers)?;
                 let mut done = self.save_tickets(cx, &list);
                 done.ret = json!({
-                    "tickets": tickets::answer_tickets(&answers).iter().map(Jv::to_value).collect::<Vec<_>>(),
+                    "tickets": tickets::answer_tickets(&answers).iter().chain(&closed).map(Jv::to_value).collect::<Vec<_>>(),
                     "neu": neu.iter().map(Jv::to_value).collect::<Vec<_>>(),
                 });
                 done

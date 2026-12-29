@@ -24,6 +24,11 @@
  * „Aus der Liste entfernen" does not delete the row: it hides it, so an answer
  * that still comes is dropped instead of coming back as a request „asked on
  * another device".
+ *
+ * FINISHED WITHOUT AN ANSWER (7237). The same reply names under `closed` the
+ * requests a person finished on our side without answering; the core marks them
+ * done (`doneAt`), quietly, and confirms the ones this device holds. A
+ * follow-up that was still under way opens the request again.
  */
 import { getSessionToken } from "@/app/auth/session-token";
 import i18n from "@/i18n/i18n";
@@ -53,6 +58,8 @@ export interface SupportAnswer {
   answeredAt: number;
   /** 2729ap — the manual place the answer came from; the window opens it (help link, 0.1.34). */
   section?: { file: string; heading: string } | null;
+  /** 7237 — `person`: a person wrote it („Aregoland"); missing on every answer of the support AI. */
+  by?: "person";
 }
 
 export interface SupportTicket {
@@ -197,6 +204,16 @@ export function mergeAnswers(
 ): { list: SupportTicket[]; neu: number; neuTickets: string[] } {
   const r = reportsAsk<{ list: string; neu: number; neuTickets: string }>({ q: "merge", list: JSON.stringify(list), answers: JSON.stringify(answers) });
   return { list: JSON.parse(r.list) as SupportTicket[], neu: r.neu, neuTickets: JSON.parse(r.neuTickets) as string[] };
+}
+
+/**
+ * 7237 — what the server's reply (`GET /support/answers`, as text) makes of a
+ * list: the answers sorted in, the requests finished without one done; `held`
+ * are those of them this list carries. Pure, for the check run.
+ */
+export function applySupportReply(list: SupportTicket[], raw: string): { list: SupportTicket[]; held: string[] } {
+  const r = reportsAsk<{ list: string; held: string[] }>({ q: "close", list: JSON.stringify(list), raw });
+  return { list: JSON.parse(r.list) as SupportTicket[], held: r.held };
 }
 
 let fetching: Promise<string[]> | null = null;

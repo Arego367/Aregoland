@@ -26,7 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * The answer is fetched with the device's own session (`support-answers`),
  * stored, then confirmed (`support-answers-ack`) — stored first, so a lost
  * receipt costs a second fetch, never the answer. The server deletes what was
- * confirmed: the answer stands on the device that fetched it first.
+ * confirmed: the answer stands on the device that fetched it first. The same
+ * reply names the requests finished without an answer; the core marks them done.
  *
  * A new request (`support-message`, 6097d) carries the text, the app's
  * version and system and the interface language; files and the diagnostics
@@ -42,7 +43,7 @@ class SupportTickets(
     private val call: (String, JSONArray, String?) -> ServerAnswer,
     private val version: String = "",
 ) {
-    data class Answer(val text: String, val video: String?, val answeredAt: Long, val sectionFile: String?, val sectionHeading: String?)
+    data class Answer(val text: String, val video: String?, val answeredAt: Long, val sectionFile: String?, val sectionHeading: String?, val byPerson: Boolean)
 
     data class Followup(val text: String, val sentAt: Long, val answer: Answer?)
 
@@ -328,6 +329,7 @@ class SupportTickets(
                 answeredAt = o.optLong("answeredAt"),
                 sectionFile = section?.opt("file").orNull() as? String,
                 sectionHeading = section?.opt("heading").orNull() as? String,
+                byPerson = o.optString("by") == "person",
             )
         }
 
