@@ -71,7 +71,7 @@ export const TEST_ROLES = Object.freeze([
 /**
  * 6816b (Aras Q1903): roles asleep. Their device is off on purpose, the account
  * and the role stay. Nobody gets one as a partner (`partnersOf`), so no scenario
- * waits for it. CC keeps the same list, name for name (`SCHLAFENDE_ROLLEN`,
+ * waits for it; woken for a check, it is still answered (7198). CC keeps the same list, name for name (`SCHLAFENDE_ROLLEN`,
  * server/testgeraete.ts): no silence, figure or red of such a role counts there.
  *   kind2  the Linux app: asleep until Linux starts, then one complete check.
  *   chrome-laptop, firefox-laptop, safari-mac  (6816a) six roles run all the
@@ -819,14 +819,15 @@ export function partnerRank(own, role) {
  * The other roles' accounts, for the scenarios between devices (3461g), in `partnerRank`'s ring.
  * 3489kb: only roles that still exist — a row a dropped role left (an emulator's
  * elternteil2) is no partner; a device that no longer runs would turn every
- * scenario aimed at it red. 6816b: a role asleep is none either.
+ * scenario aimed at it red. 6816b: a role asleep is none either — `asleep`
+ * lists exactly those instead (7198).
  */
-export function partnersOf(db, alId) {
+export function partnersOf(db, alId, asleep = false) {
   const own = roleOf(db, alId)?.role ?? null;
   const ownScript = scriptRole(own);
   return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
     // 3522bs: a script role sees only the role it serves, and only that role sees it.
-    .filter(([role]) => !ASLEEP_ROLES.includes(role))
+    .filter(([role]) => ASLEEP_ROLES.includes(role) === asleep)
     .filter(([role]) => ownScript ? role === ownScript.partnerOf
       : TEST_ROLES.some((r) => r.role === role) || scriptRole(role)?.partnerOf === own)
     .map(([role, deviceId]) => ({ role, deviceId }))
@@ -1166,7 +1167,10 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const a = awayOf(aways, p.role, now());
           return a ? { ...p, away: { sinceMs: a.sinceMs, leftMs: a.leftMs, forMe: a.peer !== null && (a.peer === deviceId || alIdOf(a.peer) === alId) } } : p;
         });
-        reply(res, 200, { role: holder.role, partners });
+        // 7198: a check wakes an asleep role for a while; its scenarios still get
+        // partners, and those must know whom they answer. Beside the list, never
+        // in it: nobody picks an asleep role.
+        reply(res, 200, { role: holder.role, partners, asleep: partnersOf(db, alId, true) });
         return true;
       }
       if (path === '/testgeraete/weg' && req.method === 'POST') {

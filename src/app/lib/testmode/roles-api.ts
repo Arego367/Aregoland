@@ -97,6 +97,8 @@ export interface Partner {
   deviceId: string;
   /** 6932: off the server for a scenario now or lately; missing otherwise. */
   away?: PartnerAway;
+  /** 7198: a role asleep, awake only for a check — answered, never asked. */
+  asleep?: true;
 }
 
 /** 6932: a partner's absence, as ages (no clock of another device in it). */
@@ -109,7 +111,10 @@ export interface PartnerAway {
   forMe: boolean;
 }
 
-/** The other roles' accounts on dev (only for a role account) — the partners of the scenarios. */
+/**
+ * The other roles' accounts on dev (only for a role account) — the partners of
+ * the scenarios, and marked `asleep` those only to be answered (7198).
+ */
 export async function fetchPartners(): Promise<Partner[] | null> {
   const token = await waitForSessionToken(30_000);
   if (!token) return null;
@@ -120,8 +125,10 @@ export async function fetchPartners(): Promise<Partner[] | null> {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
-    const body = (await res.json()) as { partners?: Partner[] };
-    return Array.isArray(body.partners) ? body.partners : null;
+    const body = (await res.json()) as { partners?: Partner[]; asleep?: Partner[] };
+    if (!Array.isArray(body.partners)) return null;
+    const asleep = Array.isArray(body.asleep) ? body.asleep : [];
+    return [...body.partners, ...asleep.map((p) => ({ ...p, asleep: true as const }))];
   } catch {
     return null;
   }

@@ -38,11 +38,25 @@ export function partnerListStale(cache: { at: number; list: Partner[] } | null, 
   return deviceId !== undefined && age >= PARTNER_MISS_MS && !cache.list.some((p) => p.deviceId === deviceId);
 }
 
+/** The roles a scenario may ask: none asleep. */
+const askable = (list: Partner[]): Partner[] => list.filter((p) => !p.asleep);
+
 /**
- * The other roles' accounts, at most 5 minutes old — with `deviceId`, at most
- * 30 seconds old when that device is not among them.
+ * The other roles' accounts a scenario may ask, at most 5 minutes old — with
+ * `deviceId`, at most 30 seconds old when that device is not among them.
  */
 export async function partners(now = Date.now(), deviceId?: string): Promise<Partner[]> {
+  return askable(await knownRoles(now, deviceId));
+}
+
+/**
+ * 7198: {@link partners} and the roles asleep — everyone this device answers.
+ * A check wakes an asleep role for a while; it asks its partners like any role,
+ * and with it missing here they took its texts and pictures and answered none:
+ * kind2 read „android-erwachsen hat nicht geantwortet" from the hour its role
+ * went to sleep (25.12.2026, 21:44Z).
+ */
+export async function knownRoles(now = Date.now(), deviceId?: string): Promise<Partner[]> {
   if (!partnerListStale(partnerCache, now, deviceId)) return partnerCache!.list;
   const list = partnerListAfterFetch(partnerCache, partnerCache ? await fetchPartners() : await fetchPartnersPatiently());
   if (!list) throw new Error('die Partner-Liste des Testservers ist nicht zu holen');
@@ -62,10 +76,10 @@ export async function partnersNow(
   now = Date.now(),
   ask: () => Promise<Partner[] | null> = fetchPartners,
 ): Promise<Partner[] | null> {
-  if (!partnerListStale(partnerCache, now)) return partnerCache!.list;
+  if (!partnerListStale(partnerCache, now)) return askable(partnerCache!.list);
   const list = partnerListAfterFetch(partnerCache, await ask());
   if (list && list !== partnerCache?.list) partnerCache = { at: now, list };
-  return list;
+  return list && askable(list);
 }
 
 const PARTNER_RETRY_MS = 5_000;
@@ -110,7 +124,7 @@ export function partnerListAfterFetch(cache: { list: Partner[] } | null, fetched
  */
 export async function isPartnerDevice(deviceId: string): Promise<boolean> {
   if (!heldRole()) return false;
-  try { return (await partners(Date.now(), deviceId)).some((p) => p.deviceId === deviceId); } catch { return false; }
+  try { return (await knownRoles(Date.now(), deviceId)).some((p) => p.deviceId === deviceId); } catch { return false; }
 }
 
 export function isContact(deviceId: string): boolean {

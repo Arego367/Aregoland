@@ -35,7 +35,7 @@ import { answerInvitation, deleteRevokedInvitations, loadInvitations } from '@/a
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { acceptPendingShare, loadPendingShares, PENDING_SHARES_EVENT } from '@/app/lib/share-consent';
 import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-bridge';
-import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { contactIds, historyWith, knownRoles, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_THIRD_SCENARIO, nodeCallJoin, nodeCallLeave, nodeCallMic, nodeCallPicture } from '@/app/lib/testmode/node-call-partner';
@@ -972,7 +972,7 @@ export function sentMoment(m: { id?: string; at?: number }): number | undefined 
 }
 
 async function partnerIds(deviceId?: string): Promise<Set<string>> {
-  try { return new Set((await partners(Date.now(), deviceId)).map((p) => p.deviceId)); } catch { return new Set(); }
+  try { return new Set((await knownRoles(Date.now(), deviceId)).map((p) => p.deviceId)); } catch { return new Set(); }
 }
 
 async function acceptRequests(): Promise<void> {
