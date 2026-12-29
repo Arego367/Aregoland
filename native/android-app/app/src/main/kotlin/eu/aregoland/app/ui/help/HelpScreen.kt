@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +62,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
+import eu.aregoland.app.help.PublicWishes
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.ReportsLock
@@ -118,6 +120,7 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
     MORE(R.string.help__moreRequests, R.drawable.ic_flag),
     KEPT(R.string.help__reportViewTitle, R.drawable.ic_flag),
     REPORT_SETTINGS(R.string.chat__report__settings, R.drawable.ic_settings),
+    WISHES(R.string.publicWishes__title, R.drawable.ic_lightbulb),
 }
 
 /**
@@ -132,7 +135,8 @@ enum class HelpPage(@StringRes val title: Int, @DrawableRes val glyph: Int) {
  * the reports kept on this device (6097o; they never go to us, 6137);
  * [manual] is the Bedienungsanleitung behind its row (6097g, ManualScreen.kt);
  * [diagnostics] the core's probes behind „Diagnose" (6097am, DiagnosticsScreen.kt);
- * [security] the status block on „Sicherheit & Datenschutz" (6097at, SecurityStatus.kt).
+ * [security] the status block on „Sicherheit & Datenschutz" (6097at, SecurityStatus.kt);
+ * [wishes] the wishes for Aregoland behind „Mitreden" (7240, WishesScreens.kt).
  */
 @Composable
 fun HelpHost(
@@ -147,6 +151,7 @@ fun HelpHost(
     manual: Manual? = null,
     diagnostics: Diagnostics? = null,
     security: SecurityStatus? = null,
+    wishes: PublicWishes? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(start) }
     var enteredDirect by rememberSaveable { mutableStateOf(start != HelpPage.MENU) }
@@ -203,7 +208,7 @@ fun HelpHost(
     }
 
     when (page) {
-        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread, kept, manual, openChapter)
+        HelpPage.MENU -> HelpMenuScreen(onBack, menu, open, tickets, openThread, kept, manual, openChapter, wishes)
         HelpPage.MORE_GATE -> if (tickets != null && lock != null) {
             BackHandler(onBack = pageBack)
             MoreRequestsGate(lock, onOpen = { page = HelpPage.MORE }, onCancel = pageBack)
@@ -242,6 +247,12 @@ fun HelpHost(
             } else {
                 LaunchedEffect(Unit) { page = HelpPage.MENU }
             }
+        }
+        HelpPage.WISHES -> if (wishes != null) {
+            BackHandler(onBack = pageBack)
+            WishesHost(wishes, pageBack, menu)
+        } else {
+            LaunchedEffect(Unit) { page = HelpPage.MENU }
         }
         HelpPage.PRIVACY -> LegalPageScreen(LegalPages.Which.PRIVACY, onBack = pageBack)
         HelpPage.TERMS -> LegalPageScreen(LegalPages.Which.TERMS, onBack = pageBack)
@@ -330,6 +341,7 @@ fun HelpMenuScreen(
     kept: KeptReports? = null,
     manual: Manual? = null,
     openChapter: (String, String?) -> Unit = { _, _ -> },
+    wishes: PublicWishes? = null,
 ) {
     val c = Aregoland.colors
     HelpPageFrame(label(R.string.help__title), onBack, onMenu) {
@@ -340,6 +352,7 @@ fun HelpMenuScreen(
             MenuRow(HelpPage.USAGE, c.accent to c.accentSoft, R.string.help__usageSub, open)
             MenuRow(HelpPage.SECURITY_FAQ, c.warning to c.warningSoft, R.string.help__securityFaqSub, open)
         }
+        wishes?.let { HaveYourSayGroup(it) { open(HelpPage.WISHES) } }
         MenuGroup(R.string.help__groupSupport) {
             MenuRow(HelpPage.DIAGNOSTICS, c.warning to c.warningSoft, R.string.help__diagnosticsSub, open)
         }
@@ -357,6 +370,22 @@ fun HelpMenuScreen(
 /** A Hilfe page's frame: the 0.1.1 header and a scrolling column of at most 512 dp. */
 @Composable
 internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, scroll: ScrollState = rememberScrollState(), onSeen: (Rect) -> Unit = {}, content: @Composable () -> Unit) {
+    PageFrame(title, onBack, onMenu) { inner ->
+        Box(
+            Modifier.fillMaxSize().padding(inner).onGloballyPositioned { onSeen(it.boundsInWindow()) }.verticalScroll(scroll),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) { content() }
+        }
+    }
+}
+
+/** The same header over a page that scrolls by itself; [bottom] stays in sight under it. */
+@Composable
+internal fun PageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, bottom: @Composable () -> Unit = {}, page: @Composable (PaddingValues) -> Unit) {
     val c = Aregoland.colors
     Scaffold(
         containerColor = c.background,
@@ -375,17 +404,9 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
                 HorizontalDivider(color = c.line)
             }
         },
-    ) { inner ->
-        Box(
-            Modifier.fillMaxSize().padding(inner).onGloballyPositioned { onSeen(it.boundsInWindow()) }.verticalScroll(scroll),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) { content() }
-        }
-    }
+        bottomBar = bottom,
+        content = page,
+    )
 }
 
 /**

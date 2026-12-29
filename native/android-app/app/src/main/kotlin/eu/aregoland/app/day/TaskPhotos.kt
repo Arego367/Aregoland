@@ -119,7 +119,7 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
         /** The web's 350,000 characters of a data URL, as bytes. */
         private const val LARGE = 262_000
 
-        private fun shrink(context: Context, uri: Uri): ByteArray? {
+        internal fun shrink(context: Context, uri: Uri): ByteArray? {
             val files = context.contentResolver
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             files.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }

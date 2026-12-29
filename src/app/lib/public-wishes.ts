@@ -150,6 +150,11 @@ export function similarPublicWishes(list: readonly PublicWish[], typed: string):
 // ── News ────────────────────────────────────────────────────────────────────
 
 type NewsKind = "comment" | "comment_other" | "reply" | "answer" | "answer_other" | "public";
+/** The sentence per kind. No key ends in `_other`: that names a counted form. */
+const NEWS_TEXT: Record<NewsKind, string> = {
+  comment: "news_comment", comment_other: "news_commentElsewhere", reply: "news_reply",
+  answer: "news_answer", answer_other: "news_answerElsewhere", public: "news_public",
+};
 
 interface WishNews {
   /** Aras has opened the wishes; before that the row in Hilfe is not there. */
@@ -203,7 +208,7 @@ export async function checkPublicWishNews(): Promise<void> {
   if (told.length) window.dispatchEvent(new CustomEvent(PUBLIC_WISH_NEWS_EVENT));
   for (const n of told) {
     if (n.wish === onScreen) continue;
-    showAppToast({ text: i18n.t(`publicWishes.news_${n.kind}`, { wish: n.title }), type: "info", onClick: () => openPublicWish(n.wish) });
+    showAppToast({ text: i18n.t(`publicWishes.${NEWS_TEXT[n.kind]}`, { wish: n.title }), type: "info", onClick: () => openPublicWish(n.wish) });
   }
 }
 

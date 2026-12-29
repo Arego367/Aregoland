@@ -54,6 +54,7 @@ import eu.aregoland.app.day.HouseholdList
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.NetProbe
+import eu.aregoland.app.help.PublicWishes
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.app.help.ReportProof
@@ -268,6 +269,14 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
+            // 7240: the wishes for Aregoland (Hilfe → „Mitreden"); a knock and every sign-in ask for news.
+            val wishes = remember(core) {
+                PublicWishes(
+                    core,
+                    { route, path, query, body -> session.call(route, path, query, body) },
+                    eu.aregoland.app.account.DeviceConfirm(core, keys, line),
+                ) { text, wish -> notice(getString(text, wish)) }.also { serverFrames.listen(it::onFrame) }
+            }
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
             val shareConsent = remember(core) { ShareConsent(core, calendarOutbox, shoppingOutbox) }
@@ -319,6 +328,7 @@ class MainActivity : ComponentActivity() {
                 val watch = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_START -> {
+                            wishes.front(true)
                             lineWake.resume()
                             lineInbox.start()
                             lineOutbox.start()
@@ -337,6 +347,7 @@ class MainActivity : ComponentActivity() {
                             }, "share-consent").start()
                         }
                         Lifecycle.Event.ON_STOP -> {
+                            wishes.front(false)
                             // 6469: held wake catch-ups go before the app can be frozen.
                             lineWake.flush()
                             lineInbox.stop()
@@ -434,6 +445,7 @@ class MainActivity : ComponentActivity() {
                 // 4477nv: an appointment change goes to its invitees through the delivery door.
                 remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) },
                 remember(core) { DayPaint(core) },
+                wishes,
             )
             return
         }

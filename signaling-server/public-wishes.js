@@ -605,10 +605,12 @@ export function createPublicWishesRoutes(deps) {
 
   // ── Pictures, web page ─────────────────────────────────────────────────
 
-  function sendPicture(res, id, maySee, cache) {
+  /** `asJson`: the native app's way to our server (the core's route table) carries text only. */
+  function sendPicture(res, id, maySee, cache, asJson = false) {
     const p = one(`SELECT p.mime, p.bytes, w.released_at, w.person FROM public_wish_pictures p JOIN public_wishes w ON w.id = p.wish WHERE p.id = ?`, [id]);
     if (!p || !maySee({ released: p[2] !== null, person: p[3] })) return reply(res, 404, { error: 'not_found' });
     const released = p[2] !== null;
+    if (asJson) return reply(res, 200, { mime: p[0], data: Buffer.from(p[1]).toString('base64') });
     // Short: a picture Aras deletes is gone from every browser within minutes.
     res.writeHead(200, { 'Content-Type': p[0], 'Content-Length': p[1].length, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': released ? cache : 'no-store', 'Content-Security-Policy': "default-src 'none'" });
     res.end(p[1]);
@@ -651,7 +653,7 @@ export function createPublicWishesRoutes(deps) {
       if (picture) {
         // An unreleased wish's picture: only for the person who wrote it.
         const device = deps.callerDevice(req);
-        sendPicture(res, picture[1], (p) => (p.released ? isOpen() || !!device : !!device && p.person !== '' && p.person === personOf(device)), 'public, max-age=300');
+        sendPicture(res, picture[1], (p) => (p.released ? isOpen() || !!device : !!device && p.person !== '' && p.person === personOf(device)), 'public, max-age=300', /[?&]form=json(?:&|$)/.test(req.url));
         return true;
       }
 

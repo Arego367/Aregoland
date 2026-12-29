@@ -504,7 +504,7 @@ private fun refusalText(reason: String): String? = when (reason) {
 }
 
 /** A 16-byte random id as 32 hex digits, kept while the same thing is sent again (2786d). */
-private class Attempt {
+internal class Attempt {
     private var what: String? = null
     private var id: String? = null
 

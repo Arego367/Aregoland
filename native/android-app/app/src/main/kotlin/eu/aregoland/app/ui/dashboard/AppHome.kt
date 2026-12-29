@@ -20,6 +20,7 @@ import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.LoadTimes
 import eu.aregoland.app.help.Manual
+import eu.aregoland.app.help.PublicWishes
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
@@ -153,6 +154,7 @@ fun AppHome(
     appSettings: AppSettings? = null,
     day: DayView? = null,
     dayPaint: DayPaint? = null,
+    wishes: PublicWishes? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -221,7 +223,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -245,6 +247,7 @@ private fun PlaceView(
     appSettings: AppSettings?,
     day: DayView?,
     dayPaint: DayPaint?,
+    wishes: PublicWishes?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -286,7 +289,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {
-        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, manual = manual, diagnostics = diagnostics, security = security)
+        HelpHost(onBack, onMenu, tickets, lock = reportsLock, reportSettings = reportSettings, kept = kept, manual = manual, diagnostics = diagnostics, security = security, wishes = wishes)
         return
     }
     val page = when (place) {
