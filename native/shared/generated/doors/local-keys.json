@@ -2328,6 +2328,14 @@
       "declaredIn": "src/app/lib/space-site-store.ts"
     },
     {
+      "name": "aregoland_house_tasks_offered",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/room-task-devices.ts"
+    },
+    {
       "name": "aregoland_identities",
       "family": false,
       "reach": {
@@ -3659,7 +3667,8 @@
       "name": "aregoland_room_task_comments_",
       "family": true,
       "reach": {
-        "stays": "unserved"
+        "travels": "pot",
+        "pot": "house_task"
       },
       "declaredIn": "src/app/lib/room-tasks.ts"
     },
@@ -3691,7 +3700,8 @@
       "name": "aregoland_room_tasks_",
       "family": true,
       "reach": {
-        "stays": "unserved"
+        "travels": "pot",
+        "pot": "house_task"
       },
       "declaredIn": "src/app/lib/room-tasks.ts"
     },
