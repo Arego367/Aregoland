@@ -34,7 +34,7 @@
  */
 
 import { writeLocal, localKey, dropLocal } from "@/app/lib/local-store";
-import { parseTrail, type TrailStop } from "@/app/lib/screen-trail";
+import { parseHousePlace, parseTrail, type HousePlace, type TrailStop } from "@/app/lib/screen-trail";
 export const SPOT_KEY = localKey("aregoland_last_spot", {
   stays: "device",
   why: "„Wo war ich?“ nach einem Neuladen der Oberfläche im selben Lauf auf diesem Gerät (4872: kein Neustart).",
@@ -78,19 +78,11 @@ export interface ChatSpot {
   roomId: string;
 }
 
-/** Der offene Ort im Haus-Modul, wenn der Bildschirm `spaces` ist. */
-export interface SpaceSpot {
-  spaceId: string;
-  /** Reiter innerhalb des Hauses (Chat, Aufgaben, …), falls bekannt. */
-  tab?: string;
-  /** Offener Kanal im Haus-Chat, falls einer offen war. */
-  channelId?: string;
-}
-
 export interface UiSpot {
   screen: string;
   chat?: ChatSpot | null;
-  space?: SpaceSpot | null;
+  /** The open house page while the screen is `spaces` (null: the house list). */
+  space?: HousePlace | null;
   /** Gruppen-Profil (`groupProfile`). */
   groupId?: string | null;
   /**
@@ -196,7 +188,7 @@ export function rememberScreen(input: {
  * Den offenen Ort im Haus-Modul melden (`null` = zurück auf der Häuser-Liste).
  * Aufgerufen aus `SpacesScreen`, das diesen Teil allein kennt.
  */
-export function rememberSpacePlace(place: SpaceSpot | null): void {
+export function rememberSpacePlace(place: HousePlace | null): void {
   if (!current || current.screen !== "spaces") return;
   current = { ...current, space: place, at: Date.now() };
   persist();
@@ -251,6 +243,7 @@ export function readSpot(): UiSpot | null {
   // (no camera viewfinder, nothing made up) — a bad stop would otherwise strike
   // only later, when back is tapped, on an empty screen.
   spot = { ...spot, trail: parseTrail(spot.trail, (screen): screen is string => isRestorableScreen(screen)) };
+  spot = { ...spot, space: parseHousePlace(spot.space) }; // 7196
   // Ab hier ist der gelesene Stand auch der laufende — sonst überschriebe die
   // erste Meldung aus dem Haus-Modul den gerade wiederhergestellten Ort.
   current = spot;

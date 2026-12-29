@@ -227,6 +227,7 @@ import { MissingMediaNotice } from "@/app/components/MissingMediaNotice";
 import { useDraft } from "@/app/hooks/use-draft";
 import { readDraft, writeDraft } from "@/app/lib/drafts";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
+import type { HouseEntry, HousePlace } from "@/app/lib/screen-trail";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
@@ -493,6 +494,8 @@ interface SpacesScreenProps {
     wishId?: string;
     /** 3964: join the house's call once it is open (the test mode's held call, testmode/house-partner.ts). */
     joinCall?: CallMediaType;
+    /** 7196: reopen this house page as it was left (back, a reload) — no entry from outside. */
+    back?: HousePlace;
   } | null;
   onDeepLinkConsumed?: () => void;
   /**
@@ -508,8 +511,8 @@ interface SpacesScreenProps {
    */
   initialInvite?: string | null;
   onInviteConsumed?: () => void;
-  /** 4114: which house and tab stand open — back from a screen opened here opens them again. */
-  onOpenSpaceChange?: (open: { spaceId: string; tab: string } | null) => void;
+  /** 4114: the open house page (null on the house list) — back from a screen opened here opens it again. */
+  onOpenSpaceChange?: (open: HousePlace | null) => void;
 }
 
 // Status-Ton + Textfarbe + Label-Schlüssel je Anfrage-Status (Moderator-Inbox,
@@ -1196,10 +1199,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Detail
   const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
-  const openSpaceId = selectedSpace?.id ?? null;
-  useEffect(() => {
-    onOpenSpaceChange?.(openSpaceId ? { spaceId: openSpaceId, tab: activeTab } : null);
-  }, [openSpaceId, activeTab, onOpenSpaceChange]);
   // 2702: a wish to open in the Wünsche tab (deep link from an answer notice).
   const [pendingWishOpenId, setPendingWishOpenId] = useState<string | null>(null);
 
@@ -3518,9 +3517,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 6050q: a house opened from outside (deep link: calendar task, notice, house
   // link) — back from where it opened leaves the house screen to where the
   // person came from, not into a house list they never saw. Cleared as soon as
-  // the list shows or a house is opened from it.
-  const enteredHouseRef = useRef<{ spaceId: string; tab: string; channelId: string | null } | null>(null);
-  useEffect(() => { if (view === "list") enteredHouseRef.current = null; }, [view]);
+  // the list shows or a house is opened from it. 7196: back from a screen opened
+  // in a house is no entry from outside — it brings the entry noted when the
+  // house was left; set anew, back skipped the house page and the list.
+  const [enteredHouse, setEnteredHouse] = useState<(HouseEntry & { spaceId: string }) | null>(null);
+  useEffect(() => { if (view === "list") setEnteredHouse(null); }, [view]);
 
   // Deep-Link: direkt in einen Space + Tab navigieren
   useEffect(() => {
@@ -3530,7 +3531,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(ordered);
     const target = ordered.find(s => s.id === deepLink.spaceId);
     if (target) {
-      enteredHouseRef.current = { spaceId: target.id, tab: deepLink.tab ?? "overview", channelId: deepLink.channelId ?? null };
+      const back = deepLink.back;
+      const entry = back ? back.entry : { tab: deepLink.tab ?? "overview", channelId: deepLink.channelId ?? null };
+      setEnteredHouse(entry && { ...entry, spaceId: target.id });
+      if (back) {
+        const room = target.rooms?.find(r => r.id === back.roomId);
+        const mayOpen = room && canAccessRoom(target.rooms ?? [], room, meIn(target.id)?.deviceId ?? "", target.members);
+        setOpenRoom(mayOpen ? room : null);
+        setRoomSubTab(back.roomTab ?? "chats");
+        setStorageNode(back.storage ? { ...back.storage, spaceId: target.id } : null);
+      }
       setSelectedSpace(target);
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
@@ -8047,14 +8057,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (view !== "detail" || !selectedSpace) {
       rememberSpacePlace(null);
+      onOpenSpaceChange?.(null);
       return;
     }
-    rememberSpacePlace({
+    // 7196: one place for both ways back — the reload (ui-restore.ts) and the
+    // back arrow out of a screen opened here (App's trail).
+    const place: HousePlace = {
       spaceId: selectedSpace.id,
       tab: activeTab,
+      ...(openRoom ? { roomId: openRoom.id, roomTab: roomSubTab } : {}),
       ...(openChannel ? { channelId: openChannel.id } : {}),
-    });
-  }, [view, selectedSpace?.id, activeTab, openChannel?.id]);
+      ...(storageNode?.spaceId === selectedSpace.id ? { storage: { nodeId: storageNode.nodeId, label: storageNode.label } } : {}),
+      entry: enteredHouse?.spaceId === selectedSpace.id ? { tab: enteredHouse.tab, channelId: enteredHouse.channelId } : null,
+    };
+    rememberSpacePlace(place);
+    onOpenSpaceChange?.(place);
+  }, [view, selectedSpace?.id, activeTab, openRoom?.id, roomSubTab, openChannel?.id, storageNode, enteredHouse, onOpenSpaceChange]);
 
   const handleOpenChannel = (channel: SpaceChannel) => {
     // 1097: Der Kanal eines toten Hauses geht gar nicht mehr auf — auch nicht
@@ -9324,7 +9342,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       >
         {/* Card content — clickable, horizontal layout */}
         <button
-          onClick={() => { if (isDragging.current) return; fromList(() => { enteredHouseRef.current = null; setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }); }}
+          onClick={() => { if (isDragging.current) return; fromList(() => { setEnteredHouse(null); setSelectedSpace(space); setActiveTab("overview"); setView("detail"); }); }}
           aria-current={view === "detail" && selectedSpace?.id === space.id ? "true" : undefined}
           className="w-full text-start min-w-0 flex items-center gap-3 p-3"
         >
@@ -10839,10 +10857,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <AppHeader
                 onBack={() => {
                   // 6050q: the channel a deep link opened goes back out of the house.
-                  const entered = enteredHouseRef.current;
+                  const entered = enteredHouse;
                   handleCloseChannel();
                   if (entered && entered.spaceId === selectedSpace.id && entered.channelId === chOpen.id) {
-                    enteredHouseRef.current = null;
+                    setEnteredHouse(null);
                     onBack();
                   }
                 }}
@@ -10923,11 +10941,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ? () => { if (openChannel) handleCloseChannel(); setOpenRoom(null); }
             : () => {
                 // 6050q: back on the page a deep link opened leaves the house screen.
-                const entered = enteredHouseRef.current;
+                const entered = enteredHouse;
                 if (entered && entered.spaceId === selectedSpace.id && (tab === entered.tab || tab === "overview")) {
                   if (openChannel) handleCloseChannel();
                   setOpenRoom(null);
-                  enteredHouseRef.current = null;
+                  setEnteredHouse(null);
                   onBack();
                   return;
                 }

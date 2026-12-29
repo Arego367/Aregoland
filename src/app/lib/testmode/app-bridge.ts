@@ -7,6 +7,7 @@
 
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import type { UserIdentity } from '@/app/auth/identity';
+import type { HousePlace } from '@/app/lib/screen-trail';
 import { offerTestBridge, offeredTestBridge, type TestHouseCallNow } from '@/app/lib/test-app';
 
 export interface TestCalls {
@@ -93,6 +94,17 @@ export interface TestGroupCall {
   media(deviceId: string): Promise<TestGroupCallMedia | null>;
 }
 
+/** 7196: the app's screens as a scenario walks them (house.way-back). */
+export interface TestWay {
+  /** Puts this screen up, as a tile or the head's menu does. */
+  open(screen: 'dashboard' | 'spaces' | 'settings'): void;
+  /** Opens a page of a house as a link from outside does. */
+  link(spaceId: string, tab: string): void;
+  screen(): string;
+  /** The open house page as the house screen last noted it; null on the house list. */
+  house(): HousePlace | null;
+}
+
 export interface TestBridge {
   manager: P2PManager;
   identity: UserIdentity;
@@ -102,6 +114,8 @@ export interface TestBridge {
   houseCall?: TestHouseCall;
   /** 5021: the App's group call (calls.group-accept). */
   groupCall?: TestGroupCall;
+  /** 7196: the app's screens (house.way-back). */
+  way?: TestWay;
 }
 
 export { TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT } from '@/app/lib/test-app';

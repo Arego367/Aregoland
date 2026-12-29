@@ -33,14 +33,45 @@ export interface TrailStop<S extends string> {
 export interface TrailSpot {
   /** Kreis: the group card that was open. */
   groupId?: string | null;
-  /** Spaces: the house and its tab that were open. */
-  space?: { spaceId: string; tab: string } | null;
+  /** Spaces: the house page that was open (null: the house list). */
+  space?: HousePlace | null;
   /**
    * Settings (6050s): the page that was open — its submenu, the module of a
    * module page, and whether it was entered directly (its back then leaves
    * Settings). SettingsScreen checks the names before it opens the page.
    */
   settings?: SettingsPageSpot | null;
+}
+
+/**
+ * 7196: the open house page as the trail (and the spot of ui-restore.ts) keeps
+ * it. SpacesScreen unmounts when left, so everything its own back steps depend
+ * on stands here; it checks the ids and the rights before it opens them.
+ */
+export interface HousePlace {
+  spaceId: string;
+  tab: string;
+  /** The open room of the tab „Chats" and the area shown in it. */
+  roomId?: string;
+  roomTab?: HouseRoomTab;
+  /** The open channel, of the house or of a room. */
+  channelId?: string;
+  /** „Haus-Speicher" of this node stands in place of the house. */
+  storage?: { nodeId: string; label: string };
+  /**
+   * How the person came into the house: by a link from outside (the page it
+   * opened — back from there leaves the house screen, 6050q), or from the house
+   * list (null — back walks house page, then list).
+   */
+  entry: HouseEntry | null;
+}
+
+export type HouseRoomTab = "chats" | "files" | "downloads";
+
+/** The page a link from outside opened in a house. */
+export interface HouseEntry {
+  tab: string;
+  channelId: string | null;
 }
 
 /** An open settings page as the trail keeps it (6050s). */
@@ -119,13 +150,41 @@ function parseSpot(raw: unknown): TrailSpot | undefined {
   const r = raw as { groupId?: unknown; space?: unknown; settings?: unknown };
   const spot: TrailSpot = {};
   if (typeof r.groupId === "string") spot.groupId = r.groupId;
-  const space = r.space as { spaceId?: unknown; tab?: unknown } | null | undefined;
-  if (space && typeof space.spaceId === "string" && typeof space.tab === "string") spot.space = { spaceId: space.spaceId, tab: space.tab };
+  const space = parseHousePlace(r.space);
+  if (space) spot.space = space;
   const settings = r.settings as { submenu?: unknown; moduleId?: unknown; direct?: unknown } | null | undefined;
   if (settings && typeof settings.submenu === "string" && (settings.moduleId === null || typeof settings.moduleId === "string")) {
     spot.settings = { submenu: settings.submenu, moduleId: settings.moduleId as string | null, direct: settings.direct === true };
   }
   return spot.groupId !== undefined || spot.space !== undefined || spot.settings !== undefined ? spot : undefined;
+}
+
+/** 7196: the deep link that opens a noted house page again, as it was left. */
+export function houseBackLink(place: HousePlace): { spaceId: string; tab: string; channelId?: string; back: HousePlace } {
+  return { spaceId: place.spaceId, tab: place.tab, channelId: place.channelId, back: place };
+}
+
+/** 7196: a house page read back from storage — known, well-formed fields only. */
+export function parseHousePlace(raw: unknown): HousePlace | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { [K in keyof HousePlace]?: unknown };
+  if (typeof r.spaceId !== "string" || typeof r.tab !== "string") return null;
+  const entry = r.entry as { tab?: unknown; channelId?: unknown } | null | undefined;
+  const place: HousePlace = {
+    spaceId: r.spaceId,
+    tab: r.tab,
+    entry: entry && typeof entry.tab === "string"
+      ? { tab: entry.tab, channelId: typeof entry.channelId === "string" ? entry.channelId : null }
+      : null,
+  };
+  if (typeof r.roomId === "string") place.roomId = r.roomId;
+  if (r.roomTab === "chats" || r.roomTab === "files" || r.roomTab === "downloads") place.roomTab = r.roomTab;
+  if (typeof r.channelId === "string") place.channelId = r.channelId;
+  const storage = r.storage as { nodeId?: unknown; label?: unknown } | null | undefined;
+  if (storage && typeof storage.nodeId === "string" && typeof storage.label === "string") {
+    place.storage = { nodeId: storage.nodeId, label: storage.label };
+  }
+  return place;
 }
 
 /**

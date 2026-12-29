@@ -98,7 +98,7 @@ import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import UpdateReadyBanner from "@/app/components/UpdateReadyBanner";
 import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import { TEST_APP, TEST_HANGUP_EVENT, TEST_INCOMING_CALL_EVENT, offerTestBridge, offeredTestHouseCall } from "@/app/lib/test-app";
-import type { TestCalls, TestGroupCall, TestHouseCall } from "@/app/lib/testmode/app-bridge";
+import type { TestCalls, TestGroupCall, TestHouseCall, TestWay } from "@/app/lib/testmode/app-bridge";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -172,7 +172,7 @@ import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from 
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { trailAfterMove, trailBack, trailWithSpot, type SettingsPageSpot, type TrailStop } from "@/app/lib/screen-trail";
+import { houseBackLink, trailAfterMove, trailBack, trailWithSpot, type HousePlace, type SettingsPageSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -472,6 +472,8 @@ export default function App() {
     wishId?: string;
     /** 3964: join the house's call once it is open (the test mode's held call). */
     joinCall?: CallMediaType;
+    /** 7196: reopen this house page as it was left — no entry from outside. */
+    back?: HousePlace;
   } | null>(null);
 
   // 328d: Haus-Einladung, die von außen reinkommt — per `?invite=`-Web-Link beim
@@ -697,11 +699,11 @@ export default function App() {
   type AppScreen = typeof currentScreen;
   const trailRef = useRef<TrailStop<AppScreen>[]>([]);
   const kreisOpenGroupRef = useRef<string | null>(null);
-  const spacesOpenRef = useRef<{ spaceId: string; tab: string } | null>(null);
+  const spacesOpenRef = useRef<HousePlace | null>(null);
   const trailScreenRef = useRef<AppScreen | null>(null);
   const goBackRef = useRef<(fallback: AppScreen) => void>(() => {});
   const noteKreisOpenGroup = useCallback((groupId: string | null) => { kreisOpenGroupRef.current = groupId; }, []);
-  const noteSpacesOpen = useCallback((open: { spaceId: string; tab: string } | null) => { spacesOpenRef.current = open; }, []);
+  const noteSpacesOpen = useCallback((open: HousePlace | null) => { spacesOpenRef.current = open; }, []);
   // 6050s: the open settings page — Settings unmounts when left (to Hilfe,
   // Profil, a Wolke page), so back has to open the page again.
   const settingsOpenRef = useRef<SettingsPageSpot | null>(null);
@@ -886,13 +888,9 @@ export default function App() {
       return;
     }
     if (spot.screen === "spaces" && spot.space) {
-      // Über den vorhandenen Deep-Link-Weg: SpacesScreen macht damit dasselbe
-      // Haus (und ggf. denselben Reiter/Kanal) auf wie bei einem Link.
-      setSpaceDeepLink({
-        spaceId: spot.space.spaceId,
-        tab: spot.space.tab,
-        channelId: spot.space.channelId,
-      });
+      // Through the deep link's way: SpacesScreen opens the same house page
+      // again, with the way out it had (7196).
+      setSpaceDeepLink(houseBackLink(spot.space));
     }
     setCurrentScreen(spot.screen as typeof currentScreen);
   };
@@ -971,7 +969,13 @@ export default function App() {
       leave: () => testGroupCallRef.current?.leave(),
       media: async (id) => (await testGroupCallRef.current?.media(id)) ?? null,
     };
-    offerTestBridge(identity ? { manager, identity, calls, houseCall, groupCall } : null);
+    const way: TestWay = {
+      open: (screen) => setCurrentScreen(screen),
+      link: (spaceId, tab) => { setSpaceDeepLink({ spaceId, tab }); setCurrentScreen("spaces"); },
+      screen: () => trailScreenRef.current ?? "",
+      house: () => spacesOpenRef.current,
+    };
+    offerTestBridge(identity ? { manager, identity, calls, houseCall, groupCall, way } : null);
   }, [manager, identity]);
 
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
@@ -2072,7 +2076,7 @@ export default function App() {
       return;
     }
     if (stop.screen === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
-    if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    if (stop.screen === "spaces" && stop.spot?.space) setSpaceDeepLink(houseBackLink(stop.spot.space));
     if (stop.screen === "settings" && stop.spot?.settings) setSettingsReopen({ ...stop.spot.settings, nonce: Date.now() });
     setCurrentScreen(stop.screen);
   };
@@ -2108,7 +2112,7 @@ export default function App() {
     // A group chat returns to its own card in the circle, not a folded list.
     if (target === "kreis" && activeChatData.isGroup) setKreisInitialOpenGroupId(currentGroupId(activeChatData.id));
     else if (target === "kreis" && stop.spot?.groupId) setKreisInitialOpenGroupId(currentGroupId(stop.spot.groupId));
-    if (target === "spaces" && stop.spot?.space) setSpaceDeepLink({ ...stop.spot.space });
+    if (target === "spaces" && stop.spot?.space) setSpaceDeepLink(houseBackLink(stop.spot.space));
     // 4673 (Support #218): the chat comes off the trail before the move, as
     // every other back press does (4015ag). Opened without a stop below it (a
     // notification, a restored spot) the trail was [chat]; back went to the
