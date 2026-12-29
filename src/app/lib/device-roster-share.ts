@@ -402,7 +402,12 @@ async function takeContactCard(contactDeviceId: string, msg: DeviceRosterMessage
   const card = msg.nest as { nestId?: unknown; at?: unknown };
   const kept = contactNestOf(contactDeviceId);
   const same = !!kept && kept.at === card.at && kept.nestId === card.nestId;
-  cardLine(contactDeviceId, "in", changed ? (kept ? "taken" : "removed") : same ? "same" : "refused reason=form_or_signature");
+  // 6632: nothing changed is no refusal when the contact says again that it has
+  // no Nest, or when a sister device of the contact still sends an older card.
+  const calm = same ? "same"
+    : !kept && card.nestId === "" ? "none-again"
+    : kept && typeof card.at === "string" && kept.at > card.at ? "older" : null;
+  cardLine(contactDeviceId, "in", changed ? (kept ? "taken" : "removed") : calm ?? "refused reason=form_or_signature");
 }
 
 /** Kanonische Form einer Liste ganz OHNE Steckbriefe — dann ist nichts zu signieren. */
