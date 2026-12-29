@@ -2394,7 +2394,7 @@ export default function App() {
       setContactsVersion((v) => v + 1);
       setChatListVersion((v) => v + 1);
       const acceptedNameP = resolveContactRequestName(req);
-      const okP = await sendSymPairing(asProfile, req.deviceId, req.publicKeyJwk);
+      const okP = await sendSymPairing(asProfile, req.deviceId, req.publicKeyJwk, true, req.fromHouse === true);
       if (opts.quiet) return true;
       setContactRequestResult(okP
         ? i18n.t('contactRequest.acceptedToast', { name: acceptedNameP })
@@ -2452,7 +2452,7 @@ export default function App() {
     const acceptedName = resolveContactRequestName(req);
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
-    const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
+    const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk, true, req.fromHouse === true);
     if (opts.quiet) return true;
     setContactRequestResult(ok
       ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })

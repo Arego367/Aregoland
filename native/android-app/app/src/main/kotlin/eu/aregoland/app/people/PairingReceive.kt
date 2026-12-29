@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.settings.NoticeGate
+import eu.aregoland.app.day.tombstonedAt
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -185,7 +186,7 @@ class PairingReceive(
             "offers",
             JSONObject().put("op", "judge").put("sender", from).put("my", mine)
                 .put("proof", if (proof == null) "null" else JSONObject.wrap(proof).let { if (it is String) JSONObject.quote(it) else it.toString() })
-                .put("further", false).put("now", now),
+                .put("further", false).put("removed", core.tombstonedAt("contact", from)).put("now", now),
         ) as? String
     }.getOrNull() ?: NONE
 

@@ -44,6 +44,8 @@ export interface IncomingContactRequest {
    * enthalten. Anzeige-Kennung — wird im Anfrage-Dialog statt der Geräte-ID gezeigt.
    */
   alId?: string;
+  /** 6682bp: asked out of a house — the answer may wait on the relay mailbox (4.132). */
+  fromHouse?: boolean;
   /** Anzeigename des Anfragenden (aus dem Share-Payload). */
   displayName: ShareableName;
   /** Public-Key des Anfragenden — beim Annehmen als Kontakt gespeichert. */

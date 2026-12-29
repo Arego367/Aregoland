@@ -146,7 +146,7 @@ class RequestAnswer(
         )
         // Whatever it answers, the job stays queued until the core ends it.
         val key = share.optJSONObject("publicKeyJwk")
-        return pairing?.let { p -> runCatching { p.sendSym(id, key, active = true, now = now) }.getOrDefault(false) } ?: false
+        return pairing?.let { p -> runCatching { p.sendSym(id, key, active = true, now = now, fromHouse = share.optBoolean("fromHouse")) }.getOrDefault(false) } ?: false
     }
 
     /** `provenAccountAnchor(req)`: the anchor's fields to bind, or none (unproven, refused, contested). */

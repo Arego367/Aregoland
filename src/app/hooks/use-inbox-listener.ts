@@ -2,7 +2,7 @@ import { clockStamp } from "@/app/lib/clock-format";
 // 5689: content-free lines on the iPhone shell's console for the pairing check.
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import { listenEarly } from "@/app/lib/early-events";
-import { registerMailedRequests, type MailedRequest } from "@/app/lib/contact-request-sinks";
+import { registerMailedRequests, type MailedAnswer, type MailedRequest } from "@/app/lib/contact-request-sinks";
 import { answerInboxTaken, inboxFrameAdmitted, inboxWork } from "@/app/lib/inbox-taken";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
@@ -56,7 +56,7 @@ import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 import { checkRecoveryCopyRequests } from "@/app/auth/recovery-copy-requests";
 import { loadFsk, applyAccountFsk, applySyncedAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
-import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
+import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName, contactRemovedAt } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, getContactStatus, identityChatRowFor, endPendingFileTrying, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { isSenderKeyAskMessage, answerSenderKeyAsk, reportMarkCarries } from "@/app/lib/sender-key-ask";
@@ -66,7 +66,7 @@ import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardi
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
-import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { findIdentityContact, identityContactRemovedAt, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { askOpenReleases, takeReleaseSealCerts } from "@/app/lib/release-ask";
 import { contactRequestKin, isBlockedPersonAsking } from "@/app/lib/contact-request-person";
@@ -800,7 +800,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId) || contactRequestKin(p, furtherId ?? undefined).held) {
         await learnSenderSeal(p);
         removeContactRequest(p.deviceId, furtherId ?? undefined);
-        if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
+        if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined, Date.now(), !!houseId)) {
           console.warn('[5734] request from a held contact — one-sided pair, pairing sent back');
         }
         return;
@@ -890,6 +890,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         ...carriedAccountAnchor(p),
         // 3301 (H4d): asked of a profile — answered as it.
         ...(furtherId ? { identityId: furtherId } : {}),
+        // 6682bp: the answer to a request out of a house may wait on the relay.
+        ...(houseId ? { fromHouse: true } : {}),
       });
       setContactsVersion((v) => v + 1);
       setChatListVersion((v) => v + 1);
@@ -929,6 +931,223 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) return;
       if (r.seal_cert) p.sealCert = r.seal_cert as SealCert;
       await showContactRequest(p, p.displayName, normalizeAlId(p.al_id) ?? undefined, r.space_id);
+    };
+
+    /**
+     * A pairing taken in: the frame `sym_pairing` from the line, or one that
+     * waited on the relay mailbox (`mailed`, 6682bp: the answer to a request of
+     * mine out of a house; its author's signature is checked before,
+     * `contact-request-mail.ts`). Up to its first await it runs at once.
+     */
+    const takePairing = async (msg: { payload: string; sealed?: unknown; request_allowed?: unknown; seal_cert?: unknown }, mailed = false): Promise<void> => {
+      // FSK hard lock (4.9): a pairing never connects a locked child by
+      // itself — except with a person the guardian approved (or a guardian
+      // itself, 5734): the approval stands, only the contact entry went;
+      // the pairing is that person's answer to the child's own request and
+      // still needs the evidence below. Without it a locked child that
+      // lost an approved contact could never get it back.
+      // 7124: anyone else's goes to the guardians (`forGuardians` below).
+      const p = decodePayload(msg.payload);
+      // 4936bm: every exit of this branch is a „Zustellung" line — the
+      // production build drops console.*, and P244 stayed red with no way
+      // to see where a pairing ended on the receiving side.
+      const pairDiag = (ev: string, detail = '') =>
+        logDiag('delivery', `pairing ${ev}`, `from=${shortId(p?.deviceId ?? '-')}${detail ? ' ' + detail : ''}`);
+      if (!p || p.exp < Date.now()) { pairDiag('dropped', 'why=expired'); return; }
+      const forGuardians = !lockedChildTakesPairingFrom(p.deviceId);
+      if (isBlocked(p.deviceId)) { pairDiag('dropped', 'why=blocked'); return; }
+      if (isNonceUsed(p.n)) { pairDiag('dropped', 'why=nonce-used'); return; }
+      if (!mailed) markNonceUsed(p.n); // a mailed one only once it is through: its parcel comes again after a failure
+      // 3328: is this person new to me? Asked NOW, before the awaits below —
+      // resent copies arrive while the first is still being decrypted.
+      const noticeDue = !forGuardians && claimContactAddedNotice(p.deviceId, furtherId);
+
+      // 366x: Name + AL-ID des Absenders stecken im für mich verschlüsselten
+      // `sealed`-Blob (Server sah nur Ciphertext, der Payload trägt keinen
+      // Namen mehr). Entschlüsseln; fällt auf den Payload-Klartext zurück
+      // (Alt-Client ohne Blob oder fehlender Private-Key).
+      const symSealedRaw = msg.sealed;
+      const symSealed = typeof symSealedRaw === 'string' ? symSealedRaw : null;
+      // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor der Kontakt
+      // gespeichert wird. Ein bösartiger Server könnte sonst ein
+      // Sym-Pairing mit echter ID, aber fremdem Schlüssel ausliefern.
+      if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
+        console.warn('[454r] sym_pairing: Kontakt-Schlüssel passt nicht zur Arego-ID — verworfen');
+        pairDiag('dropped', 'why=key-not-self-certifying');
+        return;
+      }
+      if (mailed && msg.seal_cert) p.sealCert = msg.seal_cert as SealCert; // sealed whole: it stands beside the payload
+      let displayName = p.displayName;
+      let alId = normalizeAlId(p.al_id) ?? undefined;
+      // 1859: the proof of a redeemed code travels in the same sealed part.
+      let pairingProofRaw: unknown = null;
+      // 4936ax: a heal ask (`sendHealAsk`) — answered only by a side that still holds the sender.
+      let healAsk = false;
+      const openingKey = getOpeningKey(identity);
+      if (symSealed && openingKey) {
+        try {
+          const json = await decryptStringFromSender(
+            openingKey, identity.deviceId, symSealed,
+          );
+          const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown; seal_cert?: unknown };
+          if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
+          alId = normalizeAlId(parsed.al_id) ?? alId;
+          pairingProofRaw = parsed.pairing_proof;
+          healAsk = parsed.heal_ask === true;
+          if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
+        } catch { pairDiag('seal unreadable'); }
+      }
+
+      // 1859: WHY may this sender become a mutual contact? Either he proves
+      // the secret of one of my codes, or I asked exactly him — the frame
+      // itself is the server's (the gate let only an attested one in).
+      // Neither: no connection. A sender who is already a contact changes
+      // nothing here (his name and anchor are not the frame's to rewrite);
+      // anybody else becomes at most a REQUEST — the one way a pairing
+      // from an older app still arrives visibly instead of connecting one
+      // side only — and only if the server says a request would have got
+      // through (block, "no requests from strangers").
+      const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw, Date.now(),
+        furtherId ? identityContactRemovedAt(furtherId, p.deviceId) : contactRemovedAt(p.deviceId)) : 'none';
+      pairDiag('in', `evidence=${evidence} heal=${healAsk ? 1 : 0} sealed=${symSealed ? 1 : 0} key=${openingKey ? 1 : 0} allowed=${msg.request_allowed === true ? 1 : 0}`);
+      if (healAsk) {
+        // 4936ax (P244): the sender asked me (its request may have been
+        // dropped at my switch) and has lost me. Held with the same key
+        // → answered as 5734 answers a request, a pairing back, at most
+        // once an hour — whatever the evidence says: 4936bc, a pair made
+        // by MY redeeming his code leaves an „asked" note here for 8 days
+        // (`EVIDENCE_MS`), and the normal path below then only re-saved
+        // him and answered nothing. Not held: dropped unseen (never a
+        // request row, so the request switches still
+        // holds), unless it proves one of my codes. 6853: my own earlier
+        // ask is no such proof — it made a contact on this side only.
+        // 6660 (rule 277): from a co-member of a group it is the contact
+        // request my switch kept back at the server — shown like any other.
+        const outcome = healAskOutcome(
+          holdsContact(p.deviceId, p.publicKeyJwk, furtherId) || !!contactRequestKin(p, furtherId ?? undefined).held, evidence,
+          !!identity && sharesGroupWith(p.deviceId, identity.deviceId),
+        );
+        if (outcome === 'answer') {
+
+          await learnSenderSeal(p);
+          removeContactRequest(p.deviceId, furtherId ?? undefined);
+          const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
+          pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
+          return;
+        }
+        pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0}`);
+        if (outcome === 'request') {
+          await showContactRequest(p, displayName, alId);
+          return;
+        }
+        if (outcome === 'drop') return;
+      }
+      if (evidence === 'none') {
+        const known = furtherId
+          ? !!findIdentityContact(furtherId, p.deviceId)
+          : loadContacts().some((c) => c.deviceId === p.deviceId) && getContactStatus(p.deviceId) !== 'removed';
+        if (known) {
+          console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
+          pairDiag('kept', 'why=no-evidence-known');
+          // 6682: a pairing without the heal mark comes from a side that has stored me.
+          if (!furtherId && holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) noteReleaseAnswer(p.deviceId, 'accepted');
+          return;
+        }
+        if (msg.request_allowed !== true) {
+          console.warn('[1859] sym_pairing ohne Nachweis verworfen');
+          pairDiag('dropped', 'why=no-evidence-switch');
+          return;
+        }
+        await showContactRequest(p, displayName, alId);
+        return;
+      }
+      // 7124: the sender redeemed this child's code. It was dropped here
+      // unsaid: the other side read „Kontakt wurde hinzugefügt", the
+      // guardian heard nothing. Now it is the contact request it amounts
+      // to — `showContactRequest` hands it to the guardians, whose yes
+      // connects both sides (4.31).
+      if (forGuardians) {
+        pairDiag('to guardians', `evidence=${evidence}`);
+        await showContactRequest(p, displayName, alId);
+        return;
+      }
+      await learnSenderSeal(p);
+
+      // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
+      // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
+      removeContactRequest(p.deviceId, furtherId ?? undefined);
+
+      // 3301 (H4d): the pairing answers a PROFILE — the peer becomes the
+      // profile's contact and conversation, never the page's.
+      if (furtherId) {
+        saveIdentityContact({
+          identityId: furtherId,
+          deviceId: p.deviceId,
+          displayName,
+          publicKeyJwk: p.publicKeyJwk,
+          addedAt: new Date().toISOString(),
+          ...(alId ? { alId } : {}),
+          ...(await provenAccountAnchor(p)),
+        }, [identity.deviceId]);
+        onPairingAnswered(p.deviceId, furtherId);
+        void learnPairedSignalBundle(p);
+        const ridP = deriveRoomId(identity.deviceId, p.deviceId);
+        const rowP = identityChatRowFor(ridP, displayName);
+        if (rowP && !loadPersistedChats().some((c) => c.id === rowP.id)) {
+          savePersistedChat({ ...rowP, time: clockStamp(), sortKey: Date.now() });
+        }
+        manager.ensureFreshConnection(ridP);
+        setContactsVersion((v) => v + 1);
+        setChatListVersion((v) => v + 1);
+        if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false, furtherId, alId });
+        return;
+      }
+      // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
+      // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
+      removeContactShare(p.deviceId);
+
+      const pairSaved = saveContact({
+        deviceId: p.deviceId,
+        displayName,
+        publicKeyJwk: p.publicKeyJwk,
+        addedAt: new Date().toISOString(),
+        ...(alId ? { alId } : {}),
+        // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
+        // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
+        ...(await provenAccountAnchor(p)),
+      });
+      pairDiag(pairSaved ? 'saved' : 'save refused', `evidence=${evidence}`);
+      updateContactStatus(p.deviceId, 'mutual');
+      // 1377f: Das ist die Antwort des Ziels — es trägt mich als Kontakt.
+      // Meine Kopplung und meine Anfrage an es sind damit erledigt, auch
+      // wenn der Server nie gesagt hat, ob sie ankamen.
+      onPairingAnswered(p.deviceId);
+      if (pairSaved) noteReleaseAnswer(p.deviceId, 'accepted');
+      // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
+      // sobald der Kontakt gegenseitig ist (rein lokal; sichtbare 454g-
+      // Ausnahme, falls kein/ungültiges Bundle).
+      void learnPairedSignalBundle(p);
+
+      const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
+      if (rid) {
+        const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
+        if (!existing) {
+          savePersistedChat({
+            id: p.deviceId, name: displayName, avatarUrl: '',
+            isGroup: false, lastMessage: '', roomId: rid,
+            time: clockStamp(),
+            sortKey: Date.now(), unreadCount: 0,
+          });
+        }
+        manager.ensureFreshConnection(rid);
+      }
+
+      setContactsVersion((v) => v + 1);
+      setChatListVersion((v) => v + 1);
+
+      // 3328: once per person — see contact-added-notice.ts.
+      if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { alId });
+      if (mailed) markNonceUsed(p.n);
     };
 
     /**
@@ -4577,213 +4796,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // eingelesen → B speichert A direkt als mutual-Kontakt, ohne zweiten
         // Scan. Der eingelesene Code ist die wechselseitige Einwilligung.
         if (msg.type === 'sym_pairing' && typeof msg.payload === 'string') {
-          // FSK hard lock (4.9): a pairing never connects a locked child by
-          // itself — except with a person the guardian approved (or a guardian
-          // itself, 5734): the approval stands, only the contact entry went;
-          // the pairing is that person's answer to the child's own request and
-          // still needs the evidence below. Without it a locked child that
-          // lost an approved contact could never get it back.
-          // 7124: anyone else's goes to the guardians (`forGuardians` below).
-          const p = decodePayload(msg.payload);
-          // 4936bm: every exit of this branch is a „Zustellung" line — the
-          // production build drops console.*, and P244 stayed red with no way
-          // to see where a pairing ended on the receiving side.
-          const pairDiag = (ev: string, detail = '') =>
-            logDiag('delivery', `pairing ${ev}`, `from=${shortId(p?.deviceId ?? '-')}${detail ? ' ' + detail : ''}`);
-          if (!p || p.exp < Date.now()) { pairDiag('dropped', 'why=expired'); return; }
-          const forGuardians = !lockedChildTakesPairingFrom(p.deviceId);
-          if (isBlocked(p.deviceId)) { pairDiag('dropped', 'why=blocked'); return; }
-          if (isNonceUsed(p.n)) { pairDiag('dropped', 'why=nonce-used'); return; }
-          markNonceUsed(p.n);
-          // 3328: is this person new to me? Asked NOW, before the awaits below —
-          // resent copies arrive while the first is still being decrypted.
-          const noticeDue = !forGuardians && claimContactAddedNotice(p.deviceId, furtherId);
-
-          // 366x: Name + AL-ID des Absenders stecken im für mich verschlüsselten
-          // `sealed`-Blob (Server sah nur Ciphertext, der Payload trägt keinen
-          // Namen mehr). Entschlüsseln; fällt auf den Payload-Klartext zurück
-          // (Alt-Client ohne Blob oder fehlender Private-Key).
-          const symSealedRaw = (msg as { sealed?: unknown }).sealed;
-          const symSealed = typeof symSealedRaw === 'string' ? symSealedRaw : null;
-          inboxWork((async () => {
-            // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor der Kontakt
-            // gespeichert wird. Ein bösartiger Server könnte sonst ein
-            // Sym-Pairing mit echter ID, aber fremdem Schlüssel ausliefern.
-            if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
-              console.warn('[454r] sym_pairing: Kontakt-Schlüssel passt nicht zur Arego-ID — verworfen');
-              pairDiag('dropped', 'why=key-not-self-certifying');
-              return;
-            }
-            let displayName = p.displayName;
-            let alId = normalizeAlId(p.al_id) ?? undefined;
-            // 1859: the proof of a redeemed code travels in the same sealed part.
-            let pairingProofRaw: unknown = null;
-            // 4936ax: a heal ask (`sendHealAsk`) — answered only by a side that still holds the sender.
-            let healAsk = false;
-            const openingKey = getOpeningKey(identity);
-            if (symSealed && openingKey) {
-              try {
-                const json = await decryptStringFromSender(
-                  openingKey, identity.deviceId, symSealed,
-                );
-                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown; seal_cert?: unknown };
-                if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
-                alId = normalizeAlId(parsed.al_id) ?? alId;
-                pairingProofRaw = parsed.pairing_proof;
-                healAsk = parsed.heal_ask === true;
-                if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
-              } catch { pairDiag('seal unreadable'); }
-            }
-
-            // 1859: WHY may this sender become a mutual contact? Either he proves
-            // the secret of one of my codes, or I asked exactly him — the frame
-            // itself is the server's (the gate let only an attested one in).
-            // Neither: no connection. A sender who is already a contact changes
-            // nothing here (his name and anchor are not the frame's to rewrite);
-            // anybody else becomes at most a REQUEST — the one way a pairing
-            // from an older app still arrives visibly instead of connecting one
-            // side only — and only if the server says a request would have got
-            // through (block, "no requests from strangers").
-            const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
-            pairDiag('in', `evidence=${evidence} heal=${healAsk ? 1 : 0} sealed=${symSealed ? 1 : 0} key=${openingKey ? 1 : 0} allowed=${(msg as { request_allowed?: unknown }).request_allowed === true ? 1 : 0}`);
-            if (healAsk) {
-              // 4936ax (P244): the sender asked me (its request may have been
-              // dropped at my switch) and has lost me. Held with the same key
-              // → answered as 5734 answers a request, a pairing back, at most
-              // once an hour — whatever the evidence says: 4936bc, a pair made
-              // by MY redeeming his code leaves an „asked" note here for 8 days
-              // (`EVIDENCE_MS`), and the normal path below then only re-saved
-              // him and answered nothing. Not held: dropped unseen (never a
-              // request row, so the request switches still
-              // holds), unless it proves one of my codes. 6853: my own earlier
-              // ask is no such proof — it made a contact on this side only.
-              // 6660 (rule 277): from a co-member of a group it is the contact
-              // request my switch kept back at the server — shown like any other.
-              const outcome = healAskOutcome(
-                holdsContact(p.deviceId, p.publicKeyJwk, furtherId) || !!contactRequestKin(p, furtherId ?? undefined).held, evidence,
-                !!identity && sharesGroupWith(p.deviceId, identity.deviceId),
-              );
-              if (outcome === 'answer') {
-                await learnSenderSeal(p);
-                removeContactRequest(p.deviceId, furtherId ?? undefined);
-                const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
-                pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
-                return;
-              }
-              pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0}`);
-              if (outcome === 'request') {
-                await showContactRequest(p, displayName, alId);
-                return;
-              }
-              if (outcome === 'drop') return;
-            }
-            if (evidence === 'none') {
-              const known = furtherId
-                ? !!findIdentityContact(furtherId, p.deviceId)
-                : loadContacts().some((c) => c.deviceId === p.deviceId) && getContactStatus(p.deviceId) !== 'removed';
-              if (known) {
-                console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
-                pairDiag('kept', 'why=no-evidence-known');
-                // 6682: a pairing without the heal mark comes from a side that has stored me.
-                if (!furtherId && holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) noteReleaseAnswer(p.deviceId, 'accepted');
-                return;
-              }
-              if ((msg as { request_allowed?: unknown }).request_allowed !== true) {
-                console.warn('[1859] sym_pairing ohne Nachweis verworfen');
-                pairDiag('dropped', 'why=no-evidence-switch');
-                return;
-              }
-              await showContactRequest(p, displayName, alId);
-              return;
-            }
-            // 7124: the sender redeemed this child's code. It was dropped here
-            // unsaid: the other side read „Kontakt wurde hinzugefügt", the
-            // guardian heard nothing. Now it is the contact request it amounts
-            // to — `showContactRequest` hands it to the guardians, whose yes
-            // connects both sides (4.31).
-            if (forGuardians) {
-              pairDiag('to guardians', `evidence=${evidence}`);
-              await showContactRequest(p, displayName, alId);
-              return;
-            }
-
-            await learnSenderSeal(p);
-
-            // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
-            // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
-            removeContactRequest(p.deviceId, furtherId ?? undefined);
-
-            // 3301 (H4d): the pairing answers a PROFILE — the peer becomes the
-            // profile's contact and conversation, never the page's.
-            if (furtherId) {
-              saveIdentityContact({
-                identityId: furtherId,
-                deviceId: p.deviceId,
-                displayName,
-                publicKeyJwk: p.publicKeyJwk,
-                addedAt: new Date().toISOString(),
-                ...(alId ? { alId } : {}),
-                ...(await provenAccountAnchor(p)),
-              }, [identity.deviceId]);
-              onPairingAnswered(p.deviceId, furtherId);
-              void learnPairedSignalBundle(p);
-              const ridP = deriveRoomId(identity.deviceId, p.deviceId);
-              const rowP = identityChatRowFor(ridP, displayName);
-              if (rowP && !loadPersistedChats().some((c) => c.id === rowP.id)) {
-                savePersistedChat({ ...rowP, time: clockStamp(), sortKey: Date.now() });
-              }
-              manager.ensureFreshConnection(ridP);
-              setContactsVersion((v) => v + 1);
-              setChatListVersion((v) => v + 1);
-              if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { systemNotification: false, furtherId, alId });
-              return;
-            }
-            // 343b: Ebenso eine offene Empfehlung dieser Person — wer jetzt verbunden
-            // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
-            removeContactShare(p.deviceId);
-
-            const pairSaved = saveContact({
-              deviceId: p.deviceId,
-              displayName,
-              publicKeyJwk: p.publicKeyJwk,
-              addedAt: new Date().toISOString(),
-              ...(alId ? { alId } : {}),
-              // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
-              // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
-              ...(await provenAccountAnchor(p)),
-            });
-            pairDiag(pairSaved ? 'saved' : 'save refused', `evidence=${evidence}`);
-            updateContactStatus(p.deviceId, 'mutual');
-            // 1377f: Das ist die Antwort des Ziels — es trägt mich als Kontakt.
-            // Meine Kopplung und meine Anfrage an es sind damit erledigt, auch
-            // wenn der Server nie gesagt hat, ob sie ankamen.
-            onPairingAnswered(p.deviceId);
-            if (pairSaved) noteReleaseAnswer(p.deviceId, 'accepted');
-            // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
-            // sobald der Kontakt gegenseitig ist (rein lokal; sichtbare 454g-
-            // Ausnahme, falls kein/ungültiges Bundle).
-            void learnPairedSignalBundle(p);
-
-            const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
-            if (rid) {
-              const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
-              if (!existing) {
-                savePersistedChat({
-                  id: p.deviceId, name: displayName, avatarUrl: '',
-                  isGroup: false, lastMessage: '', roomId: rid,
-                  time: clockStamp(),
-                  sortKey: Date.now(), unreadCount: 0,
-                });
-              }
-              manager.ensureFreshConnection(rid);
-            }
-
-            setContactsVersion((v) => v + 1);
-            setChatListVersion((v) => v + 1);
-
-            // 3328: once per person — see contact-added-notice.ts.
-            if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast, { alId });
-          })());
+          inboxWork(takePairing(msg));
           return;
         }
 
@@ -5132,7 +5145,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         })();
       } catch { /* ignorieren */ }
     };
-    return { handleMessage, pullJoinResponses, showMailedRequest };
+    const mailed = { show: showMailedRequest, pair: (a: MailedAnswer) => takePairing(a, true) };
+    return { handleMessage, pullJoinResponses, mailed };
     };
     const pageInbox = makeIdentityInbox(identity, null);
     const handleMessage = pageInbox.handleMessage;
@@ -5156,7 +5170,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     const ownHouseAppliers: Array<() => void> = [
       registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox)),
       registerHouseSyncReceiver(identity.deviceId, houseLineSync(pageInbox)),
-      registerMailedRequests(identity, pageInbox.showMailedRequest),
+      registerMailedRequests(identity, pageInbox.mailed),
     ];
 
     // 3301 (H3): the further identities of this device, each with its own
@@ -5183,7 +5197,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         );
         const unregisterOwnHouse = registerOwnHouseApplier(me.deviceId, ownHouseApplier(inbox));
         const unregisterHouseSync = registerHouseSyncReceiver(me.deviceId, houseLineSync(inbox));
-        const unregisterMailed = registerMailedRequests(me, inbox.showMailedRequest);
+        const unregisterMailed = registerMailedRequests(me, inbox.mailed);
         identityInboxes.set(id, () => { unregisterInbox(); unregisterOwnHouse(); unregisterHouseSync(); unregisterMailed(); });
       }
     };

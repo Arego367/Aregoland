@@ -21,7 +21,7 @@
 //!
 //! Everything else is no connection (`none`, never a throw). Evidence is kept
 //! as long as the redeemer's outbox tries (seven days) plus a day for clocks
-//! that disagree; at most 500 issued, 200 redeemed, 200 asked, 200 who asked me. The evidence
+//! that disagree, my own ask a week longer (its request may have waited, 6682bp); at most 500 issued, 200 redeemed, 200 asked, 200 who asked me. The evidence
 //! stays on the device it is addressed to (`stays: "secret"`).
 //!
 //! What stays on the web: the random secret (drawn by the platform, handed
@@ -39,6 +39,10 @@ use crate::viewmodel::{Context, CoreError};
 
 /// The outbox's seven days plus one.
 pub const EVIDENCE_MS: f64 = 8.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// How long my own ask lets the answer connect (6682bp): the request may wait
+/// seven days (its outbox, the relay mailbox), the answer seven more, plus one.
+/// Read as „sent" it still ends after [`EVIDENCE_MS`].
+pub const ASKED_MS: f64 = 15.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 const MAX_ISSUED: usize = 500;
 const MAX_REDEEMED: usize = 200;
 const MAX_ASKED: usize = 200;
@@ -68,8 +72,9 @@ pub enum OffersAction {
     /// `adoptAskedNotes(raw, by)` — `raw` as JSON text.
     Adopt { raw: String, by: String, now: f64 },
     /// `judgePairing(sender, myId, proof, now)`: `further` = `myId` is a
-    /// further own identity; `proof` as JSON text.
-    Judge { sender: String, my: String, proof: String, further: bool, now: f64 },
+    /// further own identity; `proof` as JSON text. `removed` (6682bp) = when I
+    /// last removed that contact, 0 = never: an ask from before proves nothing.
+    Judge { sender: String, my: String, proof: String, further: bool, removed: f64, now: f64 },
 }
 
 #[derive(Debug, Clone)]
@@ -95,6 +100,10 @@ fn fresh(v: Option<&Jv>, now: f64) -> bool {
     matches!(v, Some(Jv::Num(at)) if now - at < EVIDENCE_MS)
 }
 
+fn within(v: Option<&Jv>, now: f64, ms: f64) -> bool {
+    matches!(v, Some(Jv::Num(at)) if now - at < ms)
+}
+
 struct Store {
     issued: Vec<Jv>,
     redeemed: Vec<Jv>,
@@ -118,7 +127,7 @@ fn load(cx: &Context, now: f64) -> Store {
             .into_iter()
             .filter(|o| o.truthy() && js::as_str(o.get("issuer")).is_some_and(|s| !s.is_empty()) && secret(o.get("k")) && fresh(o.get("at"), now))
             .collect(),
-        asked: list(r.as_ref(), "asked").into_iter().filter(|o| o.truthy() && js::as_str(o.get("target")).is_some_and(|s| !s.is_empty()) && fresh(o.get("at"), now)).collect(),
+        asked: list(r.as_ref(), "asked").into_iter().filter(|o| o.truthy() && js::as_str(o.get("target")).is_some_and(|s| !s.is_empty()) && within(o.get("at"), now, ASKED_MS)).collect(),
         asked_me: list(r.as_ref(), "askedMe").into_iter().filter(|o| o.truthy() && js::as_str(o.get("from")).is_some_and(|s| !s.is_empty()) && fresh(o.get("at"), now)).collect(),
     }
 }
@@ -262,7 +271,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             let mut mine = load(cx, now);
             for o in list(r, "asked") {
                 let target = o.get("target");
-                if o.truthy() && !refused(&o) && js::as_str(target).is_some() && fresh(o.get("at"), now)
+                if o.truthy() && !refused(&o) && js::as_str(target).is_some() && within(o.get("at"), now, ASKED_MS)
                     && !mine.asked.iter().any(|a| js::same(a.get("target"), target) && js::is_text(a.get("by"), &by))
                 {
                     let mut e = vec![("target", target.cloned().unwrap_or(Jv::Null)), ("at", o.get("at").cloned().unwrap_or(Jv::Null)), ("by", Jv::s(&by))];
@@ -285,7 +294,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             save(cx, &mine);
             json!(true)
         }
-        OffersAction::Judge { sender, my, proof: p, further, now } => {
+        OffersAction::Judge { sender, my, proof: p, further, removed, now } => {
             if sender.is_empty() || my.is_empty() {
                 return Ok(json!("none"));
             }
@@ -315,6 +324,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             // Asked BY the id the answer is for (an entry without `by` is the page's).
             let asked = s.asked.iter().any(|o| {
                 js::is_text(o.get("target"), &sender)
+                    && matches!(o.get("at"), Some(Jv::Num(at)) if *at > removed)
                     && (!refused(o) || matches!(o.get("at"), Some(Jv::Num(at)) if now - at < REFUSED_MS))
                     && match o.get("by") {
                         None => !further,
@@ -352,7 +362,7 @@ pub fn query(cx: &Context, q: OffersQuery) -> Result<Value, CoreError> {
                 return Ok(json!(false));
             }
             let by = Jv::s(&by.unwrap_or_default());
-            let since = |o: &Jv| matches!(o.get("at"), Some(Jv::Num(at)) if *at > removed);
+            let since = |o: &Jv| matches!(o.get("at"), Some(Jv::Num(at)) if *at > removed) && fresh(o.get("at"), now);
             json!(load(cx, now).asked.iter().any(|o| reads_sent(o) && since(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
         }
     })

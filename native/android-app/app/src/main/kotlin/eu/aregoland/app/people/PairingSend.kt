@@ -6,11 +6,13 @@ import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_CLOUD
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.NetProbe
+import eu.aregoland.app.nest.RelayMailbox
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import eu.aregoland.core.CoreFault
@@ -19,7 +21,12 @@ import eu.aregoland.core.sealForRecipient
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -83,6 +90,9 @@ class PairingSend(
 ) {
     /** One post's outcome (`PostResult`): `delivered` true = handed live, false = target away, null = no information. */
     data class Sent(val ok: Boolean, val status: Int, val error: String?, val delivered: Boolean?)
+
+    /** Where an answer to a request out of a house also waits (6682bp; set once it stands). */
+    @Volatile var mailbox: RelayMailbox? = null
 
     /** When this device posted in the last minute, per route (`pairingPosts`). */
     private val posts = HashMap<String, JSONArray>()
@@ -275,12 +285,15 @@ class PairingSend(
         people("resend", JSONObject().put("q", "budget").put("recent", posted(route)).put("now", System.currentTimeMillis())) as JSONObject
 
     /** `sendSymPairing`: one send now; `active` (a fresh accept) restarts the job's deadline and may resend briefly. True when the server took it. */
-    fun sendSym(target: String, key: JSONObject?, active: Boolean = true, now: Long = System.currentTimeMillis()): Boolean {
+    fun sendSym(target: String, key: JSONObject?, active: Boolean = true, now: Long = System.currentTimeMillis(), fromHouse: Boolean = false): Boolean {
         val plan = people("pairing", JSONObject().put("q", "sym").put("active", active)) as JSONObject
         if (plan.optBoolean("restart")) act("outbox", JSONObject().put("op", "restart").put("kind", SYM).put("target", target).put("from", JSONObject.NULL).put("now", now))
         val sent = deliver(target, key)
         val item = JSONObject().put("kind", SYM).put("targetDeviceId", target).put("recipientPublicKeyJwk", key ?: JSONObject.NULL).put("queuedAt", now)
-        reconcile(sent, item, SYM_KEYS, now)
+        // 6682bp: kept in the job, so a resend need not say it again.
+        if (fromHouse) item.put(FROM_HOUSE, true)
+        reconcile(sent, item, if (fromHouse) SYM_KEYS + FROM_HOUSE else SYM_KEYS, now)
+        if (sent.ok && sent.delivered != true && key != null) runCatching { layAnswer(target, key) }
         val after = people(
             "pairing",
             JSONObject().put("q", "symAfter").put("active", active).put("ok", sent.ok).put("delivered", sent.delivered ?: JSONObject.NULL).put("touch", false),
@@ -288,6 +301,36 @@ class PairingSend(
         // The short resend runs behind the answer (the web's `void retry…`): the accept sheet does not wait for it.
         if (after.optBoolean("retry")) worker.execute { runCatching { resend(target, key) } }
         return sent.ok
+    }
+
+    /**
+     * 6682bp (the web's `layContactAnswer`, 4.132): the server took my answer
+     * to a request out of a house but did not hand it over — it also waits
+     * sealed on the relay mailbox, for at most 7 days. One parcel per job.
+     */
+    private fun layAnswer(target: String, key: JSONObject) {
+        val relay = mailbox ?: return
+        val job = { jobs(JSONObject().put("q", "forTarget").put("target", target).put("from", JSONObject.NULL)).firstOrNull { it.optString("kind") == SYM && it.optBoolean(FROM_HOUSE) } }
+        val queuedAt = job()?.opt("queuedAt")?.orNull() as? Number ?: return
+        val identity = keys.current() ?: return
+        relay.layRequest(target, key, "answer|$target|${queuedAt.toLong()}", { id -> answerItem(identity, target, id) }) { job() != null }
+    }
+
+    /** The signed item: my share payload, valid as long as the relay keeps it, and my seal certificate, as the frame `sym_pairing`. */
+    private fun answerItem(identity: DeviceKeys.Identity, target: String, id: String): JSONObject? {
+        val now = System.currentTimeMillis()
+        val ttl = (people("pairing", JSONObject().put("q", "tables")) as JSONObject).getLong("mailTtl")
+        val share = JSONObject(payload(identity, now)).put("exp", now + ttl).toString()
+        val frame = JSONObject().put("payload", Base64.encodeToString(share.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+        seal.ensureCert(identity)?.let { frame.put("seal_cert", JSONObject(it)) }
+        val inner = JSONObject().put("tag", ANSWER_TAG).put("payload", frame.toString()).toString()
+        val sha = MessageDigest.getInstance("SHA-256").digest(inner.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        val signed = core.ask(CARD_CLOUD, "nestMail", JSONObject().put("q", "mailSigned").put("nestId", target).put("from", identity.deviceId).put("id", id).put("sha", sha)).orNull() as? String ?: return null
+        val sig = keys.signer(identity).sign(signed) ?: return null
+        val own = JSONObject(identity.publicKeyJwk)
+        return JSONObject().put("id", id).put("from", identity.deviceId)
+            .put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", own.optString("x")).put("y", own.optString("y")))
+            .put("inner", inner).put("sig", sig).put("to", target).put("kind", ANSWER_TAG).put("at", iso(now))
     }
 
     /** `retrySymPairingDelivery`: after `delivered:false`, a few more tries in the core's gaps while the job still waits. */
@@ -566,6 +609,11 @@ class PairingSend(
         private val NEW_CONTACT_CATEGORIES = listOf("friends")
 
         /** The members of a pairing job, in the web's order (`jobKeys`). */
+        /** `new Date().toISOString()` (no java.time: minSdk 24). */
+        private fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
+        private const val FROM_HOUSE = "fromHouse"
+        /** The web's `MAILED_ANSWER_TAG`. */
+        private const val ANSWER_TAG = "sym_pairing"
         private val SYM_KEYS = listOf("kind", "targetDeviceId", "recipientPublicKeyJwk", "queuedAt")
     }
 }

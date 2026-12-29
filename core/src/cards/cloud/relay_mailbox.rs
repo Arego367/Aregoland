@@ -16,7 +16,7 @@
 //!   HKDF-SHA256(ECDH(opening key, relay key), salt 32×0, info
 //!   "aregoland/relay-mailbox/v1/proof")`, `proof = hex HMAC-SHA256(K,
 //!   "aregoland/relay-mailbox/v1/open|" + box + "|" + at)`;
-//! * `requestId` — the mail id of a contact request out of a house (6682bj):
+//! * `requestId` — the mail id of a contact request out of a house (6682bj) or of its answer (6682bp):
 //!   the same for every resend of one job, so it lies there once, and secret
 //!   to the relay, which could else try out who asks whom: `hex
 //!   HMAC-SHA256(HKDF-SHA256(ECDH(my opening key, the target's sealing key),
@@ -98,7 +98,7 @@ pub fn open_proof(opening: &P256Secret, relay: &P256Public, boxed: &str, at: &st
     Some(crypto::hex(&crypto::hmac_sha256(&k, &[format!("{OPEN_PREFIX}{boxed}|{at}").as_bytes()])))
 }
 
-/// The mail id of a contact request: `key` names the job (target, house, when it was first asked).
+/// The mail id of a contact request: `key` names the job (target, house, when it was first asked; for an answer `answer`, target, when it was accepted).
 pub fn request_id(opening: &P256Secret, target: &P256Public, key: &str) -> Option<String> {
     let shared = opening.ecdh(target);
     let k = crypto::hkdf_sha256(&shared[..], &[0u8; 32], REQUEST_INFO, 32).ok()?;

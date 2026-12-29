@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
             // One wake series for the texts and the guardians' queue (4477ef).
             val lineWake = remember(core) { LineWake(line, keys) }
             // 6607: the relay mailbox — a send to a person without a Nest is laid there, and what lies there for me is taken on open.
-            val relayMailbox = remember(core) { RelayMailbox(core, { lineSelf.me() }, seal::publicKey, seal::openingKey) }
+            val relayMailbox = remember(core) { RelayMailbox(core, { lineSelf.me() }, seal::publicKey, seal::openingKey).also { pairing.mailbox = it } }
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)).also { relayMailbox.queued = it::waitingReceipts } }
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }

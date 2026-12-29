@@ -50,7 +50,7 @@
  * again as known. Filed or not holding → deleted on the relay; not filed yet →
  * it stays for the next pickup (the relay drops it after 7 days).
  *
- * A CONTACT REQUEST OUT OF A HOUSE waits here too (6682bj): laid and judged in
+ * A CONTACT REQUEST OUT OF A HOUSE and its answer wait here too (6682bj, 6682bp): laid and judged in
  * `contact-request-mail.ts`, which knows whose request may be shown.
  *
  * THE FORMATS (must match the service) are the core's, card 10 part
@@ -70,7 +70,7 @@ import { getOpeningKey, getOwnSealingKey } from "@/app/lib/device-seal-key";
 import { getNestMailSink, type NestMailSink } from "@/app/lib/nest/nest-mail-sink";
 import { nestMailItemHolds, nestMailInnerPacket, type NestMailItem } from "@/app/lib/nest/nest-mail-take";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
-import { MAILED_REQUEST_TAG, mailedRequestProfiles } from "@/app/lib/contact-request-sinks";
+import { MAILED_ANSWER_TAG, MAILED_REQUEST_TAG, mailedRequestProfiles } from "@/app/lib/contact-request-sinks";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { dropDeposit, heldDeposits, keepDeposit, type HeldDeposit } from "@/app/lib/relay-deposit-store";
 
@@ -373,7 +373,7 @@ async function takeRound(source: string): Promise<number> {
   const sink = getNestMailSink();
   if (!identity?.deviceId || !sink || !crypto?.subtle) return 0;
   let filed = await takeBox(source, identity, sink);
-  // A profile in a house has a box of its own; only contact requests wait there.
+  // A profile in a house has a box of its own; only contact requests and their answers wait there.
   for (const own of mailedRequestProfiles()) filed += await takeBox(source, own, async () => false);
   return filed;
 }
@@ -417,9 +417,9 @@ async function takeBox(source: string, identity: UserIdentity, sink: NestMailSin
       const inner = await nestMailInnerPacket(item.inner);
       if (!inner) { await done(); continue; }
       let ok = false;
-      if (inner.tag === MAILED_REQUEST_TAG) {
+      if (inner.tag === MAILED_REQUEST_TAG || inner.tag === MAILED_ANSWER_TAG) {
         const from = item.from;
-        ok = (await import("@/app/lib/contact-request-mail").then((m) => m.takeMailedRequest(me, from, inner.payload)).catch(() => "wait")) === "done";
+        ok = (await import("@/app/lib/contact-request-mail").then((m) => m.takeMailedRequest(me, from, inner.payload, inner.tag === MAILED_ANSWER_TAG)).catch(() => "wait")) === "done";
         if (!ok) lookAtRequestsAgain();
       } else try { ok = await sink(deriveRoomId(me, item.from), inner.tag, inner.payload); } catch { ok = false; }
       if (ok) { filed++; await done(); } else left++;

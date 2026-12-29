@@ -37,6 +37,10 @@
 //!   a house, the payload is its author's own, and it was laid after the
 //!   receiver last removed that contact. Whether the author stands in that
 //!   house is asked of the house card (`gate` `isSpaceMemberDevice`).
+//! * **The answer waits there too** (6682bp, Aras Q2095) — the pairing back
+//!   to an accepted request out of a house: the same checks, but it names no
+//!   house. That I asked exactly this person is the evidence (`offers`
+//!   `judge`); without it the answer changes nothing.
 //! * **The asked-for-key window** (3711, 60 s) and which send path a queued
 //!   job takes again.
 
@@ -94,7 +98,8 @@ pub enum Query {
     /// TS `decryptStringWithCode`: the text, or `null` when the code does not open it.
     CodeOpen { code: String, stored: String },
     /// A mailed request's packet payload, from the parcel's author; `removed_at`: when I last removed that contact (0 = never).
-    Mailed { payload: String, from: String, now: f64, removed_at: f64 },
+    /// `answer` (6682bp): the pairing back to a request of mine, which names no house.
+    Mailed { payload: String, from: String, now: f64, removed_at: f64, answer: bool },
     AskedForKey { at: Option<f64>, now: f64, learned: bool },
     Redeliver { kind: String, profile: bool, has_key: bool, has_recommended: bool },
     /// One answer of a post (`status` none = no answer), its try (0-based), the last status seen.
@@ -169,7 +174,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "strip" => Query::Strip { payload: m.string("payload")? },
         "codeSeal" => Query::CodeSeal { code: m.string("code")?, text: m.string("text")? },
         "codeOpen" => Query::CodeOpen { code: m.string("code")?, stored: m.string("stored")? },
-        "mailed" => Query::Mailed { payload: m.string("payload")?, from: m.string("from")?, now: m.number("now")?, removed_at: m.number("removedAt")? },
+        "mailed" => Query::Mailed { payload: m.string("payload")?, from: m.string("from")?, now: m.number("now")?, removed_at: m.number("removedAt")?, answer: flag(m, "answer")? },
         "askedForKey" => Query::AskedForKey { at: m.opt_number("at")?, now: m.number("now")?, learned: flag(m, "learned")? },
         "postAnswer" => Query::PostAnswer { attempt: m.number("attempt")?, status: m.opt_number("status")?, delivered: m.value("delivered").unwrap_or(Value::Null), error: m.value("error").unwrap_or(Value::Null), last: m.number("last")? },
         "symRetry" => Query::SymRetry { delivered: m.value("delivered").unwrap_or(Value::Null), status: m.number("status")? },
@@ -249,10 +254,14 @@ pub fn heal_ask(held: bool, evidence: &str, group: bool) -> &'static str {
 
 /// A request taken from the relay mailbox: the house it names and the frame to
 /// show, or why it never will be shown.
-pub fn mailed(payload: &str, from: &str, now: f64, removed_at: f64) -> Result<(String, Value), &'static str> {
+pub fn mailed(payload: &str, from: &str, now: f64, removed_at: f64, answer: bool) -> Result<(String, Value), &'static str> {
     let frame: Value = serde_json::from_str(payload).map_err(|_| "form")?;
     let text = |k: &str| frame.get(k).and_then(Value::as_str).filter(|t| !t.is_empty());
-    let space = text("space_id").ok_or("no-house")?.to_string();
+    let space = match text("space_id") {
+        Some(s) => s.to_string(),
+        None if answer => String::new(),
+        None => return Err("no-house"),
+    };
     let share = crate::crypto::b64_decode(text("payload").ok_or("form")?).map_err(|_| "form")?;
     let share: Value = serde_json::from_slice(&share).map_err(|_| "form")?;
     if from.is_empty() || share.get("deviceId").and_then(Value::as_str) != Some(from) {
@@ -431,7 +440,7 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         Query::CodeSeal { code, text } => json!(crate::formats::pins::short_code_seal(&code, &text)
             .map_err(|_| CoreError::Format("pairing: the short code could not seal".into()))?),
         Query::CodeOpen { code, stored } => crate::formats::pins::short_code_open(&code, &stored).map_or(Value::Null, |t| json!(t)),
-        Query::Mailed { payload, from, now, removed_at } => match mailed(&payload, &from, now, removed_at) {
+        Query::Mailed { payload, from, now, removed_at, answer } => match mailed(&payload, &from, now, removed_at, answer) {
             Ok((space, frame)) => json!({ "space": space, "frame": frame }),
             Err(why) => json!({ "drop": why }),
         },

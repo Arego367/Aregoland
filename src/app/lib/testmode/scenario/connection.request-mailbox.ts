@@ -13,25 +13,30 @@ import { VIRTUAL_SERVER } from '@/app/lib/testmode/scenario-shared';
  * request lies sealed in their mailbox and opens there; `once` — asked again
  * it lies there still once; `refused` — whoever takes no requests gets none
  * laid; `shown` — a member's request that waited stands under the requests and
- * is off the relay; `outsider` — one from nobody of the house is not shown.
+ * is off the relay; `outsider` — one from nobody of the house is not shown;
+ * `answer` (6682bp, Q2095) — accepted while the asker is away, the answer lies
+ * in their mailbox, once; `answered` — an answer that waited makes the person I
+ * asked a contact; one nobody asked for, or to a contact removed since, does not.
  * Not here: two real devices, one closed before the other opens (P572).
  */
 export default scenarioOf({
   id: 'connection.request-mailbox',
   texts: {
-    title: 'Kontakt-Anfrage aus einem Haus wartet, bis der andere seine App öffnet',
+    title: 'Kontakt-Anfrage aus einem Haus und ihre Zusage warten, bis der andere seine App öffnet',
     steps: {
       laid: 'Ist der andere nicht da, liegt die Anfrage verschlüsselt auf dem Relais-Server',
       once: 'Noch einmal gefragt, liegt sie dort trotzdem nur einmal',
       refused: 'Wer keine Anfragen annimmt, für den wird nichts abgelegt',
       shown: 'Eine wartende Anfrage aus dem Haus erscheint beim Öffnen und ist danach vom Server weg',
       outsider: 'Eine Anfrage von jemandem, der nicht im Haus ist, erscheint nicht',
+      answer: 'Ist der Fragende nicht da, liegt auch die Zusage verschlüsselt auf dem Relais-Server',
+      answered: 'Eine wartende Zusage verbindet beim Öffnen, aber nur mit jemandem, den man gefragt hat',
     },
   },
   timeoutMs: 240_000,
   async run(ctx) {
     await whenCards();
-    const all = ['laid', 'once', 'refused', 'shown', 'outsider'];
+    const all = ['laid', 'once', 'refused', 'shown', 'outsider', 'answer', 'answered'];
     const { identity } = getTestBridge();
     if (isAccountUnverified()) { for (const s of all) ctx.skip(s, 'level 0 without proof meets the wall'); return; }
     const { requestMailboxRun } = await import('@/app/lib/testmode/request-mailbox-check');
@@ -43,10 +48,13 @@ export default scenarioOf({
         await ctx.step('once', () => run.once());
         await ctx.step('refused', () => run.refused());
       }
-      if (isChildLocked()) for (const s of all.slice(3)) ctx.skip(s, 'below 12 no request comes out of a house');
+      if (isChildLocked()) for (const s of all.slice(3)) ctx.skip(s, 'below 12 no request comes out of a house, and the guardians decide an answer');
       else {
         await ctx.step('shown', () => run.shown());
         await ctx.step('outsider', () => run.outsider());
+        if (requiresTouchToSign(identity)) ctx.skip('answer', 'this device signs only with a touch, it lays nothing');
+        else await ctx.step('answer', () => run.answer());
+        await ctx.step('answered', () => run.answered());
       }
     } finally {
       await run.end();

@@ -53,7 +53,8 @@ import java.util.concurrent.TimeUnit
  *
  * A contact request out of a house (6682bj) is no line packet: it goes to
  * [requestSink] (`RequestReceive.takeMailed`). This app asks nobody out of a
- * house yet, so it lays none.
+ * house yet, so it lays none and gets no answer to one; its own answer to such
+ * a request it lays ([layRequest], 6682bp).
  *
  * TLS: the system's trust over HTTPS (network_security_config forbids clear
  * text to aregoland.eu). The core pins only the app server; the parcel is
@@ -185,16 +186,40 @@ class RelayMailbox(
      */
     fun lay(peer: String, mailId: String, item: JSONObject, receipts: List<String>) {
         runner.execute {
-            runCatching { parcelOf(peer, mailId, item, receipts) }
+            runCatching { parcelOf(peer, mailId, item, receipts, null, null) }
                 .onFailure { log(peer, "error ${it::class.simpleName}") }
                 .getOrNull()?.let(::layAndKeep)
         }
     }
 
+    /**
+     * 6682bp: a send of another queue than the messages' — the answer to a
+     * contact request out of a house. [jwk] is the peer's identity key; the
+     * mail id is the core's `requestId` over [key], [item] builds the signed
+     * item for it. [still] is asked before it is laid again this run; nothing
+     * is kept across a restart, its queue lays it anew.
+     */
+    fun layRequest(peer: String, jwk: JSONObject, key: String, item: (id: String) -> JSONObject?, still: () -> Boolean) {
+        runner.execute {
+            runCatching {
+                val seal = sealOf(peer, jwk)
+                val id = openingKey()?.let { ask("requestId", JSONObject().put("my", it).put("target", seal.toString()).put("key", key)) } as? String
+                id?.let { mail -> item(mail)?.let { parcelOf(peer, mail, it, emptyList(), jwk, still) } }
+            }
+                .onFailure { log(peer, "error ${it::class.simpleName}") }
+                .getOrNull()?.let(::layAndKeep)
+        }
+    }
+
+    /** The key [peer] opens with: the certified seal key, else [identity] itself. */
+    private fun sealOf(peer: String, identity: JSONObject): JSONObject =
+        (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", peer).put("identity", identity.toString())).orNull() as? String)
+            ?.let(::JSONObject) ?: identity
+
     /** One sealed parcel on its way; [tries] = how often its deposit failed. On [runner]'s thread only. */
-    private class Parcel(val peer: String, val box: String, val id: String, val receipts: List<String>, val at: Long, val sealed: ByteArray, val tries: Int = 0) {
+    private class Parcel(val peer: String, val box: String, val id: String, val receipts: List<String>, val at: Long, val sealed: ByteArray, val tries: Int = 0, val still: (() -> Boolean)? = null) {
         val key = "$PARCEL$box|$id"
-        fun failedOnce() = Parcel(peer, box, id, receipts, at, sealed, tries + 1)
+        fun failedOnce() = Parcel(peer, box, id, receipts, at, sealed, tries + 1, still)
     }
 
     /** Waiting for their next try, by [Parcel.key]. */
@@ -204,13 +229,12 @@ class RelayMailbox(
     private var heldRead = false
 
     /** The send sealed to [peer]'s sealing key; null (said in the log) when there is nothing to lay. */
-    private fun parcelOf(peer: String, mailId: String, item: JSONObject, receipts: List<String>): Parcel? {
+    private fun parcelOf(peer: String, mailId: String, item: JSONObject, receipts: List<String>, handed: JSONObject?, still: (() -> Boolean)?): Parcel? {
         val say = { why: String -> log(peer, why); null }
         val lim = limits() ?: return say("error")
-        val identity = (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", peer)).orNull() as? String)
+        val identity = handed ?: (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", peer)).orNull() as? String)
             ?.let(::JSONObject) ?: return say("no-key")
-        val seal = (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", peer).put("identity", identity.toString())).orNull() as? String)
-            ?.let(::JSONObject) ?: identity
+        val seal = sealOf(peer, identity)
         val x = seal.optString("x").ifEmpty { return say("no-key") }
         val y = seal.optString("y").ifEmpty { return say("no-key") }
         val box = ask("box", JSONObject().put("x", x).put("y", y)) as? String ?: return say("error")
@@ -220,7 +244,7 @@ class RelayMailbox(
         val sealed = (act("parcel", JSONObject().put("deviceId", peer).put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y).toString())
             .put("item", item.toString())) as? String)?.let { Base64.decode(it, Base64.DEFAULT) }
         if (sealed == null || sealed.size > lim.parcelMax) return say("too-large")
-        return Parcel(peer, box, id, receipts, System.currentTimeMillis(), sealed)
+        return Parcel(peer, box, id, receipts, System.currentTimeMillis(), sealed, still = still)
     }
 
     private fun layAndKeep(p: Parcel) {
@@ -262,7 +286,7 @@ class RelayMailbox(
     // ── kept across a restart ────────────────────────────────────────────────
 
     /** Whether the parcel's message is still an order of the queue; null = not known now. */
-    private fun waits(p: Parcel): Boolean? = runCatching {
+    private fun waits(p: Parcel): Boolean? = p.still?.let { runCatching(it).getOrNull() } ?: runCatching {
         queued?.invoke(p.peer)?.let { orders ->
             ask("waits", JSONObject().put("ids", JSONArray(p.receipts)).put("orders", JSONArray(orders))) as? Boolean
         }

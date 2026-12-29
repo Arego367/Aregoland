@@ -95,8 +95,8 @@ export function noteAskRefused(target: string, now = Date.now(), by?: string): v
 
 /**
  * 6513: does this device still hold the note that it asked `target` (as the
- * further identity `by`, absent = the page)? Kept exactly as long as the
- * target's yes would still connect here (the core's `EVIDENCE_MS`). A refused
+ * further identity `by`, absent = the page)? True for the core's `EVIDENCE_MS`;
+ * the target's yes connects here a week longer (`ASKED_MS`, 6682bp). A refused
  * ask does not count (6660w), nor one noted before refusals were told: it may
  * never have arrived, so the row lets the person ask again (6853). Nor one
  * from before the contact was last removed (`removedAt`, 0 = never; 7075).
@@ -152,6 +152,8 @@ export async function judgePairing(
   myId: string,
   proof: unknown,
   now = Date.now(),
+  /** When I last removed this contact (0 = never): an ask from before that is no evidence (6682bp). */
+  removedAt = 0,
 ): Promise<PairingEvidence> {
   if (!senderId || !myId) return "none";
   try {
@@ -161,6 +163,7 @@ export async function judgePairing(
       my: myId,
       proof: proof === undefined ? "null" : JSON.stringify(proof),
       further: !!furtherIdentityOfDevice(myId),
+      removed: removedAt,
       now,
     });
   } catch {

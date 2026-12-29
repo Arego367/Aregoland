@@ -491,6 +491,17 @@ async function retrySymPairingDelivery(
   }
 }
 
+/**
+ * 6682bp (4.132, Aras Q2095): the server took the answer to a request out of a
+ * house but did not hand it over — it also waits sealed on the relay, for the
+ * case that the two apps are never open together.
+ */
+function layAnswerFromHouse(result: PostResult, identity: UserIdentity, target: string, key: JsonWebKey | null | undefined): void {
+  if (!key || !result.ok || result.delivered === true) return;
+  if (!getContactOutboxForTarget(target, fromOf(identity)).some((i) => i.kind === "sym-pairing" && i.fromHouse)) return;
+  void import("@/app/lib/contact-request-mail").then((m) => m.layContactAnswer(identity, target, key)).catch(() => { /* the resends go on */ });
+}
+
 /** Sym-Pairing-Handshake (4.17) — Empfänger wird sofort gegenseitiger Kontakt.
  *  `recipientPublicKeyJwk`: der Pubkey des Ziels, der beim Sym-Pairing immer in
  *  der Hand ist (gescannter QR / eingelöster Kurzcode / angenommene Anfrage) —
@@ -504,6 +515,8 @@ export async function sendSymPairing(
   targetDeviceId: string,
   recipientPublicKeyJwk?: JsonWebKey | null,
   activeRetry = true,
+  /** 6682bp: this answers a request out of a house (kept in the job, a resend need not say it again). */
+  fromHouse = false,
 ): Promise<boolean> {
   // 2943: ein ausdrückliches Senden (nicht der Drain) beginnt eine neue Frist.
   const from = identity ? fromOf(identity) : undefined;
@@ -517,7 +530,9 @@ export async function sendSymPairing(
       recipientPublicKeyJwk: recipientPublicKeyJwk ?? null,
       queuedAt: Date.now(),
       ...(from ? { fromIdentityId: from } : {}),
+      ...(fromHouse ? { fromHouse } : {}),
     });
+    layAnswerFromHouse(result, identity, targetDeviceId, recipientPublicKeyJwk);
     // 448bw: Server hat angenommen, aber das Ziel nicht (bestätigt) live erreicht
     // → über ~22 s nachzustellen, ohne auf Presence/Reconnect zu warten.
     // reconcileOutbox hat den Auftrag bereits eingereiht.
@@ -1333,9 +1348,10 @@ export async function answerKnownContactRequest(
   peerKey: JsonWebKey,
   fromIdentityId?: string,
   now = Date.now(),
+  fromHouse = false,
 ): Promise<boolean> {
   if (!identity || !claimKnownRequestAnswer(peerDeviceId, fromIdentityId, now)) return false;
-  const sent = await sendSymPairing(identity, peerDeviceId, peerKey);
+  const sent = await sendSymPairing(identity, peerDeviceId, peerKey, true, fromHouse);
   if (sent && !fromIdentityId) noteReleaseAnswer(peerDeviceId, "accepted");
   return sent;
 }

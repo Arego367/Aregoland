@@ -152,7 +152,7 @@ class RequestReceive(
         if (holds(from, key) || kin.held) {
             learnSenderSeal(core, p)
             people("requests", JSONObject().put("op", "remove").put("id", from))
-            return note("held", from, if (answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
+            return note("held", from, if (answerKnown(from, key, now, fromHouse = house != null)) "answered" else "not-answered (hour gap or send failed)")
         }
         // 7091: the other device of somebody blocked here.
         if (RequestKin.blockedAsking(core, alId)) return note("dropped", from, "why=blocked-person")
@@ -187,6 +187,8 @@ class RequestReceive(
             .put("publicKeyJwk", key)
             .put("receivedAt", now)
         alId?.let { req.put("alId", it) }
+        // 6682bp: the answer to a request out of a house may wait on the relay mailbox.
+        if (house != null) req.put("fromHouse", true)
         // 454k: the requester's Signal bundle kept with the request (rough shape only, as on the web).
         p.optJSONObject("signalBundle")?.takeIf { it.optInt("v") == 2 }?.let { req.put("signalBundle", it) }
         // 1559: the account anchor's proofs travel with the request; proven only at the accept.
@@ -209,11 +211,11 @@ class RequestReceive(
     }
 
     /** `answerKnownContactRequest`: a pairing back, at most once an hour per peer. */
-    fun answerKnown(from: String, key: JSONObject, now: Long): Boolean {
+    fun answerKnown(from: String, key: JSONObject, now: Long, fromHouse: Boolean = false): Boolean {
         val last = answeredAt[from]
         if (last != null && now - last < HOUR_GAP_MS) return false
         answeredAt[from] = now
-        return pairing?.let { runCatching { it.sendSym(from, key, active = true, now = now) }.getOrDefault(false) } ?: false
+        return pairing?.let { runCatching { it.sendSym(from, key, active = true, now = now, fromHouse = fromHouse) }.getOrDefault(false) } ?: false
     }
 
     private fun status(id: String): String? {

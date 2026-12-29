@@ -104,6 +104,8 @@ export interface ContactOutboxItem {
   /** Unix-ms, wann der Auftrag ZUERST eingereiht wurde. Ein erneutes Einreihen
    *  desselben Auftrags lässt ihn stehen — sonst liefe die Frist nie ab. */
   queuedAt: number;
+  /** 6682bp: this pairing answers a request out of a house — it may wait on the relay mailbox (4.132). */
+  fromHouse?: boolean;
   /** 1377f: Unix-ms des letzten Weckrufs an das Ziel (höchstens einmal je
    *  `contactOutboxTables().wakeGapMs`) — ohne Auskunft weiß der Absender nicht, ob
    *  das Ziel gerade da ist, und soll es trotzdem nicht bei jedem eigenen
