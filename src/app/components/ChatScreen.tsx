@@ -80,6 +80,7 @@ import { CallRecordingResult } from "./CallRecordingResult";
 import { callRecordingsInRow, useCallRecordingResults } from "@/app/lib/call-recording-file";
 import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
+import HeaderTitle from "./HeaderTitle";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
 import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
@@ -2831,17 +2832,17 @@ export default function ChatScreen({
             {/* 2819: Ohne Bild der gleiche Initialen-Kreis wie in der Menschen-Liste
                 (4.2: der Avatar ist überall derselbe) — ein leeres src zeigte sonst
                 das Kaputt-Bild-Symbol. */}
-            <div className={`w-8 h-8 rounded-full overflow-hidden border border-line shrink-0 ${displayAvatar ? '' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
+            <div className={`w-[32px] h-[32px] rounded-full overflow-hidden border border-line shrink-0 ${displayAvatar ? '' : 'bg-icon-blue-solid text-white flex items-center justify-center'}`}>
               {displayAvatar ? (
                 <ImageWithFallback src={displayAvatar} alt="" className="w-full h-full object-cover" />
               ) : (
                 <span className="text-xs font-bold select-none" aria-hidden="true">{getInitials(displayName)}</span>
               )}
             </div>
-            <div id="chat-head-lines" className="min-w-0">
+            <div id="chat-head-lines" className="flex-1 min-w-0">
               {/* Der Kontakt-Name IST der Titel des Kopfs — darum das <h1> hier
                   (leadingContent ersetzt den Titel-Bereich des AppHeader). */}
-              <h1 className="text-lg font-bold text-fg leading-tight truncate">{displayName}</h1>
+              <HeaderTitle title={displayName} oneLine />
               {/* 3301 (U4): who I am here, first, so it stays readable when narrow —
                   only for a conversation under a Haus profile, never while it is hidden. */}
               {!isGroup && (() => {

@@ -243,6 +243,13 @@ export const SCREEN_EDGE = "px-4";
  */
 export const FLUSH_EDGE = "";
 
+/**
+ * 7189: the header's icon buttons are 44 px and stay it. `w-11` counts from the
+ * text size and the spacing choice, so at „Sehr groß" each button took 55 px
+ * for the same glyph, and the chat header had no room left for the name.
+ */
+const HEADER_ICON = "shrink-0 w-[44px] h-[44px]";
+
 export default function AppHeader({
   title,
   srTitle,
@@ -329,7 +336,7 @@ export default function AppHeader({
             onClick={onBack}
             aria-label={t("common.back")}
             data-device-back
-            className="-ms-2"
+            className={`${HEADER_ICON} -ms-2`}
           >
             {/* Die Aufschrift-Farbe sitzt am SYMBOL, nicht am Knopf. Am Knopf
                 stünde sie neben der `text-fg-muted` der ghost-Variante, und
@@ -367,7 +374,7 @@ export default function AppHeader({
               size="icon"
               onClick={callActions.onVideo}
               aria-label={t("chat.callVideo")}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               <Video size={20} aria-hidden="true" />
             </Button>
@@ -376,7 +383,7 @@ export default function AppHeader({
               size="icon"
               onClick={callActions.onAudio}
               aria-label={t("chat.callAudio")}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               <Phone size={20} aria-hidden="true" />
             </Button>
@@ -392,7 +399,7 @@ export default function AppHeader({
               size="icon"
               onClick={dayTools.onSearch}
               aria-pressed={dayTools.searchOpen}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               <span className="sr-only">{t("common.search")}</span>
               <Search size={20} aria-hidden="true" />
@@ -402,7 +409,7 @@ export default function AppHeader({
               size="icon"
               onClick={dayTools.onSettings}
               aria-label={dayTools.settingsLabel}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               <Settings size={20} aria-hidden="true" />
             </Button>
@@ -418,7 +425,7 @@ export default function AppHeader({
               size="icon"
               onClick={peopleTools.onSearch}
               aria-pressed={peopleTools.searchOpen}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               {/* Name as content, not aria-label: Android drops an aria-label
                   on a toggle button (0.3, check-android-names). */}
@@ -430,7 +437,7 @@ export default function AppHeader({
               size="icon"
               onClick={peopleTools.onSettings}
               aria-label={t("menschen.settingsGear")}
-              className="shrink-0"
+              className={HEADER_ICON}
             >
               <Settings size={20} aria-hidden="true" />
             </Button>
@@ -444,7 +451,7 @@ export default function AppHeader({
             size="icon"
             onClick={pageGear.onSettings}
             aria-label={pageGear.label}
-            className="shrink-0"
+            className={HEADER_ICON}
           >
             <Settings size={20} aria-hidden="true" />
           </Button>
@@ -457,7 +464,7 @@ export default function AppHeader({
             size="icon"
             onClick={moduleGear.onSettings}
             aria-label={t(MODULE_GEAR_LABEL[moduleGear.module])}
-            className="shrink-0"
+            className={HEADER_ICON}
             data-module-gear={moduleGear.module}
           >
             <Settings size={20} aria-hidden="true" />
@@ -471,7 +478,7 @@ export default function AppHeader({
             size="icon"
             onClick={discoverTools.onSettings}
             aria-label={t("discover.settingsGear")}
-            className="shrink-0"
+            className={HEADER_ICON}
           >
             <Settings size={20} aria-hidden="true" />
           </Button>
@@ -491,7 +498,7 @@ export default function AppHeader({
             size="icon"
             onClick={columnSlot.onHide}
             aria-label={t("columnFrame.hide")}
-            className="shrink-0"
+            className={HEADER_ICON}
             data-column-hide
           >
             <PanelLeftClose className={`rtl-mirror ${inkClass ?? ""}`} size={20} aria-hidden="true" />

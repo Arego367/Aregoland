@@ -14,8 +14,11 @@ const LINE_HEIGHT = 1.25;
  * largest size at which that holds, down to 16 px as shown on the screen. Only
  * a title too long even for that ends in dots, and only there a word may split.
  * How it is measured stands in `fit-text.ts`.
+ *
+ * `oneLine` (7189): the chat's contact name, which stays on one line (Vision
+ * decision 21) and otherwise shrinks and ends in dots the same way.
  */
-export default function HeaderTitle({ title, inkClass }: { title: string; inkClass?: string }) {
+export default function HeaderTitle({ title, inkClass, oneLine = false }: { title: string; inkClass?: string; oneLine?: boolean }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const roomRef = useRef<HTMLSpanElement>(null);
   const copyRef = useRef<HTMLSpanElement>(null);
@@ -29,14 +32,14 @@ export default function HeaderTitle({ title, inkClass }: { title: string; inkCla
 
     // None of the boxes changes with the title's own size.
     return watchFit(copy, [room, header], (fullPx) =>
-      fitTitle(h1, room.getBoundingClientRect().width, header.clientHeight, fullPx));
-  }, [title]);
+      fitTitle(h1, room.getBoundingClientRect().width, header.clientHeight, fullPx, oneLine ? 1 : 2));
+  }, [title, oneLine]);
 
   return (
     <div className="relative flex-1 min-w-0">
       <h1
         ref={titleRef}
-        className={`text-lg font-bold line-clamp-2 wrap-anywhere ${inkClass ?? "text-fg"}`}
+        className={`text-lg font-bold ${oneLine ? "truncate" : "line-clamp-2 wrap-anywhere"} ${inkClass ?? "text-fg"}`}
         style={{ lineHeight: LINE_HEIGHT }}
       >
         {title}
@@ -48,7 +51,7 @@ export default function HeaderTitle({ title, inkClass }: { title: string; inkCla
   );
 }
 
-function fitTitle(h1: HTMLElement, width: number, height: number, fullPx: number): void {
+function fitTitle(h1: HTMLElement, width: number, height: number, fullPx: number, maxLines: number): void {
   const { style } = h1;
   // Measured without the clamp and without split words.
   style.display = "block";
@@ -59,7 +62,7 @@ function fitTitle(h1: HTMLElement, width: number, height: number, fullPx: number
   const whole = fitSize(h1, "--text-lg", MIN_SHOWN_PX, fullPx, (px) => {
     const box = h1.getBoundingClientRect().height;
     const lines = Math.round(box / (LINE_HEIGHT * px));
-    return lines <= 2 && box <= height + FIT_ROUNDING && text.getBoundingClientRect().width <= width + FIT_ROUNDING;
+    return lines <= maxLines && box <= height + FIT_ROUNDING && text.getBoundingClientRect().width <= width + FIT_ROUNDING;
   });
   style.display = "";
   style.overflow = "";

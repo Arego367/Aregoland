@@ -8,11 +8,16 @@
  * 6910 — `largest`: at the phone's largest text size and display zoom (text 1.7
  * times, 339 px) a title that does not fit beside the buttons gets smaller,
  * only until it is whole.
+ *
+ * 7189 — `chat`: the chat's header with its three buttons keeps the contact's
+ * name readable at „Normal" and at „Sehr groß" on a small phone (375 px). The
+ * real chat screen is drawn for a made-up contact.
  */
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import AppHeader from '@/app/components/AppHeader';
+import { clearChatLocal } from '@/app/lib/chats';
 import { whenCards } from '@/app/lib/core/app-core';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
@@ -26,7 +31,7 @@ const LONG = 'Wiederkehrenden Termin bearbeiten';
 const ENDLESS = 'Sommerfest der ganzen Nachbarschaft mit Kuchen, Musik und einem langen Abend am Feuer im Garten hinter dem Haus';
 const ONE_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänsmütze';
 
-export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series' | 'largest';
+export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series' | 'largest' | 'chat';
 
 interface Drawn { header: DOMRect; title: DOMRect; lines: number; cutOff: number; sideways: number; menu: DOMRect }
 
@@ -114,6 +119,47 @@ function largest(signal: AbortSignal): void {
   }
 }
 
+/** The app's own text sizes (theme.ts), as the header's roles come out of them. */
+const CHAT_SIZES = [{ word: 'Normal', rem: 16 }, { word: 'Sehr groß', rem: 20 }] as const;
+/** So many letters of the name stand there at least, before its dots. */
+const CHAT_LETTERS = 3;
+
+async function chat(signal: AbortSignal): Promise<void> {
+  await whenCards();
+  const { default: ChatScreen } = await import('@/app/components/ChatScreen');
+  const chatId = `testlauf-${crypto.randomUUID()}`;
+  const name = 'Alexandra Testlauf';
+  const no = async () => false as const;
+  try {
+    for (const { word, rem } of CHAT_SIZES) {
+      const { host, root, done } = probeRoot(signal, `position:fixed;left:-10000px;top:0;width:375px;height:600px;visibility:hidden;--spacing:${rem / 4}px;--text-lg:${rem * 1.125}px`);
+      try {
+        flushSync(() => root.render(createElement(ChatScreen, {
+          chatId, chatName: name, chatAvatar: '', isGroup: false, roomId: chatId, onBack: nothing,
+          p2pStatus: 'disconnected', p2pError: null,
+          sendP2PMessage: no, sendP2PFile: no, sendP2PEdit: no, sendP2PDelete: no, sendP2PChatClear: no,
+          registerMessageHandler: nothing, unregisterMessageHandler: nothing, registerStatusHandler: nothing, unregisterStatusHandler: nothing,
+          registerEditHandler: nothing, unregisterEditHandler: nothing, registerDeleteHandler: nothing, unregisterDeleteHandler: nothing,
+          registerClearHandler: nothing, unregisterClearHandler: nothing,
+          sendCallSignal: no, connectCallRoom: nothing, registerCallSignalHandler: nothing, unregisterCallSignalHandler: nothing, setActiveCallRooms: nothing,
+          onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing,
+        })));
+        const d = measure(host, name);
+        const h1 = host.querySelector<HTMLElement>('header h1')!;
+        const style = getComputedStyle(h1);
+        const pen = document.createElement('canvas').getContext('2d')!;
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const needs = pen.measureText(`${name.slice(0, CHAT_LETTERS)}…`).width;
+        if (d.title.width < needs) {
+          throw new Error(`Schrift „${word}“: der Name im Chat hat ${Math.round(d.title.width)} px, für ${CHAT_LETTERS} Buchstaben braucht er ${Math.round(needs)}`);
+        }
+        if (d.lines !== 1) throw new Error(`Schrift „${word}“: der Name im Chat steht auf ${d.lines} Zeilen`);
+        if (d.menu.right > host.getBoundingClientRect().right + SLACK) throw new Error(`Schrift „${word}“: das Profilbild ragt aus dem Bild`);
+      } finally { done(); }
+    }
+  } finally { clearChatLocal(chatId); }
+}
+
 async function series(signal: AbortSignal): Promise<void> {
   await whenCards();
   const { EventFormModal } = await import('@/app/components/CalendarScreen');
@@ -144,6 +190,7 @@ async function series(signal: AbortSignal): Promise<void> {
 export async function checkHeaderTitle(step: HeaderTitleStep, signal: AbortSignal): Promise<void> {
   if (step === 'series') return series(signal);
   if (step === 'largest') return largest(signal);
+  if (step === 'chat') return chat(signal);
   const short = draw(signal, SHORT);
   if (step === 'short') {
     if (short.lines !== 1) throw new Error(`„${SHORT}“ steht auf ${short.lines} Zeilen`);
