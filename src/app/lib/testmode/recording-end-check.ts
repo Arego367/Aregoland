@@ -9,7 +9,8 @@ import { mendedMp4 } from '@/app/lib/mp4-length';
 /** Plays `file` muted; throws where it stops before its end. */
 export async function playsToItsEnd(file: Blob, what: string, waitMs: number): Promise<void> {
   const url = URL.createObjectURL(file);
-  const el = new Audio();
+  // A page nobody touched may play a muted video element, but no audio element, muted or not.
+  const el = document.createElement('video');
   el.muted = true;
   try {
     await new Promise<void>((resolve, reject) => {
@@ -46,13 +47,14 @@ function lastHeader(bytes: Uint8Array): [number, number] | null {
  * recording of this device, and has to be gone after the mending. Only an
  * engine that records MP4 in fragments has it to mend.
  */
-export async function mendsADoubledHeader(file: Blob, seconds: number): Promise<void> {
+export async function mendsADoubledHeader(file: Blob): Promise<void> {
   if (!file.type.includes('mp4')) return;
   const bytes = new Uint8Array(await file.arrayBuffer());
   const header = lastHeader(bytes);
   if (!header) return;
   const doubled = new Blob([bytes.subarray(0, header[1]), bytes.subarray(header[0])], { type: file.type });
-  const mended = new Uint8Array(await (await mendedMp4(doubled, seconds)).arrayBuffer());
+  // No length to put in: only the doubled header may make a difference here.
+  const mended = new Uint8Array(await (await mendedMp4(doubled, 0)).arrayBuffer());
   if (mended.length !== bytes.length || mended.some((byte, i) => byte !== bytes[i])) {
     throw new Error(`a doubled fragment header stays in the file (${doubled.size} bytes, after the mending ${mended.length}, right are ${bytes.length})`);
   }

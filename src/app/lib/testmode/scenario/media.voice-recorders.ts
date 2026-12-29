@@ -91,7 +91,7 @@ export default scenarioOf({
     });
     await ctx.step('end', async () => {
       await playsToItsEnd(file, 'the recording', 8_000);
-      await mendsADoubledHeader(file, VOICE_CHECK_MS / 1000);
+      await mendsADoubledHeader(file);
     });
     await ctx.step('words', async () => {
       for (const key of ['chat.recording.cancel', 'chat.recording.running', 'spaces.recording', 'spaces.recordingNotKept', 'spaces.sendLineDownRecording', 'diary.voiceAria', 'diary.voiceRetry', 'diary.voiceTooShort']) {
