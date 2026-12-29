@@ -81,7 +81,6 @@ import {
   SUBS_ENDED_EVENT,
 } from "@/app/lib/calendar-subscriptions";
 import {
-  stampUpdatedAt,
   broadcastEventUpsert,
   toggleLayerVisibility,
   setLayerColorOverride,
@@ -91,8 +90,7 @@ import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces 
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { readLocal } from "@/app/lib/local-store";
-import { loadCalendarEventsStrict, saveCalendarEvents } from "@/app/lib/calendar-events-store";
-import { mergeReimportedEvent } from "@/app/lib/ics-import";
+import { loadCalendarEventsStrict, takeInCalendarEvents } from "@/app/lib/calendar-events-store";
 
 const LAYERS_KEY = "aregoland_calendar_layers";
 
@@ -304,20 +302,11 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
   // Erinnerungen, Farbe, Eingeladene bleiben.
   const importIcsEvents = useCallback((imported: CalendarEvent[]): boolean => {
     if (imported.length === 0) return true;
-    const existing = loadCalendarEventsStrict();
-    if (existing === null) {
+    const written = takeInCalendarEvents(imported);
+    if (written === null) {
       setImportBlocked(true);
       return false;
     }
-    const byId = new Map(existing.map((e) => [e.id, e]));
-    const written: Array<{ ev: CalendarEvent; kind: 'add' | 'update' }> = [];
-    for (const ev of imported) {
-      const prev = byId.get(ev.id);
-      const next = stampUpdatedAt(prev ? mergeReimportedEvent(prev, ev) : ev);
-      byId.set(next.id, next);
-      written.push({ ev: next, kind: prev ? 'update' : 'add' });
-    }
-    saveCalendarEvents(Array.from(byId.values()));
     window.dispatchEvent(new Event('aregoland-calendar-events-changed'));
     for (const { ev, kind } of written) {
       scheduleSWReminder(ev);

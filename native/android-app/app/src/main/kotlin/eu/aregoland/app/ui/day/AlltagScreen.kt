@@ -170,7 +170,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     val dayScroll = rememberSaveable(shownDay, saver = ScrollState.Saver) { ScrollState(0) }
     // Woche: the first shown day; null = from today on (`weekAnchor`).
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
-    // 3382ce: a day tapped in Monat opens that ONE day — for this visit only; the tab brings the saved count back.
+    // 3382ce: a day tapped in Monat opens that ONE day — for this visit only; the tab and the gear bring the saved count back.
     var oneDay by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
@@ -348,8 +348,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         return
     }
     if (settingsOf == VIEW_WEEK) {
-        // Whoever sets the days while one day stands alone sees what was set.
-        AlltagWeekSettings(day, paint, onDays = { oneDay = false }, onBack = { settingsOf = null }, onMenu = onMenu)
+        // Back from here the saved number of days stands, also when nothing was changed — as on the web, whose calendar starts anew after the gear.
+        AlltagWeekSettings(day, paint, onBack = { oneDay = false; settingsOf = null }, onMenu = onMenu)
         return
     }
     if (settingsOf == VIEW_DAY) {

@@ -874,7 +874,7 @@ private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 internal fun isDate(v: String): Boolean = DATE.matches(v)
 
 /** „18.11.2026" of `2026-11-18` (empty for no date). */
-private fun shownDate(iso: String): String {
+internal fun shownDate(iso: String): String {
     if (!isDate(iso)) return ""
     val (y, m, d) = iso.split("-")
     return "$d.$m.$y"

@@ -77,9 +77,8 @@ private const val LAST_HOUR = 24
 
 private fun hourText(hour: Int): String = String.format(Locale.ROOT, "%02d:00", hour)
 
-/** [onDays]: something about the shown days or hours was stored. */
 @Composable
-internal fun AlltagWeekSettings(day: DayView, paint: DayPaint, onDays: () -> Unit = {}, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun AlltagWeekSettings(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val short = stringArrayResource(R.array.calendar__weekdaysShort).toList()
     val everyDay = label(R.string.calendar__daysEveryDay)
     val settings = rememberStoredSettings(day, short, everyDay) { day.weekSettings.read(short, everyDay) }
@@ -91,8 +90,7 @@ internal fun AlltagWeekSettings(day: DayView, paint: DayPaint, onDays: () -> Uni
     val planRefusal = rememberRefusal(day)
     var blocks by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun write(at: Refusal, days: Boolean = true, change: DayWeekSettings.() -> Unit) =
-        settings.write(at, onStored = { if (days) onDays() }) { day.weekSettings.change() }
+    fun write(at: Refusal, change: DayWeekSettings.() -> Unit) = settings.write(at) { day.weekSettings.change() }
 
     val opened = blocks
     if (opened != null) {
@@ -139,7 +137,7 @@ internal fun AlltagWeekSettings(day: DayView, paint: DayPaint, onDays: () -> Uni
                 }
             }
             SettingPart {
-                SwitchLine(label(R.string.daySettings__weekPlanTitle), null, s.suggest) { on -> write(planRefusal, days = false) { suggest(on) } }
+                SwitchLine(label(R.string.daySettings__weekPlanTitle), null, s.suggest) { on -> write(planRefusal) { suggest(on) } }
                 RefusalLine(planRefusal)
             }
         }

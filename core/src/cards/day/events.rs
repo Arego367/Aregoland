@@ -37,7 +37,7 @@ use crate::js::{iso, JsObject};
 use crate::jsv::jv::{type_error, Jv};
 use crate::viewmodel::{Context, CoreError};
 
-use super::js::{self, array_or_empty, def, get, same, truthy};
+use super::js::{self, array_or_empty, def, get, iterate, same, truthy};
 use super::store;
 
 type R<T> = Result<T, CoreError>;
@@ -108,6 +108,37 @@ pub fn strict(cx: &Context) -> Option<Vec<Jv>> {
 pub fn save(cx: &Context, events: Option<&Jv>) -> R<bool> {
     let text = store::stringify(events.unwrap_or(&Jv::Null)).ok_or_else(|| CoreError::Format("day events: nothing to save".into()))?;
     Ok(store::write(cx, &keys::AREGOLAND_CALENDAR_EVENTS, &text))
+}
+
+/// What a calendar file brings (5.19, 2944b #3; 4477ahj), taken into the stored
+/// calendar: a new entry stands at the end, one that is there already gets only
+/// what the file describes ([`super::ics::merge`]), each with the stamp of now.
+/// Answers what was written, `[{ ev, kind }]` with `add` or `update`; `null`
+/// and nothing written where the stored calendar does not read.
+pub fn take_in(cx: &Context, brought: Option<&Jv>) -> R<Jv> {
+    let Some(mut all) = strict(cx) else { return Ok(Jv::Null) };
+    let now = iso(cx.clock.now());
+    let mut written = Vec::new();
+    for ev in iterate(brought)? {
+        let place = all.iter().position(|e| same(e.get("id"), ev.get("id")));
+        let next = match place {
+            Some(i) => super::ics::merge(Some(&all[i]), Some(&ev))?.spread(),
+            None => ev.spread(),
+        };
+        let next = stamped(next, &now);
+        let mut o = JsObject::new();
+        o.set("ev", next.clone());
+        o.set("kind", Jv::s(if place.is_some() { "update" } else { "add" }));
+        written.push(Jv::Obj(o));
+        match place {
+            Some(i) => all[i] = next,
+            None => all.push(next),
+        }
+    }
+    if !written.is_empty() {
+        save(cx, Some(&Jv::Arr(all)))?;
+    }
+    Ok(Jv::Arr(written))
 }
 
 /// `inMyCalendar(ev)`: `ev.organizerAttending !== false`.

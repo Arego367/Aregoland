@@ -524,6 +524,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
             events::save(cx, g("events"))?;
             None
         }
+        (Part::Events, "takeIn") => Some(events::take_in(cx, g("events"))?),
         (Part::Events, "saveFormDefaults") => Some(form_defaults::save(cx, a)?),
         (Part::Events, "rsvp") => Some(events::rsvp(cx, g("eventId"), g("status"), g("proven"))?),
         (Part::Frame, "room") => Some(Jv::Bool(cx.store.need_room())),

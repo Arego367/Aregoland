@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -40,8 +41,8 @@ import eu.aregoland.app.ui.settings.LockNotice
  *
  * Below it the cards of „Tag" and Kochen (4477ahh, `AlltagCardSettings.kt`).
  *
- * Not yet here: the calendar files (4477ahj); the houses come with the
- * native house (4477ahi).
+ * Between them the calendar files (4477ahj, `AlltagCalendarFiles.kt`); the
+ * houses come with the native house (4477ahi).
  */
 
 @Composable
@@ -50,10 +51,18 @@ internal fun AlltagDaySettings(day: DayView, onBack: () -> Unit, onMenu: (MenuEn
     val cards = rememberStoredSettings(day) { day.cardSettings.read() }
     val scroll = rememberScrollState()
     var seen by remember { mutableStateOf<Rect?>(null) }
+    // The import or the export stands over the page, which keeps its place.
+    var file by rememberSaveable { mutableStateOf<CalendarFilePage?>(null) }
+    when (file) {
+        CalendarFilePage.IMPORT -> return CalendarImportPage(day, { file = null }, onMenu)
+        CalendarFilePage.EXPORT -> return CalendarExportPage(day, { file = null }, onMenu)
+        null -> Unit
+    }
     BackHandler(onBack = onBack)
 
     HelpPageFrame(label(R.string.calendarSettings__pageDay), onBack, onMenu, scroll, onSeen = { seen = it }) {
         TasksGroup(day, settings)
+        CalendarFilesGroup { file = it }
         CardsGroup(day, cards, scroll) { seen }
         CookingGroup(day, cards)
     }

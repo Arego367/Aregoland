@@ -186,6 +186,9 @@ class DayView(
     /** Those of the day view that concern the own tasks (4477ahg). */
     val taskSettings = DayTaskSettings(core, tasks.answers.store)
 
+    /** Appointments from and to a calendar file (4477ahj). */
+    val calendarFiles = DayCalendarFiles(core)
+
     /** Those of its cards and of Kochen (4477ahh). */
     val cardSettings = DayCardSettings(core, tasks.answers.store)
 

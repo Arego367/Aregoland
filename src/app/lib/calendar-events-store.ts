@@ -71,6 +71,15 @@ export function loadCalendarEventsStrict(): CalendarEvent[] | null {
   return askDay<CalendarEvent[] | null>("events", "strict", {});
 }
 
+/**
+ * Takes what a calendar file brings into the stored calendar (5.19): a new one
+ * is added, one that is there already gets only the file's content. `null` and
+ * nothing written when the stored calendar is unreadable.
+ */
+export function takeInCalendarEvents(events: CalendarEvent[]): Array<{ ev: CalendarEvent; kind: "add" | "update" }> | null {
+  return actDay<Array<{ ev: CalendarEvent; kind: "add" | "update" }> | null>("events", "takeIn", { events });
+}
+
 function notifyChange() {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("aregoland-calendar-events-changed"));
