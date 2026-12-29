@@ -63,6 +63,7 @@ import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.day.AlltagDaySettings
 import eu.aregoland.app.ui.day.AlltagMonthSettings
 import eu.aregoland.app.ui.day.AlltagWeekSettings
 import eu.aregoland.app.ui.gallery.Glyph
@@ -141,6 +142,7 @@ private enum class MenschenPage(@StringRes val label: Int, @DrawableRes val glyp
 
 /** The pages of Einstellungen › Alltag that exist natively, in the web's order (ALLTAG_SETTINGS_PAGES); the others come with their own page (4477acs). */
 private enum class AlltagPage(@StringRes val label: Int, @DrawableRes val glyph: Int) {
+    DAY(R.string.calendarSettings__pageDay, R.drawable.ic_calendar_1),
     WEEK(R.string.calendarSettings__pageWeek, R.drawable.ic_calendar_range),
     MONTH(R.string.calendarSettings__pageMonth, R.drawable.ic_calendar_days),
 }
@@ -194,6 +196,7 @@ fun SettingsHost(
         top == "menschen" -> MenschenList(back, menu) { page -> open("menschen:${page.name}") }
         top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, facts.requests?.takeIf { known?.requestsRow != null }, known?.requestsRow == true, back, menu) { open("add") }
         top == "alltag" -> AlltagList(back, menu) { page -> open("alltag:${page.name}") }
+        top == "alltag:${AlltagPage.DAY.name}" && day != null -> AlltagDaySettings(day, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.WEEK.name}" && day != null && paint != null -> AlltagWeekSettings(day, paint, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.MONTH.name}" && day != null -> AlltagMonthSettings(day, onBack = back, onMenu = menu)
         top == "add" -> addContact(back)

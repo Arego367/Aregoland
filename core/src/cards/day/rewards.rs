@@ -37,6 +37,20 @@ pub const LEDGER_MAX_WEEKS: usize = 520;
 pub const MAX_WEEKLY_BONUS: f64 = 500.0;
 pub const GUARDIAN_PAYLOAD_MAX: usize = 512;
 const DAY_MS: f64 = 86_400_000.0;
+/// What the settings offer (Aras Q858, 4947): active days a week, bonus points.
+const GOALS: [f64; 4] = [4.0, 5.0, 6.0, 7.0];
+const BONUSES: [f64; 5] = [0.0, 5.0, 10.0, 20.0, 40.0];
+
+/// `base` with `now` in its place where it is none of them, so a value from
+/// another version still shows and stays to choose.
+fn choices(base: &[f64], now: f64) -> Jv {
+    let mut all = base.to_vec();
+    if !all.contains(&now) {
+        all.push(now);
+        all.sort_by(f64::total_cmp);
+    }
+    Jv::Arr(all.into_iter().map(Jv::Num).collect())
+}
 
 fn entries_owned(v: Option<&Jv>) -> Vec<(String, Jv)> {
     entries(v)
@@ -736,6 +750,46 @@ impl<'a> Session<'a> {
         self.write_merged(next)
     }
 
+    /// What the settings show (4477ahg): `{ enabled, goal, goals, bonus,
+    /// bonuses }`. A named example shows as its values („Nur Punkte" = bonus 0).
+    pub fn reward_settings(&mut self) -> R<Jv> {
+        let c = self.reward_config()?;
+        let sch = opt(Some(&c), "scheme");
+        let goal = to_num(opt(sch.as_ref(), "weeklyGoalDays").as_ref());
+        let bonus = to_num(opt(sch.as_ref(), "weeklyBonus").as_ref());
+        Ok(obj(vec![
+            ("enabled", or_undef(opt(Some(&c), "enabled"))),
+            ("goal", Jv::Num(goal)),
+            ("goals", choices(&GOALS, goal)),
+            ("bonus", Jv::Num(bonus)),
+            ("bonuses", choices(&BONUSES, bonus)),
+        ]))
+    }
+
+    /// One change of the settings (4477ahg), only what changed: `enabled`,
+    /// `goal`, `bonus`. A goal or a bonus makes the values the person's own
+    /// („custom"); the frozen weeks stay.
+    pub fn set_reward(&mut self, change: Option<&Jv>) -> R<()> {
+        let c = self.reward_config()?;
+        let mut next = c.spread();
+        if let Some(Jv::Bool(on)) = opt(change, "enabled") {
+            next.set("enabled", Jv::Bool(on));
+        }
+        let (goal, bonus) = (finite(opt(change, "goal").as_ref()), finite(opt(change, "bonus").as_ref()));
+        if goal.is_some() || bonus.is_some() {
+            let mut sch = opt(Some(&c), "scheme").map(|s| s.spread()).unwrap_or_default();
+            if let Some(n) = goal {
+                sch.set("weeklyGoalDays", Jv::Num(n));
+            }
+            if let Some(n) = bonus {
+                sch.set("weeklyBonus", Jv::Num(n));
+            }
+            next.set("preset", Jv::s("custom"));
+            next.set("scheme", Jv::Obj(sch));
+        }
+        self.save_reward_config(Some(&Jv::Obj(next)))
+    }
+
     /// `applyIncomingRewardConfig(value)`: an own device's value, its weeks merged.
     pub fn apply_incoming_reward(&mut self, value: Option<&Jv>) -> R<()> {
         if !truthy(value) || !matches!(def(value), Some(Jv::Obj(_)) | Some(Jv::Arr(_))) {
@@ -797,6 +851,7 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
         "rwMerge" => merge_ledgers(g("a").as_ref(), g("b").as_ref())?,
         "rwLoad" => Some(s.reward_config()?),
         "rwCurrentGuardian" => Some(s.current_guardian()?),
+        "rwSettings" => Some(s.reward_settings()?),
         // `REWARD_PRESETS` (4456g): the named examples, fresh objects.
         "rwPresets" => Some(obj(vec![("gentle", preset_scheme("gentle")), ("push", preset_scheme("push")), ("pointsOnly", preset_scheme("pointsOnly"))])),
         "rwParseGuardian" => Some(parse_guardian(g("raw").as_ref())),
@@ -818,6 +873,10 @@ pub fn act(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Option
     Ok(Some(match q {
         "rwSave" => {
             s.save_reward_config(g("config").as_ref())?;
+            None
+        }
+        "rwSet" => {
+            s.set_reward(g("set").as_ref())?;
             None
         }
         "rwApplyIncoming" => {

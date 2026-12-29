@@ -127,6 +127,7 @@ pub mod frame;
 pub mod ics;
 pub mod invitations;
 pub mod layout;
+pub mod places;
 pub mod members;
 pub mod received;
 pub mod reminder_sync;
@@ -466,6 +467,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Layout, "load") => Some(layout::load(cx)),
         (Part::Layout, "normalize") => Some(layout::normalize(cx, g("raw"))),
         (Part::Layout, "birthdays") => Some(layout::birthdays(cx)),
+        (Part::Layout, "atOnce") => Some(places::at_once(cx)),
         (Part::Layout, "cookingShops") => Some(layout::cooking_shops(cx, g("layout"))?),
         (Part::Days, "config") => Some(frame::days_config(cx)),
         (Part::Days, "widgetFilter") => Some(frame::widget_filter(cx)),
@@ -539,6 +541,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Layout, "save") => Some(layout::save(cx, g("value"))),
         (Part::WeekPlan, "handle") => Some(week_plan::handle(cx, g("day"), g("today"))?),
         (Part::Layout, "birthdays") => Some(layout::birthdays_set(cx, g("set").unwrap_or(&Jv::Null))),
+        (Part::Layout, "atOnce") => Some(places::set_at_once(cx, g("n"))),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
         (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
         (Part::Days, "set") => Some(frame::days_set(cx, g("set").unwrap_or(&Jv::Null))?),

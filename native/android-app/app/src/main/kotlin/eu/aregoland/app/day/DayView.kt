@@ -183,6 +183,9 @@ class DayView(
     /** The same of the month view (4477ahe). */
     val monthSettings = DayMonthSettings(core, this)
 
+    /** Those of the day view that concern the own tasks (4477ahg). */
+    val taskSettings = DayTaskSettings(core, tasks.answers.store)
+
     /** Clashing appointments and the counter-proposals that came in (4477acl). */
     val conflicts = DayConflicts(core, this, names, unknownName, calendar)
 

@@ -54,10 +54,10 @@ import {
   removeDurationPreset,
 } from "@/app/lib/duration-presets";
 import {
-  loadRewardConfig,
-  saveRewardConfig,
+  loadRewardSettings,
+  changeReward,
   REWARD_EVENT,
-  type RewardConfig,
+  type RewardSettings,
 } from "@/app/lib/task-rewards";
 import {
   DAY_PREFERENCES_EVENT,
@@ -211,7 +211,7 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
-  const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
+  const [reward, setRewardSettings] = useState<RewardSettings>(loadRewardSettings);
   // Aras 2944q/2944z: auf einem Kind-Konto stellt die Belohnung der Verwalter
   // ein (Kategorie `rewards`, auch ab FSK 12) — das Kind sieht sie nur.
   const { locked: rewardLocked } = useGuardianLock('rewards');
@@ -242,24 +242,14 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
   // appointment's label field offers them as suggestions, removed is here.
   const [eventLabels, setEventLabels] = useState<CalendarLabel[]>(() => loadLabels());
 
-  const applyReward = (next: RewardConfig) => {
-    if (rewardLocked) return;
-    saveRewardConfig(next);
-    setRewardConfig(next);
-  };
-  const setRewardEnabled = (on: boolean) => applyReward({ ...rewardConfig, enabled: on });
   // Aras Q858 (4947): the named kinds Sanft · Ansporn · Nur Punkte · Eigene
-  // are gone from this page — goal and bonus stand open. A stored named kind
-  // keeps its values and simply shows as them („Nur Punkte" = bonus 0); a
-  // change stores the values as „custom".
-  const setRewardScheme = (patch: Partial<RewardConfig["scheme"]>) =>
-    applyReward({ enabled: rewardConfig.enabled, preset: "custom", scheme: { ...rewardConfig.scheme, ...patch } });
-  // Pillen-Optionen um den aktuellen Wert ergänzen — ein per Geräte-Abgleich
-  // eingetroffener Wert außerhalb des Standard-Satzes (z. B. aus einem anderen
-  // App-Stand) bleibt so sichtbar und wählbar, statt dass keine Pille aktiv ist.
-  const rewardPill = (base: number[], current: number, label: (n: number) => string) =>
-    (base.includes(current) ? base : [...base, current].sort((a, b) => a - b))
-      .map((n) => ({ value: String(n), label: label(n) }));
+  // are gone from this page — goal and bonus stand open. What they show and
+  // what a change makes of them is the core's (`rwSettings`, `rwSet`, 4477ahg).
+  const setReward = (set: Parameters<typeof changeReward>[0]) => {
+    if (rewardLocked) return;
+    changeReward(set);
+    setRewardSettings(loadRewardSettings());
+  };
 
   const setWidgetKind = (key: keyof DayWidgetFilter, next: boolean) => {
     const updated = { ...widgetFilter, [key]: next };
@@ -269,7 +259,7 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
 
   useEffect(() => {
     const sync = () => setWidgetFilter(loadDayWidgetFilter());
-    const syncReward = () => setRewardConfig(loadRewardConfig());
+    const syncReward = () => setRewardSettings(loadRewardSettings());
     window.addEventListener(DAY_PREFERENCES_EVENT, sync);
     window.addEventListener(REWARD_EVENT, syncReward);
     return () => {
@@ -358,32 +348,32 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
             <OwnTasksRow />
             <SwitchRow
               label={t('calendarSettings.rewardEnable')}
-              checked={rewardConfig.enabled}
-              onChange={setRewardEnabled}
+              checked={reward.enabled}
+              onChange={(enabled) => setReward({ enabled })}
               disabled={rewardLocked}
             >
               {/* Aras 2944q: auf einem Kind-Konto zeigt der Kasten, dass der
                   Verwalter die Belohnung einstellt (und wer). */}
               <GuardianLockNotice kategorie="rewards" />
             </SwitchRow>
-            {rewardConfig.enabled && (
+            {reward.enabled && (
               <>
                 <Row label={t('calendarSettings.rewardGoalLabel')}>
                   <ChoicePills<string>
                     ariaLabel={t('calendarSettings.rewardGoalLabel')}
-                    value={String(rewardConfig.scheme.weeklyGoalDays)}
-                    onChange={(v) => setRewardScheme({ weeklyGoalDays: Number(v) })}
+                    value={String(reward.goal)}
+                    onChange={(v) => setReward({ goal: Number(v) })}
                     disabled={rewardLocked}
-                    options={rewardPill([4, 5, 6, 7], rewardConfig.scheme.weeklyGoalDays, (n) => t('calendarSettings.rewardGoalDays', { count: n }))}
+                    options={reward.goals.map((n) => ({ value: String(n), label: t('calendarSettings.rewardGoalDays', { count: n }) }))}
                   />
                 </Row>
                 <Row label={t('calendarSettings.rewardBonusLabel')}>
                   <ChoicePills<string>
                     ariaLabel={t('calendarSettings.rewardBonusLabel')}
-                    value={String(rewardConfig.scheme.weeklyBonus)}
-                    onChange={(v) => setRewardScheme({ weeklyBonus: Number(v) })}
+                    value={String(reward.bonus)}
+                    onChange={(v) => setReward({ bonus: Number(v) })}
                     disabled={rewardLocked}
-                    options={rewardPill([0, 5, 10, 20, 40], rewardConfig.scheme.weeklyBonus, (n) => String(n))}
+                    options={reward.bonuses.map((n) => ({ value: String(n), label: String(n) }))}
                   />
                 </Row>
               </>

@@ -313,7 +313,7 @@ class DayTasks internal constructor(
             finished = finished.map { finishedRow(it.item, facts(it.item), own) },
             open = visible.count { it.of.optString("status") != "done" && !truthy(it.item.member("cancelledAt")) },
             total = visible.size,
-            atOnce = (places?.member("alltagAtOnce") as? Number)?.toInt()?.takeIf { it in AT_ONCE } ?: AT_ONCE_DEFAULT,
+            atOnce = DayTaskSettings.atOnce(core)?.value ?: AT_ONCE_DEFAULT,
         )
     }
 
@@ -666,8 +666,7 @@ class DayTasks internal constructor(
     companion object {
         private const val OWN = ""
         private const val TASK_PLACES = "aregoland_task_places"
-        /** „Aufgaben auf einmal": the choices and the default (`TASKS_AT_ONCE`). */
-        private val AT_ONCE = 2..5
+        /** Only where the core gives no answer. */
         private const val AT_ONCE_DEFAULT = 3
 
         /** This device's wall clock as `YYYY-MM-DDTHH:MM`. */

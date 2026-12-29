@@ -140,12 +140,13 @@ import java.util.Locale
  * the contact, one on a deleted appointment's Nachklang its card (4477jk).
  *
  * The gear before the avatar opens the settings of the shown view: Woche
- * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]).
+ * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]),
+ * Tag (4477ahg, [AlltagDaySettings]).
  *
  * A birthday entered by hand opens the page of Monat (4477ahf).
  *
- * Not yet on this screen (each its own step of cover 4477): the gear of Tag; the tap on
- * a house's task.
+ * Not yet on this screen (its own step of cover 4477): the tap on a house's
+ * task.
  */
 
 /** The comment [message] on the shared list [list] — where a pill in the 1:1 chat leads (4477ye). */
@@ -349,6 +350,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     if (settingsOf == VIEW_WEEK) {
         // Whoever sets the days while one day stands alone sees what was set.
         AlltagWeekSettings(day, paint, onDays = { oneDay = false }, onBack = { settingsOf = null }, onMenu = onMenu)
+        return
+    }
+    if (settingsOf == VIEW_DAY) {
+        AlltagDaySettings(day, onBack = { settingsOf = null }, onMenu = onMenu)
         return
     }
     if (settingsOf == VIEW_MONTH) {
@@ -731,12 +736,15 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         clashes = clashes.size,
         counters = counters.size,
         onConflicts = { conflictsOpen = true },
-        // A view gets its gear once its page stands (0.1.61).
-        gear = when (view) {
-            VIEW_WEEK -> R.string.calendar__gearWeek
-            VIEW_MONTH -> R.string.calendar__gearMonth
-            else -> null
-        }?.let { name -> MenuAction(name, R.drawable.ic_settings) { settingsOf = view } },
+        // The settings of exactly this view (0.1.61).
+        gear = MenuAction(
+            when (view) {
+                VIEW_WEEK -> R.string.calendar__gearWeek
+                VIEW_MONTH -> R.string.calendar__gearMonth
+                else -> R.string.calendar__gearDay
+            },
+            R.drawable.ic_settings,
+        ) { settingsOf = view },
         searchOpen = search.open,
         onSearch = {
             search = DaySearchAsk(open = !search.open)
@@ -899,7 +907,7 @@ private fun AlltagScreen(
     counters: Int,
     onConflicts: () -> Unit,
     /** The settings of the shown view (5.3); null while it has no page yet. */
-    gear: MenuAction?,
+    gear: MenuAction,
     searchOpen: Boolean,
     onSearch: () -> Unit,
     search: @Composable () -> Unit,
@@ -918,7 +926,7 @@ private fun AlltagScreen(
                 },
                 actions = {
                     SearchToggle(searchOpen, onSearch)
-                    if (gear != null) IconButton(onClick = gear.run) { Glyph(gear.glyph, label(gear.label)) }
+                    IconButton(onClick = gear.run) { Glyph(gear.glyph, label(gear.label)) }
                     AvatarMenu(onMenu, action = action)
                 },
             )

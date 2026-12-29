@@ -184,20 +184,27 @@ private fun SelectField(
     }
 }
 
+/** What a guardian set, by its category. */
+private val LOCKED = mapOf(
+    "language" to R.string.settings__guardianLock__language,
+    "start_screen" to R.string.settings__guardianLock__start_screen,
+    "rewards" to R.string.settings__guardianLock__rewards,
+)
+
 /**
  * The web's GuardianLockNotice: one warning box — first what holds (the
  * app's own strictest value, else the guardian's sentence with who set it),
  * then the update sentence; polite, no toast.
  */
 @Composable
-private fun LockNotice(kategorie: String, lock: SettingLock.State) {
+internal fun LockNotice(kategorie: String, lock: SettingLock.State) {
     if (!lock.shows) return
     val c = Aregoland.colors
     val first = when {
         !lock.locked -> null
         lock.atSafeState -> label(R.string.settings__guardianLock__ownSafeState)
         else -> {
-            val what = label(if (kategorie == "language") R.string.settings__guardianLock__language else R.string.settings__guardianLock__start_screen)
+            val what = label(LOCKED.getValue(kategorie))
             val by = lock.guardianName?.let { label(R.string.settings__guardianLock__byNamed, it) } ?: label(R.string.settings__guardianLock__by)
             "$what $by"
         }

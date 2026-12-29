@@ -78,7 +78,7 @@ import {
 import { isCookingMealBlock } from "@/app/lib/cooking-blocks";
 import { openCooking } from "@/app/lib/cooking-nav";
 import Badge from "../Badge";
-import { alltagTasksAtOnce, setAlltagTasksAtOnce, TASKS_AT_ONCE, TASK_PLACES_EVENT } from "@/app/lib/task-places";
+import { alltagAtOnce, setAlltagTasksAtOnce, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -235,10 +235,10 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
 
 // ── Eigene Aufgaben (4698, card 0.1.119) ──────────────────────────────────────
 
-function useTasksAtOnce(): number {
-  const [n, setN] = useState(alltagTasksAtOnce);
+function useTasksAtOnce(): { value: number; choices: number[] } {
+  const [n, setN] = useState(alltagAtOnce);
   useEffect(() => {
-    const reload = () => setN(alltagTasksAtOnce());
+    const reload = () => setN(alltagAtOnce());
     window.addEventListener(TASK_PLACES_EVENT, reload);
     return () => window.removeEventListener(TASK_PLACES_EVENT, reload);
   }, []);
@@ -248,14 +248,14 @@ function useTasksAtOnce(): number {
 /** How many tasks the Alltag card „Aufgaben" shows at once; the rest scrolls inside it. */
 export function OwnTasksRow() {
   const { t } = useTranslation();
-  const n = useTasksAtOnce();
+  const { value, choices } = useTasksAtOnce();
   return (
     <Row label={t("kreis.tasksAtOnce")}>
       <ChoicePills<string>
         ariaLabel={t("kreis.tasksAtOnce")}
-        value={String(n)}
+        value={String(value)}
         onChange={(v) => setAlltagTasksAtOnce(Number(v))}
-        options={TASKS_AT_ONCE.map((k) => ({ value: String(k), label: String(k) }))}
+        options={choices.map((k) => ({ value: String(k), label: String(k) }))}
       />
     </Row>
   );

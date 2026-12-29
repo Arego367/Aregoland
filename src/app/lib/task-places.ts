@@ -27,6 +27,7 @@
 
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { actDay, askDay } from "@/app/lib/day-core";
 import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
 
 export type AlltagStage = "none" | "mine" | "all";
@@ -226,14 +227,19 @@ export function setHouseTaskStage(spaceId: string, stage: AlltagStage): boolean 
   return store(all);
 }
 
+/** „Aufgaben auf einmal" and what stands to choose — the core's (card 5 `layout` `atOnce`, 4477ahg). */
+export function alltagAtOnce(): { value: number; choices: number[] } {
+  return askDay("layout", "atOnce", {});
+}
+
 export function alltagTasksAtOnce(): number {
-  return loadTaskPlaces().alltagAtOnce ?? TASKS_AT_ONCE_DEFAULT;
+  return alltagAtOnce().value;
 }
 
 export function setAlltagTasksAtOnce(n: number): boolean {
-  const all = loadTaskPlaces();
-  all.alltagAtOnce = atOnceOf(n) ?? TASKS_AT_ONCE_DEFAULT;
-  return store(all);
+  const stored = actDay<TaskPlaces | null>("layout", "atOnce", { n });
+  notify();
+  return stored !== null;
 }
 
 let wired = false;

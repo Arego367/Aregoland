@@ -149,6 +149,24 @@ export function loadRewardConfig(): RewardConfig {
   return rewardsCall(false, "rwLoad", {});
 }
 
+/** What the settings show: the values and what stands to choose, the stored one always among it (4477ahg). */
+export interface RewardSettings {
+  enabled: boolean;
+  goal: number;
+  goals: number[];
+  bonus: number;
+  bonuses: number[];
+}
+
+export function loadRewardSettings(): RewardSettings {
+  return rewardsCall(false, "rwSettings", {});
+}
+
+/** One change of the settings; a goal or a bonus makes the values the person's own. */
+export function changeReward(set: Partial<Pick<RewardSettings, "enabled" | "goal" | "bonus">>): void {
+  rewardsCall(true, "rwSet", { set });
+}
+
 /**
  * Lokale Änderung — schreibt + feuert das Event (das der Verteiler zum Broadcast nutzt).
  * Die festgeschriebenen Wochen bleiben dabei immer erhalten: die Einstellungs-

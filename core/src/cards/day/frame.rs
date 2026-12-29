@@ -91,6 +91,10 @@ fn stored() -> Vec<LocalKey> {
         keys::AREGOLAND_SHOPPING_PANTRY.clone(),
         keys::AREGOLAND_SHOPPING_MEMBERS.clone(),
         keys::AREGOLAND_WEEK_PLAN_HANDLED.clone(),
+        keys::AREGOLAND_TASK_PLACES.clone(),
+        keys::AREGOLAND_REWARD_CONFIG.clone(),
+        keys::AREGOLAND_CALENDAR_CONFLICT_DISMISSALS.clone(),
+        keys::AREGOLAND_DAY_WIDGET_FILTER.clone(),
     ]
 }
 
