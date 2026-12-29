@@ -407,7 +407,46 @@ ensure_cmds curl tar
 command -v sha256sum >/dev/null 2>&1 || { say "sha256sum fehlt (Paket coreutils)."; exit 1; }
 ensure_node
 
+# The firewall's unit runs before the network, so it must not wait for the basic
+# start (DefaultDependencies=no): otherwise cloud-init in the basic start waits
+# for the network, the network for this unit, and the server hangs at its next boot.
+firewall_unit() {
+  cat <<'UNIT'
+[Unit]
+Description=Aregoland-Haus-Knoten: Firewall
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/aregoland-node/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet aregoland_node
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
+# The daily update lays that unit anew on a node set up before; the running
+# firewall is not touched, the new order counts from the next boot.
+renew_firewall_unit() {
+  local f="$UNIT_DIR/aregoland-node-firewall.service"
+  [[ -f "$f" ]] || return 0
+  [[ "$(cat "$f")" != "$(firewall_unit)" ]] || return 0
+  if firewall_unit > "$f.new" && mv -f "$f.new" "$f"; then
+    systemctl daemon-reload 2>/dev/null || true
+    say "Firewall: Startreihenfolge berichtigt."
+  else
+    rm -f "$f.new"
+    say "Firewall: Startreihenfolge nicht berichtigt."
+  fi
+}
+
 if [[ "$MODE" == "update" ]]; then
+  renew_firewall_unit
   # 3510cn: the house took this node off and it deleted its keys (the mark
   # `revoked`, daemon/revocation.js) — all but the sealed copy of its identity,
   # which lies here where only root may write. That goes now, and the service
@@ -972,21 +1011,7 @@ table inet aregoland_node {
 $LINE_FW$RELAY_FW  }
 }
 NFT
-    cat > "$UNIT_DIR/aregoland-node-firewall.service" <<UNIT
-[Unit]
-Description=Aregoland-Haus-Knoten: Firewall
-Before=network-pre.target
-Wants=network-pre.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /etc/aregoland-node/firewall.nft
-ExecStop=/usr/sbin/nft delete table inet aregoland_node
-
-[Install]
-WantedBy=multi-user.target
-UNIT
+    firewall_unit > "$UNIT_DIR/aregoland-node-firewall.service"
     say "Firewall: herein nur SSH ($SSH_PORT), 80/443 und 7881${LINE_PORT:+ und $LINE_PORT (Haus-Leitung)}${RELAY_FW:+, 3478, 5349 und 49152–49251 (Relay)}."
   else
     say "Firewall: nft nicht verfügbar — keine Firewall eingerichtet."
