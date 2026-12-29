@@ -1872,7 +1872,8 @@ export class NestByteTransport {
    * memory only and are never written to the list: the list travels to the
    * sister devices as a whole (last write wins), and a stand-in there would
    * replace a sister's real address. Filled from the account's device list
-   * (`seedPeers`, every storage device without an entry here). A storage
+   * (`seedPeers`): since 6632 every storage device of the account, and
+   * {@link getEndpoints} leaves out those with an entry here. A storage
    * device that is a guest place has its entry (`guest`) from the
    * invitation, so it never becomes a stand-in.
    */
@@ -1896,7 +1897,8 @@ export class NestByteTransport {
     const key = (l: NestDeviceEndpoint[]) => l.map((e) => e.url).sort().join("|");
     if (key(next) === key(this.standIns)) return;
     this.standIns = next;
-    logDiag("sync", "nest stand-ins", `n=${next.length}`);
+    // n = Nests this device has no entry for, account = all of the account (6775r).
+    logDiag("sync", "nest stand-ins", `n=${nestStandIns(this.getStoredEndpoints(), ids).length} account=${next.length}`);
     if (typeof window !== "undefined") {
       try { window.dispatchEvent(new Event(NEST_STAND_INS_EVENT)); } catch { /* SSR/tests */ }
     }
