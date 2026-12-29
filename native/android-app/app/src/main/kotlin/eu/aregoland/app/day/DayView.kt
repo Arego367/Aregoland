@@ -180,6 +180,9 @@ class DayView(
     /** What Alltag's settings of the week view show and write (4477ahd). */
     val weekSettings = DayWeekSettings(core, this)
 
+    /** The same of the month view (4477ahe). */
+    val monthSettings = DayMonthSettings(core, this)
+
     /** Clashing appointments and the counter-proposals that came in (4477acl). */
     val conflicts = DayConflicts(core, this, names, unknownName, calendar)
 

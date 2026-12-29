@@ -63,11 +63,15 @@ fn member<'a>(v: &'a Jv, k: &str) -> Option<&'a Jv> {
     def(v.get(k))
 }
 
+/// A reminder for every birthday: so many days, weeks or months before.
+fn rule(count: f64, unit: &str) -> Jv {
+    obj(vec![("count", Jv::Num(count)), ("unit", Jv::s(unit))])
+}
+
 /// `defaultLayout()`.
 pub fn default_layout(cx: &Context) -> Jv {
     let closed = store::read(cx, &keys::AREGOLAND_DAY_COLLAPSE_DEFAULT).as_deref() == Some("collapsed");
     let base = Jv::s(if closed { "closed" } else { "open" });
-    let rule = |count: f64, unit: &str| obj(vec![("count", Jv::Num(count)), ("unit", Jv::s(unit))]);
     obj(vec![
         ("order", strs(&DAY_CARD_KEYS)),
         (
@@ -208,6 +212,54 @@ fn with_member(l: &Jv, name: &str, k: &str, v: Jv) -> Jv {
 pub fn set_card(cx: &Context, key: Option<&Jv>, state: Option<&Jv>) -> Jv {
     let l = load(cx);
     write_next(cx, with_member(&l, "cards", &key_of(key), or_undef(state.cloned())))
+}
+
+/// What the settings of the birthdays show: `{ show, reminders, more }`;
+/// `more` = one more reminder still fits (4477ahe).
+pub fn birthdays(cx: &Context) -> Jv {
+    let l = load(cx);
+    let b = l.get("birthdays");
+    let rules = list_of(b.and_then(|b| b.get("reminders")));
+    let show = as_bool(b.and_then(|b| b.get("show"))).unwrap_or(true);
+    let more = rules.len() < BIRTHDAY_REMINDER_MAX;
+    obj(vec![("show", Jv::Bool(show)), ("reminders", Jv::Arr(rules)), ("more", Jv::Bool(more))])
+}
+
+/// One change of the birthdays' settings (4477ahe), answers the layout. `set`
+/// names only what changed: `show`; `add: true` = one more reminder, a day
+/// before, while fewer than five stand; `at` = which reminder, with `count`
+/// and/or `unit`, or with `remove: true`. A number or unit that is none
+/// leaves the reminder as it was.
+pub fn birthdays_set(cx: &Context, set: &Jv) -> Jv {
+    let l = load(cx);
+    let now = l.get("birthdays");
+    let mut rules = list_of(now.and_then(|b| b.get("reminders")));
+    let on = |k: &str| as_bool(member(set, k)) == Some(true);
+    let at = to_num(member(set, "at"));
+    if at >= 0.0 && at.fract() == 0.0 && at < rules.len() as f64 {
+        let at = at as usize;
+        if on("remove") {
+            rules.remove(at);
+        } else {
+            let mut next = rules[at].spread();
+            for k in ["count", "unit"] {
+                if let Some(v) = member(set, k) {
+                    next.set(k, v.clone());
+                }
+            }
+            if let Some(kept) = clean_rule(&Jv::Obj(next)) {
+                rules[at] = kept;
+            }
+        }
+    }
+    if on("add") && rules.len() < BIRTHDAY_REMINDER_MAX {
+        rules.push(rule(1.0, "days"));
+    }
+    let mut next = with_member(&l, "birthdays", "reminders", Jv::Arr(rules));
+    if let Some(show) = as_bool(member(set, "show")) {
+        next = with_member(&next, "birthdays", "show", Jv::Bool(show));
+    }
+    write_next(cx, next)
 }
 
 /// `Array.prototype.splice`'s start for `x` on a list of `len`.

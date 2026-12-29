@@ -48,11 +48,11 @@ import {
   BIRTHDAY_REMINDER_MAX,
   BIRTHDAY_REMINDER_UNITS,
   DAY_LAYOUT_EVENT,
+  changeBirthdays,
   loadDayLayout,
   moveDayCard,
   setDayCardState,
   updateDayLayout,
-  type BirthdayReminderRule,
   type BirthdayReminderUnit,
   type DayCardKey,
   type DayCardState,
@@ -417,9 +417,6 @@ export function BirthdaysRows() {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<CalendarBirthday | null>(null);
 
-  const setRules = (next: BirthdayReminderRule[]) =>
-    updateDayLayout((l) => ({ ...l, birthdays: { ...l.birthdays, reminders: next } }));
-
   const save = () => {
     if (!name.trim()) { setError(t("daySettings.birthdayNameMissing")); return; }
     const parsed = parseBirthdayDE(date.trim());
@@ -443,7 +440,7 @@ export function BirthdaysRows() {
       <SwitchRow
         label={t("daySettings.birthdaysShow")}
         checked={layout.birthdays.show}
-        onChange={(show) => updateDayLayout((l) => ({ ...l, birthdays: { ...l.birthdays, show } }))}
+        onChange={(show) => changeBirthdays({ show })}
       />
 
       <Row label={t("daySettings.remindersTitle")}>
@@ -458,8 +455,7 @@ export function BirthdaysRows() {
                 <NumberField
                   value={rule.count}
                   onChange={(v) => {
-                    if (v === null || v < 1 || v > 99) return;
-                    setRules(rules.map((r, j) => (j === i ? { ...r, count: Math.round(v) } : r)));
+                    if (v !== null) changeBirthdays({ at: i, count: v });
                   }}
                   ariaLabel={t("daySettings.remindCount")}
                   min={1}
@@ -470,7 +466,7 @@ export function BirthdaysRows() {
                 <SelectField<BirthdayReminderUnit>
                   ariaLabel={t("daySettings.remindUnit")}
                   value={rule.unit}
-                  onChange={(unit) => setRules(rules.map((r, j) => (j === i ? { ...r, unit } : r)))}
+                  onChange={(unit) => changeBirthdays({ at: i, unit })}
                   size="sm"
                   className="flex-1 min-w-[5.5rem]"
                   options={BIRTHDAY_REMINDER_UNITS.map((u) => ({ value: u, label: unitLabel(t, u, rule.count) }))}
@@ -478,7 +474,7 @@ export function BirthdaysRows() {
                 <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindAfter")}</span>
                 <button
                   type="button"
-                  onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                  onClick={() => changeBirthdays({ at: i, remove: true })}
                   aria-label={t("daySettings.remindRemove")}
                   className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
@@ -493,7 +489,7 @@ export function BirthdaysRows() {
             variant="ghost"
             size="sm"
             className="-ms-3 text-accent"
-            onClick={() => setRules([...rules, { count: 1, unit: "days" }])}
+            onClick={() => changeBirthdays({ add: true })}
           >
             {t("daySettings.remindAdd")}
           </Button>

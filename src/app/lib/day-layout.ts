@@ -107,6 +107,17 @@ export function setDayCardState(key: DayCardKey, state: DayCardState): DayLayout
   return written("setCard", { key, state });
 }
 
+/** One change of the birthdays' settings: only what changed is named, the core holds the rules (4477ahe). */
+export type BirthdaysChange =
+  | { show: boolean }
+  | { add: true }
+  | { at: number; count?: number; unit?: BirthdayReminderUnit }
+  | { at: number; remove: true };
+
+export function changeBirthdays(set: BirthdaysChange): DayLayout {
+  return written("birthdays", { set });
+}
+
 export function moveDayCard(from: number, to: number): DayLayout {
   return written("moveCard", { from, to });
 }

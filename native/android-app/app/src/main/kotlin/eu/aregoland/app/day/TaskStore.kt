@@ -124,6 +124,11 @@ internal class TaskStore(
         if (done.member("ok") == true) done.optJSONObject("layout")?.let { valueChanged(POT_LAYOUT, it) }
     }
 
+    /** The same through an action of the core that names only what changed and answers the layout (4477ahe). */
+    internal fun layoutAct(q: String, args: JSONObject) {
+        (core.actDay("layout", q, args) as? JSONObject)?.let { valueChanged(POT_LAYOUT, it) }
+    }
+
     /** `syncValueChanged(pot)`: a setting that is one value of the account — its stamp when [value] is new, then the note for the own devices. */
     internal fun valueChanged(pot: String, value: JSONObject) {
         val plan = JSONTokener(

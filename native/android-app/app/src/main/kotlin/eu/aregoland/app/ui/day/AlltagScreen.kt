@@ -139,11 +139,11 @@ import java.util.Locale
  * A tap on a done task opens its day in „Tag", one on a contact's birthday
  * the contact, one on a deleted appointment's Nachklang its card (4477jk).
  *
- * The gear before the avatar opens the settings of the week view (4477ahd,
- * [AlltagWeekSettings]).
+ * The gear before the avatar opens the settings of the shown view: Woche
+ * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]).
  *
- * Not yet on this screen (each its own step of cover 4477): the gear of Monat
- * and Tag, with it the tap on a birthday entered by hand; the tap on
+ * Not yet on this screen (each its own step of cover 4477): the gear of Tag;
+ * the tap on a birthday entered by hand; the tap on
  * a house's task.
  */
 
@@ -301,8 +301,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var listAt by rememberSaveable(stateSaver = ListStartSaver) { mutableStateOf<ListStart?>(null) }
     // 4477zl: „Woche planen" for the week of this day.
     var weekPlanAt by rememberSaveable { mutableStateOf<String?>(null) }
-    // 4477ahd: the settings of the week view, behind the gear.
-    var weekSettings by rememberSaveable { mutableStateOf(false) }
+    // 4477ahd: the settings of this view, behind the gear.
+    var settingsOf by rememberSaveable { mutableStateOf<String?>(null) }
     // 4477zk: the shopping list's page.
     var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
@@ -345,9 +345,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
-    if (weekSettings) {
+    if (settingsOf == VIEW_WEEK) {
         // Whoever sets the days while one day stands alone sees what was set.
-        AlltagWeekSettings(day, paint, onDays = { oneDay = false }, onBack = { weekSettings = false }, onMenu = onMenu)
+        AlltagWeekSettings(day, paint, onDays = { oneDay = false }, onBack = { settingsOf = null }, onMenu = onMenu)
+        return
+    }
+    if (settingsOf == VIEW_MONTH) {
+        AlltagMonthSettings(day, onBack = { settingsOf = null }, onMenu = onMenu)
         return
     }
     val formStart = form
@@ -726,7 +730,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         counters = counters.size,
         onConflicts = { conflictsOpen = true },
         // A view gets its gear once its page stands (0.1.61).
-        gear = if (view == VIEW_WEEK) MenuAction(R.string.calendar__gearWeek, R.drawable.ic_settings) { weekSettings = true } else null,
+        gear = when (view) {
+            VIEW_WEEK -> R.string.calendar__gearWeek
+            VIEW_MONTH -> R.string.calendar__gearMonth
+            else -> null
+        }?.let { name -> MenuAction(name, R.drawable.ic_settings) { settingsOf = view } },
         searchOpen = search.open,
         onSearch = {
             search = DaySearchAsk(open = !search.open)

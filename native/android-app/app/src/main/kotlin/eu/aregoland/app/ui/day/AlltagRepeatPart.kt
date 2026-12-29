@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -224,21 +225,25 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
     }
 }
 
-/** A whole number 1–999 typed in a small field (`NumberField`). */
+/**
+ * A whole number 1–[max] typed in a small field (`NumberField`). Left empty,
+ * and where a change is stored at once and was refused ([refused] grew), it
+ * shows [value] again.
+ */
 @Composable
-internal fun NumberBox(value: Int, name: String, modifier: Modifier, onChange: (Int) -> Unit) {
+internal fun NumberBox(value: Int, name: String, modifier: Modifier, max: Int = 999, refused: Int = 0, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
-    LaunchedEffect(value) { if (text.toIntOrNull() != value) text = value.toString() }
+    LaunchedEffect(value, refused) { if (text.toIntOrNull() != value) text = value.toString() }
     OutlinedTextField(
         value = text,
         onValueChange = { t ->
-            text = t.filter(Char::isDigit).take(3)
-            text.toIntOrNull()?.let { onChange(it.coerceIn(1, 999)) }
+            text = t.filter(Char::isDigit).take(max.toString().length)
+            text.toIntOrNull()?.let { onChange(it.coerceIn(1, max)) }
         },
         enabled = !LocalLookOnly.current,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier.semantics { contentDescription = name },
+        modifier = modifier.onFocusChanged { if (!it.isFocused && text.isEmpty()) text = value.toString() }.semantics { contentDescription = name },
     )
 }
 
