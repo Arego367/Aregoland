@@ -172,8 +172,11 @@ function requestIdentities(page: UserIdentity): RequestIdentity[] {
 
 interface RequestState { house: string; link: string; houses: string; text: string }
 
-function stateOf({ identity, spaces }: RequestIdentity): RequestState {
-  return peopleAsk<RequestState>("policy", { q: "state", id: identity.deviceId, self: isChildSelfDetermined(), spaces });
+/** One switch as the person just set it, not stored yet. */
+interface SwitchChange { which: ContactRequestSwitch; p: ContactRequestPolicy }
+
+function stateOf({ identity, spaces }: RequestIdentity, change?: SwitchChange): RequestState {
+  return peopleAsk<RequestState>("policy", { q: "state", id: identity.deviceId, self: isChildSelfDetermined(), spaces, ...change });
 }
 
 async function postState(state: RequestState, id: UserIdentity): Promise<boolean> {
@@ -213,13 +216,13 @@ function sentStates(): Record<string, string> {
 /**
  * Sends what each own identity's row at the server should hold, where it
  * differs from what the row last took (`force`: the page's in any case).
- * `true` = every row stands.
+ * `true` = every row stands. `change`: with this switch set as given.
  */
-async function sendStates(page: UserIdentity, force: boolean): Promise<boolean> {
+async function sendStates(page: UserIdentity, force: boolean, change?: SwitchChange): Promise<boolean> {
   let ok = true;
   for (const one of requestIdentities(page)) {
     const id = one.identity.deviceId;
-    const state = stateOf(one);
+    const state = stateOf(one, change);
     const last = sentStates()[id] ?? EMPTY_STATE;
     if (state.text === last && !(force && id === page.deviceId)) continue;
     if (!await postState(state, one.identity)) { ok = false; continue; }
@@ -276,11 +279,36 @@ export async function startContactRequestPolicy(): Promise<void> {
   await sendDifferences();
 }
 
-/** Setzt das Setting lokal sofort (für die UI) und schiebt es signiert an den
- *  Server (Quelle der Wahrheit für die Durchsetzung beim Senden). Liefert
- *  `false`, wenn der Server-Push fehlschlug — der lokale Wert ist trotzdem
- *  gesetzt, der Aufrufer kann einen Hinweis zeigen. */
+/**
+ * Sets one switch: the signed state goes to the server first, and only what it
+ * took is stored here and travels to the own devices (4477ajq). `false` = not
+ * taken: the switch stands as before, the caller says so. Before, the choice
+ * stayed on this device although the line under the switch said „not saved".
+ */
 export async function setContactRequestPolicy(
+  p: ContactRequestPolicy,
+  identity?: UserIdentity | null,
+  which: ContactRequestSwitch = "house",
+): Promise<boolean> {
+  const id = identity ?? loadIdentity();
+  if (!id) return false;
+  if (!await sendStates(id, true, { which, p })) {
+    // A profile's row may have taken it before another failed: back to what is stored.
+    void sendDifferences();
+    return false;
+  }
+  peopleAct("policy", { op: "set", which, p });
+  peopleAct("policy", { op: "pushed", ok: true, mark: false });
+  notifyChanged(which);
+  return true;
+}
+
+/**
+ * The reset to the safest settings (`child-safe-defaults.ts`): the value holds
+ * on this device at once, whatever the server says. `false` = the server has
+ * not confirmed it yet; a stored „block" is sent again with the next fetch.
+ */
+export async function holdContactRequestPolicy(
   p: ContactRequestPolicy,
   identity?: UserIdentity | null,
   which: ContactRequestSwitch = "house",

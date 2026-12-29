@@ -26,7 +26,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel } from "@/app/lib/child-lock";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
-import { setContactRequestPolicy } from "@/app/lib/contact-request-policy";
+import { holdContactRequestPolicy } from "@/app/lib/contact-request-policy";
 import { setUnknownCallPolicy, setUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { saveNotifContentSettings, type NotifContentSettings } from "@/app/lib/notif-content";
 import { saveNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
@@ -78,14 +78,14 @@ const OWN_SWITCHES: SafeResetSwitches = {
   triggers: savePushTriggerSettings,
   strangerMessages: setUnknownPolicy,
   strangerCalls: setUnknownCallPolicy,
-  requests: (p, which) => setContactRequestPolicy(p, loadIdentity(), which),
+  requests: (p, which) => holdContactRequestPolicy(p, loadIdentity(), which),
 };
 
 /**
  * Setzt alle selbst veränderbaren Schutz-Einstellungen des aktuellen Konts auf den
  * sichersten Stand. Lokale Schalter greifen sofort; der server-durchgesetzte
  * (Anfrage-Sperre) wird mit-synchronisiert, soweit erreichbar. Ohne Identität
- * meldet `setContactRequestPolicy` false — dann steht ehrlich „lokal gesetzt".
+ * meldet `holdContactRequestPolicy` false — dann steht ehrlich „lokal gesetzt".
  */
 export async function resetToSafeChildDefaults(switches: SafeResetSwitches = OWN_SWITCHES): Promise<SafeDefaultsResult> {
   let serverSynced = true;

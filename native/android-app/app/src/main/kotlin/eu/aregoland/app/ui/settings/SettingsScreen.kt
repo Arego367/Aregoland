@@ -386,7 +386,8 @@ private fun ContactsPage(
  * The stored values at once, the server's when it answers (the source of
  * truth, also on a fresh device). A tap flips the switch, then the signed
  * push; when it fails, the inline error stands under that row until the next
- * try succeeds (0.1.56) and the switch goes back to the server's value. No
+ * try succeeds (0.1.56) and the switch goes back to the stored value, which a
+ * refused tap leaves alone (4477ajq), then to the server's if it answers. No
  * success toast.
  */
 @Composable
@@ -410,6 +411,7 @@ private fun RequestsSwitchRows(requests: RequestPolicy, enabled: Boolean) {
             failed = null
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { requests.set(which, p) }
+                if (!ok) values = withContext(Dispatchers.IO) { RequestPolicy.Which.entries.associateWith { requests.load(it) } }
                 failed = if (ok) null else which
                 if (!ok) withContext(Dispatchers.IO) { requests.fetch() }?.let { values = it }
             }

@@ -315,8 +315,9 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
     return () => { cancelled = true; };
   }, [strangerSwitchesShown, identity, contactsOpen]);
 
-  // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
-  // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
+  // 343c: the switch flips at once, the signed push follows. Refused or offline:
+  // the line says so and the switch goes back to what is stored (4477ajq), then
+  // to the server's value if it answers.
   const updateRequestPolicy = async (which: ContactRequestSwitch, policy: ContactRequestPolicy) => {
     setRequestPolicies((now) => ({ ...now, [which]: policy }));
     const ok = await setContactRequestPolicy(policy, identity, which);
@@ -324,7 +325,7 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
       setPolicyError(null);
     } else {
       setPolicyError(which);
-      // Auf den echten Server-Stand zurückspiegeln.
+      setRequestPolicies(loadRequestPolicies());
       fetchContactRequestPolicy(identity).then((p) => { if (p) setRequestPolicies(p); });
     }
   };

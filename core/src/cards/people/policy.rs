@@ -63,7 +63,8 @@ impl Which {
 
 #[derive(Debug, Clone)]
 pub enum PolicyAction {
-    /// The local value (`setLocal`): the adapter fires the change event.
+    /// The local value (`setLocal`): the adapter fires the change event. A tap
+    /// on a switch stores it only after the server took it (4477ajq).
     Set { which: Which, p: String },
     /// The own choice for one house; equal to the switch for all houses = no
     /// own choice. `at` is the change time (ISO). Answers the entry to
@@ -95,8 +96,10 @@ pub enum PolicyQuery {
     House { space: String, self_: bool },
     /// What the server row of `id` should hold: `{ house, link, houses, text }`.
     /// `spaces` = the houses `id` is a member of; `None` = this app keeps no
-    /// choices for houses, the row's stay as they are.
-    State { id: String, self_: bool, spaces: Option<Vec<String>> },
+    /// choices for houses, the row's stay as they are. `change` = one switch as
+    /// the person just set it: asked of the server before it is stored here
+    /// (4477ajq), so a refused change leaves this device as it was.
+    State { id: String, self_: bool, spaces: Option<Vec<String>>, change: Option<(Which, String)> },
     /// Is a push pending (the mark)?
     Pending {},
 }
@@ -277,8 +280,12 @@ fn fetched(cx: &Context, which: Which, p: &'static str, default: bool) -> Fetche
 
 /// A switch as the server row should hold it; `-` = never chosen, or an opening
 /// value below 12 the server would refuse.
-fn wire(cx: &Context, which: Which, self_: bool) -> &'static str {
-    match setting(cx, which) {
+fn wire(cx: &Context, which: Which, self_: bool, change: Option<&(Which, String)>) -> &'static str {
+    let held = match change {
+        Some((w, p)) if *w == which => Some(if p == ALLOW { ALLOW } else { BLOCK }),
+        _ => setting(cx, which),
+    };
+    match held {
         Some(BLOCK) => "0",
         Some(_) if self_ => "1",
         _ => "-",
@@ -294,8 +301,8 @@ pub fn query(cx: &Context, q: PolicyQuery) -> Result<Value, CoreError> {
             let own = if self_ { house_own(&houses(cx), &space) } else { None };
             json!({ "value": own.unwrap_or(load_house(cx, self_)), "own": own.is_some() })
         }
-        PolicyQuery::State { id, self_, spaces } => {
-            let (house, link) = (wire(cx, Which::House, self_), wire(cx, Which::Link, self_));
+        PolicyQuery::State { id, self_, spaces, change } => {
+            let (house, link) = (wire(cx, Which::House, self_, change.as_ref()), wire(cx, Which::Link, self_, change.as_ref()));
             let list = houses(cx);
             let houses = match spaces {
                 None => "-".to_string(),

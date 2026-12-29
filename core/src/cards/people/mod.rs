@@ -387,6 +387,12 @@ fn which(m: &mut Members) -> Result<policy::Which, String> {
     })
 }
 
+/// The switch a `policy` `state` question asks for as if it were set: `which` and `p`; without `p` none.
+fn policy_change(m: &mut Members) -> Result<Option<(policy::Which, String)>, String> {
+    let which = which(m)?;
+    Ok(m.opt_string("p")?.map(|p| (which, p)))
+}
+
 fn bools(l: Vec<Value>, k: &str) -> Result<Vec<bool>, String> {
     l.into_iter().map(|x| x.as_bool().ok_or_else(|| format!("`{k}` holds a non-boolean"))).collect()
 }
@@ -622,7 +628,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { which: which(&mut m)?, self_: m.bool("self")?, adult: m.bool("adult")? }),
         ("policy", "default") => PeopleQuery::Policy(policy::PolicyQuery::Default { self_: m.bool("self")? }),
         ("policy", "house") => PeopleQuery::Policy(policy::PolicyQuery::House { space: m.string("space")?, self_: m.bool("self")? }),
-        ("policy", "state") => PeopleQuery::Policy(policy::PolicyQuery::State { id: m.string("id")?, self_: m.bool("self")?, spaces: opt_strings(&mut m, "spaces")? }),
+        ("policy", "state") => PeopleQuery::Policy(policy::PolicyQuery::State { id: m.string("id")?, self_: m.bool("self")?, spaces: opt_strings(&mut m, "spaces")?, change: policy_change(&mut m)? }),
         ("policy", "pending") => PeopleQuery::Policy(policy::PolicyQuery::Pending {}),
         ("resend", "plan") => PeopleQuery::Resend(resend::ResendQuery::Plan {
             pending: m.strings("pending")?,

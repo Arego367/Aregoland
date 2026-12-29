@@ -23,11 +23,10 @@ import org.json.JSONTokener
  * Every rule is the core's (card 4 `policy`):
  *
  *  * [load]: the stored value, else the default;
- *  * [set]: the value stands locally at once (`policy` `set`), then the signed
- *    POST, route `contact-request-state`, the words of `policy` `state` (no
- *    house list here: the row's own choices for houses stay as they are); a
- *    failed push from the switch does not mark (`pushed` `mark:false`), as on
- *    the web;
+ *  * [set]: the signed POST first, route `contact-request-state`, the words of
+ *    `policy` `state` with this one switch changed (no house list here: the
+ *    row's own choices for houses stay as they are); only what the server took
+ *    is stored (`policy` `set`), as on the web (4477ajq);
  *  * [fetch]: the signed GET, route `contact-request-policy-get`, path = my
  *    device id; `policy` `fetched` says which values hold — while a push is
  *    pending or a local value is the block, the local ones go to the server
@@ -48,12 +47,12 @@ class RequestPolicy(
     fun load(which: Which): String =
         core.ask(CARD_PEOPLE, "policy", JSONObject().put("q", "load").put("which", which.wire).put("self", own.selfDetermined()).put("adult", own.adultLevel())) as? String ?: BLOCK
 
-    /** `setContactRequestPolicy(p, which)`: false when the server did not take it (the local value stands anyway). */
+    /** `setContactRequestPolicy(p, which)`: false when the server did not take it; then nothing changed here. */
     fun set(which: Which, p: String): Boolean {
+        if (!post(which to p)) return false
         act(JSONObject().put("op", "set").put("which", which.wire).put("p", p))
-        val ok = post()
-        act(JSONObject().put("op", "pushed").put("ok", ok).put("mark", false))
-        return ok
+        act(JSONObject().put("op", "pushed").put("ok", true).put("mark", false))
+        return true
     }
 
     /** `pushContactRequestPolicyToServer()`: this device's stored values to its server row; a failure is marked. */
@@ -80,10 +79,12 @@ class RequestPolicy(
         return mapOf(Which.HOUSE to d.optString("value"), Which.LINK to d.optString("link"))
     }
 
-    /** One signed POST of both switches; true on a 2xx. */
-    private fun post(): Boolean {
+    /** One signed POST of both switches, [change] as if it were stored; true on a 2xx. */
+    private fun post(change: Pair<Which, String>? = null): Boolean {
         val identity = keys.current() ?: return false
-        val state = core.ask(CARD_PEOPLE, "policy", JSONObject().put("q", "state").put("id", identity.deviceId).put("self", own.selfDetermined())) as? JSONObject
+        val question = JSONObject().put("q", "state").put("id", identity.deviceId).put("self", own.selfDetermined())
+        if (change != null) question.put("which", change.first.wire).put("p", change.second)
+        val state = core.ask(CARD_PEOPLE, "policy", question) as? JSONObject
             ?: return false
         val body = JSONArray()
         for (k in listOf("house", "link", "houses")) body.put(JSONArray().put(k).put(state.getString(k)))

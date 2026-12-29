@@ -5,6 +5,7 @@ import { signData } from '@/app/auth/crypto';
 import { getSigningKey } from '@/app/auth/identity';
 import { proofHeaders } from '@/app/lib/proof-headers';
 import { isSelfDeterminedLevel } from '@/app/lib/child-lock';
+import { loadContactRequestPolicy, readContactRequestPolicySetting, setContactRequestPolicy } from '@/app/lib/contact-request-policy';
 import { serverFsk, fetchUntilAnswered } from '@/app/lib/testmode/scenario-shared';
 
 /**
@@ -12,7 +13,9 @@ import { serverFsk, fetchUntilAnswered } from '@/app/lib/testmode/scenario-share
  * They read back; below 12 the server refuses to switch one on
  * (`fsk_zu_niedrig`), from 12 it takes what it already holds — nothing is ever
  * changed: a value nobody chose is sent as „never chosen" (6660w; the route of
- * the one old switch would set both).
+ * the one old switch would set both). `refused` (4477ajq): a change the
+ * server does not take leaves the switch as it was; the answer is made up
+ * here, so nothing reaches the server.
  */
 export default scenarioOf({
   id: 'connection.request-switch',
@@ -21,6 +24,7 @@ export default scenarioOf({
     steps: {
       read: 'Stellung vom Server lesen',
       gate: 'Server prüft die Stufe',
+      refused: 'Nicht gespeichert heißt: Schalter wie vorher',
     },
   },
   // 3942: the read asked up to three times, then the level (three whoami
@@ -68,6 +72,24 @@ export default scenarioOf({
         if (error !== 'fsk_zu_niedrig') throw new Error(`unter 12 abgelehnt, aber mit ${String(error ?? res.status)} statt fsk_zu_niedrig`);
       } else if (!res.ok) {
         throw new Error(`die eigene Stellung wurde nicht angenommen (${String(error ?? res.status)})`);
+      }
+    });
+    await ctx.step('refused', async () => {
+      const real = window.fetch;
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return url.includes('/contact-request-policy/state') ? Promise.resolve(new Response('{}', { status: 503 })) : real.call(window, input, init);
+      };
+      try {
+        for (const which of ['house', 'link'] as const) {
+          const stored = readContactRequestPolicySetting(which);
+          const other = loadContactRequestPolicy(which) === 'allow' ? 'block' : 'allow';
+          if (await setContactRequestPolicy(other, identity, which)) throw new Error(`${which}: abgelehnt, aber als gespeichert gemeldet`);
+          const now = readContactRequestPolicySetting(which);
+          if (now !== stored) throw new Error(`${which}: „nicht gespeichert" gemeldet, der Schalter steht aber auf ${String(now)} statt ${String(stored)}`);
+        }
+      } finally {
+        window.fetch = real;
       }
     });
   },
