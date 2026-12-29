@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { FIT_ROOM, FIT_ROUNDING, FULL_SIZE_COPY, fitSize, watchFit } from "@/app/lib/fit-text";
 
 /** The smallest size a title shrinks to, in pixels as really shown (6910). */
@@ -16,12 +16,16 @@ const LINE_HEIGHT = 1.25;
  * How it is measured stands in `fit-text.ts`.
  *
  * `oneLine` (7189): the chat's contact name, which stays on one line (Vision
- * decision 21) and otherwise shrinks and ends in dots the same way.
+ * decision 21) and otherwise shrinks and ends in dots the same way. `after`
+ * goes with it: badges that stand right behind the name and keep their width
+ * (the house channel's lock and „MLS").
  */
-export default function HeaderTitle({ title, inkClass, oneLine = false }: { title: string; inkClass?: string; oneLine?: boolean }) {
+export default function HeaderTitle({ title, inkClass, oneLine = false, after }: { title: string; inkClass?: string; oneLine?: boolean; after?: ReactNode }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const roomRef = useRef<HTMLSpanElement>(null);
   const copyRef = useRef<HTMLSpanElement>(null);
+  const afterRef = useRef<HTMLSpanElement>(null);
+  const hasAfter = !!after;
 
   useLayoutEffect(() => {
     const h1 = titleRef.current;
@@ -31,19 +35,23 @@ export default function HeaderTitle({ title, inkClass, oneLine = false }: { titl
     if (!h1 || !room || !copy || !header) return;
 
     // None of the boxes changes with the title's own size.
-    return watchFit(copy, [room, header], (fullPx) =>
-      fitTitle(h1, room.getBoundingClientRect().width, header.clientHeight, fullPx, oneLine ? 1 : 2));
-  }, [title, oneLine]);
+    const badges = afterRef.current;
+    return watchFit(copy, badges ? [room, header, badges] : [room, header], (fullPx) =>
+      fitTitle(h1, room.getBoundingClientRect().width - (badges?.getBoundingClientRect().width ?? 0), header.clientHeight, fullPx, oneLine ? 1 : 2));
+  }, [title, oneLine, hasAfter]);
 
   return (
-    <div className="relative flex-1 min-w-0">
+    <div className={`relative flex-1 min-w-0 ${hasAfter ? "flex items-center" : ""}`}>
       <h1
         ref={titleRef}
-        className={`text-lg font-bold ${oneLine ? "truncate" : "line-clamp-2 wrap-anywhere"} ${inkClass ?? "text-fg"}`}
+        className={`min-w-0 text-lg font-bold ${oneLine ? "truncate" : "line-clamp-2 wrap-anywhere"} ${inkClass ?? "text-fg"}`}
         style={{ lineHeight: LINE_HEIGHT }}
       >
         {title}
       </h1>
+      {hasAfter && (
+        <span ref={afterRef} className="flex shrink-0 items-center gap-1.5 ps-1.5 [@container(max-width:375px)]:gap-[4px] [@container(max-width:375px)]:ps-[4px]">{after}</span>
+      )}
       <span ref={roomRef} aria-hidden="true" className={`${FIT_ROOM} inset-x-0`}>
         <span ref={copyRef} data-text={title} className={`${FULL_SIZE_COPY} text-lg`} />
       </span>

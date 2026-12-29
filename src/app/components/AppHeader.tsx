@@ -55,6 +55,14 @@ interface AppHeaderProps {
   /** Ersatz-Inhalt für den Title-Bereich (z.B. Wetter-Mini im Dashboard, Breadcrumb in Wolke). Hat Vorrang vor title/titleIcon. */
   leadingContent?: React.ReactNode;
 
+  /**
+   * The header of a conversation: the chat (1:1 and group) and the house's
+   * channel. Up to 375 px of its own width its gaps give way, so that the name
+   * keeps room (7189, card 0.1.1). No button moves; every other page keeps its
+   * spacing at every width.
+   */
+  conversation?: boolean;
+
   /** Modul-spezifische Aktionen — untere Gruppe des Profil-Menüs (0.1.1). */
   actions?: AppHeaderAction[];
 
@@ -250,6 +258,19 @@ export const FLUSH_EDGE = "";
  */
 const HEADER_ICON = "shrink-0 w-[44px] h-[44px]";
 
+/**
+ * 7189: what gives way in the header of a conversation while the header itself
+ * is at most 375 px wide. Fixed px, so neither text size nor spacing choice
+ * takes room from the name. `back` puts the 22 px arrow on the 16 px edge; the
+ * own picture is 44 px there whatever size is chosen.
+ */
+const NARROW = {
+  edge: "[@container(max-width:375px)]:px-[16px]",
+  noGap: "[@container(max-width:375px)]:gap-0",
+  back: "[@container(max-width:375px)]:-ms-[11px]",
+  picture: "[@container(max-width:375px)]:w-[44px]! [@container(max-width:375px)]:h-[44px]!",
+} as const;
+
 export default function AppHeader({
   title,
   srTitle,
@@ -257,6 +278,7 @@ export default function AppHeader({
   showBack = true,
   onBack,
   leadingContent,
+  conversation = false,
   actions,
   callActions,
   dayTools,
@@ -311,9 +333,12 @@ export default function AppHeader({
     ...pageActions,
   ];
 
+  // A container's width is its content's, so the edge stands on the row inside it.
+  const narrow = (cls: string) => (conversation ? cls : "");
+
   return (
     <header
-      className={`relative ${SCREEN_EDGE} h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? (backgroundStyle ? "" : "bg-background")}`}
+      className={`relative ${conversation ? "@container" : ""} h-16 sticky top-0 z-20 border-b border-line ${backgroundClass ?? (backgroundStyle ? "" : "bg-background")}`}
       style={backgroundStyle}
     >
       {/* 723a: Kopf-Hintergrundbild — eigenes Foto hinter dem Kopf-Inhalt.
@@ -327,8 +352,9 @@ export default function AppHeader({
         />
       )}
 
+      <div className={`h-full flex items-center ${SCREEN_EDGE} ${narrow(NARROW.edge)}`}>
       {/* Left: Back + (Leading | TitleIcon + Title) */}
-      <div className="relative flex items-center gap-2 flex-1 min-w-0">
+      <div className={`relative flex items-center gap-2 flex-1 min-w-0 ${narrow(NARROW.noGap)}`}>
         {showBack && onBack && (
           <Button
             variant="ghost"
@@ -336,7 +362,7 @@ export default function AppHeader({
             onClick={onBack}
             aria-label={t("common.back")}
             data-device-back
-            className={`${HEADER_ICON} -ms-2`}
+            className={`${HEADER_ICON} -ms-2 ${narrow(NARROW.back)}`}
           >
             {/* Die Aufschrift-Farbe sitzt am SYMBOL, nicht am Knopf. Am Knopf
                 stünde sie neben der `text-fg-muted` der ghost-Variante, und
@@ -363,7 +389,7 @@ export default function AppHeader({
       {/* Right: NUR das Profil (0.1.1). Der Avatar ist der einzige Knopf rechts
           und öffnet DAS EINE Menü — oben die Konto-Punkte, Trennstrich, darunter
           die Aktionen dieser Seite. Kein zweites Kopf-Menü (ruhiger Kopf). */}
-      <div className="relative flex items-center gap-1.5 shrink-0">
+      <div className={`relative flex items-center gap-1.5 shrink-0 ${narrow(NARROW.noGap)}`}>
         {/* Chat-/Haus-Kanal-Ausnahme (0.1.1): Anruf-Knöpfe vor dem Profil. Reihenfolge
             Video → Audio wie gehabt; Farbe/Größe kommen aus dem Standard-Button
             (ghost, 44×44), nicht aus einer eigenen Klasse. */}
@@ -516,9 +542,10 @@ export default function AppHeader({
                Screen sichtbar, hier zaehlt jeder Klick.
                EAA: Avatar ist selbst der Trigger (echter <button>) — so ist das
                Menü tastaturbedienbar und hat über `label` (Inhalt, 3636) einen Namen. */
-            <ProfileAvatar size={avatarSize} label={t("common.menu")} data-app-menu="header" />
+            <ProfileAvatar size={avatarSize} label={t("common.menu")} className={narrow(NARROW.picture)} data-app-menu="header" />
           }
         />}
+      </div>
       </div>
     </header>
   );

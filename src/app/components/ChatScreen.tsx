@@ -2798,13 +2798,14 @@ export default function ChatScreen({
           und die Anruf-Knöpfe bleiben als einzige sichtbare Zusatz-Aktion rechts
           vor dem Drei-Punkte-Menü. Alles Übrige liegt im Drei-Punkte-Menü. */}
       <AppHeader
+        conversation
         onBack={onBack}
         leadingContent={
           <button
             type="button"
             // hover:bg-fg/5 statt einer deckenden Fläche: der Kopf kann ein
             // Hintergrundbild tragen (0.1.1) — eine opake Tönung würde es zudecken.
-            className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] cursor-pointer hover:bg-fg/5 p-1 -mx-1 rounded-lg transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] cursor-pointer hover:bg-fg/5 p-1 -mx-1 [@container(max-width:375px)]:gap-[4px] [@container(max-width:375px)]:px-0 [@container(max-width:375px)]:mx-0 rounded-lg transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={isGroup ? t('chat.openGroupProfile') : t('chat.openContactDetail')}
             // The label alone would not say whose chat this is (7088).
             aria-describedby="chat-head-lines"

@@ -9,14 +9,16 @@
  * times, 339 px) a title that does not fit beside the buttons gets smaller,
  * only until it is whole.
  *
- * 7189 — `chat`: the chat's header with its three buttons keeps the contact's
- * name readable at „Normal" and at „Sehr groß" on a small phone (375 px). The
- * real chat screen is drawn for a made-up contact.
+ * 7189 — `chat`, `channel`: on narrow phones (320, 339, 375 px) the header of a
+ * chat and of a house channel keeps the first letters of the name, at „Normal"
+ * and „Sehr groß" and with the largest own picture, and every button its 44 px.
+ * The real chat screen is drawn for a made-up contact.
  */
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import AppHeader from '@/app/components/AppHeader';
+import ChannelHeadTitle from '@/app/components/ChannelHeadTitle';
 import { clearChatLocal } from '@/app/lib/chats';
 import { whenCards } from '@/app/lib/core/app-core';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
@@ -31,7 +33,7 @@ const LONG = 'Wiederkehrenden Termin bearbeiten';
 const ENDLESS = 'Sommerfest der ganzen Nachbarschaft mit Kuchen, Musik und einem langen Abend am Feuer im Garten hinter dem Haus';
 const ONE_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänsmütze';
 
-export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series' | 'largest' | 'chat';
+export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series' | 'largest' | 'chat' | 'channel';
 
 interface Drawn { header: DOMRect; title: DOMRect; lines: number; cutOff: number; sideways: number; menu: DOMRect }
 
@@ -120,9 +122,53 @@ function largest(signal: AbortSignal): void {
 }
 
 /** The app's own text sizes (theme.ts), as the header's roles come out of them. */
-const CHAT_SIZES = [{ word: 'Normal', rem: 16 }, { word: 'Sehr groß', rem: 20 }] as const;
-/** So many letters of the name stand there at least, before its dots. */
-const CHAT_LETTERS = 3;
+const TALK_SIZES = [{ word: 'Normal', rem: 16 }, { word: 'Sehr groß', rem: 20 }] as const;
+/** The largest own picture one can choose (header-appearance.ts). */
+const LARGEST_PICTURE = 60;
+/** So many letters of the name stand there at least before its dots, by the header's width. */
+type Letters = readonly (readonly [width: number, letters: number])[];
+const CHAT_LETTERS: Letters = [[320, 2], [339, 3], [375, 3]];
+const CHANNEL_LETTERS: Letters = [[320, 1], [339, 2], [375, 3]];
+
+/**
+ * A conversation's header at both text sizes and the largest own picture: the
+ * name on one line with its first letters, every button whole on the screen and
+ * apart from the name.
+ */
+function talk(signal: AbortSignal, where: string, name: string, letters: Letters, buttons: number, page: () => ReactElement): void {
+  for (const { word, rem } of TALK_SIZES) for (const [width, least] of letters) {
+    const at = `${where}, ${width} px, Schrift „${word}“`;
+    const { host, root, done } = probeRoot(signal, `position:fixed;left:-10000px;top:0;width:${width}px;height:600px;visibility:hidden;--spacing:${rem / 4}px;--text-lg:${rem * 1.125}px`);
+    try {
+      flushSync(() => root.render(page()));
+      // The chosen size stands as the picture's own style; the person's choice stays untouched.
+      const picture = host.querySelector<HTMLElement>('header [data-app-menu="header"]');
+      if (!picture) throw new Error(`${at}: das Profilbild fehlt`);
+      // Without its transition: the size would only arrive after the look at it.
+      picture.style.transition = 'none';
+      picture.style.width = picture.style.height = `${LARGEST_PICTURE}px`;
+      const header = host.querySelector<HTMLElement>('header')!;
+      const h1 = header.querySelector<HTMLElement>('h1');
+      if (h1?.textContent !== name) throw new Error(`${at}: im Kopf steht „${h1?.textContent}“ statt „${name}“`);
+      const title = h1.getBoundingClientRect();
+      const style = getComputedStyle(h1);
+      const pen = document.createElement('canvas').getContext('2d')!;
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const needs = pen.measureText(`${name.slice(0, least)}…`).width;
+      if (title.width < needs) throw new Error(`${at}: der Name hat ${Math.round(title.width)} px, für ${least} Buchstaben braucht er ${Math.round(needs)}`);
+      if (Math.round(title.height / parseFloat(style.lineHeight)) !== 1) throw new Error(`${at}: der Name steht auf mehreren Zeilen`);
+      const box = header.getBoundingClientRect();
+      const small = [...header.querySelectorAll<HTMLElement>('button')].filter((b) => !b.contains(h1));
+      if (small.length !== buttons) throw new Error(`${at}: ${small.length} Knöpfe statt ${buttons}`);
+      for (const b of small) {
+        const r = b.getBoundingClientRect();
+        if (r.width < 44 - 0.1 || r.height < 44 - 0.1) throw new Error(`${at}: ein Knopf ist nur ${Math.round(r.width)} × ${Math.round(r.height)} px groß`);
+        if (r.left < box.left - SLACK || r.right > box.right + SLACK) throw new Error(`${at}: ein Knopf ragt aus dem Bild`);
+        if (Math.min(title.right, r.right) - Math.max(title.left, r.left) > SLACK) throw new Error(`${at}: der Name läuft unter einen Knopf`);
+      }
+    } finally { done(); }
+  }
+}
 
 async function chat(signal: AbortSignal): Promise<void> {
   await whenCards();
@@ -131,33 +177,27 @@ async function chat(signal: AbortSignal): Promise<void> {
   const name = 'Alexandra Testlauf';
   const no = async () => false as const;
   try {
-    for (const { word, rem } of CHAT_SIZES) {
-      const { host, root, done } = probeRoot(signal, `position:fixed;left:-10000px;top:0;width:375px;height:600px;visibility:hidden;--spacing:${rem / 4}px;--text-lg:${rem * 1.125}px`);
-      try {
-        flushSync(() => root.render(createElement(ChatScreen, {
-          chatId, chatName: name, chatAvatar: '', isGroup: false, roomId: chatId, onBack: nothing,
-          p2pStatus: 'disconnected', p2pError: null,
-          sendP2PMessage: no, sendP2PFile: no, sendP2PEdit: no, sendP2PDelete: no, sendP2PChatClear: no,
-          registerMessageHandler: nothing, unregisterMessageHandler: nothing, registerStatusHandler: nothing, unregisterStatusHandler: nothing,
-          registerEditHandler: nothing, unregisterEditHandler: nothing, registerDeleteHandler: nothing, unregisterDeleteHandler: nothing,
-          registerClearHandler: nothing, unregisterClearHandler: nothing,
-          sendCallSignal: no, connectCallRoom: nothing, registerCallSignalHandler: nothing, unregisterCallSignalHandler: nothing, setActiveCallRooms: nothing,
-          onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing,
-        })));
-        const d = measure(host, name);
-        const h1 = host.querySelector<HTMLElement>('header h1')!;
-        const style = getComputedStyle(h1);
-        const pen = document.createElement('canvas').getContext('2d')!;
-        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-        const needs = pen.measureText(`${name.slice(0, CHAT_LETTERS)}…`).width;
-        if (d.title.width < needs) {
-          throw new Error(`Schrift „${word}“: der Name im Chat hat ${Math.round(d.title.width)} px, für ${CHAT_LETTERS} Buchstaben braucht er ${Math.round(needs)}`);
-        }
-        if (d.lines !== 1) throw new Error(`Schrift „${word}“: der Name im Chat steht auf ${d.lines} Zeilen`);
-        if (d.menu.right > host.getBoundingClientRect().right + SLACK) throw new Error(`Schrift „${word}“: das Profilbild ragt aus dem Bild`);
-      } finally { done(); }
-    }
+    talk(signal, 'Chat', name, CHAT_LETTERS, 5, () => createElement(ChatScreen, {
+      chatId, chatName: name, chatAvatar: '', isGroup: false, roomId: chatId, onBack: nothing,
+      p2pStatus: 'disconnected', p2pError: null,
+      sendP2PMessage: no, sendP2PFile: no, sendP2PEdit: no, sendP2PDelete: no, sendP2PChatClear: no,
+      registerMessageHandler: nothing, unregisterMessageHandler: nothing, registerStatusHandler: nothing, unregisterStatusHandler: nothing,
+      registerEditHandler: nothing, unregisterEditHandler: nothing, registerDeleteHandler: nothing, unregisterDeleteHandler: nothing,
+      registerClearHandler: nothing, unregisterClearHandler: nothing,
+      sendCallSignal: no, connectCallRoom: nothing, registerCallSignalHandler: nothing, unregisterCallSignalHandler: nothing, setActiveCallRooms: nothing,
+      onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing,
+    }));
   } finally { clearChatLocal(chatId); }
+}
+
+/** The house channel's header with everything it can carry: lock, „MLS" and both call buttons. */
+function channel(signal: AbortSignal): void {
+  const name = 'Allgemeines';
+  talk(signal, 'Kanal', name, CHANNEL_LETTERS, 4, () => createElement(AppHeader, {
+    conversation: true, onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing,
+    leadingContent: createElement(ChannelHeadTitle, { name, encrypted: true, mls: true }),
+    callActions: { onAudio: nothing, onVideo: nothing },
+  }));
 }
 
 async function series(signal: AbortSignal): Promise<void> {
@@ -191,6 +231,7 @@ export async function checkHeaderTitle(step: HeaderTitleStep, signal: AbortSigna
   if (step === 'series') return series(signal);
   if (step === 'largest') return largest(signal);
   if (step === 'chat') return chat(signal);
+  if (step === 'channel') return channel(signal);
   const short = draw(signal, SHORT);
   if (step === 'short') {
     if (short.lines !== 1) throw new Error(`„${SHORT}“ steht auf ${short.lines} Zeilen`);

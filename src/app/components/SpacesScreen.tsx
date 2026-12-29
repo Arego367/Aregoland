@@ -15,7 +15,7 @@ import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal"
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2, HardDrive } from "lucide-react";
+import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2, HardDrive } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
@@ -126,6 +126,7 @@ import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
+import ChannelHeadTitle from "./ChannelHeadTitle";
 import ColumnFrame, { type ColumnLevel } from "./ColumnFrame";
 import { useReplaceConfirm } from "./ColumnReplaceConfirm";
 import { isWideWindow } from "@/app/lib/column-frame";
@@ -10852,7 +10853,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               selectedSpace.members.map(m => m.deviceId),
             );
             const channelMls = getActiveEncryptionMode(selectedSpace) === 'mls';
-            const mlsLabel = t('spaces.channelMls');
             return (
               <AppHeader
                 onBack={() => {
@@ -10867,34 +10867,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Wie der Menschen-Chat: Standard-Hintergrund (kein Haus-Verlauf).
                 // Der Verlauf würde das blaue E2E-Schloss (`text-accent`) auf dem
                 // blau-violetten Gradienten fast unsichtbar machen (WCAG-Kontrast).
+                conversation
                 leadingContent={
-                  // Kanal-Name IST der Titel → eigenes <h1> (leadingContent ersetzt
-                  // den Titel-Bereich). Platz-Kette gegen Überlauf: der `truncate`-
-                  // Knoten muss der Text selbst sein, nicht der Flex-Container.
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <Hash size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
-                    <h1 className="flex flex-1 min-w-0 items-center gap-1.5 text-lg font-bold text-fg">
-                      <span className="truncate min-w-0">{chOpen.name}</span>
-                      {channelHasOtherMembers && (channelE2eReady ? (
-                        <span title={t('spaces.channelEncrypted')} className="shrink-0">
-                          <Lock size={14} className="text-accent" aria-label={t('spaces.channelEncrypted')} />
-                        </span>
-                      ) : (
-                        <span title={t('spaces.channelKeysPending')} className="shrink-0">
-                          <Unlock size={14} className="text-warning" aria-label={t('spaces.channelKeysPending')} />
-                        </span>
-                      ))}
-                      {channelMls && (
-                        <span
-                          title={mlsLabel}
-                          aria-label={mlsLabel}
-                          className="shrink-0 px-1.5 py-0.5 rounded-md bg-icon-indigo-soft text-icon-indigo text-[9px] font-bold uppercase tracking-wider ring-1 ring-icon-indigo/50"
-                        >
-                          MLS
-                        </span>
-                      )}
-                    </h1>
-                  </div>
+                  <ChannelHeadTitle
+                    name={chOpen.name}
+                    encrypted={channelHasOtherMembers ? channelE2eReady : null}
+                    mls={channelMls}
+                  />
                 }
                 /* 1097: Kein Anruf-Knopf in einem toten Haus.
                    1197: Und keiner, solange meine Anruf-Sperre läuft — WARUM
