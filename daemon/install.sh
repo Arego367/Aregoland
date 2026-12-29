@@ -410,12 +410,15 @@ ensure_node
 # The firewall's unit runs before the network, so it must not wait for the basic
 # start (DefaultDependencies=no): otherwise cloud-init in the basic start waits
 # for the network, the network for this unit, and the server hangs at its next boot.
+# After nftables.service: its default rules begin with `flush ruleset` and would
+# drop our table where the owner has switched it on (order only, it is not started).
 firewall_unit() {
   cat <<'UNIT'
 [Unit]
 Description=Aregoland-Haus-Knoten: Firewall
 DefaultDependencies=no
 Wants=network-pre.target
+After=nftables.service
 Before=network-pre.target shutdown.target
 Conflicts=shutdown.target
 
