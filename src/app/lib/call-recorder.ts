@@ -11,13 +11,19 @@
  */
 import { mendedMp4 } from '@/app/lib/mp4-length';
 
-const MIME_TYPE = typeof MediaRecorder !== 'undefined'
-  ? MediaRecorder.isTypeSupported('video/webm;codecs=vp8,opus')
-    ? 'video/webm;codecs=vp8,opus'
-    : MediaRecorder.isTypeSupported('video/webm')
-    ? 'video/webm'
-    : 'video/mp4'
-  : 'video/webm';
+/**
+ * WebM where the engine writes it, but on Apple's devices MP4: their WebKit writes
+ * both, and nothing else there plays WebM. Such a file lay in „Files" and could not
+ * be opened (7169). WebKitGTK names the same vendor and writes MP4 alone.
+ */
+function recordingType(): string {
+  if (typeof MediaRecorder === 'undefined') return 'video/webm';
+  const offered = (type: string) => MediaRecorder.isTypeSupported(type);
+  if (navigator.vendor.startsWith('Apple') && offered('video/mp4')) return 'video/mp4';
+  return ['video/webm;codecs=vp8,opus', 'video/webm'].find(offered) ?? 'video/mp4';
+}
+
+const MIME_TYPE = recordingType();
 /** Firefox writes nothing and never ends when the type names a picture codec and there is no picture. */
 const SOUND_ONLY_TYPE = MIME_TYPE.split(';')[0];
 

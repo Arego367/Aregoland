@@ -73,6 +73,8 @@ export async function recordChangingCall(Call: typeof CallManager, signal: Abort
     const file = await recorder.stop();
     recorder = null;
     if (!file) throw new Error('die Aufnahme ist leer');
+    // 7169: this page plays WebM, but no other app on an Apple device does.
+    if (navigator.vendor.startsWith('Apple') && !file.type.includes('mp4')) throw new Error(`auf diesem Gerät spielt kein anderes Programm die Aufnahme ab (${file.type})`);
     return file;
   } finally {
     clearInterval(following);
