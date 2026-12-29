@@ -6,7 +6,8 @@
 //!   device key's signature over the account key) and
 //!   `aregoland_account_device_binding` (`{pub, deviceId, sig}`: the account
 //!   key's signature over this device's id) — each valid only for the
-//!   current account key (and the binding for the current device id);
+//!   current account key and the current identity (7180: the certificate only
+//!   while the device key of now signed it);
 //! * the two payloads (`aregoland-account-key-cert:v1:` + the key's canonical
 //!   form, `aregoland-account-device-binding:v1:` + the id);
 //! * the chain checks: device id → device key (self-certifying) → account key
@@ -36,6 +37,9 @@
 //! the lineage part reads it; a raw signature is read with the browser's
 //! forgiving `atob`; a device id that is no string never self-certifies (the
 //! web threw and caught).
+
+use std::collections::HashSet;
+use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
@@ -157,10 +161,58 @@ fn is_str(v: Option<&Jv>) -> bool {
     matches!(v, Some(Jv::Str(_)))
 }
 
+/// The page's own identity as stored: its device id and its public key.
+pub(super) fn own_identity(cx: &Context) -> Option<(String, Jv)> {
+    let rec = Jv::parse(&Io::new(cx).get(&keys::AREGOLAND_IDENTITY)?)?;
+    let Some(Jv::Str(id)) = rec.get("deviceId") else { return None };
+    let id = lossy(id);
+    let jwk = rec.get("publicKeyJwk").filter(|j| j.truthy())?.clone();
+    (!id.is_empty()).then_some((id, jwk))
+}
+
+/// Signatures of this device found good in this run: the own certificates are
+/// read at every pairing payload and device list, the check costs one
+/// signature each.
+static OWN_SIGNED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+const OWN_SIGNED_MAX: usize = 32;
+
+/// `check` once per (`key`, `signature`, `data`); only a good answer is kept.
+pub(super) fn own_signed(key: &Jv, signature: &str, data: &str, check: impl FnOnce() -> bool) -> bool {
+    let id = format!("{}\u{0}{signature}\u{0}{data}", canonical(Some(key)));
+    if OWN_SIGNED.lock().is_ok_and(|c| c.as_ref().is_some_and(|s| s.contains(&id))) {
+        return true;
+    }
+    if !check() {
+        return false;
+    }
+    if let Ok(mut c) = OWN_SIGNED.lock() {
+        let set = c.get_or_insert_with(HashSet::new);
+        if set.len() >= OWN_SIGNED_MAX {
+            set.clear();
+        }
+        set.insert(id);
+    }
+    true
+}
+
 /// TS `loadStored`: `{pub, sig}` both text, else nothing.
+///
+/// 7180: and signed by the key this device has NOW. Linking gives a device
+/// that already had an account a new identity; the account key and its
+/// certificate stay, and a certificate of the old identity proves nothing for
+/// the new id: no house listed the device, and none reached it. It counts as
+/// missing, so `ensureAccountKeyCert` makes a new one. Without a readable
+/// identity there is nothing to hold it against.
 fn load_cert(io: &Io) -> Option<Jv> {
     let parsed = Jv::parse(&io.get(&keys::AREGOLAND_ACCOUNT_KEY_CERT)?)?;
-    (parsed.truthy() && is_str(parsed.get("pub")) && is_str(parsed.get("sig"))).then_some(parsed)
+    let (true, Some(Jv::Str(key)), Some(Jv::Str(sig))) = (parsed.truthy(), parsed.get("pub"), parsed.get("sig")) else { return None };
+    if let Some((_, jwk)) = own_identity(io.cx) {
+        let (data, sig) = (format!("{CERT_DOMAIN}{}", lossy(key)), lossy(sig));
+        if !own_signed(&jwk, &sig, &data, || signature_holds(&jwk, Some(&Jv::s(&sig)), &data)) {
+            return None;
+        }
+    }
+    Some(parsed)
 }
 
 /// TS `loadDeviceBinding`: `{pub, deviceId, sig}` all text, else nothing.

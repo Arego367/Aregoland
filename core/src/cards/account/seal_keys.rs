@@ -35,7 +35,7 @@
 use serde_json::{json, Value};
 
 use crate::cards::account::account_key::canonical;
-use crate::cards::account::cert::{actor_certificate_holds, current_account_key, plain_signature_holds, self_certifying, signature_holds};
+use crate::cards::account::cert::{actor_certificate_holds, current_account_key, own_identity, own_signed, plain_signature_holds, self_certifying, signature_holds};
 use crate::cards::account::lineage::{Lineage, MAX_CARRIED_SUCCESSIONS};
 use crate::cards::account::roster::Map;
 use crate::doors::keys;
@@ -270,7 +270,9 @@ fn same_canon(a: Option<&Jv>, b: Option<&Jv>) -> bool {
     canonical(a) == canonical(b)
 }
 
-/// TS `getOwnSealCert`.
+/// TS `getOwnSealCert`. 7180: only one made for the identity of now — linking
+/// gives a device that already had an account a new id, and siblings refuse a
+/// certificate that names the old one.
 fn own_cert(cx: &Context) -> Option<Jv> {
     let rec = load_seal(cx)?;
     let cert = rec.get("cert").filter(|c| c.truthy())?.clone();
@@ -284,7 +286,24 @@ fn own_cert(cx: &Context) -> Option<Jv> {
             return None;
         }
     }
-    Some(cert)
+    made_for_me(cx, &cert).then_some(cert)
+}
+
+/// Does the certificate's signature name this device's id (and, in the
+/// identity form, come from its key)? Without a readable identity: as stored.
+fn made_for_me(cx: &Context, cert: &Jv) -> bool {
+    let Some((device, identity)) = own_identity(cx) else { return true };
+    let (Some(jwk), Some(Jv::Str(sig)), Some(Jv::Num(at))) = (cert.get("jwk"), cert.get("sig"), cert.get("at")) else { return false };
+    let (sig, account) = (lossy(sig), cert.get("by").is_some());
+    let data = payload(&device, jwk, *at, account);
+    let signer = if account { cert.get("accountKeyJwk").cloned().unwrap_or(Jv::Null) } else { identity };
+    own_signed(&signer, &sig, &data, || {
+        if account {
+            plain_signature_holds(&signer, &sig, &data)
+        } else {
+            signature_holds(&signer, Some(&Jv::s(&sig)), &data)
+        }
+    })
 }
 
 /// TS `verifySealCert`.

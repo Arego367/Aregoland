@@ -6,7 +6,10 @@
 
 import { loadIdentity } from '@/app/auth/identity';
 import { ACCOUNT_DEVICES_UPDATED_EVENT, ensureSelf, forgetAccountDevice, getAccountRoster, mergeDevice, type AccountDevice } from '@/app/lib/account-devices';
-import { freshAccount } from '@/app/lib/testmode/virtual-accounts';
+import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
+import { accountKeyCertPayload, ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate } from '@/app/lib/account-key-cert';
+import { actCard, CoreCard } from '@/app/lib/core/app-core';
+import { freshAccount, signAs } from '@/app/lib/testmode/virtual-accounts';
 
 const AHEAD_MS = 2 * 60_000;
 const at = (ms: number): string => new Date(ms).toISOString();
@@ -54,6 +57,31 @@ async function answer(): Promise<void> {
   }
 }
 
-export async function checkPairedDevice(step: 'clock' | 'answer'): Promise<void> {
-  await (step === 'clock' ? clock() : answer());
+/**
+ * Linking gives a device that already had an account a new identity, and the
+ * certificate of the old one stays in the store. Laid down here as such a
+ * device finds it: it must not count, and a new one must be made.
+ */
+async function certificate(): Promise<void> {
+  const me = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  const own = await ensureAccountKeyCert();
+  if (!me?.publicKeyJwk || !accountKeyJwk || !own) throw new Error('dieses Gerät hat keine eigene Beglaubigung');
+  const save = (sig: string): void => { actCard(CoreCard.Account, { cert: { op: 'save', jwk: JSON.stringify(accountKeyJwk), sig: JSON.stringify(sig) } }); };
+  const before = await signAs(await freshAccount(), accountKeyCertPayload(accountKeyJwk));
+  try {
+    save(before);
+    if (getAccountKeyCertSig() === before) throw new Error('die Beglaubigung der früheren Kennung gilt weiter — kein Haus nähme dieses Gerät auf');
+    const made = await ensureAccountKeyCert();
+    const holds = await verifyAccountKeyCertificate({ deviceId: me.deviceId, identityPublicKeyJwk: me.publicKeyJwk, accountKeyJwk, accountKeyCert: made });
+    if (!holds) throw new Error('die neu ausgestellte Beglaubigung passt nicht zu diesem Gerät');
+    if (entryOf(me.deviceId)?.accountKeyCert !== made) throw new Error('die neue Beglaubigung steht nicht in den eigenen Angaben');
+  } finally {
+    const held = getAccountKeyCertSig();
+    if (!held || held === before) save(own);
+  }
+}
+
+export async function checkPairedDevice(step: 'clock' | 'answer' | 'certificate'): Promise<void> {
+  await { clock, answer, certificate }[step]();
 }

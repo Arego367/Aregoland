@@ -188,7 +188,7 @@ impl Query {
 // ── the store ───────────────────────────────────────────────────────────────
 
 pub(super) struct Io<'a> {
-    cx: &'a Context,
+    pub(super) cx: &'a Context,
     pub(super) now: i64,
     pub(super) wrote: bool,
 }
