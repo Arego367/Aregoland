@@ -11,15 +11,20 @@ import { probeRoot } from './probe-root';
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const WORD = 'Testlauf';
 
-export type FocusFrom = 'dialog' | 'page' | 'warning' | 'menu' | 'nested' | 'field';
+export type FocusFrom = 'dialog' | 'page' | 'warning' | 'menu' | 'nested' | 'field' | 'many';
+
+/** 7195: kept with repeats, the places to return to would double with each of these. */
+const MANY = 40;
 
 export async function checkFocusReturn(kind: FocusFrom, signal: AbortSignal): Promise<void> {
   const [{ CenteredDialog, ConfirmDialog, DialogTitle, FullScreenDialog }, { MenuSurface }] = await Promise.all([
     import('@/app/components/ui/AppDialog'), import('@/app/components/ui/menu'),
   ]);
   const { host, root, done } = probeRoot(signal, 'position:fixed;left:50%;top:60%;opacity:0.01');
+  let setWindow: (name: string) => void = () => {};
   const Probe = () => {
     const [open, setOpen] = useState('');
+    setWindow = setOpen;
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [over, setOver] = useState(false);
     const start = kind === 'menu' ? 'menu' : kind === 'page' ? 'page' : kind === 'warning' ? 'warning' : 'dialog';
@@ -70,6 +75,17 @@ export async function checkFocusReturn(kind: FocusFrom, signal: AbortSignal): Pr
   try {
     flushSync(() => root.render(h(Probe)));
     await until('die Probe wird nicht gezeichnet', () => !!probe('start') && host.isConnected);
+    if (kind === 'many') {
+      // All before the next picture: no window has given the focus back when the next one opens.
+      for (let i = 0; i < MANY; i++) {
+        flushSync(() => press('start'));
+        flushSync(() => setWindow(''));
+      }
+      await until('die Fenster gehen nicht zu', () => windows().length === before);
+      await wait(100);
+      expect('start', 'auf dem Knopf, der sie geöffnet hat');
+      return;
+    }
     if (kind === 'field') probe('field')!.focus({ preventScroll: true });
     press('start');
     await opened(1);

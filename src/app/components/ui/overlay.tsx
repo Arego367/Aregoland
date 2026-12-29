@@ -554,6 +554,16 @@ export function focusableAbove(doc: Document = document): HTMLElement[] {
  */
 type FocusTrail = HTMLElement[];
 
+/**
+ * Joins places, best first, each once. A window opened before the last one gave
+ * the focus back carries on `returning`, and closing adds its trail to it again:
+ * with repeats kept, the list doubled with every window until a picture was drawn
+ * (7195: 26 windows in one go, „Out of memory" on every Apple device).
+ */
+function joinTrail(...places: (HTMLElement | null)[]): FocusTrail {
+  return [...new Set(places)].filter((el): el is HTMLElement => !!el);
+}
+
 /** The trails of all open layers, the newest last. */
 const openTrails: FocusTrail[] = [];
 
@@ -598,7 +608,7 @@ function takeFocus(el: HTMLElement): boolean {
  */
 function restoreFocusSoon(trail: FocusTrail): void {
   const first = returning.length === 0;
-  returning = [...returning, ...trail];
+  returning = joinTrail(...returning, ...trail);
   if (!first || returning.length === 0) return;
   requestAnimationFrame(() => {
     const places = returning;
@@ -625,7 +635,7 @@ export function useReturnFocus(active: boolean): void {
     const had = document.activeElement as HTMLElement | null;
     // The body is no place, and neither is a box around the button that was pressed.
     const holder = had && had !== document.body && !(lastPressed && had !== lastPressed && had.contains(lastPressed)) ? had : null;
-    const trail = [holder, lastPressed, ...returning, ...(openTrails[openTrails.length - 1] ?? [])].filter((el): el is HTMLElement => !!el);
+    const trail = joinTrail(holder, lastPressed, ...returning, ...(openTrails[openTrails.length - 1] ?? []));
     return keepTrail(trail, () => trail);
   }, [active]);
 }
