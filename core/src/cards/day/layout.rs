@@ -262,39 +262,6 @@ pub fn birthdays_set(cx: &Context, set: &Jv) -> Jv {
     write_next(cx, next)
 }
 
-/// `Array.prototype.splice`'s start for `x` on a list of `len`.
-fn splice_start(x: f64, len: usize) -> usize {
-    let len = len as f64;
-    let rel = if x.is_nan() { 0.0 } else { x.trunc() };
-    let s = if rel == f64::NEG_INFINITY {
-        0.0
-    } else if rel < 0.0 {
-        (len + rel).max(0.0)
-    } else {
-        rel.min(len)
-    };
-    s as usize
-}
-
-/// The move of one entry: `splice(from, 1)`, then in at
-/// `Math.max(0, Math.min(order.length, to))`. `None` when nothing was taken
-/// out (`if (!moved) return l`).
-fn moved(order: &[Jv], from: Option<&Jv>, to: Option<&Jv>) -> Option<Vec<Jv>> {
-    let mut order = order.to_vec();
-    let start = splice_start(to_num(from), order.len());
-    if start >= order.len() {
-        return None;
-    }
-    let item = order.remove(start);
-    if !truthy(Some(&item)) {
-        return None;
-    }
-    let at = js::max(0.0, js::min(order.len() as f64, to_num(to)));
-    let at = splice_start(at, order.len());
-    order.insert(at, item);
-    Some(order)
-}
-
 fn list_of(v: Option<&Jv>) -> Vec<Jv> {
     match v {
         Some(Jv::Arr(a)) => a.clone(),
@@ -302,18 +269,62 @@ fn list_of(v: Option<&Jv>) -> Vec<Jv> {
     }
 }
 
-/// `moveDayCard(from, to)`.
-pub fn move_card(cx: &Context, from: Option<&Jv>, to: Option<&Jv>) -> Jv {
+/// The cards that are rows of the settings, in the stored order: „Aus
+/// Häusern" is no card any more (4698), the children's only with a linked
+/// child. Both keep their place in the stored order all the same.
+fn rows(layout: &Jv, children: bool) -> Vec<Jv> {
+    let mut order = list_of(layout.get("order"));
+    order.retain(|k| !k.is_str("fromSpaces") && (children || !k.is_str("children")));
+    order
+}
+
+/// What the settings of „Tag" show (4477ahh): `[{ key, state }]`.
+pub fn cards(cx: &Context, children: bool) -> Jv {
     let l = load(cx);
-    let next = match moved(&list_of(l.get("order")), from, to) {
-        None => l,
-        Some(order) => {
+    let states = l.get("cards");
+    let row = |k: Jv| {
+        let state = or_undef(states.and_then(|s| s.get(&key_of(Some(&k)))).cloned());
+        obj(vec![("key", k), ("state", state)])
+    };
+    Jv::Arr(rows(&l, children).into_iter().map(row).collect())
+}
+
+/// Moves a card to the place `to` among the rows shown (4477ahh): in the
+/// stored order it lands where the row stood that has this place now. A card
+/// or a place there is not changes nothing. Answers the layout.
+pub fn place_card(cx: &Context, key: Option<&Jv>, to: Option<&Jv>, children: bool) -> Jv {
+    let l = load(cx);
+    let mut order = list_of(l.get("order"));
+    let shown = rows(&l, children);
+    let to = to_num(to);
+    let goal = if to >= 0.0 && to.fract() == 0.0 { shown.get(to as usize) } else { None };
+    let at = |k: &Jv| order.iter().position(|x| x.strict_eq(k));
+    let next = match (key.and_then(at), goal.and_then(at)) {
+        (Some(from), Some(place)) => {
+            let card = order.remove(from);
+            order.insert(place, card);
             let mut out = l.spread();
             out.set("order", Jv::Arr(order));
             Jv::Obj(out)
         }
+        _ => l,
     };
     write_next(cx, next)
+}
+
+/// One change of what Alltag takes from Kochen (5.61, 4477ahh), only what
+/// changed: `use`, `suggest`, `shop`. Answers the layout.
+pub fn cooking_set(cx: &Context, set: &Jv) -> Jv {
+    let l = load(cx);
+    let mut cooking = l.get("cooking").map(Jv::spread).unwrap_or_default();
+    for k in ["use", "suggest", "shop"] {
+        if let Some(on) = as_bool(member(set, k)) {
+            cooking.set(k, Jv::Bool(on));
+        }
+    }
+    let mut out = l.spread();
+    out.set("cooking", Jv::Obj(cooking));
+    write_next(cx, Jv::Obj(out))
 }
 
 /// `cookingShopsIngredients(layout = loadDayLayout())`: the value of

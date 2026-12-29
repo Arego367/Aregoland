@@ -50,7 +50,9 @@ import {
   DAY_LAYOUT_EVENT,
   changeBirthdays,
   loadDayLayout,
-  moveDayCard,
+  changeCooking,
+  dayCardRows,
+  placeDayCard,
   setDayCardState,
   updateDayLayout,
   type BirthdayReminderUnit,
@@ -79,7 +81,8 @@ import { isCookingMealBlock } from "@/app/lib/cooking-blocks";
 import { openCooking } from "@/app/lib/cooking-nav";
 import Badge from "../Badge";
 import { alltagAtOnce, setAlltagTasksAtOnce, TASK_PLACES_EVENT } from "@/app/lib/task-places";
-import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { resolvePeerLabel } from "@/app/lib/app-helpers";
+import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { compactWeekdays } from "@/app/lib/weekday-summary";
 import { PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "../NoticeBox";
@@ -125,8 +128,9 @@ function useOwnBirthdays(): CalendarBirthday[] {
 
 /** Whether a linked child exists — only then the „Aufgaben für …" card is there at all. */
 function useHasChildren(): { has: boolean; name: string | null } {
-  const children = useMemo(() => loadLinkedChildren(), []);
-  return { has: children.length > 0, name: children.length === 1 ? children[0].displayName : null };
+  // Persons, not devices: one child with two devices stays one name.
+  const children = useMemo(() => loadLinkedChildPersons(), []);
+  return { has: children.length > 0, name: children.length === 1 ? resolvePeerLabel(children[0].childId, children[0].displayName) : null };
 }
 
 // ── Tagesansicht ───────────────────────────────────────────────────────────
@@ -158,32 +162,26 @@ function useCardName(): (key: DayCardKey) => string {
 /** The rows of the group „Tagesansicht": one row per card, straight in the group card. */
 export function DayLayoutRows() {
   const { t } = useTranslation();
-  const layout = useDayLayout();
+  useDayLayout();
   const child = useHasChildren();
   const cardName = useCardName();
   // The children's card exists only for whoever has a linked child; it keeps
   // its place in the stored order all the same.
   // 4698: „Aus Häusern" is no card any more — house tasks stand in „Aufgaben".
-  const keys = layout.order.filter((k) => k !== "fromSpaces" && (k !== "children" || child.has));
-  const allOff = keys.every((k) => layout.cards[k] === "off");
-
-  const handleReorder = (from: number, to: number) => {
-    // Indices are those of the shown rows; map them back onto the stored order.
-    const fromKey = keys[from];
-    const toKey = keys[to];
-    moveDayCard(layout.order.indexOf(fromKey), layout.order.indexOf(toKey));
-  };
+  // Both are the core's rule (`cards`, `placeCard`, 4477ahh).
+  const rows = dayCardRows(child.has);
+  const allOff = rows.every((r) => r.state === "off");
 
   return (
     <>
-      <SortableList items={keys} onReorder={handleReorder} activation={{ distance: 5 }}>
+      <SortableList items={rows.map((r) => r.key)} onReorder={(from, to) => placeDayCard(rows[from].key, to, child.has)} activation={{ distance: 5 }}>
         <div className="divide-y divide-line">
-          {keys.map((key) => (
+          {rows.map(({ key, state }) => (
             <DayCardRow
               key={key}
               cardKey={key}
               name={cardName(key)}
-              state={layout.cards[key]}
+              state={state}
             />
           ))}
         </div>
@@ -557,14 +555,13 @@ export function BirthdaysRows() {
 export function CookingRows() {
   const { t } = useTranslation();
   const { cooking } = useDayLayout();
-  const set = (patch: Partial<typeof cooking>) => updateDayLayout((l) => ({ ...l, cooking: { ...l.cooking, ...patch } }));
   return (
     <>
-      <SwitchRow label={t("daySettings.cookingUse")} checked={cooking.use} onChange={(use) => set({ use })} />
+      <SwitchRow label={t("daySettings.cookingUse")} checked={cooking.use} onChange={(use) => changeCooking({ use })} />
       {cooking.use && (
         <>
-          <SwitchRow label={t("daySettings.cookingSuggest")} checked={cooking.suggest} onChange={(suggest) => set({ suggest })} />
-          <SwitchRow label={t("daySettings.cookingShop")} checked={cooking.shop} onChange={(shop) => set({ shop })} />
+          <SwitchRow label={t("daySettings.cookingSuggest")} checked={cooking.suggest} onChange={(suggest) => changeCooking({ suggest })} />
+          <SwitchRow label={t("daySettings.cookingShop")} checked={cooking.shop} onChange={(shop) => changeCooking({ shop })} />
         </>
       )}
       <div className="px-3 py-1">

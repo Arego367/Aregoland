@@ -89,10 +89,12 @@ import { taskViewOnly } from "@/app/lib/task-invitations";
 import {
   DAY_LAYOUT_EVENT,
   loadDayLayout,
+  shownDayCards,
   type DayCardKey,
   type DayCooking,
   type DayLayout,
 } from "@/app/lib/day-layout";
+import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { COOKING_SETTINGS_EVENT, loadCookingSettings } from "@/app/lib/cooking-settings";
 import { mealName } from "@/app/lib/cooking-labels";
 import { openCooking } from "@/app/lib/cooking-nav";
@@ -636,6 +638,10 @@ export default function DayView({
   const [childrenTaskBundles, setChildrenTaskBundles] = useState<ChildRoomTasksBundle[]>(() =>
     loadChildrenAssignedRoomTasks(loadIdentity()?.deviceId ?? ""),
   );
+  // The same rows as in the settings, so „every card is off" means the same in both (4477ahh):
+  // the children's card is none without a linked child, whatever is stored for it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- read anew with every change of the stored layout and of the children
+  const shownCards = useMemo(() => shownDayCards(loadLinkedChildPersons().length > 0), [layout, childrenTaskBundles]);
 
   useEffect(() => {
     const refresh = () => {
@@ -1410,8 +1416,7 @@ export default function DayView({
                 </ListsSection>
             ),
           };
-          const shown = layout.order.filter((key) => layout.cards[key] !== "off");
-          if (shown.length === 0) {
+          if (shownCards.length === 0) {
             return (
               <NoticeBox tone="info">
                 <p>{t("day.allCardsOff")}</p>
@@ -1423,7 +1428,7 @@ export default function DayView({
               </NoticeBox>
             );
           }
-          return shown.map((key) => <Fragment key={key}>{cards[key]}</Fragment>);
+          return shownCards.map((key) => <Fragment key={key}>{cards[key]}</Fragment>);
         })()}
       </div>
 

@@ -781,6 +781,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     if (start) weekPlanAt = at
                     write(WEEK_HANDLED, true) { day.weekPlan.handled(at) }
                 },
+                onSettings = { settingsOf = VIEW_DAY },
                 acts = TaskActs(
                     day = day,
                     finished = justFinished,

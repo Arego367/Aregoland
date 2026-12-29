@@ -468,6 +468,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Layout, "normalize") => Some(layout::normalize(cx, g("raw"))),
         (Part::Layout, "birthdays") => Some(layout::birthdays(cx)),
         (Part::Layout, "atOnce") => Some(places::at_once(cx)),
+        (Part::Layout, "cards") => Some(layout::cards(cx, js::truthy(g("children")))),
         (Part::Layout, "cookingShops") => Some(layout::cooking_shops(cx, g("layout"))?),
         (Part::Days, "config") => Some(frame::days_config(cx)),
         (Part::Days, "widgetFilter") => Some(frame::widget_filter(cx)),
@@ -543,7 +544,8 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Layout, "birthdays") => Some(layout::birthdays_set(cx, g("set").unwrap_or(&Jv::Null))),
         (Part::Layout, "atOnce") => Some(places::set_at_once(cx, g("n"))),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
-        (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
+        (Part::Layout, "placeCard") => Some(layout::place_card(cx, g("key"), g("to"), js::truthy(g("children")))),
+        (Part::Layout, "cooking") => Some(layout::cooking_set(cx, g("set").unwrap_or(&Jv::Null))),
         (Part::Days, "set") => Some(frame::days_set(cx, g("set").unwrap_or(&Jv::Null))?),
         (Part::Days, "saveWidgetFilter") => {
             frame::widget_save(cx, g("value"))?;

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -57,6 +58,7 @@ import eu.aregoland.app.day.DayRewardCard
 import eu.aregoland.app.day.DayTaskCard
 import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.glyphSize
@@ -88,8 +90,7 @@ import eu.aregoland.app.ui.theme.solid
  *
  * The card „Essen" is [MealsCard] (4477zi, 5.61).
  *
- * Not yet here (the further steps of 4477hf): the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
- * comes with the gear (4477hg).
+ * Not yet here (the further steps of 4477hf): the week plan (4477re).
  */
 
 /** What „Tag" shows of [date], read together. */
@@ -124,6 +125,8 @@ internal fun DayTab(
     acts: TaskActs,
     /** „Los geht's" (true) or „Später" at „Neue Woche – kurz planen?". */
     onWeekPlan: (Boolean) -> Unit,
+    /** From „Du hast alle Karten ausgeblendet." to the settings of „Tag". */
+    onSettings: () -> Unit,
 ) {
     // Before the scroll: an empty page measured with it would pull the kept position up to the top (4477vq, back from the chat).
     if (read == null) return
@@ -135,12 +138,13 @@ internal fun DayTab(
         if (read.weekPlan) WeekPlanCard(onWeekPlan)
         read.reward?.let { RewardCard(it) }
         if (read.layout.shown.isEmpty()) {
-            Text(
-                label(R.string.day__allCardsOff),
-                modifier = Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(16.dp)).padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Aregoland.colors.text,
-            )
+            Column(
+                Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(16.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(label(R.string.day__allCardsOff), style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.text)
+                OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.day__allCardsOffOpen)) }
+            }
         }
         read.layout.shown.forEach { card ->
             key(card.key) {

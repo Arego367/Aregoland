@@ -39,17 +39,20 @@ data class DayEvents(
 
 class DayCards internal constructor(private val core: AppCore, private val day: DayView, private val names: NameFacts) {
 
-    /** `loadDayLayout`: the order without the cards that are „Aus" (card 5 `layout` `load`). */
+    /**
+     * The rows of the settings without the cards that are „Aus" (card 5
+     * `layout` `cards`), so „every card is off" means the same in both: the
+     * children's card is none without a linked child (4477ahh).
+     */
     fun layout(): DayLayout {
         val layout = core.askDay("layout", "load") as? JSONObject ?: return DayLayout(emptyList())
-        val order = layout.optJSONArray("order") ?: JSONArray()
-        val states = layout.optJSONObject("cards") ?: JSONObject()
+        val rows = core.askDay("layout", "cards", JSONObject().put("children", linkedChildren(core).isNotEmpty())) as? JSONArray ?: JSONArray()
         val cooking = layout.optJSONObject("cooking")
         val used = cooking?.member("use") == true
         return DayLayout(
-            (0 until order.length()).map { order.optString(it) }
-                .filter { states.optString(it) != "off" }
-                .map { DayLayout.Card(it, open = states.optString(it) == "open") },
+            (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .filter { it.optString("state") != "off" }
+                .map { DayLayout.Card(it.optString("key"), open = it.optString("state") == "open") },
             cooking = used,
             suggest = used && cooking?.member("suggest") == true,
         )

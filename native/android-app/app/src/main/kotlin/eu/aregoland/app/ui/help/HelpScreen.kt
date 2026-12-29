@@ -44,6 +44,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -353,7 +356,7 @@ fun HelpMenuScreen(
 
 /** A Hilfe page's frame: the 0.1.1 header and a scrolling column of at most 512 dp. */
 @Composable
-internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
+internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, scroll: ScrollState = rememberScrollState(), onSeen: (Rect) -> Unit = {}, content: @Composable () -> Unit) {
     val c = Aregoland.colors
     Scaffold(
         containerColor = c.background,
@@ -374,7 +377,7 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
         },
     ) { inner ->
         Box(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(scroll),
+            Modifier.fillMaxSize().padding(inner).onGloballyPositioned { onSeen(it.boundsInWindow()) }.verticalScroll(scroll),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(

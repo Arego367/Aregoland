@@ -118,8 +118,24 @@ export function changeBirthdays(set: BirthdaysChange): DayLayout {
   return written("birthdays", { set });
 }
 
-export function moveDayCard(from: number, to: number): DayLayout {
-  return written("moveCard", { from, to });
+/** The cards that are rows of the settings, in their order; `children` = a linked child exists (4477ahh). */
+export function dayCardRows(children: boolean): Array<{ key: DayCardKey; state: DayCardState }> {
+  return askDay("layout", "cards", { children });
+}
+
+/** The cards that stand in „Tag": those rows without the ones that are off. Empty = every card the person can see is off (4477ahh). */
+export function shownDayCards(children: boolean): DayCardKey[] {
+  return dayCardRows(children).filter((r) => r.state !== "off").map((r) => r.key);
+}
+
+/** Moves a card to the place `to` among those rows. */
+export function placeDayCard(key: DayCardKey, to: number, children: boolean): DayLayout {
+  return written("placeCard", { key, to, children });
+}
+
+/** One change of what Alltag takes from Kochen: only what changed is named. */
+export function changeCooking(set: Partial<DayLayout["cooking"]>): DayLayout {
+  return written("cooking", { set });
 }
 
 let daySyncWired = false;
