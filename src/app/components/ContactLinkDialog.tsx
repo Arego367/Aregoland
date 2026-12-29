@@ -134,7 +134,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
     const known = loadContacts().some((c) => c.deviceId === payload.deviceId);
     if (!known) {
       await learnIdentityKeyFromPresence(payload.deviceId, payload.publicKeyJwk);
-      const sent = await sendContactRequest(me, payload.deviceId, { recipientPublicKeyJwk: payload.publicKeyJwk });
+      const sent = await sendContactRequest(me, payload.deviceId, { recipientPublicKeyJwk: payload.publicKeyJwk, displayName: payload.displayName || payload.al_id });
       if (sent.reason === 'requests_disabled') {
         setRefused(requestRefusalText(payload.deviceId, payload.displayName, false));
         return;

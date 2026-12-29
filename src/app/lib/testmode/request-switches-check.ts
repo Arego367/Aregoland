@@ -14,9 +14,10 @@ import i18n from '@/i18n/i18n';
 import type { UserIdentity } from '@/app/auth/identity';
 import { loadContacts, removeContact } from '@/app/auth/contacts';
 import { createSharePayload, deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
-import { observePairingPosts, sendContactRequest } from '@/app/lib/contact-pairing';
+import { subscribeAppToast } from '@/app/lib/app-toast';
+import { isContactRequestPending, observePairingPosts, onContactTargetOnline, sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadHouseRequestPolicy, setHouseRequestPolicy } from '@/app/lib/contact-request-policy';
-import { removeContactOutbox } from '@/app/lib/contact-outbox';
+import { getContactOutboxForTarget, removeContactOutbox } from '@/app/lib/contact-outbox';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { sealCertPayload } from '@/app/lib/device-seal-key';
 import { clearTombstone } from '@/app/lib/device-sync-tombstones';
@@ -55,6 +56,8 @@ export interface RequestSwitchesRun {
   oldApp(): Promise<void>;
   /** The contact link's dialog says the refusal and connects nobody. */
   linkDialog(): Promise<void>;
+  /** 7187: refused at a resend after „sent": nothing while the app is not seen, then the sentence once. */
+  late(): Promise<void>;
   /** The own choice for one house on this device, and back to the general one. */
   ownHouse(): Promise<void>;
   end(): void;
@@ -301,6 +304,47 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       const seen = await pastBrake(tap, (x) => x === 'braked');
       if (seen === 'silent') throw new Error(`der Dialog sagt nicht „${said}"`);
       if (seen === 'saved') throw new Error('trotz Absage steht „Kontaktanfrage gesendet“ oder die Person in den Kontakten');
+    },
+    async late() {
+      forgetTarget();
+      await say('-', '1', '-');
+      const sent = await pastBrake(
+        () => sendContactRequest(me, target.id, { recipientPublicKeyJwk: target.jwk, displayName: NAME }),
+        (a) => a.braked === true,
+      );
+      const waits = () => getContactOutboxForTarget(target.id).some((i) => i.kind === 'contact-request');
+      if (!sent.ok || !waits()) throw new Error('die Anfrage ging nicht raus oder wartet nicht auf Antwort — nicht geprüft');
+      await say('-', '0', '-');
+
+      const said = i18n.t('contactRequest.refusedLink', { name: NAME });
+      const told = new Set<number>();
+      const unhear = subscribeAppToast((list) => { for (const x of list) if (x.text === said) told.add(x.id); });
+      let status = 0;
+      const answered = () => status;
+      const unobserve = observePairingPosts((a) => { if (a.kind === 'contact-request' && a.targetDeviceId === target.id) status = a.status; });
+      const seen = (state: 'hidden' | 'visible') => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      try {
+        // The app lies in the background while the resend is refused.
+        seen('hidden');
+        await pastBrake(async () => { status = 0; onContactTargetOnline(me, target.id); await until(() => answered() !== 0); return answered(); }, (s) => s === 429);
+        if (answered() !== 403) throw new Error(`die erneut gesendete Anfrage wurde nicht abgelehnt (${answered() || 'keine Antwort'})`);
+        await quiet();
+        if (told.size) throw new Error('die Absage erscheint, während niemand die App sieht');
+        if (!waits()) throw new Error('die Anfrage endet ohne Bescheid, während niemand die App sieht');
+        // Looked at again: asked once more, refused, told.
+        seen('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        // The brake may hold this one back; the timed resend then asks again.
+        if (!await until(() => told.size > 0) && !(answered() === 429 && await until(() => told.size > 0, 90_000))) throw new Error(`nach der Absage steht nirgends „${said}"`);
+        if (!await until(() => !waits(), 5_000)) throw new Error('nach der Absage wird die Anfrage weiter gesendet');
+        if (isContactRequestPending(me, target.id)) throw new Error('nach der Absage gilt die Anfrage weiter als gesendet');
+        await quiet();
+        if (told.size !== 1) throw new Error(`die Absage erscheint ${told.size}-mal`);
+      } finally {
+        unobserve();
+        unhear();
+        delete (document as { visibilityState?: unknown }).visibilityState;
+      }
     },
     async ownHouse() {
       const before = loadHouseRequestPolicy(spaceId);

@@ -64,6 +64,8 @@ import {
   type OutboxWritten,
 } from "@/app/lib/contact-outbox";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { appIsVisible } from "@/app/lib/app-notification";
+import { onceAppIsSeen, tellLateRefusal } from "@/app/lib/contact-late-refusal";
 import {
   type ResendTrack,
   planContactRequestResends,
@@ -662,6 +664,12 @@ interface ContactRequestOptions {
    * was learned live. Checked here against the target id before it seals.
    */
   recipientPublicKeyJwk?: JsonWebKey | null;
+  /**
+   * 7187: what the asked person is called where the request is made (the
+   * recommendation, the link, the member list). They are no contact yet, so a
+   * notice that comes later finds the name nowhere else. It stays with the job.
+   */
+  displayName?: string;
 }
 
 async function postContactRequest(
@@ -678,7 +686,9 @@ async function postContactRequest(
   // checked against the target id here; which one seals is the core's.
   // 6795: a request out of a house takes the key from that house's member list
   // when the caller hands none — also when the outbox sends it again.
-  const queuedSpace = getContactOutboxForTarget(targetDeviceId, from).find((i) => i.kind === "contact-request")?.spaceId ?? null;
+  const queued = getContactOutboxForTarget(targetDeviceId, from).find((i) => i.kind === "contact-request");
+  const queuedSpace = queued?.spaceId ?? null;
+  const targetDisplayName = resolveTargetName(targetDeviceId, from) ?? (opts.displayName || queued?.targetDisplayName);
   const offeredKey = opts.recipientPublicKeyJwk ?? houseMemberKey(opts.spaceId || queuedSpace, targetDeviceId);
   const handedKey = offeredKey && await isKeySelfCertifying(targetDeviceId, offeredKey) ? offeredKey : null;
   const storedKey = (from
@@ -722,7 +732,7 @@ async function postContactRequest(
     addContactOutbox({
       kind: "contact-request",
       targetDeviceId,
-      targetDisplayName: resolveTargetName(targetDeviceId, from),
+      targetDisplayName,
       ...(spaceId ? { spaceId } : {}),
       queuedAt: Date.now(),
       ...(from ? { fromIdentityId: from } : {}),
@@ -736,7 +746,7 @@ async function postContactRequest(
   const job: ContactOutboxItem = {
     kind: "contact-request",
     targetDeviceId,
-    targetDisplayName: resolveTargetName(targetDeviceId, from),
+    targetDisplayName,
     ...(spaceId ? { spaceId } : {}),
     queuedAt: Date.now(),
     ...(from ? { fromIdentityId: from } : {}),
@@ -756,7 +766,23 @@ async function postContactRequest(
     // 6660w: refused. A co-member's request arrives all the same, as the heal
     // ask — then it was sent, and the job stays until that one was handed over.
     if (coMember) r = { ok: true, status: 202, error: null, delivered: await asked };
-    else noteAskRefused(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
+    else {
+      // 7187: refused at a resend — the person read „sent" and nobody is at the
+      // tap any more. A job that ended meanwhile (answered, or told on another
+      // own device) says nothing; a released contact is told in its own place (6682).
+      const toTell = !!opts.fromOutbox && !parkedNow && (!!from || releaseAnswerHere(targetDeviceId) === null)
+        && getContactOutboxForTarget(targetDeviceId, from).some((i) => i.kind === "contact-request");
+      if (toTell && !appIsVisible()) {
+        // Nobody would read it: the job stays, and is asked again once somebody looks.
+        onceAppIsSeen(`${identity.deviceId}|${targetDeviceId}`, () => {
+          if (!laufendeContactOutbox().some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? undefined) === from)) return;
+          void sendContactRequest(identity, targetDeviceId, { fromOutbox: true, recipientPublicKeyJwk }).catch(() => { /* the resends go on */ });
+        });
+        return { ok: false, reason: "requests_disabled" };
+      }
+      noteAskRefused(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
+      if (toTell) tellLateRefusal(targetDeviceId, targetDisplayName, !!spaceId);
+    }
   }
   // 6682: asked for a person a guardian released to this child — the guardian reads what came back.
   if (!from && (r.ok || r.status === 403)) noteReleaseAnswer(targetDeviceId, r.ok ? "waiting" : "off");
@@ -779,8 +805,8 @@ async function postContactRequest(
   if (r.status !== 429) return after.ret;
   // 7008: held back, not failed — the queued job sends it by itself. Told as
   // „failed", the person read „try again" about a request that was on its way.
-  const queued = getContactOutboxForTarget(targetDeviceId, from).some((i) => i.kind === "contact-request");
-  return queued ? { ok: true, braked: true } : { ...after.ret, braked: true };
+  const stillQueued = getContactOutboxForTarget(targetDeviceId, from).some((i) => i.kind === "contact-request");
+  return stillQueued ? { ok: true, braked: true } : { ...after.ret, braked: true };
 }
 
 /**

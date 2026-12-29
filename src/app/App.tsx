@@ -2541,7 +2541,7 @@ export default function App() {
       await learnIdentityKeyFromPresence(share.recommendedDeviceId, share.recommendedPublicKeyJwk);
     }
     const hatSchluessel = !!getLearnedIdentityKey(share.recommendedDeviceId);
-    const sent = await sendContactRequest(me, share.recommendedDeviceId);
+    const sent = await sendContactRequest(me, share.recommendedDeviceId, { displayName: share.recommendedDisplayName || share.recommendedAlId || undefined });
     // 6660w: refused at the switch — said openly, and the recommendation stays
     // in the list for another time.
     if (sent.reason === "requests_disabled") {

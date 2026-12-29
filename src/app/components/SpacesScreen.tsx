@@ -13369,6 +13369,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             // (6795: read by the send itself, `houseMemberKey`).
                             const result = await sendContactRequest(identity, member.deviceId, {
                               spaceId: selectedSpace.id,
+                              displayName: member.displayName || undefined,
                             });
                             // 6660w: switched off for this house — said openly,
                             // and the button stays for another try.
