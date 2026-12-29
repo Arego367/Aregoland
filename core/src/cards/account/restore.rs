@@ -102,6 +102,8 @@ pub const GROUPS: &[Group] = &[
             "house_site",
             // 7170: the maker's booking templates of a house, whole on each own device.
             "house_booking",
+            // 7167: a house's tasks and their comments, on each own device — they come with the house.
+            "house_task",
             // 5737a/b: a Nest invite offered to me (shows on each own device, any answers
             // for all) and the owner's note of an offer made (any own device tells a real
             // answer from a made-up one) — like the Nest's placement above.

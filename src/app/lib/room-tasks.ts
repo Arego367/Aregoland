@@ -82,12 +82,10 @@ export function loadMyDeviceId(): string | null {
 // The three stores of a house's tasks; the core reads and writes them
 // (`room_tasks.rs`). Declared here, where the door documents them.
 const taskKeyOf = localKeyFamily(TASK_PREFIX, {
-  stays: "unserved",
-  why: "Raum-Aufgaben gehen an die Haupt-Geräte der Mitglieder; die eigenen Zweitgeräte stehen dort nicht (Zustell-Achse).",
+  travels: "pot", pot: "house_task",
 });
 const commentKeyOf = localKeyFamily(COMMENT_PREFIX, {
-  stays: "unserved",
-  why: "Kommentare zu Raum-Aufgaben gehen an die Haupt-Geräte der Mitglieder; die eigenen Zweitgeräte stehen dort nicht (Zustell-Achse).",
+  travels: "pot", pot: "house_task",
 });
 const TOMBSTONE_PREFIX = 'aregoland_room_task_tombstones_';
 const tombstoneKeyOf = localKeyFamily(TOMBSTONE_PREFIX, {
@@ -401,9 +399,9 @@ export function isRoomMember(spaceId: string, userId: string): boolean {
 }
 
 /**
- * Mitglieder eines Raums — Helper für Fan-Out im App-Layer. Liefert die
- * DeviceIds aller Mitglieder ohne Duplikate, inklusive Gründer falls
- * nicht in der Members-Liste.
+ * Whom a house's task packets go to: every device of every member, once each,
+ * the founder included when missing from the list (7167: until then only the
+ * device each member joined with).
  */
 export function loadRoomMemberIds(spaceId: string): string[] {
   return read<string[]>('loadRoomMemberIds', { spaceId });
@@ -425,6 +423,8 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   // 3510ef: the full task to the house's node too, which keeps it for members
   // who are away (node-room-tasks.ts); it strips the proof per recipient itself.
   void import('@/app/lib/node-room-tasks').then((m) => m.handRoomTaskToNodes(spaceId, { op: 'upsert', task })).catch(() => {});
+  // 7167: … and to my own other devices (room-task-devices.ts).
+  void import('@/app/lib/room-task-devices').then((m) => m.mirrorRoomTask(spaceId, task)).catch(() => {});
   const sends = read<Array<{ to: string[]; strip: boolean; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
   for (const send of sends) {
     // 4894: shut to them — a stub without its words, only so their device

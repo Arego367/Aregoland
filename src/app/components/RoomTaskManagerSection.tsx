@@ -44,6 +44,7 @@ import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "
 import { snoozeActions } from "./DayView";
 import { CARD_BUTTON, PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
 import { storeAndSendTaskPhotos } from "./task-photos";
+import { roomTaskCommentIds } from "@/app/lib/room-task-devices";
 import { houseTaskFields, houseTaskOwn } from "./house-task-split";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
@@ -177,11 +178,11 @@ export default function RoomTaskManagerSection({
    * nutzen wir `fanOutRoomTaskUpsert` (visibility-aware Split, 1158e).
    */
   const fanOutFlat = useCallback(
-    (kind: "remove" | "comment", msg: unknown) => {
+    (kind: "remove" | "comment", msg: unknown, commentIds?: string[]) => {
       const recipients = loadRoomMemberIds(spaceId);
       window.dispatchEvent(
         new CustomEvent(`aregoland-send-room-task-${kind}`, {
-          detail: { msg, recipientDeviceIds: recipients },
+          detail: { msg, recipientDeviceIds: recipients, commentIds },
         }),
       );
     },
@@ -399,13 +400,14 @@ export default function RoomTaskManagerSection({
       }
       // 4894: a task goes with its sub-tasks (5.34) and its photos.
       for (const id of [taskId, ...tasks.filter((t) => t.parentTaskId === taskId).map((t) => t.id)]) {
+        const commentIds = roomTaskCommentIds(spaceId, id);
         removeRoomTask(spaceId, id);
         fanOutFlat("remove", {
           _t: "room_task_remove",
           spaceId,
           taskId: id,
           removedAt: new Date().toISOString(),
-        });
+        }, commentIds);
         void deleteAttachmentsForGroup(roomTaskPhotoContainer(spaceId, id), "task").catch(() => {});
         setRoomTaskOwn(spaceId, id, {});
       }

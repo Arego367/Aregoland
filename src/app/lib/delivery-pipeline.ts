@@ -979,13 +979,13 @@ const HOUSE_RELAY_MIRROR_WHY =
 
 /** 4350b: whom a Haus room task goes to. */
 const ROOM_TASK_ANCHOR_WHY =
-  "Every device the sender's room lists for the room's members (`recipientDeviceIds`, the house roster's devices of each member) — no sibling resolved here: the roster already names each member's devices.";
+  "Every device the house roster names for the other members (`recipientDeviceIds`, the core's `member_ids`; 7167: until then only the device each member joined with) — no sibling resolved here. My own other devices are taken out (`roomTaskTargets`): they get it over the pot `house_task`.";
 /** 4350b: why a room task clears by the receipt only where the other side acknowledges it. */
 const ROOM_TASK_ACK_WHY =
   "An app version before 4350b does not acknowledge a room task (`roomTaskAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the room-task rules judged the packet (taken in, or refused for good by the room's rules).";
 /** 4350b: what of a room task reaches my own devices. */
 const ROOM_TASK_MIRROR_WHY =
-  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The room's tasks themselves are the house's (`aregoland_room_tasks_<house>`) and reach my other devices with the house (`own_house`); this row adds no second copy.";
+  "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The room's tasks and comments themselves (`aregoland_room_tasks_<house>`) reach my other devices through their own pot (`house_task`, 7167); this row adds no second copy.";
 
 /** 4350c: whom the shopping list goes to, and why one waiting copy per line is enough. */
 const SHOPPING_ANCHOR_WHY =

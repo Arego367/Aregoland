@@ -21,6 +21,7 @@ import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
   applyIncomingRoomTask, applyIncomingRoomTaskComment, applyIncomingRoomTaskRemove, isRoomMember, loadRoomTasks,
 } from "@/app/lib/room-tasks";
+import { mirrorTakenRoomTask, roomTaskCommentIds } from "@/app/lib/room-task-devices";
 import { logDiag } from "@/app/lib/diagnostics";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 /*
@@ -109,8 +110,19 @@ export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId:
   const lists = nodeRoomTaskLists(msg);
   noteHeard(ctx.spaceId, lists.tasks, lists.comments);
   let n = 0;
-  for (const r of lists.removed) if (applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt as never, space.founderId)) n++;
-  for (const t of lists.tasks) if (applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) n++;
+  // 7167: what was taken goes on to my own other devices (one of us that is there does it).
+  for (const r of lists.removed) {
+    const commentIds = roomTaskCommentIds(ctx.spaceId, r.id);
+    if (!applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt as never, space.founderId)) continue;
+    n++;
+    mirrorTakenRoomTask(ctx.spaceId, { kind: "remove", taskId: r.id, commentIds });
+  }
+  for (const t of lists.tasks) {
+    if (!applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) continue;
+    n++;
+    const { id, updatedAt } = t as { id: string; updatedAt: string };
+    mirrorTakenRoomTask(ctx.spaceId, { kind: "upsert", taskId: id, updatedAt });
+  }
   const now = Date.now();
   const held = new Set(loadRoomTasks(ctx.spaceId).map((t) => t.id));
   const before = (waitingComments.get(ctx.spaceId) ?? []).filter((w) => now - w.at < WAITING_COMMENT_MS);
@@ -119,7 +131,9 @@ export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId:
   for (const c of [...before, ...lists.comments.map((x) => ({ ...x, at: now }))]) {
     const taskId = taskIdOf(c.comment);
     if (taskId && !held.has(taskId)) { stillWaiting.push(c); continue; }
-    if (applyIncomingRoomTaskComment(ctx.spaceId, c.comment, c.authorId)) { n++; taken++; }
+    if (!applyIncomingRoomTaskComment(ctx.spaceId, c.comment, c.authorId)) continue;
+    n++; taken++;
+    mirrorTakenRoomTask(ctx.spaceId, { kind: "comment", commentId: String(c.comment.id) });
   }
   if (stillWaiting.length) waitingComments.set(ctx.spaceId, stillWaiting.slice(-WAITING_COMMENT_MAX));
   else waitingComments.delete(ctx.spaceId);

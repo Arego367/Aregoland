@@ -80,7 +80,10 @@ fn push_once(list: &mut Vec<Jv>, v: Jv) {
 
 fn photo_senders(r: &Run, space: Option<&Jv>, task: Option<&Jv>) -> S<Jv> {
     let mut out = Vec::new();
-    push_once(&mut out, dot(task, "createdBy")?.unwrap_or(Jv::Null));
+    // 7167: the creator on any of their devices.
+    for id in room_tasks::with_siblings(r, space, vec![dot(task, "createdBy")?.unwrap_or(Jv::Null)])? {
+        push_once(&mut out, id);
+    }
     for id in room_tasks::member_ids(r, space)? {
         if room_tasks::create_allowed(r, space, Some(&id), false)? {
             push_once(&mut out, id);

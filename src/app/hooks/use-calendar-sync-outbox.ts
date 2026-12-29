@@ -1,5 +1,6 @@
 import { listenEarly } from "@/app/lib/early-events";
 import { handRoomTaskToNodes } from "@/app/lib/node-room-tasks";
+import { mirrorRoomTaskComment, mirrorRoomTaskRemoval, roomTaskTargets } from "@/app/lib/room-task-devices";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
@@ -961,7 +962,7 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
@@ -975,12 +976,15 @@ export function useCalendarSyncOutbox(opts: {
       const detail = (e as CustomEvent<{
         msg: RoomTaskRemoveMessage;
         recipientDeviceIds: string[];
+        /** The comments that went with the task. */
+        commentIds?: string[];
       }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
       const side = hausSide(detail.msg.spaceId); // 3301 (H5c)
       if (!side) return;
       // 3510ef: the house's node keeps the removal for members who are away.
       void handRoomTaskToNodes(detail.msg.spaceId, { op: 'remove', taskId: detail.msg.taskId, removedAt: detail.msg.removedAt }).catch(() => {});
+      mirrorRoomTaskRemoval(detail.msg.spaceId, detail.msg.taskId, detail.commentIds); // 7167: … and my own other devices.
       const { myDeviceId, waker } = side;
       const item: PendingRoomTaskItem = {
         kind: 'room_task_remove',
@@ -994,7 +998,7 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task-revoke", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+      await deliver("room-task-revoke", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
@@ -1014,6 +1018,7 @@ export function useCalendarSyncOutbox(opts: {
       if (!side) return;
       // 3510ef: … and the comment.
       void handRoomTaskToNodes(detail.msg.spaceId, { op: 'comment', comment: detail.msg.comment }).catch(() => {});
+      mirrorRoomTaskComment(detail.msg.spaceId, detail.msg.comment); // 7167
       const { myDeviceId, waker } = side;
       const item: PendingRoomTaskItem = {
         kind: 'room_task_comment',
@@ -1028,7 +1033,7 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: detail.recipientDeviceIds.filter((id) => id !== myDeviceId) }, {
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),

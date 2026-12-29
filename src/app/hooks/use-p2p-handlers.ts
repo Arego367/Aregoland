@@ -164,6 +164,7 @@ import {
   flushRoomTaskPendingQueue,
   removeRoomTasksByAckIds,
 } from "@/app/lib/room-task-pending";
+import { mirrorTakenRoomTask, roomTaskCommentIds } from '@/app/lib/room-task-devices';
 import { FAMILY_ROUND_MALFORMED_WHY, FAMILY_ROUND_NOT_CHILD_WHY, FAMILY_ROUND_NOT_MY_CHILD_WHY } from "@/app/lib/receipt-verdict";
 import { POCKET_MONEY_CHILD_NOT_MINE_WHY, POCKET_MONEY_LINE_UNBOUND_WHY, POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NO_GUARDIANS_WHY, POCKET_MONEY_NO_IDENTITY_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_NOT_IN_ROUND_WHY } from "@/app/lib/receipt-verdict";
 import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
@@ -4287,6 +4288,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onRoomTaskUpsert((roomId, msg) => {
       // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
       if (!handleRoomTaskUpsert(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
+      mirrorTakenRoomTask(msg.spaceId, { kind: 'upsert', taskId: msg.task.id, updatedAt: msg.task.updatedAt });
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.task.id, kind: 'upsert' },
       }));
@@ -4295,7 +4297,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     manager.onRoomTaskRemove((roomId, msg) => {
       // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
+      const commentIds = roomTaskCommentIds(msg.spaceId, msg.taskId);
       if (!handleRoomTaskRemove(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
+      mirrorTakenRoomTask(msg.spaceId, { kind: 'remove', taskId: msg.taskId, commentIds });
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.taskId, kind: 'remove' },
       }));
@@ -4305,6 +4309,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onRoomTaskComment((roomId, msg) => {
       // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
       if (!handleRoomTaskComment(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
+      mirrorTakenRoomTask(msg.spaceId, { kind: 'comment', commentId: msg.comment.id });
       window.dispatchEvent(new CustomEvent('aregoland:room-tasks-changed', {
         detail: { spaceId: msg.spaceId, taskId: msg.comment.roomTaskId, kind: 'comment' },
       }));

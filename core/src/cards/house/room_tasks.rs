@@ -39,17 +39,23 @@
 //! once.
 //!
 //! WHO: may create (not a child account — the web says which — the founder,
-//! an admin), the member ids (the founder first), and to whom an upsert goes
-//! (a restricted proof only to its creator and assignees; the others get the
-//! task without it). The sending, the node's copy and the events stay on the
-//! web.
+//! an admin), the members' devices (the founder first; 7167: every device of
+//! each member, not only the one that joined), and to whom an upsert goes
+//! (a restricted proof only to the devices of its creator and assignees; the
+//! others get the task without it). The sending, the node's copy and the
+//! events stay on the web.
+//!
+//! BETWEEN MY OWN DEVICES (7167, pot `house_task`, `room-task-devices.ts`): a
+//! task or comment another own device holds is taken without asking who may
+//! change what — that device asked it already. The shape, the deletion marks,
+//! who may see a hidden task and last writer wins hold as above.
 
 use serde_json::Value;
 
 use super::js;
 use super::roles::{Run, Stop, S};
 use super::sync::ask::{arg_text, iso_of};
-use super::sync::members::{dot, elements, has_device, role_list, same, truthy};
+use super::sync::members::{device_ids, dot, elements, has_device, role_list, same, truthy};
 use crate::cards::cooking::jsx::{self, Lit};
 use crate::cards::people::js::{self as pjs, type_err};
 use crate::doors::{families, keys, LocalKey};
@@ -57,18 +63,20 @@ use crate::js::JsObject;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 20] = [
+pub const OPS: [&str; 23] = [
     "loadRoomTasks", "getRoomTask", "roomTaskOccurrenceId", "isRoomTaskTombstoned", "loadRoomTaskComments", "roomTaskReminderItems",
     "roomEventReminderItems",
     "createAllowed", "loadRoomMemberIds", "roomTaskFanOut",
     "saveRoomTasks", "saveRoomTaskComments", "addRoomTask", "completeRoomTaskOccurrence", "updateRoomTask",
     "removeRoomTask", "applyIncomingRoomTask", "applyIncomingRoomTaskRemove", "addRoomTaskComment", "applyIncomingRoomTaskComment",
+    "takeOwnRoomTask", "takeOwnRoomTaskComment", "dropRoomTaskCopy",
 ];
 /// The writers: every round is an action; the store is written only in the
 /// round in which nothing is missing any more.
-pub const WRITERS: [&str; 10] = [
+pub const WRITERS: [&str; 13] = [
     "saveRoomTasks", "saveRoomTaskComments", "addRoomTask", "completeRoomTaskOccurrence", "updateRoomTask",
     "removeRoomTask", "applyIncomingRoomTask", "applyIncomingRoomTaskRemove", "addRoomTaskComment", "applyIncomingRoomTaskComment",
+    "takeOwnRoomTask", "takeOwnRoomTaskComment", "dropRoomTaskCopy",
 ];
 
 /// Clock tolerance for a peer's time before it is clamped.
@@ -908,6 +916,32 @@ pub(super) fn apply(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, sender
     merge(r, space_id, next)
 }
 
+/// 7167: a task as another own device holds it. A house that is not here yet
+/// comes in the same answer — its task does not wait for it.
+fn take_own(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, me: Option<&Jv>) -> S<bool> {
+    let Some(incoming) = sanitize(r, raw, space_id)? else { return Ok(false) };
+    if tombstoned(r, space_id, incoming.get("id")) {
+        return Ok(false);
+    }
+    if let Some(space) = space(r, space_id)? {
+        if !sees(&space, me, &incoming)? {
+            return Ok(false);
+        }
+    }
+    merge(r, space_id, incoming)
+}
+
+/// 7167: a task was shut to me on another own device (`at` = the task's stamp
+/// then): the copy here goes too, unless it is newer.
+fn drop_own(r: &Run, space_id: Option<&Jv>, id: Option<&Jv>, at: Option<&Jv>) -> S<bool> {
+    let all = list(r, &tasks_key(space_id));
+    let Some(idx) = find_at(&all, "id", id)? else { return Ok(false) };
+    if jsx::gt(dot(Some(&all[idx]), "updatedAt")?.as_ref(), at) {
+        return Ok(false);
+    }
+    drop_copy(r, space_id, id)
+}
+
 /// `applyIncomingRoomTaskRemove(spaceId, taskId, removedAt, senderId)`.
 pub(super) fn apply_remove(r: &mut Run, space_id: Option<&Jv>, id: Option<&Jv>, removed_at: Option<&Jv>, sender: Option<&Jv>) -> S<bool> {
     let Some(space) = space(r, space_id)? else { return Ok(false) };
@@ -935,6 +969,19 @@ pub(super) fn apply_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>
     if !truthy(sender) {
         return Ok(false);
     }
+    let author = match raw {
+        Some(c @ Jv::Obj(_)) => c.get("authorId"),
+        _ => return Ok(false),
+    };
+    if !standing(&space, sender)?.owns(author)? {
+        return Ok(false);
+    }
+    take_comment(r, space_id, raw, true)
+}
+
+/// A comment whose sender may bring it. `needs_task`: only on a task that is
+/// here (7167: between own devices a comment may come before its task).
+fn take_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>, needs_task: bool) -> S<bool> {
     let Some(c @ Jv::Obj(_)) = raw else { return Ok(false) };
     let f = |k: &str| c.get(k);
     if !is_id(f("id")) || !is_id(f("roomTaskId")) || !is_id(f("authorId")) {
@@ -944,13 +991,10 @@ pub(super) fn apply_comment(r: &mut Run, space_id: Option<&Jv>, raw: Option<&Jv>
         return Ok(false);
     }
     let Some(created) = clamp(r, f("createdAt")) else { return Ok(false) };
-    if !standing(&space, sender)?.owns(f("authorId"))? {
-        return Ok(false);
-    }
     if tombstoned(r, space_id, f("roomTaskId")) {
         return Ok(false);
     }
-    if find_at(&list(r, &tasks_key(space_id)), "id", f("roomTaskId"))?.is_none() {
+    if needs_task && find_at(&list(r, &tasks_key(space_id)), "id", f("roomTaskId"))?.is_none() {
         return Ok(false);
     }
     let mut all = list(r, &comments_key(space_id));
@@ -993,7 +1037,9 @@ pub(super) fn create_allowed(r: &Run, space_id: Option<&Jv>, user: Option<&Jv>, 
     Ok(false)
 }
 
-/// `loadRoomMemberIds(spaceId)`: the founder, then every member's device, once each.
+/// `loadRoomMemberIds(spaceId)`: the founder, then every device of every
+/// member, once each (7167: until then only the device a member joined with,
+/// so a house task never reached anybody's second device).
 pub(super) fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
     let Some(space) = space(r, space_id)? else { return Ok(Vec::new()) };
     let mut ids: Vec<Jv> = Vec::new();
@@ -1011,12 +1057,29 @@ pub(super) fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
         Some(v) => js::iterate(&v)?,
     };
     for m in &members {
-        let d = dot(Some(m), "deviceId")?;
-        if truthy(d.as_ref()) {
-            add(d.unwrap());
+        for d in device_ids(m)?.into_iter().flatten() {
+            if truthy(Some(&d)) {
+                add(d);
+            }
         }
     }
     Ok(ids)
+}
+
+/// The ids and every further device of the members they name.
+pub(super) fn with_siblings(r: &Run, space_id: Option<&Jv>, ids: Vec<Jv>) -> S<Vec<Jv>> {
+    let Some(space) = space(r, space_id)? else { return Ok(ids) };
+    let mut out = ids.clone();
+    for m in &members_of(&space)? {
+        let mut named = false;
+        for id in &ids {
+            named = named || has_device(m, Some(id))?;
+        }
+        if named {
+            out.extend(device_ids(m)?.into_iter().flatten());
+        }
+    }
+    Ok(out)
 }
 
 /// `fanOutRoomTaskUpsert`'s targets: `[{to, strip}]` in the order the web sends.
@@ -1041,6 +1104,7 @@ pub(super) fn fan_out(r: &Run, space_id: Option<&Jv>, task: Option<&Jv>) -> S<Jv
     let mut allowed = vec![dot(task, "createdBy")?.unwrap_or(Jv::Null)];
     let assigned = dot(task, "assignedTo")?.ok_or_else(|| Stop::Err(type_err()))?;
     allowed.extend(js::iterate(&assigned)?);
+    let allowed = with_siblings(r, space_id, allowed)?;
     let has = |id: &Jv| allowed.iter().any(|a| same(Some(a), Some(id)));
     let (yes, no): (Vec<Jv>, Vec<Jv>) = all.into_iter().partition(|id| has(id));
     let mut out = Vec::new();
@@ -1232,6 +1296,18 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "applyIncomingRoomTask" => {
             let (raw, sender, me) = (a("raw")?, a("senderId")?, a("me")?);
             Ok(b(apply(r, sp, raw.as_ref(), sender.as_ref(), me.as_ref())?))
+        }
+        "takeOwnRoomTask" => {
+            let (raw, me) = (a("raw")?, a("me")?);
+            Ok(b(take_own(r, sp, raw.as_ref(), me.as_ref())?))
+        }
+        "takeOwnRoomTaskComment" => {
+            let raw = a("raw")?;
+            Ok(b(take_comment(r, sp, raw.as_ref(), false)?))
+        }
+        "dropRoomTaskCopy" => {
+            let (id, at) = (a("taskId")?, a("updatedAt")?);
+            Ok(b(drop_own(r, sp, id.as_ref(), at.as_ref())?))
         }
         "applyIncomingRoomTaskRemove" => {
             let (id, at, sender) = (a("taskId")?, a("removedAt")?, a("senderId")?);

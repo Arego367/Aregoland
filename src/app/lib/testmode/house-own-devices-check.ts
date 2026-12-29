@@ -6,25 +6,37 @@
  * `access` asks who may enter a closed room and what the org chart and the
  * house sync show of it. `tasks` puts a task for the member into a made-up
  * house and looks for it among this device's own house tasks (Alltag).
+ * `sent`: a house task goes to every device of every other member, a hidden one
+ * whole only to every device of its people, and never as a member's packet to
+ * my own devices. `linked`: what this device holds of the house's tasks and
+ * comments, taken by a device that has none of it, stands there complete; once
+ * deleted it stays away.
  * No server knows the house; nothing is sent.
  */
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import MyRoomsTab from '@/app/components/spaces/MyRoomsTab';
+import { houseRolesAct, houseText } from '@/app/lib/core/house-core';
 import { buildOrgTree } from '@/app/lib/org-tree';
 import { canAccessRoom } from '@/app/lib/room-membership';
-import { addRoomTask, removeRoomTask } from '@/app/lib/room-tasks';
+import { dropHouseTaskItem, ownHouseTaskItems, roomTaskTargets, takeHouseTaskItem } from '@/app/lib/room-task-devices';
+import {
+  addRoomTask, addRoomTaskComment, getRoomTask, loadRoomMemberIds, loadRoomTaskComments, loadRoomTasks, removeRoomTask, roomTaskFullRecipients,
+  saveRoomTasks,
+} from '@/app/lib/room-tasks';
 import { loadMyAssignedRoomTasks } from '@/app/lib/room-tasks-aggregator';
 import { filterRoomsForRecipient, type Room, type Space } from '@/app/lib/spaces-domain';
-import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
+import { dropMadeUpHouse, layMadeUpHouse, NOBODY } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
 const HOUSE = 'testlauf-eigene-geraete';
 const MEMBER = 'testlauf-mitglied';
 const THIRD = 'testlauf-drittgeraet';
 const OTHER = 'testlauf-andere';
+const OTHER_2 = 'testlauf-andere-zwei';
+const THIRD_PERSON = 'testlauf-dritte';
 
-export type OwnDevicesStep = 'rooms' | 'access' | 'tasks';
+export type OwnDevicesStep = 'rooms' | 'access' | 'tasks' | 'sent' | 'linked';
 
 function house(me: string): Space {
   const at = new Date(0).toISOString();
@@ -55,7 +67,8 @@ function same(what: string, got: string[], want: string[]): void {
 export function checkOwnDevices(step: OwnDevicesStep, me: string, signal: AbortSignal): void {
   if (step === 'rooms') return rooms(me, signal);
   if (step === 'access') return access(me);
-  return tasks(me);
+  if (step === 'tasks') return tasks(me);
+  return delivery(step, me);
 }
 
 function rooms(me: string, signal: AbortSignal): void {
@@ -102,4 +115,50 @@ function tasks(me: string): void {
     for (const id of laid) removeRoomTask(HOUSE, id);
     dropMadeUpHouse(HOUSE);
   }
+}
+
+function delivery(step: 'sent' | 'linked', me: string): void {
+  dropMadeUpHouse(HOUSE);
+  layMadeUpHouse({ id: HOUSE, me, owner: MEMBER, role: 'member', others: [{ deviceId: OTHER, devices: [OTHER_2] }, THIRD_PERSON] });
+  const laid: string[] = [];
+  const lay = (title: string, more: { visibleToAll?: boolean } = {}) => {
+    const task = addRoomTask(HOUSE, { title, assignedTo: [OTHER], proofRequired: false, proofVisibility: 'requester_and_assignee', tags: [], createdBy: MEMBER, ...more });
+    laid.push(task.id);
+    return task;
+  };
+  try {
+    if (step === 'sent') sent(me, lay); else linked(lay);
+  } finally {
+    for (const id of laid) removeRoomTask(HOUSE, id);
+    dropMadeUpHouse(HOUSE);
+  }
+}
+
+type Lay = (title: string, more?: { visibleToAll?: boolean }) => ReturnType<typeof addRoomTask>;
+
+function sent(me: string, lay: Lay): void {
+  const to = (ids: string[]) => roomTaskTargets(HOUSE, ids, me).filter((id) => id !== NOBODY);
+  same('eine Haus-Aufgabe geht an', to(roomTaskFullRecipients(HOUSE, lay('Testlauf für alle'))), [OTHER, OTHER_2, THIRD_PERSON]);
+  same('Kommentar und Löschung gehen an', to(loadRoomMemberIds(HOUSE)), [OTHER, OTHER_2, THIRD_PERSON]);
+  same('eine nicht für alle sichtbare Aufgabe geht ganz an', to(roomTaskFullRecipients(HOUSE, lay('Testlauf nur für eine', { visibleToAll: false }))), [OTHER, OTHER_2]);
+}
+
+function linked(lay: Lay): void {
+  const task = lay('Testlauf von früher');
+  addRoomTaskComment(HOUSE, { roomTaskId: task.id, authorId: OTHER, text: 'Testlauf Kommentar' });
+  const offered = ownHouseTaskItems().filter((i) => i.spaceId === HOUSE);
+  same('angeboten werden', offered.map((i) => i.id.slice(0, 1)), ['t', 'c']);
+  // The device that was linked later: it has the house and none of its tasks.
+  saveRoomTasks(HOUSE, []);
+  houseRolesAct('saveRoomTaskComments', { spaceId: houseText(HOUSE), comments: houseText([]) });
+  for (const i of [...offered].reverse()) takeHouseTaskItem(i);
+  same('auf dem neuen Gerät stehen Aufgaben', loadRoomTasks(HOUSE).map((t) => t.title), [task.title]);
+  same('auf dem neuen Gerät stehen Kommentare', loadRoomTaskComments(HOUSE).map((c) => c.text), ['Testlauf Kommentar']);
+  if (offered.some((i) => takeHouseTaskItem(i) && !i.comment)) throw new Error('derselbe Stand gilt noch einmal als neu');
+  takeHouseTaskItem({ ...offered[0], updatedAt: task.updatedAt, task: undefined, gone: task.id });
+  if (getRoomTask(HOUSE, task.id)) throw new Error('eine mir entzogene Aufgabe bleibt auf dem anderen Gerät');
+  if (!takeHouseTaskItem(offered[0])) throw new Error('eine wieder sichtbare Aufgabe kommt nicht zurück');
+  dropHouseTaskItem(offered[0].id, Date.now());
+  for (const i of offered) takeHouseTaskItem(i);
+  same('nach dem Löschen stehen da', [...loadRoomTasks(HOUSE), ...loadRoomTaskComments(HOUSE)].map((x) => x.id), []);
 }
