@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { testCallsSilent } from '@/app/lib/test-app';
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
+import { keepSoundGoing } from '@/app/lib/linux-line';
 import CallVideo from '@/app/components/CallVideo';
 
 /**
@@ -13,6 +15,8 @@ import CallVideo from '@/app/components/CallVideo';
  *
  * A <video>, one pixel and never `display:none`: the Android system WebView
  * does not play a remote stream on a hidden <audio> (504g).
+ *
+ * 6797: in the Linux app a player now and then never starts; it is watched.
  */
 export default function CallSound({ stream }: { stream: MediaStream | null | undefined }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -29,6 +33,9 @@ export default function CallSound({ stream }: { stream: MediaStream | null | und
     // play() by hand: the WebView does not start an element filled later on its own.
     if (tracks.length) void el.play().catch(() => {});
   }, [stream, ids]);
+  useEffect(() => {
+    if (ref.current && isLinuxWebKit(navigator.userAgent)) return keepSoundGoing(ref.current);
+  }, []);
   return (
     <CallVideo
       ref={ref}

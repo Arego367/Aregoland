@@ -5,6 +5,7 @@
  * `call-manager.ts` (1:1).
  */
 
+import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { addSessionLine, dropSessionLine, hasSessionLine, PLAIN_FRAMES_LINE } from '@/app/lib/frame-e2ee';
 
 /**
@@ -171,6 +172,42 @@ export function linuxVoice(pc: RTCPeerConnection): RTCRtpTransceiver | null {
   Object.defineProperty(track, 'muted', { configurable: true, get: () => false });
   track.dispatchEvent(new Event('unmute'));
   return voice;
+}
+
+const SOUND_LOOK_MS = 1_000;
+/** So many looks without the sound moving on, and it is bound anew; twice as many each further time in a row. */
+const SOUND_STILL_LOOKS = 3;
+const SOUND_STILL_LOOKS_MAX = 48;
+
+/**
+ * 6797: keeps a sound element going, in the Linux app only. Now and then a
+ * WebKitGTK player that gets a new line's live track never starts: `waiting`,
+ * then `stalled`, no error, its time stands still, and the voice stays away
+ * until the next line (measured on 2.52.6 with the app's own engine: 6 of 294
+ * new lines, and once for two minutes in a real call). The same track in a new
+ * stream gets a new player, and that one starts: with the watch 7 of 350 lines
+ * hung, all 7 ran after about 6 s. Returns what ends the watch.
+ */
+export function keepSoundGoing(el: HTMLMediaElement): () => void {
+  let at = el.currentTime, still = 0, bound = SOUND_STILL_LOOKS;
+  const timer = setInterval(() => {
+    const now = el.currentTime;
+    const moves = now > at;
+    at = now; // back at 0 with a new stream: not a sound yet
+    const tracks = (el.srcObject as MediaStream | null)?.getTracks().filter((t) => t.readyState === 'live') ?? [];
+    if (moves || !tracks.length) {
+      still = 0;
+      if (moves) bound = SOUND_STILL_LOOKS;
+      return;
+    }
+    if (++still < bound) return;
+    logCallDiag('Ton der Gegenseite steht, neu gebunden', `nach ${still} s, paused=${el.paused} ended=${el.ended} readyState=${el.readyState}`);
+    still = 0;
+    bound = Math.min(bound * 2, SOUND_STILL_LOOKS_MAX);
+    el.srcObject = new MediaStream(tracks);
+    void el.play().catch(() => {});
+  }, SOUND_LOOK_MS);
+  return () => clearInterval(timer);
 }
 
 // ── What the two ends of a 1:1 call tell each other (6797) ──────────────────

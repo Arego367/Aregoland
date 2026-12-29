@@ -6,6 +6,7 @@ import type { CameraProblem } from '@/app/lib/camera-problem';
 import { checkCameraProblem, checkCameraSwitch } from '@/app/lib/testmode/camera-problem-check';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { drawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { newNonce } from '@/app/lib/testmode/peer';
@@ -24,7 +25,7 @@ import { pictureDrawn, HOUSE_CALL_WAIT_MS } from '@/app/lib/testmode/scenario-sh
  * Three calls of this page over a stand-in for the server's line
  * (house-call-wire.ts); lines, renegotiation and frame encryption are the
  * real ones. The pictures are drawn, so it runs without a camera. Steps: A and
- * B in a voice call, B hears A · A's camera on: B decodes it and hears on ·
+ * B in a voice call, B hears A (in the Linux app also after its sound stood still, 6797) · A's camera on: B decodes it and hears on ·
  * off: B still hears, also with its element bound anew (the view opened
  * again) · on again · the server's line drops, the call goes on (7007) ·
  * A shares its screen: B decodes it · C joins while the
@@ -125,6 +126,11 @@ export default scenarioOf({
           throw new Error(`die Leitung zwischen A und B stand nicht (A ${a.peerLineState(idB)}, B ${b.peerLineState(idA)} ${errors.join(', ')})`);
         }
         await hears('im Sprachanruf');
+        // 6797: a player that stands still gets going again by itself, in the Linux app only.
+        if (isLinuxWebKit(navigator.userAgent)) {
+          host.querySelector<HTMLVideoElement>('[data-call-sound]')?.pause();
+          await hears('nach stehen gebliebenem Ton');
+        }
         await sealed(b, idB, 'im Sprachanruf');
       });
       await ctx.step('camera-on', async () => {
