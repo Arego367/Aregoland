@@ -20,7 +20,12 @@ export interface PersonRow {
 }
 
 /** From this many people on, the opened list carries „Name suchen" (Q771). */
-const PEOPLE_SEARCH_FROM = 9;
+export const PEOPLE_SEARCH_FROM = 9;
+
+/** Does the shown name match what was typed into „Name suchen"? Nothing typed matches everybody. */
+export function nameMatches(name: string, query: string): boolean {
+  return name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
+}
 
 /**
  * One row that opens: closed it says who gets the task („Alle aus …", „Nur
@@ -54,8 +59,7 @@ export default function PeoplePart({ rows, picked, onChange, placeName, readOnly
       ? t("day.peopleOnlyYou")
       : [...names.slice(0, 3), ...more(3)].join(", ");
   const line = `${[...names.slice(0, 4), ...more(4)].join(", ")} · ${t("calendar.form.countOf", { count: chosen.length, total: rows.length })}`;
-  const needle = query.trim().toLocaleLowerCase();
-  const shown = needle ? rows.filter((r) => r.label.toLocaleLowerCase().includes(needle)) : rows;
+  const shown = rows.filter((r) => nameMatches(r.label, query));
   const headId = useId();
   return (
     <div className="rounded-xl bg-surface border border-line overflow-hidden">

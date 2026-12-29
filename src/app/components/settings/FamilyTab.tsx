@@ -154,6 +154,9 @@ import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
 import MultiSelect from "../MultiSelect";
+import { PEOPLE_SEARCH_FROM, nameMatches } from "../PeoplePart";
+import { CONTACT_CATEGORIES_EVENT, loadContactCategories } from "@/app/lib/contact-categories";
+import { loadOwnTabs, type MenschenTab } from "@/app/lib/menschen-tabs";
 import { proofHeaders } from "@/app/lib/proof-headers";
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
 
@@ -405,15 +408,91 @@ function NewestEntries<T>({ entries, t, children }: { entries: readonly T[]; t: 
 }
 
 /**
- * 6660: rows in the order they had when the list appeared (lowest `rank` first,
- * else as given). A tap changes a row's rank, and it must not jump away under
- * the finger; a row that comes later goes to the end. A card's body mounts anew
- * at each opening, which sorts again.
+ * 6660: the people under „Kontakte freigeben", with „Name suchen", the own
+ * lists from Menschen and one button that releases a whole list.
+ *
+ * The rows keep the order they had when the list appeared (lowest `rank` first,
+ * else as given): a tap changes a row's rank, and it must not jump away under
+ * the finger; a row that comes later goes to the end. Search and list only hide
+ * rows. A card's body mounts anew at each opening, which sorts again and shows
+ * everybody again.
  */
-function OrderedAtOpening<T extends { deviceId: string }>({ rows, rank, children }: { rows: readonly T[]; rank: (row: T) => number; children: (row: T) => ReactNode }) {
+function ReleaseList<T extends { deviceId: string; name: string }>({ rows, rank, isReleased, locked, running, onReleaseAll, t, children }: {
+  rows: readonly T[];
+  rank: (row: T) => number;
+  isReleased: (row: T) => boolean;
+  /** No release possible right now. */
+  locked: boolean;
+  /** A whole list is being released. */
+  running: boolean;
+  onReleaseAll: (rows: T[]) => Promise<void>;
+  t: TranslateFn;
+  children: (row: T) => ReactNode;
+}) {
   const [place] = useState(() => new Map(rows.map(r => [r.deviceId, rank(r)] as const).sort((a, b) => a[1] - b[1]).map(([id], i) => [id, i] as const)));
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [ownTabs] = useState(loadOwnTabs);
+  const [sorted, setSorted] = useState(loadContactCategories);
+  const pillsRef = useRef<HTMLDivElement>(null);
+  const allRef = useRef<HTMLButtonElement>(null);
+  // A locked button loses the focus, and it goes with the last release: when the run is
+  // over the focus goes back to it, or to the list it was about.
+  const ran = useRef(false);
+  useEffect(() => {
+    if (running) { ran.current = true; return; }
+    if (!ran.current) return;
+    ran.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    (allRef.current ?? pillsRef.current?.querySelector<HTMLElement>('[aria-checked="true"]'))?.focus({ preventScroll: true });
+  }, [running]);
+  useEffect(() => {
+    const read = () => setSorted(loadContactCategories());
+    window.addEventListener(CONTACT_CATEGORIES_EVENT, read);
+    return () => window.removeEventListener(CONTACT_CATEGORIES_EVENT, read);
+  }, []);
+
   const at = (r: T) => place.get(r.deviceId) ?? place.size;
-  return <>{[...rows].sort((a, b) => at(a) - at(b)).map(children)}</>;
+  const isIn = (r: T, list: string) => (sorted[r.deviceId] ?? []).includes(list);
+  const lists = ownTabs.filter(tab => rows.some(r => isIn(r, tab.id)));
+  // A list whose last person was taken out meanwhile has no pill: everybody shows.
+  const list = lists.find(tab => tab.id === chosen);
+  const listName = (tab: MenschenTab) => tab.label.trim() || t('menschen.tabs.unnamed');
+  const searchable = rows.length >= PEOPLE_SEARCH_FROM;
+  const needle = searchable ? query.trim() : '';
+  const shown = [...rows].sort((a, b) => at(a) - at(b)).filter(r => (!list || isIn(r, list.id)) && nameMatches(r.name, needle));
+  // Never with a search typed: it would release somebody who is not on the screen.
+  const open = list && !needle ? shown.filter(r => !isReleased(r)) : [];
+
+  return (
+    <>
+      {searchable && (
+        <TextField form="search" ariaLabel={t('day.peopleSearch')} placeholder={t('day.peopleSearch')} value={query} onChange={setQuery} disabled={running} />
+      )}
+      {lists.length > 0 && (
+        <div ref={pillsRef}>
+          <ChoicePills<string>
+            options={[{ value: '', label: t('spaces.filterAll') }, ...lists.map(tab => ({ value: tab.id, label: listName(tab) }))]}
+            value={list?.id ?? ''}
+            onChange={setChosen}
+            ariaLabel={t('settings.menschenPage.tabsRow')}
+            className="flex-wrap"
+            disabled={running}
+          />
+        </div>
+      )}
+      {list && open.length > 0 && (
+        <Button ref={allRef} variant="secondary" block onClick={() => void onReleaseAll(open)} disabled={locked}>
+          {t('settings.childReleaseAll', { list: listName(list) })}
+        </Button>
+      )}
+      {shown.length === 0 ? (
+        <p className="text-sm text-fg-muted">{t('day.peopleSearchNone', { query: needle })}</p>
+      ) : (
+        <SettingsCard padding="none" className="divide-y divide-line">{shown.map(children)}</SettingsCard>
+      )}
+    </>
+  );
 }
 
 export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
@@ -464,6 +543,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Neu-Lesen der schon-freigegeben-Liste nach einer Freigabe.
   const [releaseBusyId, setReleaseBusyId] = useState<string | null>(null);
   const [releaseDone, setReleaseDone] = useState<string | null>(null);
+  // 6660: a whole list is being released, one person after the other; every control of
+  // the card stays locked until it ends. The number tells a run that its child's page was left.
+  const [releaseRunning, setReleaseRunning] = useState(false);
+  const releaseRun = useRef(0);
   // 7099: what went wrong stands in the row of the contact it is about, until that row is
   // tried again. `took` = the child's devices that have it (2943 D14: some is no success);
   // `minutes` = the server brakes, the next release goes through then; `retrying` = the
@@ -1180,13 +1263,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener('aregoland-family-refresh', onRefresh);
   }, []);
 
-  // Load child profile when selected
+  // 464: Freigabe-Status nicht über einen Kind-Wechsel hinweg stehen lassen.
+  // 6660: only the change of the child — a mere refresh of the list of children
+  // took the row's message away in the middle of a run.
   useEffect(() => {
-    if (!selectedChild) return;
-    // 464: Freigabe-Status nicht über einen Kind-Wechsel hinweg stehen lassen.
     setReleaseDone(null);
     setReleaseErrors({});
     setReleaseBusyId(null);
+    setReleaseRunning(false);
+    return () => { releaseRun.current++; };
+  }, [selectedChild]);
+
+  // Load child profile when selected
+  useEffect(() => {
+    if (!selectedChild) return;
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
     // 1347a: über alle Geräte-Kennungen dieses Kindes lesen. Rückt beim Server
@@ -1558,15 +1648,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Kind bekommt den Kontakt sofort (kein Annehmen) + einen Bescheid-Toast.
     // 6682: `again` = „Erneut senden" after a refusal: the child's device asks
     // the person anew; nothing was newly released, so nothing says so.
-    const handleReleaseContact = async (c: Pick<StoredContact, 'deviceId' | 'publicKeyJwk'>, again?: { name: string }) => {
+    const handleReleaseContact = async (c: Pick<StoredContact, 'deviceId' | 'publicKeyJwk'>, again?: { name: string }): Promise<'done' | 'braked' | 'failed'> => {
       // 7099: a retry after a partial release goes only to the devices still without it —
       // sent to all, the first slot the brake frees would go to the one that has it.
       const before = again ? releaseErrors[c.deviceId]?.took ?? [] : [];
       const took = groupDevices.map(d => d.child_id).filter(id => before.includes(id));
       const partial = took.length > 0;
       let minutes: number | null = null;
+      let braked = false;
       const failed = () => setReleaseErrors(all => ({ ...all, [c.deviceId]: { took, total: groupDevices.length, minutes } }));
-      if (!identity || !c.publicKeyJwk) { failed(); return; }
+      if (!identity || !c.publicKeyJwk) { failed(); return 'failed'; }
       if (partial) setReleaseErrors(all => ({ ...all, [c.deviceId]: { took: before, total: groupDevices.length, minutes: null, retrying: true } }));
       else clearReleaseError(c.deviceId);
       setReleaseDone(null);
@@ -1591,20 +1682,42 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             });
             took.push(d.child_id);
           } catch (err) {
-            if (err instanceof ApprovalRateLimited) minutes = err.minutes;
+            // The brake counts per guardian: the child's next device would meet it too.
+            if (err instanceof ApprovalRateLimited) { braked = true; minutes = err.minutes; break; }
           }
         }
         if (took.length > 0) setGrantsVersion(v => v + 1);
         // 2943 D14: some devices refused — say so instead of „released".
-        if (took.length === 0 || took.length < groupDevices.length) { failed(); return; }
+        if (took.length === 0 || took.length < groupDevices.length) { failed(); return braked ? 'braked' : 'failed'; }
         clearReleaseError(c.deviceId);
         if (!again || partial) setReleaseDone(contactName(c as StoredContact));
+        return 'done';
       } catch {
         failed();
+        return 'failed';
       } finally {
         setReleaseBusyId(null);
       }
     };
+
+    // 6660: everybody of a list who is not released yet, one after the other. The
+    // server's brake protects the child: it ends the run at the person who met it, the
+    // rest stays unreleased. Any other failure stands in its row and the run goes on.
+    // Leaving the child's page ends it after the person under way.
+    const releaseAll = async (rows: typeof releaseRows) => {
+      const run = ++releaseRun.current;
+      setReleaseRunning(true);
+      try {
+        for (const { deviceId, contact } of rows) {
+          // Released meanwhile, by another guardian of the child.
+          if (!contact || loadCallGrants().some(g => kindGeraete.has(g.childId) && g.contactId === deviceId)) continue;
+          if (await handleReleaseContact(contact) === 'braked' || releaseRun.current !== run) break;
+        }
+      } finally {
+        if (releaseRun.current === run) setReleaseRunning(false);
+      }
+    };
+    const releaseLocked = releaseBusyId !== null || releaseRunning || revokeReleaseBusy;
 
     // 478: Eine erteilte Freigabe zurückziehen — derselbe Pfad wie „Zurücknehmen"
     // im Kontakt-Profil (ContactDetailModal, 454i): removeCallGrant löscht die
@@ -2893,8 +3006,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {releaseRows.length === 0 ? (
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
-                      <SettingsCard padding="none" className="divide-y divide-line">
-                      <OrderedAtOpening key={activeChild.child_id} rows={releaseRows} rank={releaseRank}>{({ deviceId, name: nm, contact: c }) => {
+                      <ReleaseList key={activeChild.child_id} rows={releaseRows} rank={releaseRank} isReleased={r => releasedContactIds.has(r.deviceId)}
+                        locked={releaseLocked || !trusted} running={releaseRunning} onReleaseAll={releaseAll} t={t}>{({ deviceId, name: nm, contact: c }) => {
                         const already = releasedContactIds.has(deviceId);
                         const busy = releaseBusyId === deviceId;
                         const freigabeAbgelehnt = abgelehnt.has(contactDeliveryKey(deviceId));
@@ -2903,7 +3016,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         const grant = childGrants.find(g => g.contactId === deviceId);
                         const askKey = c?.publicKeyJwk ?? grant?.contactPublicKeyJwk;
                         const resend = askKey ? () => void handleReleaseContact({ deviceId, publicKeyJwk: askKey }, { name: grant?.contactDisplayName ?? '' }) : undefined;
-                        const resendLocked = releaseBusyId !== null || !trusted;
+                        const resendLocked = releaseLocked || !trusted;
                         const error = releaseErrors[deviceId];
                         const partly = !!error && error.took.length > 0;
                         const errorId = error && !error.retrying ? `release-error-${deviceId}` : undefined;
@@ -2912,7 +3025,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
                           <div key={deviceId}>
-                            <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy || (!already && !trusted)}
+                            <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={releaseLocked || (!already && !trusted)}
                               aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })} aria-describedby={errorId}
                               className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                               <div className="flex items-center gap-3 min-w-0">
@@ -2955,8 +3068,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               : t('settings.childReleaseFailed')}</InlineError>
                           </div>
                         );
-                      }}</OrderedAtOpening>
-                      </SettingsCard>
+                      }}</ReleaseList>
                     )}
                     {/* 1979ah: Auch hier trägt eine ZEILE die Uhr — eine Freigabe ist
                         `contact:<kontakt>`, eine Sendung je Zeile. Dann gehört die

@@ -3920,6 +3920,7 @@
     "childReleaseDesc": "Gib {{name}} einen deiner eigenen Kontakte. Er steht dann sofort in der Liste deines Kindes. Schreiben und anrufen können beide, sobald dein Kontakt die Anfrage annimmt.",
     "childReleaseUnknown": "Welche Kontakte schon freigegeben sind, weiß dieses Gerät nicht. Zurückziehen geht darum erst, wenn eine Freigabe hier angekommen ist.",
     "childReleaseDone": "{{contact}} ist jetzt bei {{name}} freigegeben.",
+    "childReleaseAll": "Alle aus „{{list}}“ freigeben",
     "childRevokeHeld": "{{contact}} wird bei {{name}} entfernt, sobald das Gerät erreichbar ist.",
     "childRevokeHeldFailed": "{{contact}} konnte bei {{name}} noch nicht entfernt werden. Wir versuchen es weiter.",
     "childReleaseFailed": "Das Freigeben hat nicht geklappt. Bitte gleich nochmal versuchen.",

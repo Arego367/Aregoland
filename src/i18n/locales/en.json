@@ -3919,6 +3919,7 @@
     "childReleaseDesc": "Give {{name}} one of your own contacts. They appear in your child's list right away. The two can write to and call each other once your contact accepts the request.",
     "childReleaseUnknown": "This device doesn't know which contacts are already shared. So you can only withdraw one once the share has arrived here.",
     "childReleaseDone": "{{contact}} is now shared with {{name}}.",
+    "childReleaseAll": "Share everyone in “{{list}}”",
     "childRevokeHeld": "{{contact}} will be removed from {{name}} as soon as the device can be reached.",
     "childRevokeHeldFailed": "{{contact}} couldn't be removed from {{name}} yet. We'll keep trying.",
     "childReleaseFailed": "Sharing didn't work. Please try again in a moment.",

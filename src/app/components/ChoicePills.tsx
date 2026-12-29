@@ -81,9 +81,9 @@ export default function ChoicePills<V extends string>({
             aria-checked={active}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`flex-1 ${choicePillClass(active, disabled)}`}
+            className={`flex-1 max-w-full ${choicePillClass(active, disabled)}`}
           >
-            {opt.label}
+            <span className="min-w-0 wrap-break-word">{opt.label}</span>
           </button>
         );
       })}
