@@ -10,7 +10,10 @@
  * whole only to every device of its people, and never as a member's packet to
  * my own devices. `linked`: what this device holds of the house's tasks and
  * comments, taken by a device that has none of it, stands there complete; once
- * deleted it stays away.
+ * deleted it stays away. `photos`: a task's photo that is not here is found
+ * missing, the own device that holds it (this one) answers the ask, an ask for
+ * another device or a group's photo is left alone, and the bytes land in the
+ * task's container — but not once the task is gone.
  * No server knows the house; nothing is sent.
  */
 import { createElement } from 'react';
@@ -20,9 +23,11 @@ import { houseRolesAct, houseText } from '@/app/lib/core/house-core';
 import { buildOrgTree } from '@/app/lib/org-tree';
 import { canAccessRoom } from '@/app/lib/room-membership';
 import { dropHouseTaskItem, ownHouseTaskItems, roomTaskTargets, takeHouseTaskItem } from '@/app/lib/room-task-devices';
+import { deleteAttachment, getAttachment, newAttachmentId, putAttachment } from '@/app/lib/group-attachments';
+import { answerTaskPhotoAsk, missingTaskPhotos, takeTaskPhoto } from '@/app/lib/task-photo-devices';
 import {
   addRoomTask, addRoomTaskComment, getRoomTask, loadRoomMemberIds, loadRoomTaskComments, loadRoomTasks, removeRoomTask, roomTaskFullRecipients,
-  saveRoomTasks,
+  roomTaskPhotoContainer, saveRoomTasks,
 } from '@/app/lib/room-tasks';
 import { loadMyAssignedRoomTasks } from '@/app/lib/room-tasks-aggregator';
 import { filterRoomsForRecipient, type Room, type Space } from '@/app/lib/spaces-domain';
@@ -36,7 +41,7 @@ const OTHER = 'testlauf-andere';
 const OTHER_2 = 'testlauf-andere-zwei';
 const THIRD_PERSON = 'testlauf-dritte';
 
-export type OwnDevicesStep = 'rooms' | 'access' | 'tasks' | 'sent' | 'linked';
+export type OwnDevicesStep = 'rooms' | 'access' | 'tasks' | 'sent' | 'linked' | 'photos';
 
 function house(me: string): Space {
   const at = new Date(0).toISOString();
@@ -64,7 +69,8 @@ function same(what: string, got: string[], want: string[]): void {
   if ([...got].sort().join() !== [...want].sort().join()) throw new Error(`${what}: ${got.join(', ') || 'nichts'} statt ${want.join(', ')}`);
 }
 
-export function checkOwnDevices(step: OwnDevicesStep, me: string, signal: AbortSignal): void {
+export async function checkOwnDevices(step: OwnDevicesStep, me: string, signal: AbortSignal): Promise<void> {
+  if (step === 'photos') return photos(me);
   if (step === 'rooms') return rooms(me, signal);
   if (step === 'access') return access(me);
   if (step === 'tasks') return tasks(me);
@@ -141,6 +147,47 @@ function sent(me: string, lay: Lay): void {
   same('eine Haus-Aufgabe geht an', to(roomTaskFullRecipients(HOUSE, lay('Testlauf für alle'))), [OTHER, OTHER_2, THIRD_PERSON]);
   same('Kommentar und Löschung gehen an', to(loadRoomMemberIds(HOUSE)), [OTHER, OTHER_2, THIRD_PERSON]);
   same('eine nicht für alle sichtbare Aufgabe geht ganz an', to(roomTaskFullRecipients(HOUSE, lay('Testlauf nur für eine', { visibleToAll: false }))), [OTHER, OTHER_2]);
+}
+
+/** One grey pixel. */
+const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAICAgAAAACwAAAAAAQABAAACAkQBADs=';
+
+async function photos(me: string): Promise<void> {
+  dropMadeUpHouse(HOUSE);
+  layMadeUpHouse({ id: HOUSE, me, owner: MEMBER, role: 'member', others: [OTHER] });
+  const [photo, group] = [newAttachmentId(), newAttachmentId()];
+  const task = addRoomTask(HOUSE, {
+    title: 'Testlauf mit Foto', assignedTo: [MEMBER], proofRequired: false, proofVisibility: 'requester_and_assignee', tags: [], createdBy: MEMBER,
+    photos: [{ attachmentId: photo, mime: 'image/gif' }],
+  });
+  const container = roomTaskPhotoContainer(HOUSE, task.id);
+  const at = new Date().toISOString();
+  const missing = async () => (await missingTaskPhotos()).includes(photo);
+  try {
+    if (!(await missing())) throw new Error('ein fehlendes Foto fällt nicht auf');
+    if (!(await putAttachment(photo, { dataUrl: PIXEL, mime: 'image/gif', groupId: container, scope: 'task' }))) throw new Error('das Foto ließ sich nicht ablegen');
+    await putAttachment(group, { dataUrl: PIXEL, mime: 'image/gif', groupId: 'testlauf-gruppe' });
+    if (await missing()) throw new Error('ein vorhandenes Foto gilt als fehlend');
+    const answer = await answerTaskPhotoAsk({ id: photo, to: me, updatedAt: at }, me);
+    if (answer?.dataUrl !== PIXEL) throw new Error('das Gerät mit dem Foto antwortet nicht');
+    if (await answerTaskPhotoAsk({ id: photo, to: THIRD, updatedAt: at }, me)) throw new Error('eine Frage an ein anderes Gerät wird beantwortet');
+    if (await answerTaskPhotoAsk({ id: group, to: me, updatedAt: at }, me)) throw new Error('das Foto einer Gruppe geht auf diesem Weg hinaus');
+    // The device that was linked later: the task is here, its photo is not.
+    await deleteAttachment(photo);
+    await takeTaskPhoto({ ...answer, dataUrl: 'data:text/html;base64,PGI+' });
+    if (!(await missing())) throw new Error('etwas anderes als ein Bild wird abgelegt');
+    if (!(await takeTaskPhoto(answer))) throw new Error('das Foto ließ sich nicht übernehmen');
+    const laid = await getAttachment(photo);
+    if (laid?.dataUrl !== PIXEL || laid.groupId !== container || laid.scope !== 'task') throw new Error('das geholte Foto liegt nicht bei seiner Aufgabe');
+    await deleteAttachment(photo);
+    removeRoomTask(HOUSE, task.id);
+    if (await takeTaskPhoto(answer)) throw new Error('das Foto einer gelöschten Aufgabe wird noch abgelegt');
+  } finally {
+    await deleteAttachment(photo);
+    await deleteAttachment(group);
+    removeRoomTask(HOUSE, task.id);
+    dropMadeUpHouse(HOUSE);
+  }
 }
 
 function linked(lay: Lay): void {

@@ -104,6 +104,8 @@ pub const GROUPS: &[Group] = &[
             "house_booking",
             // 7167: a house's tasks and their comments, on each own device — they come with the house.
             "house_task",
+            // 7167: the ask for a task's photo and its bytes — live only, between devices that hold the task.
+            "task_photo_ask", "task_photo",
             // 5737a/b: a Nest invite offered to me (shows on each own device, any answers
             // for all) and the owner's note of an offer made (any own device tells a real
             // answer from a made-up one) — like the Nest's placement above.
