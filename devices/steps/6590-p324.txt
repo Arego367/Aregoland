@@ -7,10 +7,10 @@
 # Before: B's Nest is linked and up - `kz-device nest start <folder> nest-lab
 # orders aregoland-nest3`, and freund's last `connection.nest-mail-held` is green.
 # The way - in this order, at once:
-#   1. kz-device laptop hold --for 20
+#   1. kz-device galaxy+windows hold --for 20
 #   2. kz-device laptop start <folder> start-test-app pause 6   (B's app gone, back by itself after 6 min)
 #   3. kz-device laptop start <folder> adb-steps devices/steps/6590-p324.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=AL-T-106YM
-#   4. after the run: kz-device laptop result <id>; start-test-app renew-state (B runs again); kz-device laptop release
+#   4. after the run: kz-device laptop result <id>; start-test-app renew-state (B runs again); kz-device galaxy+windows release
 # SEE in the result: shot p324-sent shows the bubble with one tick (the run
 # stops unless „Gesendet" shows within 30 s); logcat-p324-RZGL618P50X.txt holds
 # `delivery nest hand-over device=<B> way=line|inbox nest=<B's Nest>` and

@@ -91,6 +91,8 @@
 # first, which puts the test app back on every role device at once (no
 # silence or hand bound) and logs the app that stood in front and the cover
 # sheet - so the walk that left it is named.
+# 7186: the laptop is held in parts now; the release of the emulators or of
+# Windows no longer runs `return`, so it cannot disturb a walk on the Galaxy.
 # 6720: an emulator can lose its name lookup for good while everything else on
 # it is fine. After the home line outage of 21.12.2026 emulator-5554 answered
 # "unknown host" for relay and dev for 15 hours - load 0.4, test app in front,
@@ -552,6 +554,9 @@ function Return-Round {
 
 foreach ($d in $Devices.GetEnumerator()) {
 	$script:Serial = $d.Key; $script:Role = $d.Value
+	# 7186: a job of a part of the laptop gives back only that part's phones; what
+	# stands in front on another one is the business of the check that holds it
+	if ($Mode -eq 'return' -and $env:KZ_SERIALS -and ($env:KZ_SERIALS -split ',') -notcontains $Serial) { continue }
 	if ($Mode -eq 'return') { Return-Round } else { Keep-Round }
 }
 exit 0

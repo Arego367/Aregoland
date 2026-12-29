@@ -10,6 +10,7 @@ param([string]$Cmd = 'state', [string]$Avd = 'Test_B', [int]$Port = 5556, [strin
 $ErrorActionPreference = 'Continue'
 $adb = 'C:\Android\sdk\platform-tools\adb.exe'
 $serial = "emulator-$Port"
+$NeedMb = 5500   # measured 29.12.2026: a started emulator took 4.9 GB; the rest is for the laptop
 function Proc { Get-CimInstance Win32_Process -Filter "Name like 'qemu-system%'" | Where-Object { $_.CommandLine -match "-avd $Avd" } }
 function Ready { "$(& $adb -s $serial shell service check package 2>$null)" -match ': found' }
 switch ($Cmd) {
@@ -18,6 +19,10 @@ switch ($Cmd) {
 	}
 	'start' {
 		if (Proc) { "already running, package service answers: $(Ready)"; exit 0 }
+		# 7186: the Linux VM and the emulators can belong to two checks now; an emulator
+		# that takes the last memory would slow the other check into false reds
+		$free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
+		if ($free -lt $NeedMb) { "error: $free MB of memory free, an emulator needs about $NeedMb - not started. See what else runs: kz-device who, kz-device laptop job linux-vm state"; exit 1 }
 		Start-ScheduledTask -TaskName $Task
 		$end = (Get-Date).AddMinutes(5)
 		while ((Get-Date) -lt $end) {
