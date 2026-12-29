@@ -104,8 +104,10 @@ import org.json.JSONObject
  * „Für wen" ([PeoplePart], 4477nu) picks the invitees from the contacts,
  * one row per person, me first; sending them the appointment is 4477nv.
  *
- * Not yet here: the gear to the form's settings. A stored value of a part
- * not shown is kept as it is when the appointment is edited here.
+ * A new appointment has the gear of its own settings ([AlltagEventSettings],
+ * 4477ahk): they stand in front of the form, which keeps what was typed. A
+ * stored value of a part not shown is kept as it is when the appointment is
+ * edited here.
  */
 
 /** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
@@ -232,6 +234,17 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     // The own colour row — ONE for the whole app; „Farbe wählen" adds to it and takes out of it (0.1.42).
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
+    // The settings of a new appointment stand in front; back in the form, it offers what was changed there.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    var choices by remember(r) { mutableStateOf(r.choices) }
+    var labels by remember(r) { mutableStateOf(r.labels) }
+    LaunchedEffect(settingsOpen) {
+        if (settingsOpen) return@LaunchedEffect
+        withContext(Dispatchers.Default) { runCatching { day.durationChoices() to savedLabels(day.labels()) }.getOrNull() }?.let { (minutes, saved) ->
+            choices = minutes
+            labels = saved
+        }
+    }
     var labelText by rememberSaveable { mutableStateOf(r.label) }
     // Priority (5.52): a stored one counts as picked by hand, so no block re-fixes it.
     var priority by rememberSaveable { mutableStateOf(if (initial?.member("priority") == "fixed") "fixed" else "flexible") }
@@ -304,6 +317,8 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         HelpChapterPage(MANUAL_DAY, "Einen neuen Termin anlegen", onBack = { helping = false }, onMenu = onMenu)
         return
     }
+
+    if (settingsOpen) return AlltagEventSettings(day, paint, onBack = { settingsOpen = false }, onMenu = onMenu)
 
     if (colourPageOpen) {
         BackHandler { colourPageOpen = false }
@@ -388,7 +403,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         ev.put("color", color)
         putOrDrop("label", labelText.trim().ifEmpty { null })
         // A new label is saved with the appointment's colour (`handleSaveLabel`).
-        if (labelText.isNotBlank()) runCatching { day.addLabel(labelText, color) }
+        val (newLabel, itsColor) = labelText to color
         ev.put("priority", effectivePriority)
         // „Für wen": each invitee with the name it is sent with and its answer so far.
         val picked = invitees
@@ -415,6 +430,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         scope.launch {
             val done = withContext(Dispatchers.Default) {
                 runCatching {
+                    if (newLabel.isNotBlank()) runCatching { day.addLabel(newLabel, itsColor) }
                     // A locked rule stays as stored; else the fields build it.
                     val rule = storedRule ?: repeatRule(day, repeat)
                     putOrDrop("rrule", rule.takeIf { chosen != "one" })
@@ -441,7 +457,10 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
-                actions = { AvatarMenu(onMenu) },
+                actions = {
+                    if (!editing) IconButton(onClick = { settingsOpen = true }) { Glyph(R.drawable.ic_settings, label(R.string.calendar__gearNewEvent)) }
+                    AvatarMenu(onMenu)
+                },
             )
         },
         bottomBar = {
@@ -501,7 +520,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                     }
                     DurationField(
                         day = day,
-                        choices = r.choices,
+                        choices = choices,
                         duration = duration,
                         selected = durMins,
                         customOpen = customOpen,
@@ -595,7 +614,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                 }
                 MoreCard(moreOpen, { moreOpen = !moreOpen }) {
                     ReminderPart(day, reminders) { reminders = it }
-                    ColourLabelPart(paint, colourRow, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it }, onMore = { colourPageOpen = true })
+                    ColourLabelPart(paint, colourRow, labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it }, onMore = { colourPageOpen = true })
                     PriorityPart(autoFixed, effectivePriority) {
                         priority = it
                         priorityTouched = true

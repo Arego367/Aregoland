@@ -10,7 +10,7 @@
 //! * Both together: without doubles, ascending. A duration is „taken" when
 //!   it is valid and built-in or own — then there is nothing to add.
 //! * Adding: an invalid, built-in or already own duration passes silently
-//!   (`null`: nothing to write), else the own list with it, sorted. Removing:
+//!   (nothing is written), else the own list with it, sorted. Removing:
 //!   the own list without it — always written.
 //! * Written out: „1 Std 30 Min" (the unit words come from the caller), like
 //!   a clock „01:30", and as the pieces the caller puts into words
@@ -20,13 +20,17 @@
 //! number written as `String()` writes it; a value that is no number is read
 //! as `Number()` reads it.
 //!
-//! What stays on the web: the store key and its reads and writes
-//! (`localStorage`, `writeLocal`), the JSON reading of the stored text, the
-//! unit words (i18n).
+//! Since 4477ahk the own ones are read and written here too, so the web's and
+//! the native settings page change one and the same list. They stay on this
+//! device (`aregoland_calendar_duration_presets`: no pot carries them). The
+//! unit words (i18n) are the caller's.
 
+use crate::doors::keys;
 use crate::jsv::jv::{u16s, Jv, U16};
+use crate::viewmodel::{Context, CoreError};
 
 use super::js::{def, num_string, to_num, to_str, R};
+use super::{frame, store};
 
 /// The built-in durations (minutes) — never removable.
 pub const BUILTIN: [f64; 5] = [15.0, 30.0, 45.0, 60.0, 120.0];
@@ -56,40 +60,47 @@ fn nums(v: Vec<f64>) -> Jv {
 }
 
 /// The own ones: the stored list's valid durations, sorted.
-fn own(raw: Option<&Jv>) -> Vec<f64> {
-    let Some(Jv::Arr(items)) = def(raw) else { return Vec::new() };
+fn own(cx: &Context) -> Vec<f64> {
+    let items = frame::list_of(store::read(cx, &keys::AREGOLAND_CALENDAR_DURATION_PRESETS));
     sorted(items.iter().filter(|x| valid(Some(x))).map(|x| if let Jv::Num(n) = x { *n } else { 0.0 }).collect())
 }
 
 /// Built-in and own, without doubles, ascending.
-fn all(raw: Option<&Jv>) -> Vec<f64> {
+fn all(cx: &Context) -> Vec<f64> {
     // `new Set` then the numeric sort: equal numbers are one, so sorting
     // first and dropping neighbours gives the same list in n log n.
-    let mut out = sorted(BUILTIN.into_iter().chain(own(raw)).collect());
+    let mut out = sorted(BUILTIN.into_iter().chain(own(cx)).collect());
     out.dedup();
     out
 }
 
-fn add(raw: Option<&Jv>, mins: Option<&Jv>) -> Jv {
-    let Some(&Jv::Num(m)) = def(mins).filter(|_| valid(mins)) else { return Jv::Null };
-    if BUILTIN.contains(&m) {
-        return Jv::Null;
-    }
-    let mut list = own(raw);
-    if list.contains(&m) {
-        return Jv::Null;
-    }
-    list.push(m);
-    nums(sorted(list))
+fn save(cx: &Context, list: Vec<f64>) -> R<()> {
+    let text = store::stringify(&nums(list)).ok_or_else(|| CoreError::Format("day choices: nothing to save".into()))?;
+    store::write(cx, &keys::AREGOLAND_CALENDAR_DURATION_PRESETS, &text);
+    Ok(())
 }
 
-fn remove(raw: Option<&Jv>, mins: Option<&Jv>) -> Jv {
+/// `addDurationPreset`: `false` and nothing written for one that is invalid,
+/// built-in or there already.
+fn add(cx: &Context, mins: Option<&Jv>) -> R<bool> {
+    let Some(&Jv::Num(m)) = def(mins).filter(|_| valid(mins)) else { return Ok(false) };
+    let mut list = own(cx);
+    if BUILTIN.contains(&m) || list.contains(&m) {
+        return Ok(false);
+    }
+    list.push(m);
+    save(cx, sorted(list))?;
+    Ok(true)
+}
+
+/// `removeDurationPreset`: the own list without it — always written.
+fn remove(cx: &Context, mins: Option<&Jv>) -> R<()> {
     // `n !== mins`: only the same number goes (never NaN).
     let gone = match def(mins) {
         Some(Jv::Num(m)) => Some(*m),
         _ => None,
     };
-    nums(own(raw).into_iter().filter(|n| Some(*n) != gone).collect())
+    save(cx, own(cx).into_iter().filter(|n| Some(*n) != gone).collect())
 }
 
 /// Hours and minutes of a duration: `Math.floor(mins / 60)`, `mins % 60`.
@@ -148,20 +159,28 @@ fn words(mins: Option<&Jv>) -> Jv {
     Jv::Arr(out)
 }
 
-pub fn query(q: &str, a: &Jv) -> R<Option<Jv>> {
+pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
     Ok(Some(match q {
         "valid" => Jv::Bool(valid(g("mins"))),
         "builtins" => nums(BUILTIN.to_vec()),
-        "own" => nums(own(g("raw"))),
-        "all" => nums(all(g("raw"))),
+        "all" => nums(all(cx)),
         "builtin" => Jv::Bool(builtin(g("mins"))),
-        "taken" => Jv::Bool(valid(g("mins")) && (builtin(g("mins")) || own(g("raw")).iter().any(|n| Some(&Jv::Num(*n)) == g("mins")))),
-        "add" => add(g("raw"), g("mins")),
-        "remove" => remove(g("raw"), g("mins")),
+        "taken" => Jv::Bool(valid(g("mins")) && (builtin(g("mins")) || own(cx).iter().any(|n| Some(&Jv::Num(*n)) == g("mins")))),
         "label" => Jv::Str(label(g("mins"), g("hour"), g("min"))),
         "clock" => Jv::Str(clock(g("mins"))),
         "words" => words(g("mins")),
-        other => return Err(crate::viewmodel::CoreError::Format(format!("day choices question: unknown variant `{other}`"))),
+        other => return Err(CoreError::Format(format!("day choices question: unknown variant `{other}`"))),
     }))
+}
+
+pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
+    Ok(match q {
+        "add" => Some(Jv::Bool(add(cx, arg(a, "mins"))?)),
+        "remove" => {
+            remove(cx, arg(a, "mins"))?;
+            None
+        }
+        other => return Err(CoreError::Format(format!("day choices action: unknown variant `{other}`"))),
+    })
 }

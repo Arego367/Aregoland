@@ -74,6 +74,7 @@ fn stored() -> Vec<LocalKey> {
         keys::AREGOLAND_CALENDAR_EVENTS.clone(),
         keys::AREGOLAND_CALENDAR_EVENT_DEFAULTS.clone(),
         keys::AREGOLAND_CALENDAR_LABELS.clone(),
+        keys::AREGOLAND_CALENDAR_DURATION_PRESETS.clone(),
         keys::AREGOLAND_CALENDAR_TIME_BLOCKS.clone(),
         keys::AREGOLAND_CALENDAR_BLOCK_TYPES.clone(),
         keys::AREGOLAND_CALENDAR_BIRTHDAYS.clone(),
@@ -113,7 +114,7 @@ pub fn storage(cx: &Context) -> Option<Jv> {
 }
 
 /// `raw ? JSON.parse(raw) : []`, kept only when it is a list.
-fn list_of(raw: Option<String>) -> Vec<Jv> {
+pub(super) fn list_of(raw: Option<String>) -> Vec<Jv> {
     match raw.as_deref() {
         Some(t) if !t.is_empty() => match events::parse_stored(t) {
             Some(Jv::Arr(a)) => a,

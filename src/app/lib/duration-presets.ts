@@ -13,26 +13,18 @@
  *
  * Since 4460b the rules — what is valid, the built-in ones, the own list,
  * adding and removing, how a duration is written — are card 5's in the core
- * (part `choices`, `core/src/cards/day/choices.rs`). This file keeps the
- * store key, its read and write, the JSON reading of the stored text and the
- * unit words the caller hands in.
+ * (part `choices`, `core/src/cards/day/choices.rs`), since 4477ahk also the
+ * read and the write of the stored list. The unit words come from the caller.
  */
 
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { askDay } from "@/app/lib/day-core";
+import { localKey } from "@/app/lib/local-store";
+import { actDay, askDay } from "@/app/lib/day-core";
 const KEY = localKey("aregoland_calendar_duration_presets", {
   stays: "unserved",
   why: "Selbst angelegte Dauer-Vorschläge sind ein Katalog des Menschen, kein Topf trägt sie.",
 });
-
-/** The stored own list as JSON reads it — `undefined` for a text that is none. */
-function stored(): unknown {
-  try {
-    return JSON.parse(readLocal(KEY) ?? "[]");
-  } catch {
-    return undefined;
-  }
-}
+// Declared for the door list (card 0.78); the core names the key itself.
+void KEY;
 
 /** Ein eingebauter Vorschlag? */
 export function isBuiltinDuration(mins: number): boolean {
@@ -41,7 +33,7 @@ export function isBuiltinDuration(mins: number): boolean {
 
 /** Schon vorhanden (eingebaut oder selbst angelegt)? Dann nichts anzulegen. */
 export function isDurationTaken(mins: unknown): boolean {
-  return askDay<boolean>("choices", "taken", { raw: stored(), mins });
+  return askDay<boolean>("choices", "taken", { mins });
 }
 
 /** Gültig ist alles von einer Minute bis zu einem vollen Tag. */
@@ -51,7 +43,7 @@ export function isValidDurationMinutes(mins: unknown): mins is number {
 
 /** Eingebaute + selbst angelegte, aufsteigend und ohne Dopplungen. */
 export function loadDurationPresets(): number[] {
-  return askDay<number[]>("choices", "all", { raw: stored() });
+  return askDay<number[]>("choices", "all", {});
 }
 
 /**
@@ -59,8 +51,7 @@ export function loadDurationPresets(): number[] {
  * gibt (auch als eingebauten), werden still übergangen.
  */
 export function addDurationPreset(mins: number): void {
-  const next = askDay<number[] | null>("choices", "add", { raw: stored(), mins });
-  if (next) writeLocal(KEY, JSON.stringify(next));
+  actDay("choices", "add", { mins });
 }
 
 /**
@@ -68,7 +59,7 @@ export function addDurationPreset(mins: number): void {
  * sie liegen gar nicht im Speicher.
  */
 export function removeDurationPreset(mins: number): void {
-  writeLocal(KEY, JSON.stringify(askDay<number[]>("choices", "remove", { raw: stored(), mins })));
+  actDay("choices", "remove", { mins });
 }
 
 /**

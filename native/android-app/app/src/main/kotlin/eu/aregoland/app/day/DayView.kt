@@ -183,6 +183,9 @@ class DayView(
     /** The same of the month view (4477ahe). */
     val monthSettings = DayMonthSettings(core, this)
 
+    /** Those of a new appointment (4477ahk). */
+    val eventSettings = DayEventSettings(core, this)
+
     /** Those of the day view that concern the own tasks (4477ahg). */
     val taskSettings = DayTaskSettings(core, tasks.answers.store)
 
@@ -959,8 +962,7 @@ class DayView(
     /**
      * `handleSaveLabel`: a label not saved yet (by name, any case) is saved
      * with the appointment's colour; an existing one keeps its colour (one red
-     * „Sport" must not re-colour the label). Telling the own devices about the
-     * new label is not done natively yet (the card 5 sync).
+     * „Sport" must not re-colour the label). The own devices hear of a new one.
      */
     fun addLabel(name: String, color: String) {
         val n = name.trim()
@@ -970,6 +972,7 @@ class DayView(
         val label = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", n).put("color", color)
             .put("updatedAt", isoNow())
         core.actDay("labels", "save", JSONObject().put("labels", JSONArray(all + label)))
+        tasks.answers.store.noteChanged(DayEventSettings.POT_LABEL, label)
     }
 
     /** One time block a form draft runs into (`blocks` `formHits`, 5.10.2, 5.52). */
@@ -1014,9 +1017,7 @@ class DayView(
 
     /** The duration field's choices in minutes, built-in and own (core `choices` `all`). */
     fun durationChoices(): List<Int> {
-        val raw = core.local(DURATION_PRESETS) ?: "[]"
-        val parsed: Any = runCatching { JSONTokener(raw).nextValue() }.getOrNull() ?: undefMark()
-        val all = core.askDay("choices", "all", JSONObject().put("raw", parsed)) as? JSONArray ?: return listOf(15, 30, 60, 120)
+        val all = core.askDay("choices", "all") as? JSONArray ?: return listOf(15, 30, 60, 120)
         return (0 until all.length()).map { all.optInt(it) }
     }
 
@@ -1275,7 +1276,6 @@ class DayView(
     }
 
     companion object {
-        private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"
         /** The form's repeat units and their rule frequency (`recurrenceUnitToFreq`). */
         val UNIT_FREQ = linkedMapOf("days" to "DAILY", "weeks" to "WEEKLY", "months" to "MONTHLY", "years" to "YEARLY")
         private const val TASK_PLACES = "aregoland_task_places"

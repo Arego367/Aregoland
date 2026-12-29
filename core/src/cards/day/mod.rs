@@ -435,7 +435,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         return widget::query(cx, q, a);
     }
     if part == Part::Choices {
-        return choices::query(q, a);
+        return choices::query(cx, q, a);
     }
     if part == Part::WeekPlan {
         return week_plan::query(q, a);
@@ -512,6 +512,9 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
     }
     if part == Part::Birthdays {
         return birthdays::act(cx, q, a);
+    }
+    if part == Part::Choices {
+        return choices::act(cx, q, a);
     }
     if part == Part::Subs {
         return birthdays::subs::act(cx, q);

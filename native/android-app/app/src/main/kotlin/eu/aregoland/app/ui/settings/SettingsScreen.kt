@@ -64,6 +64,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.day.AlltagDaySettings
+import eu.aregoland.app.ui.day.AlltagEventSettings
 import eu.aregoland.app.ui.day.AlltagMonthSettings
 import eu.aregoland.app.ui.day.AlltagWeekSettings
 import eu.aregoland.app.ui.gallery.Glyph
@@ -145,6 +146,7 @@ private enum class AlltagPage(@StringRes val label: Int, @DrawableRes val glyph:
     DAY(R.string.calendarSettings__pageDay, R.drawable.ic_calendar_1),
     WEEK(R.string.calendarSettings__pageWeek, R.drawable.ic_calendar_range),
     MONTH(R.string.calendarSettings__pageMonth, R.drawable.ic_calendar_days),
+    NEW_EVENT(R.string.calendarSettings__pageNewEvent, R.drawable.ic_calendar_plus),
 }
 
 /** What the settings list knows when it opens (read off the main thread); [requestsRow] as [SettingsFacts.requestsRow]. */
@@ -199,6 +201,7 @@ fun SettingsHost(
         top == "alltag:${AlltagPage.DAY.name}" && day != null -> AlltagDaySettings(day, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.WEEK.name}" && day != null && paint != null -> AlltagWeekSettings(day, paint, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.MONTH.name}" && day != null -> AlltagMonthSettings(day, onBack = back, onMenu = menu)
+        top == "alltag:${AlltagPage.NEW_EVENT.name}" && day != null && paint != null -> AlltagEventSettings(day, paint, onBack = back, onMenu = menu)
         top == "add" -> addContact(back)
         // 6422f: „App Einstellungen" — the language and the start screen.
         top == "row:${SettingsRow.APP.name}" && app != null -> AppSettingsPage(app, back, menu)
