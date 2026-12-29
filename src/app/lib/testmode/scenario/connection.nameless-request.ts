@@ -14,9 +14,9 @@ export default scenarioOf({
     steps: {
       order: 'Ein Name geht vor, sonst gilt die mitgeschickte AL-ID',
       row: 'Zwei Anfragen ohne Namen lassen sich in der Liste unterscheiden',
-      dialog: 'Das Fenster nennt die AL-ID als Namen und nur einmal',
+      dialog: 'Fenster und Kontakt-Link nennen die AL-ID nur einmal und sagen, was nicht geprüft ist',
       notice: 'Die Meldung über den neuen Kontakt nennt die AL-ID',
-      guardian: 'Auch der Verwalter eines Kindes liest die AL-ID',
+      guardian: 'Auch der Verwalter eines Kindes liest die AL-ID und was nicht geprüft ist',
       nickname: 'Wer nur einen Spitznamen hat, schickt ihn mit',
       accept: 'Nach „Annehmen“ steht die AL-ID in der Liste',
     },
