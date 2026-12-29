@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useMemo, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
-import { BookOpen, ChevronRight, Shield, Phone, Activity, FileText, ScrollText, Plus, Scale } from "lucide-react";
+import { BookOpen, ChevronRight, Lightbulb, Shield, Phone, Activity, FileText, ScrollText, Plus, Scale } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import FoundFeedback from "./FoundFeedback";
@@ -13,6 +13,7 @@ import TextField from "./TextField";
 import { newestFirst, useSupportTickets } from "@/app/hooks/use-support-tickets";
 import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, peekHelpSubpage, takeHelpSubpage, type HelpTarget } from "@/app/lib/help-target";
 import { SUPPORT_WINDOW_SUBPAGE_EVENT, peekSupportThread, takeSupportThread, unreadSupportCount } from "@/app/lib/support-tickets";
+import { checkPublicWishNews, usePublicWishNews } from "@/app/lib/public-wishes";
 import { bedienungTreffer, useBedienungBodies, useBedienungIndex } from "@/app/hooks/use-bedienung";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
@@ -30,9 +31,12 @@ const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));
 // 3640m — the third-party list (card 2.3.11).
 const LicencesTab = lazy(() => import("./LicencesTab"));
 
+// 7240 — the wishes for Aregoland (card 2.3.13).
+const PublicWishesTab = lazy(() => import("./PublicWishesTab"));
+
 type HelpSubmenu =
   | "main" | "newRequest" | "requests" | "thread" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms" | "licences"
-  | "moreGate" | "moreRequests";
+  | "moreGate" | "moreRequests" | "wishes";
 
 /** How many chapter hits the search card on the menu shows (design 3295, variant C). */
 const MENU_HITS = 3;
@@ -110,8 +114,13 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
   useEffect(() => {
     const handler = () => {
       // 3400: „Uns antworten" — a new request with the statement already in it.
-      if (takeHelpSubpage() === "newRequest") {
+      const sub = takeHelpSubpage();
+      if (sub === "newRequest") {
         openNewRequest("main");
+        return;
+      }
+      if (sub === "wishes") {
+        setActive("wishes");
         return;
       }
       const ticket = takeSupportThread();
@@ -175,6 +184,13 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
     return (
       <Suspense fallback={<TabLoading />}>
         <SavedReportsTab onBack={pageBack} {...accountSlots} />
+      </Suspense>
+    );
+  }
+  if (active === "wishes") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <PublicWishesTab onBack={pageBack} {...accountSlots} />
       </Suspense>
     );
   }
@@ -280,6 +296,8 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
             <MenuRow icon={<Shield size={20} aria-hidden="true" />} tone="bg-warning-soft text-warning" label={t("help.securityFaq")} sub={t("help.securityFaqSub")} onClick={() => setActive("securityFaq")} />
           </MenuGroup>
 
+          <HaveYourSay onOpen={() => setActive("wishes")} />
+
           {/* 564b: Diagnose — geräte-lokale Sonden; seit 3295 gehen sie auf Wunsch mit einem Anliegen mit. */}
           <MenuGroup title={t("help.groupSupport")}>
             <MenuRow icon={<Activity size={20} aria-hidden="true" />} tone="bg-warning-soft text-warning" label={t("help.diagnostics")} sub={t("help.diagnosticsSub")} onClick={() => setActive("diagnostics")} />
@@ -298,6 +316,30 @@ export default function HelpScreen({ onBack, onOpenProfile, onOpenQRCode, onOpen
         </div>
       </div>
     </div>
+  );
+}
+
+/** 7240: „Mitreden“ — the wishes for Aregoland, with a dot while something new waits there. Not there until Aras opens them. */
+function HaveYourSay({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
+  const { open, unread } = usePublicWishNews();
+  useEffect(() => { void checkPublicWishNews(); }, []);
+  if (!open) return null;
+  return (
+    <MenuGroup title={t("help.groupSay")}>
+      <ListRow
+        onClick={onOpen}
+        icon={<div className="bg-accent-soft text-accent p-2 rounded-lg"><Lightbulb size={20} aria-hidden="true" /></div>}
+        label={t("publicWishes.title")}
+        sublabel={t("publicWishes.rowSub")}
+        right={
+          <span className="flex items-center gap-3">
+            {unread > 0 && <span className="relative block w-3 h-3"><StatusDot size="sm" tone="bg-accent" ariaLabel={t("publicWishes.freshRow")} /></span>}
+            <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+          </span>
+        }
+      />
+    </MenuGroup>
   );
 }
 

@@ -17,6 +17,8 @@ const ECHTHEIT_PFAD = "echtheit";
  * Formular oben offen. nginx gibt beide Pfade unserem eigenen Haus.
  */
 const SCHREIB_UNS_PFADE = new Set(["support", "hilfe"]);
+/** 7240 (card 2.3.13): the wishes for Aregoland, the list and one of them. */
+const WISHES_PATH = /^wishes(\/\d+)?$/i;
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -117,6 +119,9 @@ async function zeige(seite: ReactElement): Promise<void> {
 
 if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
   void zeige(<EchtheitSeite />);
+} else if (unsereAdresse && WISHES_PATH.test(normalizedPath())) {
+  // Its own file: whoever opens a house's page does not load it.
+  void import("./app/components/WishesPage").then(({ default: WishesPage }) => zeige(<WishesPage />));
 } else if (unsereAdresse && SCHREIB_UNS_PFADE.has(normalizedPath().toLowerCase())) {
   // Ohne Haus auf der Wurzel steht das Formular allein — eine Nachricht geht trotzdem.
   rootSpaceSlug().then((wurzel) => {

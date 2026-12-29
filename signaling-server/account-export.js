@@ -98,6 +98,10 @@ function inListe(spalte, werte) {
   return `${spalte} IN (${werte.map(() => '?').join(', ')})`;
 }
 
+/** 7240: the rows of a person among the wishes for Aregoland, through their devices. */
+const wunschPerson = (ctx) => ({ sql: `person IN (SELECT person FROM public_wish_people WHERE ${inListe('device_id', ctx.geraete)})`, params: ctx.geraete });
+const WUNSCH_PERSON = 'Die Zufalls-Kennung, unter der wir deine Beiträge bei den Wünschen zusammenhalten. Sie steht nirgends sonst und verlässt unseren Server nie.';
+
 /**
  * JEDE Tabelle der Datenbank steht hier — auch die, die nichts beitragen. Genau
  * das ist der Sinn: der Server hält beim Start diese Liste gegen `sqlite_master`
@@ -378,6 +382,66 @@ export const EXPORT_TABELLEN = {
     spalten: ['fingerprint', 'al_id', 'device_id', 'confirmed_at'],
     weggelassen: {},
   },
+  // 7240 — the wishes for Aregoland. A person is a random AL-ID of their own
+  // there (`public_wish_people`); every other table is read through it.
+  public_wish_people: {
+    gruppe: 'wuensche_zuordnung',
+    beschreibung: 'Bei den Wünschen an Aregoland: dass dieses Gerät dort zu dir gehört. Die Zuordnung ist nur bei uns gespeichert; niemand sieht dort, wer etwas geschrieben oder gestimmt hat.',
+    wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
+    spalten: ['device_id'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wishes: {
+    gruppe: 'wuensche',
+    beschreibung: 'Deine Wünsche an Aregoland: Titel, Beschreibung, Stand, unsere Antwort, wann geschrieben und wann öffentlich geworden (leer: noch nicht).',
+    wo: wunschPerson,
+    spalten: ['id', 'nr', 'kind', 'title', 'text', 'state', 'answer', 'created_at', 'released_at'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_notes: {
+    gruppe: 'wuensche_beitraege',
+    beschreibung: 'Deine Unterpunkte, Kommentare und Antworten bei den Wünschen an Aregoland, und wann du sie geschrieben hast.',
+    wo: wunschPerson,
+    spalten: ['id', 'wish', 'kind', 'parent', 'text', 'created_at'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_votes: {
+    gruppe: 'wuensche_stimmen',
+    beschreibung: 'Deine Stimmen bei den Wünschen an Aregoland und welchen Entwurf du ausgesucht hast.',
+    wo: wunschPerson,
+    spalten: ['item', 'vote'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_pictures: {
+    gruppe: 'wuensche_bilder',
+    beschreibung: 'Die Bilder an deinen Wünschen an Aregoland.',
+    wo: (ctx) => ({ sql: `wish IN (SELECT id FROM public_wishes WHERE ${wunschPerson(ctx).sql})`, params: ctx.geraete }),
+    spalten: ['id', 'wish', 'pos', 'name', 'mime'],
+    weggelassen: { bytes: 'Das Bild selbst — du siehst es in der App an deinem Wunsch.' },
+  },
+  public_wish_bells: {
+    gruppe: 'wuensche_benachrichtigungen',
+    beschreibung: 'Bei welchen Wünschen an Aregoland du Bescheid bekommst (1) und bei welchen du es ausgeschaltet hast (0).',
+    wo: wunschPerson,
+    spalten: ['wish', 'bell'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_news: {
+    gruppe: 'wuensche_neues',
+    beschreibung: 'Neues bei den Wünschen an Aregoland, das du noch nicht geöffnet hast: an welchem Wunsch, was es ist und seit wann. Höchstens 90 Tage.',
+    wo: wunschPerson,
+    spalten: ['id', 'wish', 'kind', 'note', 'at', 'told'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_reports: {
+    gruppe: 'wuensche_meldungen',
+    beschreibung: 'Was du bei den Wünschen an Aregoland gemeldet hast, warum und wann — damit dieselbe Meldung nicht zweimal ankommt.',
+    wo: wunschPerson,
+    spalten: ['item', 'offence', 'at'],
+    weggelassen: { person: WUNSCH_PERSON },
+  },
+  public_wish_settings: { nicht_im_export: 'Ob die Wünsche an Aregoland geöffnet sind und welche Nummer zuletzt vergeben wurde — hier steht nichts über einen Menschen (7240).' },
+  word_list: { nicht_im_export: 'Wörter, die bei uns nicht geschrieben werden, mit Grund, Sprache und Bedeutung. Wer ein Wort vorgeschlagen hat, wird nicht gespeichert — hier steht nichts über einen Menschen (7240).' },
   // 3400 — a copy of a report saved WITHOUT an account: only its fingerprint and the time.
   evidence_stamps: { nicht_im_export: 'Prüfwerte von Meldungen, die jemand ohne Konto als Datei gespeichert hat, mit der Zeit — ohne jede Kennung und ohne Inhalt; hier steht nichts über einen Menschen (3400).' },
   // 2729aa — per day the number of tickets and the most from one person, without any identity.

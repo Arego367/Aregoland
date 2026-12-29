@@ -23,7 +23,7 @@ export function InlineError(props: InlineErrorProps) {
   return <InlineErrorCore {...props} word={pageWord("kindError")} />;
 }
 
-/** The words of field forms these pages do not have (password, search, date, suggestions). */
+/** The words of field forms these pages do not have (password, date, suggestions). */
 const UNUSED: Omit<TextFieldWorte, "errorKind"> = {
   showPassword: "", hidePassword: "", clearSearch: "", pickDate: "", pickTime: "",
   dateMaskDay: "", dateMaskMonth: "", dateMaskYear: "", timeMask: "", suggestions: "", suggestionCount: () => "",
@@ -35,6 +35,14 @@ type PlainFieldProps = Extract<TextFieldPlainProps, { form?: "text" | "multiline
 export const TextField = forwardRef<TextFieldElement, PlainFieldProps>(function TextField(props, ref) {
   return <TextFieldCore ref={ref} {...props} worte={{ ...UNUSED, errorKind: pageWord("kindError") }} sprache={pageLanguage()} />;
 });
+
+/** A search line (7240, aregoland.de/wishes). */
+export function SearchField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
+  return (
+    <TextFieldCore form="search" value={value} onChange={onChange} ariaLabel={label} placeholder={label}
+      worte={{ ...UNUSED, errorKind: pageWord("kindError"), clearSearch: pageWord("wishClearSearch") }} sprache={pageLanguage()} />
+  );
+}
 
 /** The language the house writes in (`space.language`). */
 export const HouseLanguage = createContext<string | undefined>(undefined);

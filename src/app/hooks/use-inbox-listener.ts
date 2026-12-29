@@ -50,6 +50,7 @@ import { getLineProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { SESSION_TOKEN_REFUSED_EVENT, setSessionToken } from "@/app/auth/session-token";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { checkSupportAnswers } from "@/app/lib/support-tickets";
+import { checkPublicWishNews } from "@/app/lib/public-wishes";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
@@ -1508,6 +1509,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             setSessionToken(msg.session_token, msg.session_token_ttl_ms);
             // 2729x: an answer from the support may have waited for this login.
             void checkSupportAnswers();
+            // 7240: something new in the wishes for Aregoland.
+            void checkPublicWishNews();
           }
           // 3301 (F6): the further identities of this device on the same line.
           if (msg.proven !== false) void proveIdentitiesOnLine(ws, identity.deviceId).catch(() => 0);
@@ -1944,6 +1947,11 @@ export function useInboxListener(args: InboxListenerArgs) {
         // device's own session (support-tickets.ts), like `al_id_changed` below.
         if (msg.type === 'support_reply') {
           void checkSupportAnswers();
+          return;
+        }
+        // 7240: something new in a wish for Aregoland — a knock like the one above.
+        if (msg.type === 'public_wish_news') {
+          void checkPublicWishNews();
           return;
         }
 

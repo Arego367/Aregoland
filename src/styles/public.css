@@ -104,3 +104,13 @@
 @source '../app/lib/core/wasm/aregoland_page.js';
 @source '../app/lib/core/lazy-table.ts';
 @source '../app/hooks/use-page-core.ts';
+/* 7240 (card 2.3.13): aregoland.de/wishes, and the parts it shares with the app. */
+@source '../app/components/WishesPage.tsx';
+@source '../app/components/wishes/WishParts.tsx';
+@source '../app/components/spaces/YesNoPairCore.tsx';
+@source '../app/components/spaces/VerdictCardCore.tsx';
+@source '../app/components/Badge.tsx';
+@source '../app/components/ChoicePills.tsx';
+@source '../app/components/ProgressBar.tsx';
+@source '../app/components/Toggle.tsx';
+@source '../app/lib/public-wishes-types.ts';

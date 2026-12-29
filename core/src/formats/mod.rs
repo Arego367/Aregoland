@@ -32,3 +32,6 @@ pub mod recovery_key;
 pub mod sealed_store;
 pub mod space;
 pub mod vault;
+// Words that may not be written where everybody reads (7240).
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod word_check;

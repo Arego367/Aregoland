@@ -886,7 +886,8 @@ function Fusszeile({
  * 3400 (card 0.1.104 ⑥): die Fußzeile einer Seite, die AREGOLAND selbst gehört
  * — die Prüfseite `aregoland.eu/echtheit`. Kein Haus, also nur unsere Zeile.
  */
-export function AregolandFusszeile() {
+/** `report` (7240): „Inhalt melden“ to „Schreib uns“, on a page of ours that shows what people wrote. */
+export function AregolandFusszeile({ report = false }: { report?: boolean }) {
   return (
     <div className="mt-8 border-t border-line px-4 py-5">
       <div className="flex items-center gap-x-3 flex-wrap">
@@ -896,6 +897,7 @@ export function AregolandFusszeile() {
             {pageWord(seite.text)}
           </a>
         ))}
+        {report && <a href="/support" className={FUSS_LINK}>{pageWord("reportContent")}</a>}
       </div>
     </div>
   );

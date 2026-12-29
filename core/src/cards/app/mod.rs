@@ -54,6 +54,9 @@ pub mod delivery_tap;
 pub mod delivery_sending;
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
 pub mod line_mux;
+// The wishes for Aregoland (7240): the word check while typing, the list's order.
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod public_wishes;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod reports;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -283,6 +286,8 @@ pub enum AppQuery {
     Settings(settings::SettingsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     AppLock(app_lock::AppLockQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    PublicWishes(public_wishes::PublicWishesQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Reports(reports::ReportsQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -576,6 +581,8 @@ impl ViewModel for App {
             AppQuery::Signalrx(q) => signal_rx::query(&q),
             #[cfg(any(not(target_arch = "wasm32"), all(not(feature = "cards-module"), not(feature = "test-module"), not(feature = "mls-module"))))]
             AppQuery::Restrx(q) => rest_rx::query(&q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            AppQuery::PublicWishes(q) => public_wishes::query(q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppQuery::Reports(q) => self.reports.query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

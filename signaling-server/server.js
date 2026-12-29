@@ -34,6 +34,8 @@
  *  GET  /support-outside/challenge, POST /support-outside/send → „Schreib uns“ ohne App (3480): versiegelt, Rechenaufgabe, Bremsen
  *  POST /admin/support-outside/pickup|ack|block → CC holt die Umschläge ab, quittiert, sperrt einen Absender (3480, SUPPORT_REPLY_TOKEN)
  *
+ *  /public-wishes/…, /word-list, /wishes, /admin/public-wishes/… → the wishes for Aregoland (7240, public-wishes.js)
+ *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
  *  POST /push/wakeup            → Leeren Wakeup-Push an Arego-ID senden
@@ -124,7 +126,9 @@ import { REPORT_ISSUE_TITLE, REPORT_PROOF_RE, reportProofSignedString, HOUSE_REP
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
-import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable, ensureTestgeraeteRevocationTable, noteTestRevocation, storeDevDiagnose, ensureTestgeraeteDiagnoseTable } from './testgeraete.js';
+// 7240: the wishes for Aregoland (app + aregoland.de/wishes) and the word list.
+import { createPublicWishesRoutes, ensurePublicWishesTables, forgetPublicWishDevice, sweepPublicWishes } from './public-wishes.js';
+import { createTestgeraeteRoutes, roleOf, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable, ensureTestgeraeteRevocationTable, noteTestRevocation, storeDevDiagnose, ensureTestgeraeteDiagnoseTable } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -3353,6 +3357,8 @@ async function initDb() {
   ensurePageReportTables(db);
   // 3480: „Schreib uns“ without the app — sealed envelopes until CC fetches them, and blocks.
   ensureSupportOutsideTables(db);
+  // 7240: the wishes for Aregoland and the word list.
+  ensurePublicWishesTables(db);
   // 3461d: the test devices' roles (dev only; the table stays empty on live).
   ensureTestgeraeteTables(db);
   ensureTestgeraeteResultTable(db);
@@ -4237,6 +4243,8 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   try { db.run(`DELETE FROM support_tickets WHERE device_id = ?`, [deviceId]); } catch {}
   // 3375bk: the proofs of its saved reports go with it too.
   try { db.run(`DELETE FROM report_proofs WHERE device_id = ?`, [deviceId]); } catch {}
+  // 7240: the device's tie to its person among the wishes; with the last one what only they could see.
+  try { forgetPublicWishDevice(db, deviceId); } catch (err) { console.error('[public-wishes] forgetting a device failed:', err.message); }
   // 1162g: Der mitgenommene Bann-Anker geht mit dem Gerät. Er ist eine Aussage
   // über genau diese Geräte-ID; ohne sie hat er keinen Zweck mehr (R6). Der Bann
   // selbst bleibt davon unberührt — der hat seine eigene Frist (1018d).
@@ -7415,6 +7423,10 @@ export function runMaintenanceTick() {
   // 3480: envelopes CC never fetched (7 days) and blocks past their 30 days.
   try { sweepSupportOutside(db); } catch (err) {
     console.error('[support-outside] sweep failed:', err.message);
+  }
+  // 7240: news about wishes nobody came for (90 days).
+  try { sweepPublicWishes(db); } catch (err) {
+    console.error('[public-wishes] sweep failed:', err.message);
   }
   // 3217ce: the Haus relay day counts, 90 days.
   try {
@@ -17666,6 +17678,39 @@ function supportOutsideRoutes() {
   });
 }
 
+// 7240: the wishes for Aregoland (public-wishes.js). Built once, like the page reports.
+let publicWishesRoutesMade = null;
+function publicWishesRoutes() {
+  return publicWishesRoutesMade ??= createPublicWishesRoutes({
+    db,
+    readBody,
+    takeRateSlot,
+    callerDevice: provenCallerFromSession,
+    isPerson: (deviceId) => !isStorageDeviceId(deviceId) && !!currentAlId(deviceId, 'person'),
+    // Strict: `isDeviceEudiVerified` says yes to a device without a link row
+    // (nothing newly added to protect); here only a confirmed one may write.
+    mayWrite: (deviceId) => {
+      const r = db.exec(`SELECT 1 FROM eudi_identity_link WHERE device_id = ? AND eudi_verified = 1 AND is_storage_device = 0 LIMIT 1`, [deviceId]);
+      return !!(r.length && r[0].values.length);
+    },
+    ageLevel: getAccountFsk,
+    devicesOf: getLinkedDeviceIds,
+    // A knock without content; the app then asks for its news itself.
+    tell: (deviceIds, frame) => {
+      const payload = JSON.stringify(frame);
+      for (const id of deviceIds) sendToProvenSessions(id, payload, { attest: true });
+    },
+    isAras: (req) => {
+      if (!SUPPORT_REPLY_TOKEN) return { ok: false, status: 503, error: 'token_missing' };
+      return bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual) ? { ok: true } : { ok: false, status: 403, error: 'forbidden' };
+    },
+    isTestRole: (deviceId) => INSTANCE_ID === 'dev' && !!roleOf(db, currentAlId(deviceId, 'person')),
+    supportForgejo: () => SUPPORT_FORGEJO,
+    openByDefault: INSTANCE_ID === 'dev',
+    shellFile: `${VERSION_DATA_DIR}/public-page-${INSTANCE_ID}.html`,
+  });
+}
+
 // 3461d: the test devices' roles and the playground sweep (testgeraete.js) —
 // dev only, 404 on every other instance. Built once, like the page reports.
 let testgeraeteRoutesMade = null;
@@ -18044,6 +18089,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
   // 3480: „Schreib uns“ without the app — its own CORS, like the page reports.
   if (await supportOutsideRoutes().handle(req, res)) return;
+
+  // 7240: the wishes for Aregoland — the app's, the public page's and Aras' doors.
+  if (await publicWishesRoutes().handle(req, res)) return;
 
   // 3461d: the test devices' roles and the playground sweep — dev only.
   if (await testgeraeteRoutes(checkAdminAuth).handle(req, res)) return;

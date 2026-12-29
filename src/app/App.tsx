@@ -302,6 +302,7 @@ import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcas
 import { hasPrivacyConsent, whenPrivacyConsent } from "@/app/lib/privacy-consent";
 import { startScreenAtBoot } from "@/app/lib/start-screen";
 import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
+import { OPEN_PUBLIC_WISH_EVENT } from "@/app/lib/public-wishes";
 import { requestHelpSubpage, OPEN_SUPPORT_DRAFT_EVENT } from "@/app/lib/help-target";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
@@ -1079,10 +1080,18 @@ export default function App() {
       window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT));
     };
     window.addEventListener(OPEN_SUPPORT_DRAFT_EVENT, openDraft);
+    // 7240: the notice of something new in a wish opens it (public-wishes.ts keeps which one).
+    const openWish = () => {
+      requestHelpSubpage("wishes");
+      navigateTo("help");
+      window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT));
+    };
+    window.addEventListener(OPEN_PUBLIC_WISH_EVENT, openWish);
     return () => {
       window.removeEventListener("aregoland-open-emergency-help", open);
       window.removeEventListener(OPEN_SUPPORT_EVENT, openSupport);
       window.removeEventListener(OPEN_SUPPORT_DRAFT_EVENT, openDraft);
+      window.removeEventListener(OPEN_PUBLIC_WISH_EVENT, openWish);
     };
   }, []);
 

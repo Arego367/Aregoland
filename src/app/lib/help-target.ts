@@ -65,7 +65,8 @@ export function takeHelpTarget(): HelpTarget | null {
  * wer „Hilfe holen" tippte, landete auf der Startseite der Hilfe statt bei den
  * Notrufnummern. Das gemerkte Ziel wartet, bis die Seite steht.
  */
-export type HelpSubpage = "emergency" | "support" | "newRequest";
+/** `wishes` (7240): the wishes for Aregoland, opened by the notice of something new there. */
+export type HelpSubpage = "emergency" | "support" | "newRequest" | "wishes";
 
 let pendingSubpage: HelpSubpage | null = null;
 

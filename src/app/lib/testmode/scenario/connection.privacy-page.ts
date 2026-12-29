@@ -21,7 +21,7 @@ import { fetchUntilAnswered } from '@/app/lib/testmode/scenario-shared';
  * reads are — the iPhone's line stood still for one ask on 26.10 and was
  * green on the next loop.
  */
-export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g'] as const;
+export const PRIVACY_PAGE_KEYS = ['officialPrivacyS11P4', 'officialPrivacyS11P4c', 'officialPrivacyS11P4f', 'officialPrivacyS11P4g', 'officialPrivacyS11P4h'] as const;
 
 export default scenarioOf({
   id: 'connection.privacy-page',

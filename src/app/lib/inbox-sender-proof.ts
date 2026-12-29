@@ -211,6 +211,9 @@ export const INBOX_PROOF_WHY = {
   support_reply: {
     why: 'Reiner Weckruf (2729x): der Zweig liest vom Rahmen nichts, er holt die Antworten mit der eigenen Sitzung dieses Geräts ab. Ein gefälschter Rahmen kostet eine Anfrage; kommt keine neue Antwort zurück, erscheint auch nichts.',
   },
+  public_wish_news: {
+    why: 'Reiner Weckruf (7240): der Zweig liest vom Rahmen nichts, er fragt mit der eigenen Sitzung nach Neuem bei den Wünschen an Aregoland. Ein gefälschter Rahmen kostet eine Anfrage und zeigt nichts.',
+  },
   cloud_device_mode_changed: {
     why: 'Reiner Weckruf: der Empfänger (CloudDeviceBackupTab) hängt ein refresh() an das Ereignis und liest das detail gar nicht. Seit 1301e reist darum kein Wert mehr mit; ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
   },

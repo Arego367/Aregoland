@@ -68,8 +68,8 @@ type AppCoreHandle = InstanceType<CoreModule['AppCore']>;
  */
 export const CARDS_MODULE_CARDS: ReadonlySet<CoreCard> = new Set<CoreCard>([CoreCard.Discover, CoreCard.Money, CoreCard.Cooking, CoreCard.Diary, CoreCard.Account, CoreCard.World, CoreCard.Circle, CoreCard.Passwords, CoreCard.Cloud, CoreCard.Day]);
 
-/** Card 0's parts that live in the cards module (named by their key). */
-const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports', 'dataExport']);
+/** Card 0's parts that live in the cards module (named by their key); `publicWishes` (7240) is asked only behind the Hilfe screen, whose chunk waits for it. */
+const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports', 'dataExport', 'publicWishes']);
 
 /**
  * Card 2's parts that live in the START module (card 0.134.5, 3642 card 2

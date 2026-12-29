@@ -70,6 +70,7 @@ pub const TABLE: &[(&str, Kind)] = &[
     ("al_id_changed", Kind::BranchVerifies),
     ("pair_knock", Kind::ServerAttested),
     ("support_reply", Kind::None),
+    ("public_wish_news", Kind::None),
     ("cloud_device_mode_changed", Kind::None),
     ("device_add_anchor_ack", Kind::BranchVerifies),
     ("nest_pair_anchor_ack", Kind::BranchVerifies),
