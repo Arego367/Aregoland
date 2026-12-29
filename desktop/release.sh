@@ -283,6 +283,10 @@ if [[ "${build_linux}" == true ]]; then
     # it — the patch's own trace text is in the library.
     strings -n 6 "${wk}" | grep AREGOLAND-WINDOW-VIEW >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch window-view nicht (ohne ihn bleibt die eigene Ansicht leer, wenn man nur ein Fenster teilt; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    # 7156: without our safe-stats patch the page can end, and a call with it, while
+    # the call's figures are read — the patch's own trace text is in the library.
+    strings -n 6 "${wk}" | grep AREGOLAND-SAFE-STATS >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch safe-stats nicht (ohne ihn kann ein Anruf abbrechen, während die App seine Messwerte liest; Cache von linux-webkit/build-webkit.sh zu alt?)"
     # 7125: with Ubuntu's own PulseAudio plugin a sound that ends while it starts
     # can end the page; ours carries this name (desktop/linux-pulse/build-pulse.sh).
     strings -n 6 "${root}/usr/lib/gstreamer-1.0/libgstpulseaudio.so" | grep AREGOLAND-PULSE-RACES >/dev/null \
