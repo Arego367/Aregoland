@@ -76,15 +76,22 @@ export default scenarioOf({
         const r = actCard<{ shown: string }>(CoreCard.App, { echo: { op: 'shown', states: JSON.stringify(states), now: at } });
         return (JSON.parse(r.shown) as { echoes: Array<{ id: string; state: string; endedTargets: string[] }> }).echoes.find((e) => e.id === id);
       };
+      const note = (deleted: number) => noteWithdrawalEcho({
+        object: 'task', id, title: 'Testlauf: zurückgezogen', at: deleted, dueDate: '2026-11-10', recurring: false,
+        msg: { _t: 'task_invite_revoke', taskId: id, senderDeviceId: ME, origin: 'deleted', deletedAt: new Date(deleted).toISOString() },
+      });
       try {
-        noteWithdrawalEcho({
-          object: 'task', id, title: 'Testlauf: zurückgezogen', at, dueDate: '2026-11-10', recurring: false,
-          msg: { _t: 'task_invite_revoke', taskId: id, senderDeviceId: ME, origin: 'deleted', deletedAt: new Date(at).toISOString() },
-        });
+        note(at);
         if (shown(null) || mine().length !== 1) throw new Error('a snapshot whose withdrawal is not parked yet shows a sign or went');
         if (shown('in-delivery')?.state !== 'in-delivery') throw new Error('a withdrawal on its way has no line');
         if (shown('not-delivered')?.endedTargets.join() !== P) throw new Error('a withdrawal that ended reaches nobody again');
         if (shown('delivered') || mine().length !== 0) throw new Error('the line stays although the withdrawal is over there');
+        // 6929: one that never arrives goes 30 days after the deletion, not before.
+        const month = 30 * 24 * 60 * 60 * 1000;
+        note(at - month + 60_000);
+        if (shown('not-delivered')?.state !== 'not-delivered') throw new Error('a withdrawal that never arrived went before its 30 days');
+        note(at - month);
+        if (shown('not-delivered') || mine().length !== 0) throw new Error('a withdrawal that never arrived still stands after 30 days');
       } finally {
         if (mine().length) shown('delivered');
       }

@@ -60,6 +60,9 @@ class TaskOutbox(
 
     override fun echoes(): JSONObject? = sendings.echoes()
 
+    /** At start: what is over of the Nachklang leaves the device (6929). */
+    fun tidyEchoes() = sendings.tidy()
+
     override fun invite(msg: JSONObject, to: List<String>) = invitation(ROW_TASK, TASK, "taskId", "sendTaskInvite", msg, to, self::gatedTask)
 
     override fun inviteList(msg: JSONObject, to: List<String>) = invitation(ROW_LIST, LIST, "listId", "sendTaskListInvite", msg, to, self::gatedList)

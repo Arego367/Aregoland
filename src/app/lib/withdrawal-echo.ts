@@ -17,7 +17,10 @@
  * „zugestellt" (**P13**). And when this device knows nothing about its state
  * any more (a peer that does not acknowledge, an order gone without a receipt):
  * there is no sign where the device does not know, and a struck-through object
- * with no sign would say nothing true. A fresh snapshot gets a short grace for
+ * with no sign would say nothing true. And 30 days after the deletion, whatever
+ * its state (6929, Aras Q2066): a withdrawal that never arrives has an end here
+ * too, also when nobody opens Alltag — the start sweep reads them once
+ * (`sending-sweep.ts`). A fresh snapshot gets a short grace for
  * that, because the withdrawal is parked a moment AFTER the tap.
  *
  * 4458h: the rules run in the core (card 0, part `echo`,
@@ -94,8 +97,8 @@ export function noteWithdrawalEcho(echo: WithdrawalEcho): void {
 
 /**
  * The snapshots to show now, each with its state — and the ones that are over
- * are dropped from storage in the same pass (delivered, or unknown past the
- * grace). `nextChangeAt`: the next moment the answer changes by the clock alone.
+ * are dropped from storage in the same pass (delivered, unknown past the
+ * grace, or 30 days old). `nextChangeAt`: the next moment the answer changes by the clock alone.
  */
 export function readShownEchoes(now: number = Date.now()): { echoes: ShownEcho[]; nextChangeAt: number | null } {
   const states = loadWithdrawalEchoes().map((e) => readWithdrawalState(e.object, e.id, now));

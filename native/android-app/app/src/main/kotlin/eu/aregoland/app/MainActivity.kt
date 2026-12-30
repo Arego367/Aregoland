@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
             // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
-            val taskOutbox = remember(core) { TaskOutbox(core, lineSelf, lineOutbox) }
+            val taskOutbox = remember(core) { TaskOutbox(core, lineSelf, lineOutbox).also { it.tidyEchoes() } }
             // 4477zy: the household's shopping list, a queue family of the same outbox.
             val shoppingOutbox = remember(core) { ShoppingOutbox(core, lineSelf, lineOutbox) }
             val household = remember(core) { HouseholdList(core, shoppingOutbox) }

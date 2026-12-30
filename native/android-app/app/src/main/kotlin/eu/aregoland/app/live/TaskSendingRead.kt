@@ -94,15 +94,20 @@ internal class TaskSendingRead(private val core: AppCore, private val outbox: Li
     /**
      * `readShownEchoes`: the snapshots to show, each with its `state` and
      * `endedTargets`, and `nextChangeAt`; one whose withdrawal is over there
-     * goes from the device in the same pass.
+     * goes from the device in the same pass, one 30 days old too (6929).
      */
-    fun echoes(): JSONObject? = outbox.read {
+    fun echoes(): JSONObject? = outbox.read(::shownEchoes)
+
+    /** At start, in the background: a snapshot that is over goes although nobody opens Alltag (6929). */
+    fun tidy() = outbox.onThread("") { shownEchoes() }
+
+    private fun shownEchoes(): JSONObject? {
         val all = (core.ask(CARD_APP, "echo", JSONObject().put("q", "load")) as? String)?.let(::JSONArray) ?: JSONArray()
-        if (all.length() == 0) return@read null
+        if (all.length() == 0) return null
         val states = JSONArray()
         for (i in 0 until all.length()) states.put(all.optJSONObject(i)?.let { withdrawal(it.optString("object"), it.optString("id")) } ?: JSONObject())
         val shown = echo(JSONObject().put("op", "shown").put("states", states.toString()).put("now", now()))?.opt("shown") as? String
-        shown?.let(::JSONObject)
+        return shown?.let(::JSONObject)
     }
 
     /** `readWithdrawalState`. */

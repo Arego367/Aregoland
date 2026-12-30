@@ -12,7 +12,8 @@
 //!   delivered, with that state and its ended targets; one whose state is not
 //!   known yet stays (no sign) for 60 s after the deletion — the withdrawal is
 //!   parked a moment after the tap —, every other goes from storage in the
-//!   same pass. The next moment the answer changes by the clock alone.
+//!   same pass, and so does any snapshot 30 days after the deletion (6929).
+//!   The next moment the answer changes by the clock alone.
 //! * **Where a withdrawn free task stands** (`dayTaskItems`'s rule): a task
 //!   without a list, or whose list is gone; today every one due or undated,
 //!   another day only the one due on it; a series only today.
@@ -30,6 +31,11 @@ use crate::viewmodel::{Context, CoreError};
 
 /// How long a snapshot waits for its withdrawal to be parked.
 pub const GRACE_MS: f64 = 60_000.0;
+/// How long a snapshot stays at most (6929, Aras Q2066): 30 days after the
+/// deletion, whatever its state. Without it one that never arrived stayed for
+/// good — the ledger keeps „ended" while the snapshot stands, and the snapshot
+/// stood while the ledger said „ended".
+pub const KEEP_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 
 fn is_echo(e: &Jv) -> bool {
     e.truthy()
@@ -82,6 +88,10 @@ pub fn handle(cx: &Context, v: &Value, mutating: bool) -> Result<Value, CoreErro
                 }
             };
             for (echo, read) in all.iter().zip(&states) {
+                let at = js::number(echo.get("at"));
+                if now - at >= KEEP_MS {
+                    continue;
+                }
                 sooner(js::num_of(read.get("nextChangeAt")));
                 let state = read.get("state");
                 if state.is_some_and(|s| s.is_str("in-delivery") || s.is_str("not-delivered")) {
@@ -90,8 +100,8 @@ pub fn handle(cx: &Context, v: &Value, mutating: bool) -> Result<Value, CoreErro
                     o.set("endedTargets", read.get("endedTargets").cloned().unwrap_or(Jv::Null));
                     shown.push(Jv::Obj(o));
                     keep.push(echo.clone());
+                    sooner(Some(at + KEEP_MS));
                 } else if matches!(state, None | Some(Jv::Null)) {
-                    let at = js::number(echo.get("at"));
                     if now - at < GRACE_MS {
                         keep.push(echo.clone());
                         sooner(Some(at + GRACE_MS));

@@ -18,7 +18,7 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadOrdersOfFamily } from "@/app/lib/delivery-queue";
-import { loadWithdrawalEchoes } from "@/app/lib/withdrawal-echo";
+import { loadWithdrawalEchoes, readShownEchoes } from "@/app/lib/withdrawal-echo";
 import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
 import { readCirclePending } from "@/app/lib/circle-receipt-queues";
 import { loadMoments } from "@/app/lib/moments";
@@ -41,6 +41,8 @@ import { deliveryAsk } from "@/app/lib/core/delivery-core";
  * the ledger's and the fold's, on the core as well.
  */
 export function sweepSendingLedgerAtStart(): { removed: number; folded: number } {
+  // 6929: a Nachklang that is over goes first, or its record would stay for one more start.
+  readShownEchoes();
   const mine: string[] = [];
   for (const roomId of listHistoryRoomIds()) {
     for (const m of loadHistory(roomId)) if (m.sender === "me") mine.push(m.id);
