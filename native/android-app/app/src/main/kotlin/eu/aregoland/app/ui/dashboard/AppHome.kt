@@ -25,7 +25,9 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.account.ChildLink
 import eu.aregoland.app.house.HouseList
+import eu.aregoland.app.ui.circle.CircleHost
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ScanClassify
@@ -57,7 +59,8 @@ import kotlinx.coroutines.withContext
  * Until a module's screen is native its place shows the placeholder page
  * (designer order 4477i); a native screen goes into [PlaceView] without
  * touching the stack — Menschen since 4477s, Hilfe since 6097b, Einstellungen
- * since 4477el, Alltag (its month view) since 4477ha, Haus (its list) since
+Haus (its list) since
+ * 4478a, Kreis (its children) since 4478b. (its month view) since 4477ha, Haus (its list) since
  * 4478a. Each place keeps its own saved state while a place above it
  * stands (a settings page under the QR screen), and drops it when it is left.
  *
@@ -159,6 +162,7 @@ fun AppHome(
     dayPaint: DayPaint? = null,
     wishes: PublicWishes? = null,
     houses: HouseList? = null,
+    family: ChildLink? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -227,7 +231,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -253,6 +257,7 @@ private fun PlaceView(
     dayPaint: DayPaint?,
     wishes: PublicWishes?,
     houses: HouseList?,
+    family: ChildLink?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -280,6 +285,10 @@ private fun PlaceView(
     }
     if (place == Place.Module("community") && houses != null) {
         HouseHost(houses, onBack, onMenu)
+        return
+    }
+    if (place == Place.Module("kreis") && family != null) {
+        CircleHost(family, onBack, onMenu)
         return
     }
     if (place is Place.Chat && people != null) {

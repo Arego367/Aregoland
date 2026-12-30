@@ -270,6 +270,11 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
+            // 4478b: linking a child on the guardian's side — the code, the child's request, my yes, my card to the child.
+            val childLink = remember(core) {
+                eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(R.string.guardianNotice__childLinkedParent)) }
+                    .also { serverFrames.listen(it::onFrame) }
+            }
             // 7240: the wishes for Aregoland (Hilfe → „Mitreden"); a knock and every sign-in ask for news.
             val wishes = remember(core) {
                 PublicWishes(
@@ -297,7 +302,7 @@ class MainActivity : ComponentActivity() {
             }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
-                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey, session::taken) { name -> contactNotice(name) }
+                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey, session::taken, { name -> contactNotice(name) }) { eu.aregoland.app.account.LinkedChildren(core).reapplyNames() }
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.
@@ -449,6 +454,7 @@ class MainActivity : ComponentActivity() {
                 wishes,
                 // 4478a: the list of my houses.
                 remember(core) { HouseList(core, DayPaint(core)) },
+                childLink,
             )
             return
         }

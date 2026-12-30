@@ -483,7 +483,7 @@ private fun QrCard(
 
 /** The white ground a QR needs (0.1.19 exception: it does not turn with the theme). */
 @Composable
-private fun WhiteTile(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun WhiteTile(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier.padding(bottom = 24.dp).widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f)
             .clip(RoundedCornerShape(24.dp)).background(Color.White).padding(24.dp),
@@ -493,7 +493,7 @@ private fun WhiteTile(modifier: Modifier = Modifier, content: @Composable () -> 
 
 /** The module matrix drawn black on white, edge to edge of its square. */
 @Composable
-private fun QrPicture(matrix: Array<BooleanArray>) {
+internal fun QrPicture(matrix: Array<BooleanArray>) {
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
         val n = matrix.size
         if (n == 0) return@Canvas

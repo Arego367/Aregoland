@@ -251,6 +251,11 @@ pub static ROUTES: &[Route] = &[
         canon: Canon::Concat(&[Id, L("child_link"), F("parent_id"), Ts, L("."), F("link_ticket")]),
         ..cat(&[], "child_id", Some("child_public_key_jwk"))
     })),
+    // The same door as the guardian calls it (1353d, 4478b): the body carries
+    // three proofs of its own — the child's request, the guardian's yes and,
+    // where one sits already, the other guardian's consent (card 2
+    // `childLinkPending` `confirmBody`) —, so nothing is signed on the way.
+    r("child-link-confirm", Post, "/child-link", Open),
     r("child-remove-device", Post, "/child-remove-device", Signed(cat(&[F("child_id"), L("child_remove_device"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),
     r("child-unlink", Post, "/child-unlink", Signed(cat(&[F("child_id"), L("child_unlink"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),
     r("child-remove-co-guardian", Post, "/child-remove-co-guardian", Signed(cat(&[F("child_id"), L("child_remove_co_guardian"), F("target_guardian_id"), Ts], "guardian_id", Some("guardian_public_key_jwk")))),

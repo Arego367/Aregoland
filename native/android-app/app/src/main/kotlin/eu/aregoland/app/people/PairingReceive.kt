@@ -54,6 +54,13 @@ import java.util.concurrent.Executors
  *    after the save (card 4 `added` `claim`/`announce`, 3328; [newContact],
  *    6958k), when the contact notices are on ([NoticeGate]).
  *
+ * The family handover (`contact_reverse`, 448ax/1859, cover 4478b): right after
+ * a link each side hands its own card to the other; the server builds the
+ * frame only for a pair it knows as guardian and child, with the card of the
+ * proven sender. Taken without evidence ([family]); a card without a name
+ * leaves the one known here, and the children's list takes the child's name
+ * ([familyCard]). On a locked child it waits for the child's own view (4478by).
+ *
  * Not on Android yet: the Signal bundle (no native Signal), profiles (no further identities).
  * Each exit writes one content-free line (`pairing <outcome>`) to the log.
  */
@@ -70,6 +77,8 @@ class PairingReceive(
     private val taken: (JSONObject) -> Unit,
     /** The announcement of a new contact (`contactRequest.nowContactToast`): the name, null for „unknown". */
     private val newContact: (name: String?) -> Unit,
+    /** A family member's card was saved (4478b). */
+    private val familyCard: () -> Unit = {},
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "pairing-receive").apply { isDaemon = true } }
     private val own = OwnFacts(core)
@@ -79,10 +88,10 @@ class PairingReceive(
 
     /** The line's frames: only `sym_pairing` with its payload. */
     fun onFrame(type: String, frame: JSONObject) {
-        if (type != TYPE || frame.opt("payload") !is String) return
+        if ((type != TYPE && type != FAMILY) || frame.opt("payload") !is String) return
         runner.execute {
             try {
-                take(frame)
+                if (type == FAMILY) family(frame) else take(frame)
                 taken(frame)
             } catch (e: Exception) {
                 Log.w(TAG, "pairing failed: ${e.javaClass.simpleName}")
@@ -148,6 +157,34 @@ class PairingReceive(
         note(if (saved) "saved" else "save refused", from, "evidence=$evidence")
         answered(from)
         if (saved && noticeDue) runCatching { announce(from, p.opt("displayName").orNull() as? String, alId) }
+    }
+
+    /** The family handover: the web's branch `contact_reverse`. */
+    private fun family(msg: JSONObject, now: Long = System.currentTimeMillis()) {
+        val p = RequestReceive.decode(msg.getString("payload")) ?: return note("family dropped", "-", "why=payload")
+        val from = p.getString("deviceId")
+        if (p.getDouble("exp") < now) return note("family dropped", from, "why=expired")
+        if (msg.opt("family") != true) return note("family dropped", from, "why=no-family")
+        if (own.childLocked()) return note("family dropped", from, "why=locked-child")
+        val nonce = p.getString("n")
+        if (core.ask(CARD_PEOPLE, "contacts", JSONObject().put("q", "nonceUsed").put("nonce", nonce)) == true) return note("family dropped", from, "why=nonce-used")
+        if (core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "has").put("id", from)) == true) return note("family dropped", from, "why=blocked")
+        val key = p.getJSONObject("publicKeyJwk").toString()
+        if (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "keyFits").put("device", from).put("jwk", key)) != true) {
+            return note("family dropped", from, "why=key-not-self-certifying")
+        }
+        people("contacts", JSONObject().put("op", "markNonce").put("nonce", nonce))
+        val noticeDue = runCatching { claimNotice(from) }.getOrDefault(false)
+        // 448bd: a card without a name never takes away the name or AL-ID known here.
+        val held = names.contacts().firstOrNull { it.optString("deviceId") == from }
+        fun word(o: JSONObject?, k: String) = (o?.opt(k) as? String)?.trim()?.takeIf { it.isNotEmpty() && it != from }
+        val alId = word(p, "al_id") ?: word(held, "alId")
+        val name = word(p, "displayName") ?: word(p, "al_id") ?: word(held, "displayName") ?: alId.orEmpty()
+        val saved = answer.takePairing(p.put("displayName", name), alId, now)
+        note(if (saved) "family saved" else "family save refused", from)
+        if (!saved) return
+        runCatching { familyCard() }
+        if (noticeDue) runCatching { announce(from, name, alId) }
     }
 
     /** `claimContactAddedNotice`: whether this person is new to me right now; never a device of my own account. */
@@ -223,6 +260,7 @@ class PairingReceive(
     private companion object {
         const val TAG = "PairingReceive"
         const val TYPE = "sym_pairing"
+        const val FAMILY = "contact_reverse"
         const val NONE = "none"
     }
 }

@@ -390,7 +390,7 @@ class PairingSend(
      * certified seal key where this device knows one for exactly [key], else to
      * [key] — an identity key in the hardware opens nothing.
      */
-    private fun sealTo(target: String, key: JSONObject, content: String): String {
+    internal fun sealTo(target: String, key: JSONObject, content: String): String {
         val certified = core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", target).put("identity", key.toString())).orNull() as? String
         return sealForRecipient(target, certified ?: key.toString(), content)
     }
@@ -547,6 +547,9 @@ class PairingSend(
                 .put("alId", alId ?: JSONObject.NULL).put("personal", personal).put("now", now).put("n", n),
         ) as String
     }
+
+    /** `createSharePayload(identity)` as it goes to somebody new (4478b): my card for my child, and what I say of myself at a link. Null without an identity. */
+    internal fun ownShare(now: Long = System.currentTimeMillis()): JSONObject? = keys.current()?.let { JSONObject(payload(it, now)) }
 
     /** `ownAskedName`: the stored name, else the nickname (card 4 `pairing` `askedName`). */
     private fun askedName(): String =

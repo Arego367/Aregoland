@@ -52,6 +52,21 @@ internal class LinkedChildren(private val core: AppCore) {
         Log.i(TAG, "linked children: ${JSONArray(cleaned).length()} devices")
     }
 
+    /**
+     * `reapplyChildOwnNamesToCache` (2958ij): the child's contact card brought
+     * its name; the list, fetched right after „Bestätigen", still has none.
+     */
+    fun reapplyNames() {
+        val rows = JSONArray(core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")) as String)
+        act(
+            CARD_PEOPLE, "family",
+            JSONObject().put("op", "reapplyOwn")
+                .put("aliases", aliases(JSONObject().put("q", "aliasMap").put("rows", rows).put("plain", false)) as String)
+                .put("shared", (core.ask(CARD_PEOPLE, "sharedProfiles", JSONObject().put("q", "map")) ?: JSONObject()).toString())
+                .put("me", core.myDeviceId() ?: JSONObject.NULL),
+        )
+    }
+
     private fun noteLearned(ids: Set<String>) {
         val memory = JSONArray(aliases(JSONObject().put("q", "memory")) as String)
         for (i in 0 until memory.length()) {

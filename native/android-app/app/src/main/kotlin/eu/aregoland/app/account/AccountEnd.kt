@@ -54,7 +54,10 @@ import org.json.JSONTokener
  * while the app runs comes as `child_linked` or `child_unlinked`: again only a
  * wake call, the answer decides. It is asked soon ([LEARN_RETRY_MS] since the
  * last ask), so a stranger laying such frames into the open room cannot make
- * this device ask without end.
+ * this device ask without end. After the person's own „Bestätigen" the app asks
+ * at once ([childrenNow], cover 4478b); who waits for the new list hears of it
+ * through [onChildren]. The same answer says whether this device is confirmed
+ * ([deviceConfirmed]).
  */
 class AccountEnd(
     private val core: AppCore,
@@ -91,6 +94,27 @@ class AccountEnd(
     private var childrenMoved = false
 
     private val children = LinkedChildren(core)
+
+    /** The children's list of a proven answer is stored (cover 4478b: a new link is finished then). */
+    @Volatile
+    var onChildren: () -> Unit = {}
+
+    /**
+     * The web's `getDeviceTrust`: whether this device may do what needs a
+     * confirmed one, as the last proven answer said (`eudi_verified`). Until
+     * one came it counts as confirmed, as on the web; the server decides.
+     */
+    @Volatile
+    var deviceConfirmed: Boolean = true
+        private set
+
+    /** Asks for the children's list at once, after the person's own act (never on a frame). Blocking: off the main thread. */
+    fun childrenNow() {
+        childrenMoved = true
+        learnWanted = true
+        lastLearn = 0L
+        learnOwnAlId()
+    }
 
     /** The line's roomless frames ([ServerFrames]): the `account_deleted` ping and the sign-in answer. */
     fun onFrame(type: String, @Suppress("UNUSED_PARAMETER") frame: JSONObject) {
@@ -174,6 +198,7 @@ class AccountEnd(
     }
 
     /** Learns the own AL-ID when a sign-in or the start asks for it (see the class head). */
+    @Synchronized
     private fun learnOwnAlId() {
         val now = System.currentTimeMillis()
         val gap = if (learnt && !childrenMoved) LEARN_GAP_MS else LEARN_RETRY_MS
@@ -204,11 +229,14 @@ class AccountEnd(
     }
 
     private fun keepChildren(body: String?) {
+        body ?: return
+        runCatching { (JSONTokener(body).nextValue() as? JSONObject)?.opt("eudi_verified") as? Boolean }.getOrNull()?.let { deviceConfirmed = it }
         try {
-            children.take(body ?: return)
+            children.take(body)
         } catch (e: Exception) {
             Log.w(TAG, "linked children not kept: ${e.javaClass.simpleName}")
         }
+        runCatching { onChildren() }.onFailure { Log.w(TAG, "after the children's list: ${it.javaClass.simpleName}") }
     }
 
     /** The core reads the proven body (card 2 `truth` `alId`) and keeps it (`identity` `saveAlId`); whether an AL-ID stood in it. */
