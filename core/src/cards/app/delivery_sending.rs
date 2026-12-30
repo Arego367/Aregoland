@@ -851,6 +851,7 @@ fn rules(what: &str, o: &O) -> Result<String, CoreError> {
                 "timetable" => bare("Timetable"),
                 "cost" => titled("Cost"),
                 "budget" => bare("Budget"),
+                "points" => bare("Points"),
                 "areas" => bare("Areas"),
                 "timeline" => bare("Timeline"),
                 _ => "null".to_string(),

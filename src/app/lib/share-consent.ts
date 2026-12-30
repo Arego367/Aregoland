@@ -64,6 +64,7 @@ export type ShareKind =
   | "pinboard"
   | "cost"
   | "budget"
+  | "points"
   | "task"
   | "task_list"
   | "calendar";

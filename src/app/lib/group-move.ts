@@ -111,6 +111,7 @@ import { moveGroupFoodOffersLocal } from "@/app/lib/food-offers";
 import { moveGroupTimetableLocal } from "@/app/lib/group-timetable";
 import { moveGroupCostsLocal } from "@/app/lib/cost-split";
 import { moveGroupBudgetLocal } from "@/app/lib/group-budget";
+import { moveGroupPointsLocal } from "@/app/lib/group-points";
 import { moveGroupAreaState } from "@/app/lib/group-areas";
 import { moveGroupSettings } from "@/app/lib/menschen-groups";
 import { moveAttachmentsForGroup } from "@/app/lib/group-attachments";
@@ -136,6 +137,7 @@ export interface GroupMoveDeps {
   timetable(from: string, to: string): void;
   costs(from: string, to: string): void;
   budget(from: string, to: string): void;
+  points(from: string, to: string): void;
   areaState(from: string, to: string): void;
   settings(from: string, to: string): void;
   attachments(from: string, to: string): void;
@@ -200,6 +202,7 @@ export const REAL: GroupMoveDeps = {
   timetable: (f, t) => moveGroupTimetableLocal(f, t),
   costs: (f, t) => moveGroupCostsLocal(f, t),
   budget: (f, t) => moveGroupBudgetLocal(f, t),
+  points: (f, t) => moveGroupPointsLocal(f, t),
   areaState: (f, t) => moveGroupAreaState(f, t),
   settings: (f, t) => moveGroupSettings(f, t),
   // The bytes are not waited for, as when purging.

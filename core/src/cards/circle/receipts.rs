@@ -68,7 +68,7 @@ pub const NO_RECEIPT: &str = "no-receipt";
 /// Timeline events that go to a device the member list does not name, on purpose.
 const BEYOND_THE_LIST: [&str; 2] = ["member_removed", "left"];
 
-/// The twelve queues, by the name the adapter gives (`CIRCLE_SCANS`); 4348d
+/// The queues, by the name the adapter gives (`CIRCLE_SCANS`); 4348d
 /// added the area switch (`areas`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Queue {
@@ -80,6 +80,7 @@ pub enum Queue {
     Timetable,
     Cost,
     Budget,
+    Points,
     Moment,
     Attachment,
     Timeline,
@@ -97,6 +98,7 @@ impl Queue {
             "timetable" => Queue::Timetable,
             "cost" => Queue::Cost,
             "budget" => Queue::Budget,
+            "points" => Queue::Points,
             "moment" => Queue::Moment,
             "attachment" => Queue::Attachment,
             "timeline" => Queue::Timeline,
@@ -533,7 +535,7 @@ fn tagged(tag: &str, v: Option<&Jv>) -> Jv {
 pub fn group_of(q: Queue, item: &Jv, ask: &mut Ask) -> Result<Option<Jv>, CoreError> {
     let it = Some(item);
     Ok(match q {
-        Queue::Pinboard | Queue::Bring | Queue::Food | Queue::Poll | Queue::Timetable | Queue::Areas => or_null(prop(it, "groupId")?),
+        Queue::Pinboard | Queue::Bring | Queue::Food | Queue::Poll | Queue::Timetable | Queue::Areas | Queue::Points => or_null(prop(it, "groupId")?),
         Queue::Meal => None,
         Queue::Cost | Queue::Budget => or_null(chain(prop(it, "item")?, "groupId")),
         Queue::Moment => {
@@ -577,6 +579,8 @@ pub fn key_of(q: Queue, item: &Jv) -> Result<Jv, CoreError> {
             sending_key("cost", Some(&id))
         }
         Queue::Budget => sending_key("budget", Some(&budget_slot(item)?)),
+        // `{groupId, kind, id}`: one record of the points (6791f).
+        Queue::Points => sending_key("points", Some(&text(&[&to_js_string(prop(it, "kind")?), &u16s(":"), &to_js_string(prop(it, "id")?)]))),
         Queue::Moment => {
             let kind = prop(it, "kind")?;
             if kind.is_some_and(|k| k.is_str("post")) {

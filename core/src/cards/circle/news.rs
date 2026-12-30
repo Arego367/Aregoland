@@ -35,8 +35,8 @@ use crate::viewmodel::{Context, CoreError};
 pub const KIDS: &str = "kids";
 
 /// The areas a „Neu" can stand on; the group ones are the area keys of 11.17.
-pub const AREAS: [&str; 11] = [
-    "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "areas", "pocketMoney", "rewards",
+pub const AREAS: [&str; 12] = [
+    "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "points", "areas", "pocketMoney", "rewards",
 ];
 
 /// The rule a JavaScript `TypeError` of the web code is refused under.

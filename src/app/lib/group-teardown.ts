@@ -40,6 +40,7 @@ import { removeGroupFoodOffersLocal } from "@/app/lib/food-offers";
 import { removeGroupTimetableLocal } from "@/app/lib/group-timetable";
 import { removeGroupCostsLocal } from "@/app/lib/cost-split";
 import { removeGroupBudgetLocal } from "@/app/lib/group-budget";
+import { removeGroupPointsLocal } from "@/app/lib/group-points";
 import { removeGroupAreaState } from "@/app/lib/group-areas";
 import { removeGroupSettings } from "@/app/lib/menschen-groups";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
@@ -67,6 +68,7 @@ function storeSteps(): Record<string, (groupId: string) => unknown> {
     timetable: removeGroupTimetableLocal,
     costs: removeGroupCostsLocal,
     budget: removeGroupBudgetLocal,
+    points: removeGroupPointsLocal,
     areaState: removeGroupAreaState,
     settings: removeGroupSettings,
     // The bytes behind pinboard photos and cost receipts live in IndexedDB —

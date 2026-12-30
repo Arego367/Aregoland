@@ -44,6 +44,7 @@ import { moveLegacyPollPending, listPollPendingRooms, loadPollPending, writePoll
 import { moveLegacyTimetablePending, listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { moveLegacyCostPending, listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
 import { moveLegacyBudgetPending, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
+import { listPointsPendingRooms, loadPointsPending, writePointsPending, type PendingPointsItem } from "@/app/lib/group-points";
 import { listAttachmentPendingRooms, loadAttachmentPending, writeAttachmentPending, type PendingAttachment } from "@/app/lib/group-attachments";
 import { listMomentPendingRooms, loadMomentPending, loadMoments, moveLegacyMomentPending, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
 import {
@@ -125,6 +126,11 @@ export const budgetReceipts = lazyQueue<PendingBudgetItem>("budget", "group-area
   write: writeBudgetPending,
   mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "budget"),
 });
+export const pointsReceipts = lazyQueue<PendingPointsItem>("points", "group-area", {
+  load: (roomId) => loadPointsPending(roomId) as WithReceipt<PendingPointsItem>[],
+  write: writePointsPending,
+  mayDeliver: (roomId, item, ack) => mayDeliverCircleItem(roomId, item, ack, "points"),
+});
 /**
  * 4000b: the moments' queues live in the core's cards module — while it loads
  * they read as empty (nothing found, nothing written: every operation writes
@@ -166,6 +172,7 @@ export const CIRCLE_RECEIPT_QUEUES: readonly ReceiptQueueOps<object>[] = [
   timetableReceipts,
   costReceipts,
   budgetReceipts,
+  pointsReceipts,
   momentReceipts,
   attachmentReceipts,
   groupEventReceipts,
@@ -245,6 +252,7 @@ const CIRCLE_SCANS: readonly CircleScan<object>[] = [
   scan<TimetablePlan>({ queue: "timetable", ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending, write: writeTimetablePending }),
   scan<PendingCostItem>({ queue: "cost", ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending, write: writeCostPending }),
   scan<PendingBudgetItem>({ queue: "budget", ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending, write: writeBudgetPending }),
+  scan<PendingPointsItem>({ queue: "points", ops: pointsReceipts, rooms: listPointsPendingRooms, load: loadPointsPending, write: writePointsPending }),
   scan<PendingMomentItem>({ queue: "moment", ops: momentReceipts, rooms: () => (cardsReady() ? listMomentPendingRooms() : []), load: loadMomentPending, write: writeMomentPending }),
   scan<PendingAttachment>({ queue: "attachment", ops: attachmentReceipts, rooms: listAttachmentPendingRooms, load: loadAttachmentPending, write: writeAttachmentPending }),
   scan<PendingGroupEvent>({ queue: "timeline", ops: groupEventReceipts, rooms: listGroupEventPendingRooms, load: loadGroupEventPending, write: writeGroupEventPending }),

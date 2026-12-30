@@ -39,7 +39,7 @@ pub const OPS: [&str; 8] = [
 ];
 
 /// The content pots, in the order the purge clears them (`purgeGroupContentLocal`).
-const POTS: [&str; 13] = ["moments", "pinboard", "polls", "bring", "food", "timetable", "costs", "budget", "areaState", "settings", "attachments", "chatMove", "pendingFiles"];
+const POTS: [&str; 14] = ["moments", "pinboard", "polls", "bring", "food", "timetable", "costs", "budget", "points", "areaState", "settings", "attachments", "chatMove", "pendingFiles"];
 
 /// The drafts that hang on a group id (as in `group-teardown.ts`).
 const DRAFT_KEYS: [&str; 5] = ["chat:", "chat-editing:", "kreis-pinboard:", "kreis-pinboard-link:", "kreis-moment:"];

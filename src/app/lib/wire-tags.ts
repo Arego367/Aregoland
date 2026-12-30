@@ -88,6 +88,7 @@ export type WireTag =
   | "timetable_plan"
   | "cost_item"
   | "budget_item"
+  | "points_item"
   | "attachment_start"
   | "attachment_chunk"
   | "task_invite"

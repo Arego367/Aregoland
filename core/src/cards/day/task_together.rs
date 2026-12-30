@@ -48,7 +48,7 @@ fn mark_on(member: &Jv, day: &Jv) -> R<Option<Jv>> {
 
 /// When this member did the task, or `day` of its series; `None` = not, or
 /// not confirmed yet. A confirmation taken back by a later „open" is none.
-fn done_at(task: &Jv, member: &Jv, day: Option<&Jv>) -> R<Option<Jv>> {
+pub(super) fn done_at(task: &Jv, member: &Jv, day: Option<&Jv>) -> R<Option<Jv>> {
     let m = Some(member);
     let Some(d) = day else {
         let done = get(m, "status")?.is_some_and(|s| s.is_str("done"));
@@ -115,7 +115,7 @@ pub fn done_by(task: &Jv, day: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Ve
 }
 
 /// Every day some member's entry says something about.
-fn said_days(members: &[Jv]) -> R<Vec<String>> {
+pub(super) fn said_days(members: &[Jv]) -> R<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     let mut add = |k: String| {
         if !out.contains(&k) {

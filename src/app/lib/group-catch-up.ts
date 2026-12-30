@@ -42,6 +42,9 @@
  * only from its author's account, a new timetable only from someone who may
  * change it, and one answer per item instead of one per member. The honest
  * remainder: an item whose author has left the group reaches no newcomer.
+ * The POINTS (6791f) answer by their own rule (`owedPoints`): the manager
+ * passes on what was given or taken, and to somebody who comes back also what
+ * they had earned — the ranking would be another one without it.
  *
  * NOT the chat: messages written before the join stay with those who were
  * there (Aras 5117m), as in other messengers.
@@ -54,6 +57,7 @@ import { announcePoll, loadPolls } from "@/app/lib/poll";
 import { announceBringList, loadBringLists } from "@/app/lib/bring-list";
 import { announceFoodOffer, loadFoodOffers } from "@/app/lib/food-offers";
 import { announceTimetablePlan, loadTimetablePlans } from "@/app/lib/group-timetable";
+import { answerGroupPoints } from "@/app/lib/group-points";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { catchUpReach, pickCatchUp, type CatchUpItem, type ReachItem } from "@/app/lib/group-catch-up-rules";
 import { addMomentRecipient, loadMoments, type Moment } from "@/app/lib/moments";
@@ -101,6 +105,7 @@ export interface CatchUpSent {
   moments: number;
   events: number;
   lists: number;
+  points: number;
 }
 
 /**
@@ -123,7 +128,7 @@ export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: s
   for (const l of bring) announceBringList(l, to);
   for (const o of food) announceFoodOffer(o, to);
   for (const t of timetable) announceTimetablePlan(t, to);
-  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine), events: answerEvents(groupId, askerDeviceId, mine), lists: answerLists(groupId, askerDeviceId, me, mine) };
+  return { pinboard: pinboard.length, polls: polls.length, bring: bring.length, food: food.length, timetable: timetable.length, moments: answerMoments(groupId, askerDeviceId, me, mine), events: answerEvents(groupId, askerDeviceId, mine), lists: answerLists(groupId, askerDeviceId, me, mine), points: answerGroupPoints(groupId, askerDeviceId) };
 }
 
 /**

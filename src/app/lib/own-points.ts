@@ -10,7 +10,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { toDateStr } from "@/app/lib/calendar-grid";
 import {
   pointsPage, redeemPoints, removePointsReward, savePointsReward, setPointsSettings,
-  POINTS_EVENT, type PointsDone, type PointsPage, type PointsSettings,
+  POINTS_EVENT, type PointsChoices, type PointsDone, type PointsPage, type PointsSettings,
 } from "@/app/lib/points";
 import {
   changeReward, loadRewardConfig, loadRewardSettings, rewardActivityByDay, rewardEarned, settleRewardWeeks, REWARD_EVENT,
@@ -33,8 +33,7 @@ export function ownPoints(tasks: Task[] = loadTasks()): PointsPage | null {
   return { ...page, settings: { ...page.settings, task, goal, bonus } };
 }
 
-/** What stands to choose; a stored value outside the usual ones stands among them. */
-export function ownPointsChoices(): { task: number[]; goal: number[]; bonus: number[] } {
+export function ownPointsChoices(): PointsChoices {
   const { tasks, goals, bonuses } = loadRewardSettings();
   return { task: tasks, goal: goals, bonus: bonuses };
 }

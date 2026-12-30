@@ -100,6 +100,7 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   timetable_plan: {},
   cost_item: {},
   budget_item: {},
+  points_item: {},
   group_call_ring: {},
   group_call_cancel: {},
   // 5042: a running group call told to the members not in it — live only, like the ring.

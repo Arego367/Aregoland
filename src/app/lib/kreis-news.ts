@@ -39,6 +39,7 @@ export type KreisNewsArea =
   | "timetable"
   | "costs"
   | "budget"
+  | "points"
   | "areas"
   | "pocketMoney"
   | "rewards";
@@ -53,6 +54,7 @@ export const KREIS_NEWS_AREA_LABEL: Record<KreisNewsArea, string> = {
   timetable: "kreis.areaTimetable",
   costs: "kreis.areaCosts",
   budget: "kreis.areaBudget",
+  points: "kreis.areaPoints",
   areas: "kreis.newsAreas",
   pocketMoney: "kreis.newsPocketMoney",
   rewards: "kreis.newsRewards",

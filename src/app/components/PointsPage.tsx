@@ -1,12 +1,12 @@
 /**
  * The page „Punkte" (Vision#124, card 5.64): my points and their history, the
  * rewards with their price, how points are counted. The parts take their
- * values and what a press does, so a group's and a house's page stand on the
- * same ones; {@link OwnPointsPage} is the page of somebody's own points, with
- * nobody to confirm and no ranking.
+ * values and what a press does, so a group's and a house's page
+ * (`SharedPointsPage.tsx`) stand on the same ones; {@link OwnPointsPage} is the
+ * page of somebody's own points, with nobody to confirm and no ranking.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Award, Clock, Gift, Settings, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Award, Clock, Gift, Settings, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import AddEntryButton from "./AddEntryButton";
@@ -21,7 +21,7 @@ import { PageBar, PageDeleteQuestion } from "./PageBar";
 import { CONFIRM_BUTTON } from "./ui/AppDialog";
 import { cn } from "./ui/utils";
 import { DEVICE_BACK_ATTR } from "@/app/lib/device-back";
-import type { PointsDone, PointsExpire, PointsLine, PointsPage as PointsState, PointsReward, PointsSettings } from "@/app/lib/points";
+import type { PointsChoices, PointsDone, PointsExpire, PointsLine, PointsPage as PointsState, PointsReward, PointsSettings } from "@/app/lib/points";
 import {
   ownPoints, ownPointsChoices, redeemOwn, removeOwnReward, saveOwnReward, setOwnPoints, OWN_POINTS_EVENTS,
 } from "@/app/lib/own-points";
@@ -30,14 +30,16 @@ import {
 const LINES_AT_FIRST = 4;
 const PRICE_MAX = 9_999;
 const NAME_MAX = 200;
+/** Divides two groups inside one part. */
+export const DIVIDED = "border-t border-line pt-3 mt-3";
 
-const localDay = (day: string): Date => {
+export const localDay = (day: string): Date => {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
 
 /** The history: what gave or took points, how many, when. */
-function PointsLines({ lines }: { lines: PointsLine[] }) {
+export function PointsLines({ lines }: { lines: PointsLine[] }) {
   const { t, i18n } = useTranslation();
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement | null>(null);
@@ -47,7 +49,9 @@ function PointsLines({ lines }: { lines: PointsLine[] }) {
       case "older": return t("points.older", { count: l.count ?? 0 });
       case "redeemed": return t("points.redeemed", { reward: l.note ?? "" });
       case "expired": return t("points.expired");
-      default: return l.note || t("day.taskUntitled");
+      // Somebody else's: the title of a task the manager is not in stays with its people.
+      case "task": return l.note || t("points.task");
+      default: return l.note || t("points.byManager");
     }
   };
   const year = new Date().getFullYear();
@@ -88,6 +92,12 @@ export function MyPointsPart({ title, page }: { title: string; page: PointsState
     <PagePart label={title} head={<SmallHead icon={Award} label={title} />}>
       <div className="text-lg font-bold text-fg">{t("reward.points", { count: page.points })}</div>
       <p className="text-xs text-fg-muted">{t("reward.weekProgress", { active: page.activeDays, goal: page.settings.goal })}</p>
+      {page.setAside > 0 && (
+        <p className="flex items-center gap-1.5 text-xs text-fg-muted mt-1">
+          <Clock size={14} className="shrink-0" aria-hidden="true" />
+          <span>{t("points.setAside", { count: page.setAside })}</span>
+        </p>
+      )}
       {page.expiresOn && page.points > 0 && (
         <p className="flex items-center gap-1.5 text-xs text-fg-muted mt-1">
           <Clock size={14} className="shrink-0" aria-hidden="true" />
@@ -95,61 +105,89 @@ export function MyPointsPart({ title, page }: { title: string; page: PointsState
         </p>
       )}
       {page.lines.length > 0 && (
-        <div className="border-t border-line pt-3 mt-3"><PointsLines lines={page.lines} /></div>
+        <div className={DIVIDED}><PointsLines lines={page.lines} /></div>
       )}
     </PagePart>
   );
 }
 
 /** The rewards; a press on „Einlösen" only asks (`onAsk`). */
-export function RewardsPart({ page, onAsk, onEdit, onAdd }: {
+export function RewardsPart({ page, manager, onAsk, onEdit, onAdd }: {
   page: PointsState;
-  onAsk: (reward: PointsReward) => void;
-  onEdit: (reward: PointsReward) => void;
-  onAdd: () => void;
+  /** Whom a request waits for; nobody in the own points. */
+  manager?: string;
+  /** Without it nothing is redeemed here (no member any more). */
+  onAsk?: (reward: PointsReward) => void;
+  /** Only the manager. */
+  onEdit?: (reward: PointsReward) => void;
+  onAdd?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const id = useId();
   const title = t("points.rewards");
+  const about = (r: PointsState["rewards"][number]) => (
+    <>
+      <span className="block max-w-full text-sm font-medium text-fg break-words leading-snug">{r.name}</span>
+      <span id={`${id}-${r.id}`} className="block">
+        <span className="block text-xs text-fg-muted">{t("reward.points", { count: r.price })}</span>
+        {r.state === "asked" && manager && (
+          <span className="flex items-center gap-1.5 text-xs text-fg-muted mt-0.5">
+            <Clock size={14} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{t("points.waitingFor", { name: manager })}</span>
+          </span>
+        )}
+        {r.state === "declined" && r.declinedOn && (
+          <span className="flex items-center gap-1.5 text-xs text-fg-muted mt-0.5">
+            <X size={14} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0">{t("points.declinedOn", { date: localDay(r.declinedOn).toLocaleDateString(i18n.language, { day: "numeric", month: "long" }) })}</span>
+          </span>
+        )}
+        {r.state !== "asked" && r.missing > 0 && <span className="block text-xs text-warning mt-0.5 leading-snug">{t("points.missing", { count: r.missing })}</span>}
+      </span>
+    </>
+  );
   return (
     <PagePart label={title} head={<SmallHead icon={Gift} label={title} />}>
       {page.rewards.length === 0 && <p className="text-xs text-fg-muted">{t("points.noRewards")}</p>}
       {page.rewards.map((r, i) => (
         <div key={r.id} className={cn("flex items-center justify-between gap-3 py-2", i > 0 && "border-t border-line")}>
-          <button
-            type="button"
-            onClick={() => onEdit(r)}
-            aria-label={t("points.editAria", { name: r.name })}
-            aria-describedby={`${id}-${r.id}`}
-            className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <span className="block max-w-full text-sm font-medium text-fg break-words leading-snug">{r.name}</span>
-            <span id={`${id}-${r.id}`} className="block">
-              <span className="block text-xs text-fg-muted">{t("reward.points", { count: r.price })}</span>
-              {r.missing > 0 && <span className="block text-xs text-warning mt-0.5 leading-snug">{t("points.missing", { count: r.missing })}</span>}
-            </span>
-          </button>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={r.missing > 0}
-            aria-label={t("points.redeemAria", { name: r.name })}
-            onClick={() => onAsk(r)}
-          >
-            {t("points.redeem")}
-          </Button>
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={() => onEdit(r)}
+              aria-label={t("points.editAria", { name: r.name })}
+              aria-describedby={`${id}-${r.id}`}
+              className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {about(r)}
+            </button>
+          ) : <div className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center">{about(r)}</div>}
+          {onAsk && r.state !== "asked" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={r.missing > 0}
+              aria-label={t("points.redeemAria", { name: r.name })}
+              onClick={() => onAsk(r)}
+            >
+              {t("points.redeem")}
+            </Button>
+          )}
         </div>
       ))}
-      <AddEntryButton size="sm" label={t("points.reward")} ariaLabel={t("points.newReward")} onClick={onAdd} className="mt-2" />
+      {onAdd && <AddEntryButton size="sm" label={t("points.reward")} ariaLabel={t("points.newReward")} onClick={onAdd} className="mt-2" />}
     </PagePart>
   );
 }
 
 /** How points are counted; every press holds at once. */
-export function PointsSettingsPart({ settings, choices, onChange }: {
+export function PointsSettingsPart({ settings, choices, onChange, above, below }: {
   settings: PointsSettings;
-  choices: { task: number[]; goal: number[]; bonus: number[] };
+  choices: PointsChoices;
   onChange: (change: Partial<PointsSettings>) => void;
+  /** Who manages the points, and deleting them: where they are shared. */
+  above?: ReactNode;
+  below?: ReactNode;
 }) {
   const { t } = useTranslation();
   const title = t("common.settings");
@@ -164,13 +202,13 @@ export function PointsSettingsPart({ settings, choices, onChange }: {
       />
     </>
   );
-  const divided = "border-t border-line pt-3 mt-3";
   return (
     <PagePart label={title} head={<SmallHead icon={Settings} label={title} />}>
-      {numbers("task", t("points.perTask"))}
-      <div className={divided}>{numbers("goal", t("calendarSettings.rewardGoalLabel"), (n) => t("calendarSettings.rewardGoalDays", { count: n }))}</div>
-      <div className={divided}>{numbers("bonus", t("calendarSettings.rewardBonusLabel"))}</div>
-      <div className={divided}>
+      {above}
+      <div className={above ? DIVIDED : undefined}>{numbers("task", t("points.perTask"))}</div>
+      <div className={DIVIDED}>{numbers("goal", t("calendarSettings.rewardGoalLabel"), (n) => t("calendarSettings.rewardGoalDays", { count: n }))}</div>
+      <div className={DIVIDED}>{numbers("bonus", t("calendarSettings.rewardBonusLabel"))}</div>
+      <div className={DIVIDED}>
         <p className="text-sm font-medium text-fg mb-2">{t("points.expire")}</p>
         <ChoicePills<PointsExpire>
           ariaLabel={t("points.expire")}
@@ -183,11 +221,12 @@ export function PointsSettingsPart({ settings, choices, onChange }: {
           ]}
         />
       </div>
+      {below && <div className={DIVIDED}>{below}</div>}
     </PagePart>
   );
 }
 
-interface Header {
+export interface PointsHeader {
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -201,7 +240,7 @@ export function PointsRewardPage({ reward, onSave, onRemove, onBack, header }: {
   onSave: (reward: { id?: string; name: string; price: number }) => PointsDone;
   onRemove: (id: string) => PointsDone;
   onBack: () => void;
-  header: Header;
+  header: PointsHeader;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(reward?.name ?? "");
@@ -295,25 +334,30 @@ export function RedeemQuestion({ reward, onConfirm, onCancel }: { reward: Points
   );
 }
 
-/** The own points, read again on every change; `null` until somebody is signed in. */
-function useOwnPoints(): PointsState | null {
+/** Counts up on each of the events, and when the app is looked at again: a new day may have begun. */
+export function useTickOn(events: readonly string[]): number {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const again = () => setTick((n) => n + 1);
-    // A new day may have begun while the app lay in the background.
     const shown = () => { if (document.visibilityState === "visible") again(); };
-    for (const name of OWN_POINTS_EVENTS) window.addEventListener(name, again);
+    for (const name of events) window.addEventListener(name, again);
     document.addEventListener("visibilitychange", shown);
     return () => {
-      for (const name of OWN_POINTS_EVENTS) window.removeEventListener(name, again);
+      for (const name of events) window.removeEventListener(name, again);
       document.removeEventListener("visibilitychange", shown);
     };
-  }, []);
+  }, [events]);
+  return tick;
+}
+
+/** The own points, read again on every change; `null` until somebody is signed in. */
+function useOwnPoints(): PointsState | null {
+  const tick = useTickOn(OWN_POINTS_EVENTS);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => ownPoints(), [tick]);
 }
 
-export function OwnPointsPage({ onBack, ...header }: Header & { onBack: () => void }) {
+export function OwnPointsPage({ onBack, ...header }: PointsHeader & { onBack: () => void }) {
   const { t } = useTranslation();
   const page = useOwnPoints();
   const [asking, setAsking] = useState<PointsReward | null>(null);

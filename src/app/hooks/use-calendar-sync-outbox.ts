@@ -118,6 +118,7 @@ import type {
   TimetablePlanMessage,
   CostItemMessage,
   BudgetItemMessage,
+  PointsItemMessage,
 } from "@/app/lib/p2p-manager";
 import { addGroupAreasPending, removeGroupAreasPending, type GroupAreaConfig } from "@/app/lib/group-areas";
 import { addPinboardPending, removePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
@@ -132,6 +133,7 @@ import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
+import { addPointsPending, removePointsPending, SEND_POINTS_EVENT, type SendPoints } from "@/app/lib/group-points";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending, removeAttachmentPending, withdrawTaskAttachments } from "@/app/lib/group-attachments";
 import { noteDoorSend } from "@/app/lib/resend-spacing";
@@ -1532,7 +1534,25 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
+    // One record of a group's points (11.78), one Sendung per form (`group-points.ts`).
+    const onSendPointsItem = async (e: Event) => {
+      const { recipientDeviceIds, silent, ...entry } = (e as CustomEvent<SendPoints>).detail;
+      const side = groupSide(entry.groupId);
+      if (!side) return;
+      const { myDeviceId, waker } = side;
+      const msg: PointsItemMessage = { _t: 'points_item', senderDeviceId: myDeviceId, ...entry };
+      await deliver("group-area", { fromDeviceId: myDeviceId, anchors: recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: (t) => manager.peerSupportsGroupAreaAck(t.roomId),
+        send: (t, ack) => manager.sendPointsItem(t.room, ack ? { ...msg, _ob: ack } : msg),
+        park: (t, ack) => addPointsPending(t.roomId, entry, ack),
+        unpark: (t) => { removePointsPending(t.roomId, entry); },
+        wake: (t, how) => { if (!silent) sendDeliveryWake(waker, t, how); },
+      });
+    };
+
     listenEarly(window, 'aregoland-send-budget-item', onSendBudgetItem, 'use-calendar-sync-outbox');
+    listenEarly(window, SEND_POINTS_EVENT, onSendPointsItem, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-pocket-money-config', onSendPocketMoneyConfig, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-family-round', onSendFamilyRound, 'use-calendar-sync-outbox');
     listenEarly(window, NEST_INVITE_SEND_EVENT, onSendNestInvite, 'use-calendar-sync-outbox');
@@ -1676,6 +1696,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-timetable', onSendTimetable);
       window.removeEventListener('aregoland-send-cost-item', onSendCostItem);
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
+      window.removeEventListener(SEND_POINTS_EVENT, onSendPointsItem);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener(NEST_INVITE_SEND_EVENT, onSendNestInvite);

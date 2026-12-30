@@ -28,6 +28,8 @@ import { loadFoodOffers } from "@/app/lib/food-offers";
 import { loadPolls } from "@/app/lib/poll";
 import { loadTimetablePlans } from "@/app/lib/group-timetable";
 import { loadExpenses } from "@/app/lib/cost-split";
+import { pointsRecords } from "@/app/lib/points";
+import { pointsSendingKey } from "@/app/lib/group-points";
 import { budgetSendingKey, listAllBudgetConfigs, loadBudgetLedger } from "@/app/lib/group-budget";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 
@@ -52,6 +54,9 @@ export function sweepSendingLedgerAtStart(): { removed: number; folded: number }
     for (const p of loadTimetablePlans(g.id)) areas.push(["timetable", p.id]);
     for (const e of loadExpenses(g.id)) areas.push(["cost", e.id]);
   }
+  const inGroup = (x: { scope: string }) => x.scope.startsWith("group:");
+  for (const s of pointsRecords("system").filter(inGroup)) areas.push(["points", pointsSendingKey({ kind: "system", id: s.scope })]);
+  for (const kind of ["entry", "redemption"] as const) for (const r of pointsRecords(kind).filter(inGroup)) areas.push(["points", pointsSendingKey({ kind, id: r.id })]);
   const budget: string[] = [];
   for (const c of listAllBudgetConfigs()) {
     budget.push(budgetSendingKey({ kind: "config", item: c }));

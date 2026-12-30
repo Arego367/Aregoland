@@ -156,6 +156,7 @@ import { placeholderCount, rememberedRows, rememberRows } from "@/app/lib/list-s
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
 import { toDateStr } from "@/app/lib/calendar-grid";
 import { localImageSrc } from "@/app/lib/safe-image-src";
+import { PersonAvatar, toneForId, type AvatarPerson } from "./PersonAvatar";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { circleSendingNames, readCircleGroupLines, readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates, type CircleSendingLine } from "@/app/lib/sending-read";
@@ -201,6 +202,9 @@ import {
   announceBudgetItem, budgetCount, budgetSendingKey, BUDGET_EVENT,
   type BudgetConfig, type BudgetEntry, type BudgetRhythm,
 } from "@/app/lib/group-budget";
+import { groupPoints, myPointsId } from "@/app/lib/group-points";
+import { pointsSystem, POINTS_EVENT } from "@/app/lib/points";
+import { GroupPointsCard, GroupPointsPage } from "./GroupPointsArea";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { isSenderAccountProven, taskViewOnly } from "@/app/lib/task-invitations";
 import { groupOwnership } from "@/app/lib/group-ownership";
@@ -420,24 +424,6 @@ interface CircleTaskItem {
   people: string[];
 }
 
-/** Deterministischer Palette-Soft-Ton je Person (Initialen-Blase ohne Profilbild). */
-const AVATAR_TONES = [
-  "bg-icon-amber-soft text-icon-amber",
-  "bg-icon-green-soft text-icon-green",
-  "bg-icon-teal-soft text-icon-teal",
-  "bg-icon-cyan-soft text-icon-cyan",
-  "bg-icon-blue-soft text-icon-blue",
-  "bg-icon-indigo-soft text-icon-indigo",
-  "bg-icon-violet-soft text-icon-violet",
-  "bg-icon-pink-soft text-icon-pink",
-] as const;
-
-function toneForId(id: string): string {
-  let sum = 0;
-  for (let i = 0; i < id.length; i++) sum = (sum + id.charCodeAt(i)) % 997;
-  return AVATAR_TONES[sum % AVATAR_TONES.length];
-}
-
 interface KreisScreenProps {
   onBack: () => void;
   onOpenProfile: () => void;
@@ -552,6 +538,7 @@ const AREA_LABEL_KEY: Record<GroupAreaKey, string> = {
   pinboard: "kreis.areaPinboard",
   costs: "kreis.areaCosts",
   budget: "kreis.areaBudget",
+  points: "kreis.areaPoints",
   polls: "kreis.areaPolls",
   bring: "kreis.areaBring",
   food: "kreis.areaFood",
@@ -703,6 +690,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(TIMETABLE_EVENT, refresh);
     window.addEventListener(COST_EVENT, refresh);
     window.addEventListener(BUDGET_EVENT, refresh);
+    window.addEventListener(POINTS_EVENT, refresh);
     window.addEventListener(ATTACHMENT_EVENT, refresh);
     return () => {
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -734,6 +722,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(TIMETABLE_EVENT, refresh);
       window.removeEventListener(COST_EVENT, refresh);
       window.removeEventListener(BUDGET_EVENT, refresh);
+      window.removeEventListener(POINTS_EVENT, refresh);
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
@@ -2395,6 +2384,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       timetable: timetablePlanCount(chat.id) > 0,
       costs: costCount(chat.id) > 0,
       budget: budgetCount(chat.id) > 0,
+      points: !!pointsSystem(groupPoints(chat.id)),
     };
     const memberDevicesWithMe = Array.from(groupRecipientDevicesById[chat.id] ?? new Set<string>());
     const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
@@ -2435,6 +2425,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             onAdd={ended ? undefined : () => startGroupTask(chat)}
             onSettings={() => setAreaPage({ groupId: chat.id, area: "tasks" })}
             newsMark={<AreaNewsMark />} />,
+        );
+      } else if (area === "points") {
+        sections.push(
+          <GroupPointsCard key="points" groupId={chat.id} groupName={chat.name} readOnly={ended}
+            newsMark={<AreaNewsMark />} onOpen={() => setAreaPage({ groupId: chat.id, area: "points" })} />,
         );
       } else if (area === "lists") {
         sections.push(
@@ -2563,6 +2558,22 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         </button>
       </>
     );
+  };
+
+  /** Everybody who takes part in a group's points, once each, by their entry in the member list. */
+  const pointsPeople = (groupId: string): AvatarPerson[] => {
+    const me = myPointsId(groupId);
+    const others = groupMemberPersonsById[groupId] ?? [];
+    const seen = new Set<string>();
+    return loadGroupMembers(groupId).flatMap(({ deviceId }): AvatarPerson[] => {
+      const mine = deviceId === me || ownDeviceIdsIn(groupId).has(deviceId);
+      const person = personIndex.personIdOf(deviceId);
+      if (mine ? deviceId !== me : seen.has(person)) return [];
+      seen.add(person);
+      if (mine) return [{ id: deviceId, name: ownShareableNameAs(kreisDeviceId(groupId) ?? "") }];
+      const known = others.find((p) => p.id === deviceId || personIndex.personIdOf(p.id) === person);
+      return [{ id: deviceId, name: known?.name ?? resolveMemberName(deviceId, identity?.deviceId ?? ""), avatar: known?.avatar }];
+    });
   };
 
   /** 4234: the timetable's page for a group (the same identity, devices and rights as its area). */
@@ -3330,7 +3341,27 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       />
 
     ) : null;
-    if (third) {
+    // The points page brings its own head: it goes one level deeper itself.
+    if (areaPageOpen?.area === "points" && !momentPageOpen) {
+      kreisLevels.push({
+        id: "area",
+        title: windowHeader.title,
+        node: (
+          <GroupPointsPage
+            key={`points-${openGroup.id}`}
+            groupId={openGroup.id}
+            groupName={openGroup.name}
+            people={pointsPeople(openGroup.id)}
+            readOnly={endedGroupIds.has(openGroup.id)}
+            onBack={() => setAreaPage(null)}
+            onOpenProfile={onOpenProfile}
+            onOpenQRCode={onOpenQRCode}
+            onOpenSettings={onOpenSettings}
+            onOpenHelp={onOpenHelp}
+          />
+        ),
+      });
+    } else if (third) {
       kreisLevels.push({ id: "area", title: windowHeader.title, node: kreisPage(kreisHeader(windowHeader.title, windowHeader.onBack), third) });
     }
   } else if (kidsOpen) {
@@ -6178,6 +6209,7 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
     pinboard: { label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
     costs: { label: t("kreis.areaCosts"), desc: t("kreis.areaCostsDesc") },
     budget: { label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
+    points: { label: t("kreis.areaPoints"), desc: t("kreis.areaPointsDesc") },
     polls: { label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     bring: { label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
     food: { label: t("kreis.areaFood"), desc: t("kreis.areaFoodDesc") },
@@ -6416,32 +6448,6 @@ function GuardianRow({ deviceId, onOpen }: { deviceId: string; onOpen?: () => vo
   );
 }
 
-
-
-/** Avatar einer echten Person: Profilbild, sonst Initialen-Blase mit festem Palette-Ton. */
-interface AvatarPerson { id: string; name: string; avatar?: string }
-
-function PersonAvatar({ entry, size = "md", ring = false }: { entry: AvatarPerson; size?: "sm" | "md"; ring?: boolean }) {
-  const cls = size === "sm" ? "w-6 h-6 text-[10px]" : "w-9 h-9 text-sm";
-  const ringCls = ring ? " ring-2 ring-surface" : "";
-  // 2950f: only a picture the device holds (data:image/, blob:) — never a host a stranger chose.
-  const src = localImageSrc(entry.avatar);
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt=""
-        aria-hidden="true"
-        className={`${cls}${ringCls} rounded-full object-cover shrink-0`}
-      />
-    );
-  }
-  return (
-    <span aria-hidden="true" className={`${cls}${ringCls} rounded-full flex items-center justify-center font-bold shrink-0 ${toneForId(entry.id)}`}>
-      {entry.name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 
 /** Initialen-Blase für einen Namen (Avatar-Fallback). */

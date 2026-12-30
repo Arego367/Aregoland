@@ -32,6 +32,7 @@ import { circleAct, circleRead } from "@/app/lib/core/circle-core";
 export type GroupAreaKey =
   | "events"
   | "tasks"
+  | "points"
   | "lists"
   | "moments"
   | "pinboard"

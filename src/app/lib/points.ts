@@ -31,6 +31,13 @@ export interface PointsSettings {
   expire: PointsExpire;
 }
 
+/** What stands to choose; a stored value outside the usual ones stands among them. */
+export interface PointsChoices {
+  task: number[];
+  goal: number[];
+  bonus: number[];
+}
+
 export interface PointsReward {
   id: string;
   name: string;
@@ -46,8 +53,14 @@ export interface PointsSystem {
   updatedAt: string;
   versions: (PointsSettings & { from: string; fromDay: string })[];
   rewards: PointsReward[];
+  /** Who managed it before, and until when. */
+  past?: { manager: string; until: string }[];
   deleted?: boolean;
   relayed?: boolean;
+  /** When it came in here from somebody else; stays on my devices. */
+  here?: string;
+  /** My own system gave way to this one: `true` until I have read it. Stays on my devices. */
+  gaveWay?: boolean;
 }
 
 /** Earned, given or taken: every member holds it. */
@@ -66,6 +79,7 @@ export interface PointsEntry {
   updatedAt: string;
   undone?: boolean;
   relayed?: boolean;
+  here?: string;
 }
 
 /** Between the person and the manager only. */
@@ -82,6 +96,7 @@ export interface PointsRedemption {
   price?: number;
   decidedAt?: string;
   decidedDay?: string;
+  here?: string;
 }
 
 interface PointsRecords {
@@ -95,7 +110,7 @@ export type PointsItem = { [K in PointsKind]: { kind: K; item: PointsRecords[K] 
 /** Why something was not done (`no(…)` in the core). `early` and `contest` can heal: ask again later. */
 export type PointsRefusal =
   | "none" | "exists" | "manager" | "shape" | "full" | "storage" | "collected" | "missing" | "waiting" | "decided"
-  | "sender" | "known" | "early" | "contest" | "price";
+  | "sender" | "known" | "early" | "contest";
 export type PointsDone =
   | { ok: true; items: PointsItem[]; gone?: { kind: PointsKind; id: string }[] }
   | { ok: false; why: PointsRefusal; missing?: number };
@@ -122,7 +137,10 @@ export interface PointsLine {
 export interface PointsPage {
   manager: string;
   manages: boolean;
+  /** Mine gave way to the one `to` had set up before, and I have not read it yet; `manages`: they still do. */
+  gaveWay: { to: string; manages: boolean } | null;
   settings: PointsSettings;
+  choices: PointsChoices;
   /** Not redeemed yet, the set-aside ones included. */
   points: number;
   setAside: number;
@@ -210,6 +228,14 @@ export const bookPoints = (scope: PointsScope, me: string, finished: PointsFinis
   act({ op: "book", scope, me, finished, today: today() });
 export const undoPoints = (scope: PointsScope, me: string, task: string, occurrence?: string): PointsDone =>
   act({ op: "undo", scope, me, task, occurrence });
+/** What of a group's or house's tasks I finished, and which stand here (card 5's `rwFinished`). */
+export interface PointsStanding {
+  finished: (PointsFinished & { people: string[] })[];
+  standing: { task: string; at?: string }[];
+}
+/** My points follow my finished tasks, on whichever device and by whoever's yes they became done. */
+export const settlePoints = (scope: PointsScope, me: string, { finished, standing }: PointsStanding): PointsDone =>
+  act({ op: "settle", scope, me, finished, standing, today: today() });
 export const redeemPoints = (scope: PointsScope, me: string, reward: string, earned: PointsEarned[] = []): PointsDone =>
   act({ op: "redeem", scope, me, reward, earned, today: today() });
 
@@ -226,8 +252,14 @@ export const receivePoints = (
 export const pointsFor = <K extends PointsKind>(kind: K, id: string, to: string): PointsRecords[K] | null =>
   circleAsk<PointsRecords[K] | null>("points", { q: "outgoing", kind, id, to });
 
+/** What I send a member who asks for what is here already; `relay`: it is somebody else's. */
+export const owedPoints = (scope: PointsScope, me: string, asker: string, members: string[]): { kind: "system" | "entry"; id: string; relay: boolean }[] =>
+  circleAsk("points", { q: "owed", scope, me, asker, members });
+
 /** After the manager changed or somebody left: other people's requests go where they no longer belong. */
 export const tidyPoints = (scope: PointsScope, me: string, members?: string[]): PointsDone => act({ op: "tidy", scope, me, members });
+/** I read that my system gave way; my other devices learn it, nobody else. */
+export const readGaveWay = (scope: PointsScope): PointsDone => act({ op: "seen", scope });
 /** The group or house is gone from here. */
 export const dropPoints = (scope: PointsScope): PointsDone => act({ op: "dropScope", scope });
 export const movePoints = (from: PointsScope, to: PointsScope): PointsDone => act({ op: "move", from, to });
@@ -237,6 +269,8 @@ export const movePoints = (from: PointsScope, to: PointsScope): PointsDone => ac
 export const pointsSystem = (scope: PointsScope): PointsSystem | null => circleRead("points", { q: "system", scope });
 export const pointsPage = (scope: PointsScope, me: string, members: string[], earned: PointsEarned[] = []): PointsPage | null =>
   circleAsk("points", { q: "page", scope, me, members, earned, today: today() });
+/** What the page that sets points up starts with. */
+export const pointsStart = (): { settings: PointsSettings; choices: PointsChoices } => circleRead("points", { q: "start" });
 /** The manager's page of one person: collected and what for, never what was redeemed or is left. */
 export const pointsPerson = (scope: PointsScope, me: string, member: string): { collected: number; lines: PointsLine[] } | null =>
   circleAsk("points", { q: "person", scope, me, member });
@@ -269,8 +303,10 @@ export function initPointsSync(): void {
   if (wired) return;
   wired = true;
   void whenCards().then(() => {
-    wire("system", (s) => s?.scope ?? "", (s) => s?.updatedAt ?? "");
-    wire("entry", (e) => e?.id ?? "", (e) => e?.updatedAt ?? "");
-    wire("redemption", (r) => r?.id ?? "", (r) => r?.decidedAt ?? r?.askedAt ?? "");
+    // Coming back into a group, an old record is new again: after `here`.
+    const later = (at: string | undefined, here: string | undefined): string => ((here ?? "") > (at ?? "") ? here : at) ?? "";
+    wire("system", (s) => s?.scope ?? "", (s) => later(s?.updatedAt, s?.here));
+    wire("entry", (e) => e?.id ?? "", (e) => later(e?.updatedAt, e?.here));
+    wire("redemption", (r) => r?.id ?? "", (r) => later(r?.decidedAt ?? r?.askedAt, r?.here));
   });
 }

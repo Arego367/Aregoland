@@ -42,7 +42,7 @@ const RECEIPT_FRAMES: &[&str] = &["msg_ack", "pkt_ack", "delivery_have_request",
 const MEMBER_CALENDAR_FRAMES: &[&str] = &["calendar_invite", "calendar_invite_cancel", "calendar_rsvp"];
 pub const AREA_FRAMES: &[&str] = &[
     "group_areas", "pinboard_post", "bring_list_post", "attachment_start", "attachment_chunk",
-    "poll_post", "cost_item", "budget_item", "timetable_plan", "food_offer_post",
+    "poll_post", "cost_item", "budget_item", "points_item", "timetable_plan", "food_offer_post",
 ];
 /// 6838: what the guardians of one child send each other (card 11.14, 11.24).
 /// Who may write what is the receiver's own check (`pocketMoneySenderRole`).

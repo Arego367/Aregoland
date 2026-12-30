@@ -1996,6 +1996,22 @@ export interface CostItemMessage {
 }
 
 /**
+ * One record of a group's points (11.78), in the form this recipient may have.
+ * `item` carries its scope (`group:<id>`); a system's `id` is its scope.
+ */
+export interface PointsItemMessage {
+  _t: 'points_item';
+  _ob?: string;
+  senderDeviceId: string;
+  groupId: string;
+  kind: 'system' | 'entry' | 'redemption';
+  id: string;
+  item: unknown;
+  /** Somebody else's record, passed on to a member who asked for what is here. */
+  relay?: boolean;
+}
+
+/**
  * Ein Budget-Item (11.23) — EINSTELLUNG oder AUSGABE eines persönlichen
  * Frei-Betrags. GUTSCHRIFTEN reisen bewusst NICHT über die Leitung: jedes Gerät
  * rechnet sie selbst aus der Einstellung (Schutz gegen Doppel-Gutschrift).
@@ -2734,6 +2750,7 @@ export class P2PManager {
   private pollCb: ((roomId: string, msg: PollMessage) => ReceiptResult) | null = null;
   private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => ReceiptResult) | null = null;
   private costItemCb: ((roomId: string, msg: CostItemMessage) => ReceiptResult) | null = null;
+  private pointsItemCb: ((roomId: string, msg: PointsItemMessage) => ReceiptResult) | null = null;
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => ReceiptResult) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) | null = null;
@@ -3194,6 +3211,7 @@ export class P2PManager {
   onPoll(cb: (roomId: string, msg: PollMessage) => ReceiptResult) { this.pollCb = cb; }
   onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => ReceiptResult) { this.costItemCb = cb; }
+  onPointsItem(cb: (roomId: string, msg: PointsItemMessage) => ReceiptResult) { this.pointsItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => ReceiptResult) { this.budgetItemCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => ReceiptResult) { this.attachmentCb = cb; }
   onAttachmentAdmit(cb: (roomId: string, head: { senderDeviceId: string; attachmentId: string; groupId: string; scope?: 'group' | 'task' }) => boolean) { this.attachmentAdmitCb = cb; }
@@ -5032,6 +5050,13 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendCostItem');
     if (roomId === null) return false;
     return this.sendPlain('sendCostItem', roomId, async () => await groupPacketJson(msg, msg.item?.groupId));
+  }
+
+  /** One record of a group's points (11.78) to a member's device. */
+  async sendPointsItem(room: SendRoom, msg: PointsItemMessage): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendPointsItem');
+    if (roomId === null) return false;
+    return this.sendPlain('sendPointsItem', roomId, async () => await groupPacketJson(msg, msg.groupId));
   }
 
   /** Sendet ein Budget-Item (11.23) an ein Mitglieder-Gerät. */

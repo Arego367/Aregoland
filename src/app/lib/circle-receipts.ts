@@ -218,7 +218,7 @@ export interface ReceiptQueueOps<T extends object> {
 
 /** The circle queues by the core's names (its scan of each, `receipts.rs` `Queue`). */
 export type CircleQueueName =
-  "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "moment" | "attachment" | "timeline" | "areas";
+  "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "points" | "moment" | "attachment" | "timeline" | "areas";
 
 /**
  * The operations of one queue over its store. `queue` names its scan — needed

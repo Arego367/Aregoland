@@ -31,8 +31,8 @@ use crate::jsv::jv::Jv;
 pub const OPS: [&str; 4] = ["isMyGroupEntry", "groupMembershipEnded", "settleGroupMembershipEnded", "groupTeardownPlan"];
 
 /// The content stores, in the order the web clears them (`purgeGroupContentLocal`).
-const CONTENT: [&str; 19] = [
-    "moments", "pinboard", "polls", "bringLists", "foodOffers", "timetable", "costs", "budget", "areaState", "settings", "attachments",
+const CONTENT: [&str; 20] = [
+    "moments", "pinboard", "polls", "bringLists", "foodOffers", "timetable", "costs", "budget", "points", "areaState", "settings", "attachments",
     "clearChat", "removeChat", "unmute", "callLog", "callsSeen", "inviteResult", "refusedMove", "refusedMoveByAnnounced",
 ];
 /// The drafts of a group (`clearDraft`), by key prefix.

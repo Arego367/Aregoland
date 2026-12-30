@@ -50,7 +50,7 @@ use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
 
 /// `GROUP_AREA_KEYS`: every area in the order a group card shows it.
-pub const AREA_KEYS: [&str; 11] = ["events", "tasks", "lists", "moments", "pinboard", "costs", "budget", "polls", "bring", "food", "timetable"];
+pub const AREA_KEYS: [&str; 12] = ["events", "tasks", "points", "lists", "moments", "pinboard", "costs", "budget", "polls", "bring", "food", "timetable"];
 
 /// The function names `Object.prototype` answers (`__proto__` aside).
 const PROTO_FUNCTIONS: [&str; 11] = [

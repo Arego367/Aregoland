@@ -547,6 +547,86 @@ impl<'a> Session<'a> {
     }
 }
 
+impl Session<'_> {
+    /// Which tasks of a group I finished, one by one, and which stand here
+    /// (6791f): `{ finished: [{task, occurrence?, day, note, people}],
+    /// standing: [{task, at}] }`, as the points' `settle` takes them. Of a task
+    /// several people have, my own mark counts; a series gives once a day.
+    fn finished_in(&mut self, tasks: Option<&Jv>, group: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Jv> {
+        let (mut finished, mut standing) = (Vec::new(), Vec::new());
+        for t in iterate(tasks)? {
+            let id = get(Some(&t), "id")?.cloned();
+            if !super::js::same(get(Some(&t), "groupId")?, group) || truthy(get(Some(&t), "parentTaskId")?) || !truthy(id.as_ref()) {
+                continue;
+            }
+            let members = match get(Some(&t), "invitedMembers")? {
+                Some(Jv::Arr(a)) => a.clone(),
+                _ => Vec::new(),
+            };
+            let mine = super::members::own_member_index(&members, me, own)?.map(|i| members[i].clone());
+            let mut people: Vec<Jv> = Vec::new();
+            for m in &members {
+                people.extend(get(Some(m), "deviceId")?.cloned());
+            }
+            people.extend(get(Some(&t), "invitedBy")?.cloned());
+            // The latest change of my part: the task's own stamp, and my marks'.
+            let mut at = get(Some(&t), "updatedAt")?.cloned();
+            let mut later = |v: Option<&Jv>| {
+                if truthy(v) && (!truthy(at.as_ref()) || super::js::gt(v, at.as_ref())) {
+                    at = v.cloned();
+                }
+            };
+            if let Some(m) = &mine {
+                later(get(Some(m), "updatedAt")?);
+                for (_, mark) in entries_owned(get(Some(m), "occurrences")?) {
+                    later(get(Some(&mark), "updatedAt")?);
+                }
+            }
+            standing.push(obj(vec![("task", or_undef(id.clone())), ("at", or_undef(at))]));
+            let title = get(Some(&t), "title")?.filter(|x| matches!(x, Jv::Str(_))).cloned();
+            let mut add = |occurrence: Option<Jv>, day: Option<Jv>| {
+                if let Some(day) = day.filter(|d| truthy(Some(d))) {
+                    let mut row = vec![("task", or_undef(id.clone())), ("day", day), ("note", or_undef(title.clone())), ("people", Jv::Arr(people.clone()))];
+                    row.extend(occurrence.map(|o| ("occurrence", o)));
+                    finished.push(obj(row));
+                }
+            };
+            if truthy(get(Some(&t), "recurrence")?) {
+                if members.is_empty() {
+                    for (day, n) in entries_owned(get(Some(&t), "completedDates")?) {
+                        if super::js::gt(Some(&n), Some(&Jv::Num(0.0))) {
+                            add(Some(Jv::s(&day)), Some(Jv::s(&day)));
+                        }
+                    }
+                } else if let Some(m) = &mine {
+                    for day in super::task_together::said_days(std::slice::from_ref(m))? {
+                        let d = Jv::s(&day);
+                        if super::task_together::done_at(&t, m, Some(&d))?.is_some() {
+                            add(Some(d.clone()), Some(d));
+                        }
+                    }
+                }
+                continue;
+            }
+            if truthy(get(Some(&t), "cancelledAt")?) {
+                continue;
+            }
+            let stamp = match &mine {
+                Some(m) => super::task_together::done_at(&t, m, None)?,
+                None if members.is_empty() && get(Some(&t), "status")?.is_some_and(|s| s.is_str("done")) => {
+                    get(Some(&t), "completedAt")?.filter(|x| truthy(Some(x))).or(get(Some(&t), "updatedAt")?).cloned()
+                }
+                None => None,
+            };
+            if let Some(s) = stamp {
+                let day = self.local_day(&s);
+                add(None, day);
+            }
+        }
+        Ok(obj(vec![("finished", Jv::Arr(finished)), ("standing", Jv::Arr(standing))]))
+    }
+}
+
 /// `computeReward(activityByDay, scheme, today, ledger)`.
 pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledger: Option<&Jv>) -> R<Jv> {
     let this_week = Jv::Str(monday_jv(today)?);
@@ -938,6 +1018,10 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
             let own = super::members::own_of(g("own").as_ref());
             let done = s.reward_done(g("tasks").as_ref(), g("myDeviceId").as_ref(), &own)?;
             Some(earned(&done, g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?)
+        }
+        "rwFinished" => {
+            let own = super::members::own_of(g("own").as_ref());
+            Some(s.finished_in(g("tasks").as_ref(), g("group").as_ref(), g("me").as_ref(), &own)?)
         }
         "rwMonday" => Some(Jv::Str(monday_jv(g("day").as_ref())?)),
         "rwCompute" => Some(compute(g("activity").as_ref(), g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?),

@@ -177,6 +177,7 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
             "pinboard" to R.string.shareConsent__kind_pinboard,
             "cost" to R.string.shareConsent__kind_cost,
             "budget" to R.string.shareConsent__kind_budget,
+            "points" to R.string.shareConsent__kind_points,
             "task" to R.string.shareConsent__kind_task,
             "task_list" to R.string.shareConsent__kind_task_list,
             "calendar" to R.string.shareConsent__kind_calendar,

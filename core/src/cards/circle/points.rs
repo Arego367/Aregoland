@@ -18,16 +18,28 @@
 //! WHO MAY WRITE (checked on receive, `receive`): the system, given and taken
 //! entries and the answer to a request come from the manager; an earned entry
 //! and a request from the person they belong to. Whether the sender is a
-//! member of the group or house is the caller's question. A piece passed on
-//! by somebody else (`via: relay`, for a new member) counts only where nothing
-//! first-hand lies, is marked `relayed`, and gives way to the first-hand one.
+//! member of the group or house is the caller's question. A manager who handed
+//! over stays the author of what they gave before (`past`). A piece passed on
+//! by somebody else (`relay`) counts only where nothing first-hand lies, is
+//! marked `relayed`, and gives way to the first-hand one; an ENTRY is passed
+//! on by the manager alone, who could give the same points anyway.
+//!
+//! A NEW MEMBER asks once and gets (`owed`): the system and everything given
+//! or taken from the manager, the earned entries from each member — and from
+//! the manager also those of the asker, who may have been here before.
+//!
+//! A GROUP'S TASKS: which of them I finished comes from card 5
+//! (`rwFinished`); `settle` books what is missing and takes back what was
+//! opened again, so it does not matter on which device or by whose yes a task
+//! became done.
 //!
 //! WHAT FOR (`note`) is for the person and the manager. The other members get
 //! the entry without it (`entryFor`); a `quiet` note leaves for nobody.
 //!
 //! TWO SYSTEMS SET UP AT ONCE: the earlier one stands (`createdAt`, then the
 //! id), on every device the same. Only within [`CONTEST_DAYS`] of its making —
-//! a back-dated system can never push out one that runs.
+//! a back-dated system can never push out one that runs. Whose system gave way
+//! is told on the page until they have read it (`gave_way`).
 //!
 //! EXPIRY: on the last day of the month or of the year everything not redeemed
 //! and not set aside goes. Which setting held on that day is read from the
@@ -64,6 +76,7 @@ const TEXT_MAX: usize = 200;
 const ID_MAX: usize = 200;
 /// An entry's id is built of a system, a task and a member id.
 const ENTRY_ID_MAX: usize = 3 * ID_MAX + 40;
+const MAX_PAST: usize = 100;
 const CONTEST_DAYS: f64 = 14.0;
 /// So long a changed setting may still be replaced by the next tap.
 const SETTLING_MS: f64 = 60_000.0;
@@ -97,6 +110,12 @@ pub struct Reward {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Past {
+    pub manager: String,
+    pub until: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct System {
     pub scope: String,
@@ -109,11 +128,23 @@ pub struct System {
     pub versions: Vec<Version>,
     #[serde(default)]
     pub rewards: Vec<Reward>,
+    /// Who managed it before, and until when.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<Past>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub deleted: bool,
     /// Heard from somebody other than the manager. Local, never sent.
     #[serde(default, skip_serializing_if = "is_false")]
     pub relayed: bool,
+    /// When it came in here from somebody else. My own devices order their
+    /// copies by it: after leaving and coming back an old record is new again.
+    /// Never sent to others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here: Option<String>,
+    /// My own system gave way to this one: `true` until I have read it, then
+    /// `false`. For my devices alone, never sent to others.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gave_way: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -144,6 +175,8 @@ pub struct Entry {
     pub undone: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub relayed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -168,6 +201,8 @@ pub struct Redemption {
     pub decided_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decided_day: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub here: Option<String>,
 }
 
 /// What I earned outside the entries: my own system's points, from card 5.
@@ -208,6 +243,14 @@ fn is_false(b: &bool) -> bool {
 impl System {
     fn now(&self) -> &Version {
         self.versions.last().expect("a stored system has a version")
+    }
+
+    /// Somebody else manages it from here on.
+    fn pass_to(&mut self, manager: &str, at: String) {
+        if self.past.len() >= MAX_PAST {
+            self.past.remove(0);
+        }
+        self.past.push(Past { manager: std::mem::replace(&mut self.manager, manager.into()), until: at });
     }
 }
 
@@ -459,6 +502,8 @@ fn system_ok(s: &System, now: f64) -> bool {
         && (s.deleted || !s.versions.is_empty())
         && s.versions.iter().all(|v| version_ok(v) && stamp_ok(&v.from, now))
         && s.rewards.iter().all(reward_ok)
+        && s.past.len() <= MAX_PAST
+        && s.past.iter().all(|p| id_ok(&p.manager) && stamp_ok(&p.until, now))
 }
 
 fn task_entry_id(system: &str, task: &str, occurrence: Option<&str>, member: &str) -> String {
@@ -530,8 +575,11 @@ fn create(cx: &Context, ask: &mut Ask, scope: &str, me: &str, set: &Settings, to
         updated_at: at,
         versions: vec![v],
         rewards: Vec::new(),
+        past: Vec::new(),
         deleted: false,
         relayed: false,
+        here: None,
+        gave_way: None,
     };
     match old {
         Some(i) => all.all[i] = s.clone(),
@@ -556,8 +604,11 @@ fn own_default(me: &str, now: f64) -> System {
         updated_at: at.clone(),
         versions: vec![Version { from: at.clone(), from_day: at.chars().take(10).collect(), task: 1, goal: 6, bonus: 0, expire: "never".into() }],
         rewards: Vec::new(),
+        past: Vec::new(),
         deleted: false,
         relayed: false,
+        here: None,
+        gave_way: None,
     }
 }
 
@@ -638,8 +689,11 @@ fn take_over(cx: &Context, ask: &mut Ask, scope: &str, me: &str, heir: &str, now
     if scope == OWN || !same(ask, me, heir) {
         return Ok(no("manager"));
     }
-    s.manager = me.into();
+    if same(ask, me, &s.manager) {
+        return Ok(no("known"));
+    }
     s.updated_at = stamp_after(now, Some(&s.updated_at));
+    s.pass_to(me, s.updated_at.clone());
     s.relayed = false;
     let s = s.clone();
     if !all.save(cx, ask)? {
@@ -677,6 +731,7 @@ fn give(cx: &Context, ask: &mut Ask, scope: &str, me: &str, member: &str, points
         updated_at: iso(now as i64),
         undone: false,
         relayed: false,
+        here: None,
     };
     let Some(t) = day_no(today) else { return Ok(no("shape")) };
     if !entry_ok(&e, now, t) || !text_ok(note) {
@@ -787,6 +842,7 @@ fn book(cx: &Context, ask: &mut Ask, scope: &str, me: &str, f: &Finished, today:
         updated_at: stamp_after(now, prev.map(|p| p.updated_at.as_str())),
         undone: false,
         relayed: false,
+        here: None,
     };
     let mut out = Vec::new();
     let mut lay = |all: &mut Vec<Entry>, id: String, kind: &str, points: i64, note: Option<String>| -> Result<Option<&'static str>, CoreError> {
@@ -846,6 +902,96 @@ fn undo(cx: &Context, ask: &mut Ask, scope: &str, me: &str, task: &str, occurren
         return Ok(no("storage"));
     }
     Ok(done(out))
+}
+
+/// A finished task of the group as card 5 hands it in, and who has the task.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Settled {
+    #[serde(flatten)]
+    finished: Finished,
+    #[serde(default)]
+    people: Vec<String>,
+}
+
+/// A task that stands here, and when my part of it last changed.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Standing {
+    task: String,
+    #[serde(default)]
+    at: Option<String>,
+}
+
+/// My points follow my finished tasks: what is finished and not booked gives
+/// its points, what was opened again since loses them. A task that is gone
+/// keeps what it gave; one from before the points gives none.
+#[allow(clippy::too_many_arguments)]
+fn settle(cx: &Context, ask: &mut Ask, scope: &str, me: &str, finished: &[Settled], standing: &[Standing], today: &str, now: f64) -> Run<Value> {
+    let Some(s) = live(cx, scope).filter(|_| scope != OWN) else { return Ok(no("none")) };
+    let Some(first) = s.versions.first().map(|v| v.from_day.clone()) else { return Ok(no("none")) };
+    let mut out: Vec<Value> = Vec::new();
+    let mut add = |v: Value| -> bool {
+        let ok = v["ok"] == true;
+        if let Some(l) = v["items"].as_array() {
+            out.extend(l.iter().cloned());
+        }
+        ok
+    };
+    let id = |f: &Finished| task_entry_id(&s.id, &f.task, f.occurrence.as_deref(), me);
+    let done_now: std::collections::HashSet<String> = finished.iter().map(|f| id(&f.finished)).collect();
+    let had = entries(cx).all;
+    let mine: std::collections::HashMap<&str, &Entry> = had.iter().filter(|e| e.system == s.id && e.kind == "task" && e.member == me).map(|e| (e.id.as_str(), e)).collect();
+    let mut to_book: Vec<Finished> = Vec::new();
+    for f in finished {
+        let day = f.finished.day.as_str();
+        if day < first.as_str() || day > today || mine.get(id(&f.finished).as_str()).is_some_and(|e| !e.undone) {
+            continue;
+        }
+        let quiet = !f.people.iter().any(|p| same(ask, p, &s.manager));
+        to_book.push(Finished { quiet, ..f.finished.clone() });
+    }
+    // Every question before the first write: a run that starts over would find
+    // what it had already booked and not name it any more.
+    ask.check()?;
+    for t in standing {
+        let start = format!("task:{}:{}:", s.id, t.task);
+        for e in mine.values().filter(|e| !e.undone && e.id.starts_with(&start) && !done_now.contains(&e.id)) {
+            // My other device booked it and the task itself is still on its way.
+            if !t.at.as_ref().is_some_and(|at| ms_of(at) > ms_of(&e.updated_at)) {
+                continue;
+            }
+            let occurrence = e.id[start.len()..].strip_suffix(&format!(":{me}"));
+            if !add(undo(cx, ask, scope, me, &t.task, occurrence, now)?) {
+                return Ok(no("storage"));
+            }
+        }
+    }
+    for f in &to_book {
+        // One that cannot be booked holds none of the others up.
+        add(book(cx, ask, scope, me, f, today, now)?);
+    }
+    Ok(done(out))
+}
+
+/// What I send a member who asks for what is here already. `members`: the
+/// member list, the asker in it.
+fn owed(cx: &Context, ask: &mut Ask, scope: &str, me: &str, asker: &str, members: &[String]) -> Run<Value> {
+    let Some(s) = live(cx, scope).filter(|_| scope != OWN) else { return Ok(json!([])) };
+    let manages = same(ask, me, &s.manager);
+    let mut out: Vec<Value> = Vec::new();
+    if manages {
+        out.push(json!({ "kind": "system", "id": s.scope, "relay": false }));
+    }
+    for e in entries(cx).all.iter().filter(|e| e.system == s.id && !e.undone) {
+        let earned = matches!(e.kind.as_str(), "task" | "week");
+        let my_own = earned && e.member == me;
+        let passed = manages && members.contains(&e.member) && (!earned || same(ask, &e.member, asker));
+        if my_own || passed {
+            let relay = !my_own && !same(ask, me, &e.by);
+            out.push(json!({ "kind": "entry", "id": e.id, "relay": relay }));
+        }
+    }
+    ask.check()?;
+    Ok(Value::Array(out))
 }
 
 /// Everything about MY points in one system.
@@ -920,6 +1066,7 @@ fn redeem(cx: &Context, ask: &mut Ask, scope: &str, me: &str, reward: &str, earn
         price: Some(r.price),
         decided_at: at_once.then_some(at),
         decided_day: at_once.then(|| today.into()),
+        here: None,
     };
     let mut all = redemptions(cx);
     all.all.push(x.clone());
@@ -959,11 +1106,11 @@ fn receive(cx: &Context, ask: &mut Ask, i: &Incoming, now: f64) -> Run<Value> {
             _ => Ok(no("shape")),
         },
         "entry" => match Entry::deserialize(&i.item) {
-            Ok(e) if entry_ok(&e, now, today) => receive_entry(cx, ask, e, i),
+            Ok(e) if entry_ok(&e, now, today) => receive_entry(cx, ask, e, i, now),
             _ => Ok(no("shape")),
         },
         "redemption" => match Redemption::deserialize(&i.item) {
-            Ok(r) if redemption_ok(&r, now, today) => receive_redemption(cx, ask, r, i),
+            Ok(r) if redemption_ok(&r, now, today) => receive_redemption(cx, ask, r, i, now),
             _ => Ok(no("shape")),
         },
         _ => Ok(no("shape")),
@@ -996,6 +1143,8 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
         }
     }
     s.relayed = i.relay;
+    s.here = Some(iso(now as i64));
+    s.gave_way = None;
     let all = systems(cx);
     let at = all.all.iter().position(|o| o.scope == s.scope);
     match at.map(|k| all.all[k].clone()) {
@@ -1005,6 +1154,7 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
             if old.deleted {
                 return Ok(no("known"));
             }
+            s.gave_way = old.gave_way;
             let newer = ms_of(&s.updated_at) > ms_of(&old.updated_at);
             if i.relay {
                 if !old.relayed || !newer {
@@ -1036,6 +1186,10 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
             if let Err(why) = wins(&s, &old, now) {
                 return Ok(no(why));
             }
+            if !old.deleted && same(ask, &i.me, &old.manager) && !same(ask, &i.me, &s.manager) {
+                s.gave_way = Some(true);
+            }
+            ask.check()?;
         }
     }
     lay_system(cx, ask, all, at, s)
@@ -1051,6 +1205,24 @@ fn lay_system(cx: &Context, ask: &mut Ask, mut all: Store<System>, at: Option<us
         return Ok(no("storage"));
     }
     clear(cx, ask, &s.scope, (!s.deleted).then_some(s.id.as_str()))?;
+    Ok(done(vec![item("system", &s)?]))
+}
+
+/// What two copies know about my having read it: read once is read.
+fn read_of(a: Option<bool>, b: Option<bool>) -> Option<bool> {
+    if a == Some(false) || b == Some(false) { Some(false) } else { a.or(b) }
+}
+
+/// I read that my system gave way.
+fn seen(cx: &Context, ask: &mut Ask, scope: &str, now: f64) -> Run<Value> {
+    let mut all = systems(cx);
+    let Some(s) = all.all.iter_mut().find(|s| s.scope == scope && s.gave_way == Some(true)) else { return Ok(no("none")) };
+    s.gave_way = Some(false);
+    s.here = Some(iso(now as i64));
+    let s = s.clone();
+    if !all.save(cx, ask)? {
+        return Ok(no("storage"));
+    }
     Ok(done(vec![item("system", &s)?]))
 }
 
@@ -1083,20 +1255,30 @@ fn merge_entry(old: &Entry, new: Entry, first_hand: bool) -> Option<Entry> {
     let tie = |e: &Entry| (e.undone, e.points, e.day.clone(), e.booked.clone());
     let wins = (first_hand && old.relayed) || a > b || (a == b && tie(&new) < tie(old));
     let note = new.note.clone().or_else(|| old.note.clone());
+    let here = new.here.clone();
     let out = if wins { Entry { note, ..new } } else { Entry { note: old.note.clone().or(note), ..old.clone() } };
-    (out != *old).then_some(out)
+    // When it came in is no change of its own.
+    (Entry { here: old.here.clone(), ..out.clone() } != *old).then_some(Entry { here, ..out })
 }
 
-fn receive_entry(cx: &Context, ask: &mut Ask, mut e: Entry, i: &Incoming) -> Run<Value> {
+fn receive_entry(cx: &Context, ask: &mut Ask, mut e: Entry, i: &Incoming, now: f64) -> Run<Value> {
     let Some(s) = systems(cx).all.into_iter().find(|s| s.scope == e.scope) else { return Ok(no("early")) };
     if s.deleted || s.id != e.system {
         return Ok(no(if s.deleted && s.id == e.system { "known" } else { "early" }));
     }
-    if !i.relay {
-        let author = if matches!(e.kind.as_str(), "given" | "taken") { s.manager.clone() } else { e.member.clone() };
-        if !same(ask, &i.sender, &author) || !same(ask, &i.sender, &e.by) {
-            return Ok(no("sender"));
-        }
+    let by_manager = same(ask, &i.sender, &s.manager);
+    let may = if i.relay {
+        by_manager
+    } else if !same(ask, &i.sender, &e.by) {
+        false
+    } else if matches!(e.kind.as_str(), "given" | "taken") {
+        // On its way while the points were handed over: still theirs.
+        by_manager || s.past.iter().any(|p| ms_of(&e.updated_at) <= ms_of(&p.until) && same(ask, &i.sender, &p.manager))
+    } else {
+        same(ask, &i.sender, &e.member)
+    };
+    if !may {
+        return Ok(no("sender"));
     }
     // Earned by the settings, or in a house by the task's own points field.
     let by_setting = |p: i64, f: fn(&Version) -> i64| s.versions.iter().any(|v| f(v) == p);
@@ -1110,12 +1292,15 @@ fn receive_entry(cx: &Context, ask: &mut Ask, mut e: Entry, i: &Incoming) -> Run
         return Ok(no("early"));
     }
     e.relayed = i.relay;
+    e.here = Some(iso(now as i64));
     let mut all = entries(cx);
     lay_entry(cx, ask, &mut all, e, !i.relay)
 }
 
 fn lay_entry(cx: &Context, ask: &mut Ask, all: &mut Store<Entry>, e: Entry, first_hand: bool) -> Run<Value> {
     let e = match all.all.iter().position(|x| x.id == e.id) {
+        // Passed on: only where nothing first-hand lies.
+        Some(k) if !first_hand && !all.all[k].relayed => return Ok(no("known")),
         Some(k) => {
             let Some(m) = merge_entry(&all.all[k], e, first_hand) else { return Ok(no("known")) };
             all.all[k] = m.clone();
@@ -1147,7 +1332,7 @@ fn redemption_ok(r: &Redemption, now: f64, today: i64) -> bool {
         }
 }
 
-fn receive_redemption(cx: &Context, ask: &mut Ask, r: Redemption, i: &Incoming) -> Run<Value> {
+fn receive_redemption(cx: &Context, ask: &mut Ask, r: Redemption, i: &Incoming, now: f64) -> Run<Value> {
     // Private: nobody passes one on.
     if i.relay {
         return Ok(no("sender"));
@@ -1164,11 +1349,8 @@ fn receive_redemption(cx: &Context, ask: &mut Ask, r: Redemption, i: &Incoming) 
         if at.is_some() {
             return Ok(no("known"));
         }
-        // A request after the last change carries the price that stands here.
-        let known = s.rewards.iter().find(|x| Some(&x.id) == r.reward.as_ref());
-        if ms_of(&r.asked_at) > ms_of(&s.updated_at) && known.is_none_or(|x| Some(x.price) != r.price) {
-            return Ok(no("price"));
-        }
+        // The price is the one the person saw; a change of it may still have
+        // been on its way to them. The manager reads it on the request.
         if all.all.iter().filter(|x| x.system == s.id && x.member == r.member && x.status == "asked").count() >= MAX_WAITING {
             return Ok(no("full"));
         }
@@ -1183,6 +1365,7 @@ fn receive_redemption(cx: &Context, ask: &mut Ask, r: Redemption, i: &Incoming) 
         }
         Redemption { status: r.status, decided_at: r.decided_at, decided_day: r.decided_day, ..old.clone() }
     };
+    let out = Redemption { here: Some(iso(now as i64)), ..out };
     match at {
         Some(k) => all.all[k] = out.clone(),
         None => all.all.push(out.clone()),
@@ -1204,19 +1387,25 @@ fn elsewhere(cx: &Context, scope: &str, system: &str) -> bool {
 fn synced(cx: &Context, ask: &mut Ask, kind: &str, v: &Value, now: f64) -> Run<Value> {
     match kind {
         "system" => {
-            let Ok(s) = System::deserialize(v) else { return Ok(no("shape")) };
+            let Ok(mut s) = System::deserialize(v) else { return Ok(no("shape")) };
             if !system_ok(&s, now) {
                 return Ok(no("shape"));
             }
             let all = systems(cx);
             let at = all.all.iter().position(|o| o.scope == s.scope);
             if let Some(old) = at.map(|k| &all.all[k]) {
+                let read = read_of(old.gave_way, s.gave_way);
                 let takes = if old.id == s.id {
                     !old.deleted && if old.relayed == s.relayed { ms_of(&s.updated_at) > ms_of(&old.updated_at) } else { old.relayed }
                 } else {
                     wins(&s, old, now).is_ok()
                 };
-                if !takes {
+                if old.id == s.id {
+                    if !takes && read == old.gave_way {
+                        return Ok(no("known"));
+                    }
+                    s = System { gave_way: read, ..if takes { s } else { old.clone() } };
+                } else if !takes {
                     return Ok(no("known"));
                 }
             }
@@ -1351,6 +1540,26 @@ fn move_scope(cx: &Context, ask: &mut Ask, from: &str, to: &str) -> Run<Value> {
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
+/// The usual values to choose from (those of the own points, card 5); one that
+/// is set and none of them stands among them.
+fn choices(v: &Settings) -> Value {
+    let with = |usual: &[i64], set: i64| {
+        let mut l = usual.to_vec();
+        if !l.contains(&set) {
+            l.push(set);
+            l.sort_unstable();
+        }
+        l
+    };
+    json!({ "task": with(&[1, 2, 3, 5, 10], v.task), "goal": with(&[4, 5, 6, 7], v.goal), "bonus": with(&[0, 5, 10, 20, 40], v.bonus) })
+}
+
+/// What the page that sets points up starts with.
+fn start() -> Value {
+    let set = Settings { task: 1, goal: 6, bonus: 5, expire: "never".into() };
+    json!({ "settings": { "task": set.task, "goal": set.goal, "bonus": set.bonus, "expire": set.expire }, "choices": choices(&set) })
+}
+
 fn line_values(lines: &[Line]) -> Vec<Value> {
     lines.iter().map(|l| json!({ "day": day_text(l.day), "points": l.points, "kind": l.kind, "note": l.note, "count": l.count })).collect()
 }
@@ -1397,7 +1606,10 @@ fn page(cx: &Context, ask: &mut Ask, scope: &str, me: &str, members: &[String], 
     Ok(json!({
         "manager": s.manager,
         "manages": manages,
+        // My own system gave way to this one: who set this one up.
+        "gaveWay": (s.gave_way == Some(true)).then(|| json!({ "to": s.created_by, "manages": s.created_by == s.manager })),
         "settings": { "task": set.task, "goal": set.goal, "bonus": set.bonus, "expire": set.expire },
+        "choices": choices(&Settings { task: set.task, goal: set.goal, bonus: set.bonus, expire: String::new() }),
         "points": my.balance.rest,
         "setAside": my.balance.held,
         "expiresOn": my.balance.expires_on.map(day_text),
@@ -1429,13 +1641,13 @@ fn person(cx: &Context, ask: &mut Ask, scope: &str, me: &str, member: &str) -> R
 /// A record as `to` may have it; `null` = not at all.
 fn outgoing(cx: &Context, ask: &mut Ask, kind: &str, id: &str, to: &str) -> Run<Value> {
     let out = match kind {
-        "system" => systems(cx).all.into_iter().find(|s| s.scope == id && s.scope != OWN).map(|s| value(&System { relayed: false, ..s })).transpose()?,
+        "system" => systems(cx).all.into_iter().find(|s| s.scope == id && s.scope != OWN).map(|s| value(&System { relayed: false, here: None, gave_way: None, ..s })).transpose()?,
         "entry" => match entries(cx).all.into_iter().find(|e| e.id == id) {
             Some(e) => {
                 let manager = live(cx, &e.scope).map(|s| s.manager).unwrap_or_default();
                 let told = !e.quiet && (same(ask, to, &e.member) || same(ask, to, &manager));
                 let note = e.note.clone().filter(|_| told);
-                Some(value(&Entry { note, quiet: false, relayed: false, ..e })?)
+                Some(value(&Entry { note, quiet: false, relayed: false, here: None, ..e })?)
             }
             None => None,
         },
@@ -1444,7 +1656,7 @@ fn outgoing(cx: &Context, ask: &mut Ask, kind: &str, id: &str, to: &str) -> Run<
                 let manager = live(cx, &r.scope).map(|s| s.manager).unwrap_or_default();
                 let request = r.status == "asked" && same(ask, to, &manager);
                 let answer = r.status != "asked" && same(ask, to, &r.member);
-                (request || answer).then(|| value(&r)).transpose()?
+                (request || answer).then(|| value(&Redemption { here: None, ..r })).transpose()?
             }
             None => None,
         },
@@ -1460,12 +1672,16 @@ fn outgoing(cx: &Context, ask: &mut Ask, kind: &str, id: &str, to: &str) -> Run<
 pub enum PointsQuery {
     /// The running system of a scope, or `null`.
     System { scope: String },
+    /// `{settings, choices}` of the page that sets points up.
+    Start,
     Page { scope: String, me: String, members: Vec<String>, earned: Vec<Earned>, today: String, answers: Option<Value> },
     Person { scope: String, me: String, member: String, answers: Option<Value> },
     Outgoing { kind: String, id: String, to: String, answers: Option<Value> },
     /// All records of a kind, of one scope or of all — my own devices' pot,
     /// and what a new member is given.
     List { kind: String, scope: Option<String> },
+    /// What I send a member who asks for what is here already: `[{kind, id, relay}]`.
+    Owed { scope: String, me: String, asker: String, members: Vec<String>, answers: Option<Value> },
     /// My requests that wait: sent again when the manager changed.
     Waiting { scope: String, me: String },
 }
@@ -1483,10 +1699,13 @@ pub enum PointsAction {
     Decide { scope: String, me: String, id: String, yes: bool, today: String, answers: Option<Value> },
     Book { scope: String, me: String, finished: Finished, today: String, answers: Option<Value> },
     Undo { scope: String, me: String, task: String, occurrence: Option<String>, answers: Option<Value> },
+    Settle { scope: String, me: String, finished: Vec<Settled>, standing: Vec<Standing>, today: String, answers: Option<Value> },
     Redeem { scope: String, me: String, reward: String, earned: Vec<Earned>, today: String, answers: Option<Value> },
     Receive { incoming: Box<Incoming>, answers: Option<Value> },
     Synced { kind: String, item: Value, answers: Option<Value> },
     Tidy { scope: String, me: String, members: Option<Vec<String>>, answers: Option<Value> },
+    /// I read that my system gave way to another one.
+    Seen { scope: String, answers: Option<Value> },
     DropScope { scope: String, answers: Option<Value> },
     Drop { kind: String, id: String, answers: Option<Value> },
     Move { from: String, to: String, answers: Option<Value> },
@@ -1510,6 +1729,7 @@ impl PointsQuery {
         let (q, mut m) = Members::tagged(v, "q", "points question")?;
         let q = match q.as_str() {
             "system" => PointsQuery::System { scope: m.string("scope")? },
+            "start" => PointsQuery::Start,
             "page" => PointsQuery::Page {
                 scope: m.string("scope")?,
                 me: m.string("me")?,
@@ -1521,6 +1741,7 @@ impl PointsQuery {
             "person" => PointsQuery::Person { scope: m.string("scope")?, me: m.string("me")?, member: m.string("member")?, answers: m.value("answers") },
             "outgoing" => PointsQuery::Outgoing { kind: m.string("kind")?, id: m.string("id")?, to: m.string("to")?, answers: m.value("answers") },
             "list" => PointsQuery::List { kind: m.string("kind")?, scope: m.opt_string("scope")? },
+            "owed" => PointsQuery::Owed { scope: m.string("scope")?, me: m.string("me")?, asker: m.string("asker")?, members: m.strings("members")?, answers: m.value("answers") },
             "waiting" => PointsQuery::Waiting { scope: m.string("scope")?, me: m.string("me")? },
             other => return Err(format!("points question: unknown variant `{other}`")),
         };
@@ -1553,6 +1774,14 @@ impl PointsAction {
             "decide" => PointsAction::Decide { scope: m.string("scope")?, me: m.string("me")?, id: m.string("id")?, yes: m.bool("yes")?, today: m.string("today")?, answers },
             "book" => PointsAction::Book { scope: m.string("scope")?, me: m.string("me")?, finished: typed(m.required("finished")?, "finished")?, today: m.string("today")?, answers },
             "undo" => PointsAction::Undo { scope: m.string("scope")?, me: m.string("me")?, task: m.string("task")?, occurrence: m.opt_string("occurrence")?, answers },
+            "settle" => PointsAction::Settle {
+                scope: m.string("scope")?,
+                me: m.string("me")?,
+                finished: typed(m.required("finished")?, "finished")?,
+                standing: typed(m.required("standing")?, "standing")?,
+                today: m.string("today")?,
+                answers,
+            },
             "redeem" => PointsAction::Redeem { scope: m.string("scope")?, me: m.string("me")?, reward: m.string("reward")?, earned: earned_of(&mut m)?, today: m.string("today")?, answers },
             "receive" => PointsAction::Receive {
                 incoming: Box::new(Incoming {
@@ -1569,6 +1798,7 @@ impl PointsAction {
             },
             "synced" => PointsAction::Synced { kind: m.string("kind")?, item: m.required("item")?, answers },
             "tidy" => PointsAction::Tidy { scope: m.string("scope")?, me: m.string("me")?, members: m.opt_strings("members")?, answers },
+            "seen" => PointsAction::Seen { scope: m.string("scope")?, answers },
             "dropScope" => PointsAction::DropScope { scope: m.string("scope")?, answers },
             "drop" => PointsAction::Drop { kind: m.string("kind")?, id: m.string("id")?, answers },
             "move" => PointsAction::Move { from: m.string("from")?, to: m.string("to")?, answers },
@@ -1588,9 +1818,11 @@ fn run(answers: Option<Value>, f: impl FnOnce(&mut Ask) -> Run<Value>) -> Result
 pub fn query(cx: &Context, q: PointsQuery) -> Result<Value, CoreError> {
     match q {
         PointsQuery::System { scope } => live(cx, &scope).map_or(Ok(Value::Null), |s| value(&s)),
+        PointsQuery::Start => Ok(start()),
         PointsQuery::Page { scope, me, members, earned, today, answers } => run(answers, |ask| page(cx, ask, &scope, &me, &members, &earned, &today)),
         PointsQuery::Person { scope, me, member, answers } => run(answers, |ask| person(cx, ask, &scope, &me, &member)),
         PointsQuery::Outgoing { kind, id, to, answers } => run(answers, |ask| outgoing(cx, ask, &kind, &id, &to)),
+        PointsQuery::Owed { scope, me, asker, members, answers } => run(answers, |ask| owed(cx, ask, &scope, &me, &asker, &members)),
         PointsQuery::List { kind, scope } => {
             let of = |s: &str| scope.as_deref().is_none_or(|x| x == s);
             match kind.as_str() {
@@ -1622,7 +1854,7 @@ pub fn act(cx: &Context, a: PointsAction) -> Result<Value, CoreError> {
                 if s.scope == OWN || !id_ok(&to) {
                     return Ok(Some("shape"));
                 }
-                s.manager = to.clone();
+                s.pass_to(&to, stamp_after(now, Some(&s.updated_at)));
                 Ok(None)
             })
         }),
@@ -1641,9 +1873,11 @@ pub fn act(cx: &Context, a: PointsAction) -> Result<Value, CoreError> {
         PointsAction::Decide { scope, me, id, yes, today, answers } => run(answers, |ask| decide(cx, ask, &scope, &me, &id, yes, &today, now)),
         PointsAction::Book { scope, me, finished, today, answers } => run(answers, |ask| book(cx, ask, &scope, &me, &finished, &today, now)),
         PointsAction::Undo { scope, me, task, occurrence, answers } => run(answers, |ask| undo(cx, ask, &scope, &me, &task, occurrence.as_deref(), now)),
+        PointsAction::Settle { scope, me, finished, standing, today, answers } => run(answers, |ask| settle(cx, ask, &scope, &me, &finished, &standing, &today, now)),
         PointsAction::Redeem { scope, me, reward, earned, today, answers } => run(answers, |ask| redeem(cx, ask, &scope, &me, &reward, &earned, &today, now)),
         PointsAction::Receive { incoming, answers } => run(answers, |ask| receive(cx, ask, &incoming, now)),
         PointsAction::Synced { kind, item, answers } => run(answers, |ask| synced(cx, ask, &kind, &item, now)),
+        PointsAction::Seen { scope, answers } => run(answers, |ask| seen(cx, ask, &scope, now)),
         PointsAction::Tidy { scope, me, members, answers } => run(answers, |ask| tidy(cx, ask, &scope, &me, members.as_deref())),
         PointsAction::DropScope { scope, answers } => run(answers, |ask| drop_scope(cx, ask, &scope)),
         PointsAction::Drop { kind, id, answers } => run(answers, |ask| drop_one(cx, ask, &kind, &id)),

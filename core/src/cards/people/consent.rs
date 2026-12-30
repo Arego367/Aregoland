@@ -76,7 +76,7 @@ const WITHDRAWN_PER_SENDER: usize = 20;
 const MAX_PENDING_PER_SENDER: usize = 10;
 const MAX_PENDING_TOTAL: usize = 100;
 /// 3212j: the group areas — joining the group was the consent.
-const GROUP_AREA_KINDS: [&str; 7] = ["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget"];
+const GROUP_AREA_KINDS: [&str; 8] = ["pinboard", "poll", "bring_list", "food_offer", "timetable", "cost", "budget", "points"];
 
 #[derive(Debug, Clone)]
 pub enum Query {
@@ -373,6 +373,8 @@ fn group_of(kind: &str, payload: Option<&Jv>) -> Result<Option<String>, CoreErro
     let gid = match kind {
         "pinboard" => first_item("entry")?,
         "cost" | "budget" => first_item("item")?,
+        // One record at a time, its group beside it (6791f).
+        "points" => prop(Some(p), "groupId")?.cloned(),
         "bring_list" => member("list")?,
         "food_offer" => member("offer")?,
         "poll" => member("poll")?,

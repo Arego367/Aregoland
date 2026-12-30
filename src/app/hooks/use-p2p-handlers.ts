@@ -237,6 +237,8 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { loadPointsPending, receiveGroupPoints, removePointsPending, groupPoints, type PendingPointsItem } from "@/app/lib/group-points";
+import { pointsSystem } from "@/app/lib/points";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetItemMalformed, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, getPendingShare, shareIdOf, heldPhotos, keepBehindShare, onHeldPhotosGone } from "@/app/lib/share-consent";
 import { holdCalendarInviteForGuardian } from '@/app/lib/calendar-guardian-hold';
@@ -267,7 +269,7 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
-  areaSwitchReceipts, attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  areaSwitchReceipts, attachmentReceipts, budgetReceipts, pointsReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
   clearCircleAnswered, timetableReceipts, circleQueueLive, circleQueueLiveRooms,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -529,6 +531,17 @@ registerShareHandler("budget", {
     for (const it of (p as { items: { kind: Parameters<typeof applyReceivedBudgetItem>[0]; item: unknown; senderDeviceId: string }[] }).items) {
       applyReceivedBudgetItem(it.kind, it.item, it.senderDeviceId);
     }
+  }),
+});
+registerShareHandler("points", {
+  // Card 11 in the cards module, as for „Wer bringt was" above.
+  isKnown: (p) => cardsReady() && !!pointsSystem(groupPoints((p as { groupId: string }).groupId)),
+  accumulate: (existing, incoming) => ({
+    ...(incoming as object),
+    ...accumulateByKey((x) => { const { msg } = x as { msg: PendingPointsItem }; return `${msg.kind}:${msg.id}`; })(existing, incoming),
+  }),
+  apply: (p) => afterCards(() => {
+    for (const it of (p as { items: { msg: PendingPointsItem; senderDeviceId: string }[] }).items) receiveGroupPoints(it.msg, it.senderDeviceId);
   }),
 });
 registerShareHandler("task", {
@@ -1561,6 +1574,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         (p) => removeBudgetPending(roomId, p));
     }
 
+    // Points of a group (11.78)
+    async function flushPendingPoints(roomId: string) {
+      await flushBereich(roomId, pointsReceipts, loadPointsPending(roomId),
+        ({ groupId, kind, id, item, relay }, raum, me, ob) => manager.sendPointsItem(raum, { _t: 'points_item', senderDeviceId: me.deviceId, groupId, kind, id, item, ...(relay ? { relay } : {}), ...kennung(ob) }),
+        (p) => removePointsPending(roomId, p));
+    }
+
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
     async function flushPendingFamilyRound(roomId: string) {
       // 4350e: the waiting rounds lie in the travelling pot; the common queue
@@ -2458,6 +2478,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         ['timetable', flushPendingTimetable],
         ['cost', flushPendingCost],
         ['budget', flushPendingBudget],
+        ['points', flushPendingPoints],
         ['attachments', flushPendingAttachments],
       ];
       try { await flushDeviceRoster(roomId); } catch { /* Roster-Fehler blockiert die Folge-Pakete nicht */ }
@@ -3980,6 +4001,32 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (placed.result && placed.changed && !('deleted' in msg.item && msg.item.deleted)) void noteAndAnnounceKreisNews(msg.item.groupId, 'budget');
       if (placed.result) settleGroupInviteHeardFrom(msg.item.groupId, msg.senderDeviceId); // 4120
       return placed.result || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(circleNotPlacedWhy('budget'));
+    });
+
+    // One record of a group's points (11.78): the sender proven and a member;
+    // who may write what is the core's (`points.rs` `receive`).
+    manager.onPointsItem(async (roomId, msg) => {
+      if (typeof msg?.groupId !== 'string' || !msg.groupId || !msg.item || !['system', 'entry', 'redemption'].includes(msg.kind)) return neverFiled(CIRCLE_MALFORMED_WHY);
+      await whenCards();
+      const me = ownIdentityForRoom(roomId);
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isBudgetSenderMember(msg.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
+      const { groupId, kind, id, item, relay } = msg;
+      const entry: PendingPointsItem = { groupId, kind, id: String(id), item, ...(relay === true ? { relay } : {}) };
+      const gate = gateIncomingShare({ kind: 'points', objectId: groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { groupId, items: [{ msg: entry, senderDeviceId: msg.senderDeviceId }] } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      const { done, news } = receiveGroupPoints(entry, msg.senderDeviceId);
+      if (done.ok) {
+        if (news) void noteAndAnnounceKreisNews(groupId, 'points');
+        settleGroupInviteHeardFrom(groupId, msg.senderDeviceId); // 4120
+        return FILED;
+      }
+      if (done.why === 'known') return FILED;
+      // What no later try can take. The rest heals: its system, a new setting or the change of manager is still on its way.
+      if (['shape', 'full', 'none', 'decided'].includes(done.why)) return neverFiled(CIRCLE_REFUSED_WHY);
+      return notYetFiled(circleNotPlacedWhy('points'));
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung

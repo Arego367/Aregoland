@@ -65,6 +65,7 @@ pub const INTERNAL_CONTROL_TYPES: &[&str] = &[
     "timetable_plan",
     "cost_item",
     "budget_item",
+    "points_item",
     "attachment_start", "attachment_chunk",
     "room_task_upsert", "room_task_remove", "room_task_comment",
     "group_event", "mls_welcome",

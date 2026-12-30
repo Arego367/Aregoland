@@ -38,6 +38,7 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("timetable_plan", "{\"row\":\"group-area\"}"),
     ("cost_item", "{\"row\":\"group-area\"}"),
     ("budget_item", "{\"row\":\"group-area\"}"),
+    ("points_item", "{\"row\":\"group-area\"}"),
     ("group_call_ring", "{\"row\":\"group-call\"}"),
     ("group_call_cancel", "{\"row\":\"group-call\"}"),
     ("group_call_live", "{\"row\":\"group-call\"}"),

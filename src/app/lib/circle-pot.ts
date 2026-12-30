@@ -49,7 +49,7 @@ import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/li
 import { legacyMerge, orderOfMark } from "@/app/lib/circle-receipt-rules";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
-export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment"
+export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "points" | "timeline" | "areas" | "moment"
   // 4349: the chat signals (family `chat`).
   | ChatPotQueue
   // 4350a: the Haus syncs (family `house`).

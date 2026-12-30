@@ -10,7 +10,7 @@ import { isCostSenderMember } from '@/app/lib/cost-split';
 import { whenCards } from '@/app/lib/core/app-core';
 
 /**
- * 4136 (card 11 11.18, 11.19, 11.21, 11.22, 11.23, 11.52; card 4.12): the
+ * 4136 (card 11 11.18, 11.19, 11.21, 11.22, 11.23, 11.52, 11.78; card 4.12): the
  * group areas reach a member of the group who is no contact of the sender —
  * the receiver's frame filter lets each area's packet of a co-member through
  * (`coMemberFramePasses`), and the area's own receive check still turns away
@@ -29,6 +29,7 @@ export default scenarioOf({
       cost: 'Eine Ausgabe eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied',
       budget: 'Ein Budget-Eintrag eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied',
       budgetForm: 'Eine Budget-Buchung ohne Betrag wird nicht angenommen',
+      points: 'Punkte eines Mitglieds ohne Kontakt kommen an, ein Fremder zählt nicht als Mitglied',
       food: 'Ein Essens-Angebot eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied',
       household: 'Einkaufsliste, Mahlzeiten-Vorschlag und Einzel-Nachricht eines Fremden bleiben draußen',
     },
@@ -55,6 +56,7 @@ export default scenarioOf({
     await ctx.step('budgetForm', async () => {
       if (!isBudgetItemMalformed('entry', { groupId })) throw new Error('eine Budget-Buchung ohne Betrag wird angenommen');
     });
+    await area('points', 'points_item', isBudgetSenderMember);
     await area('food', 'food_offer_post', isFoodSenderMember);
     await ctx.step('household', async () => {
       // The household list and the 1:1 meal suggestion are no group areas — a stranger's stays out.

@@ -48,7 +48,7 @@ import { localKey } from "@/app/lib/local-store";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { toDateStr } from "@/app/lib/calendar-grid";
-import type { PointsEarned } from "@/app/lib/points";
+import type { PointsEarned, PointsStanding } from "@/app/lib/points";
 
 export const REWARD_CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
@@ -277,6 +277,11 @@ export function rewardEarned(tasks: Task[], myDeviceId: string, today: string, c
   return rewardsCall(false, "rwEarned", {
     tasks, myDeviceId, own: [...ownDeviceIds()], today, scheme: config.scheme, ledger: config.ledger,
   });
+}
+
+/** Which tasks of a group I finished, and which stand here — for the group's points (`group-points.ts`). */
+export function finishedInGroup(tasks: Task[], group: string, me: string): PointsStanding {
+  return rewardsCall(false, "rwFinished", { tasks, group, me, own: [...ownDeviceIds()] });
 }
 
 /** One part of what the reward card says under the points: a text of `reward.*` with its numbers. */

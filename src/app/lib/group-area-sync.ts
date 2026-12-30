@@ -51,6 +51,7 @@ import { initFoodOfferSync } from "@/app/lib/food-offers";
 import { initTimetableSync } from "@/app/lib/group-timetable";
 import { initCostSync } from "@/app/lib/cost-split";
 import { initGroupBudgetSync } from "@/app/lib/group-budget";
+import { initGroupPointsSync } from "@/app/lib/group-points";
 
 /**
  * Je Bereich die Anmeldung, ueber die sein INHALT auf meine anderen Geraete
@@ -65,6 +66,7 @@ import { initGroupBudgetSync } from "@/app/lib/group-budget";
 export const GROUP_AREA_CONTENT_SYNC: Record<GroupAreaKey, () => void> = {
   events: initCalendarSync,
   tasks: initTasksSync,
+  points: initGroupPointsSync,
   lists: initTasksSync,
   moments: initMomentSync,
   pinboard: initPinboardSync,
