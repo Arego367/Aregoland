@@ -18,6 +18,10 @@
  *    founder's device has handed the node the house with them in it.
  *    A notice that waited at the node for a person who is no member any more
  *    comes just before that answer (5530v, daemon/house-held.js).
+ *  - A HOUSE THIS DEVICE HAS CLEARED keeps its line while a leave or the
+ *    house's death still waits to go out (5530w, `house-line-left.ts`): only
+ *    those are sent on it, nothing of a living house hangs on it
+ *    ({@link onLeftHouseLine}).
  *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
  *    `line-beat.ts`, about every 15 s); nothing heard within 10 s closes it, and every close dials again after the core's reconnect
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
@@ -38,7 +42,8 @@ import { getLineProof } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { deviceOfLeftHouse, leftHouseLines } from '@/app/lib/house-line-left';
+import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-identity';
 import { houseLineMissing, houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
@@ -65,10 +70,19 @@ export type HouseLineFrame = { type?: unknown; [key: string]: unknown };
 /** 5645a: `nodeId` is the node at the other end of the line — its own frames are stamped with it, never with what a frame says. */
 export type HouseLineHandler = (spaceId: string, frame: HouseLineFrame, nodeId: string) => void;
 
+/**
+ * 5530w: what happened on the line of a house this device has cleared: `open`,
+ * or `refused` by a node that holds the house state — it knows the house, and
+ * this device is no member of it any more.
+ */
+export type LeftLineHandler = (spaceId: string, event: 'open' | 'refused') => void;
+
 interface Line {
   spaceId: string;
   nodeId: string;
   url: string;
+  /** 5530w: the own device id a house already cleared here knew; null for a house this device holds. */
+  leftAs: string | null;
   ws: WebSocket | null;
   state: HouseLineState;
   attempts: number;
@@ -124,6 +138,7 @@ export function lineTroubleFrame(t: LineTrouble | null): HouseLineFrame | null {
 const lines = new Map<string, Line>();
 const handlers = new Set<HouseLineHandler>();
 const openHandlers = new Set<(spaceId: string) => void>();
+const leftHandlers = new Set<LeftLineHandler>();
 const asked = new Map<string, number>();
 let started = false;
 
@@ -134,6 +149,12 @@ function clearTimers(line: Line): void {
   line.timer = null;
   line.ping = null;
   line.pongTimer = null;
+}
+
+function tellLeft(spaceId: string, event: 'open' | 'refused'): void {
+  for (const h of leftHandlers) {
+    try { h(spaceId, event); } catch (err) { console.warn('[house-line] left handler failed', err); }
+  }
 }
 
 function drop(ws: WebSocket | null): void {
@@ -179,7 +200,7 @@ function plan(line: Line, waitMs?: number): void {
 
 function dial(line: Line): void {
   if (line.ended) return;
-  const identity = hausIdentity(line.spaceId);
+  const identity = line.leftAs ? ownIdentityForDevice(line.leftAs) : hausIdentity(line.spaceId);
   // A key that asks for a touch never signs in the background (as nodeListFor).
   if (!identity?.deviceId || requiresTouchToSign(identity)) { plan(line); return; }
   let ws: WebSocket;
@@ -227,7 +248,9 @@ function dial(line: Line): void {
           if (told) { try { ws.send(JSON.stringify(told)); } catch { /* lost, like the line */ } }
         }
         // 5642a: whoever sits in a room of this house joins it again on the fresh line.
-        for (const h of openHandlers) {
+        // 5530w: nothing of a cleared house joins or subscribes again — only what still waits goes out.
+        if (line.leftAs) tellLeft(line.spaceId, 'open');
+        else for (const h of openHandlers) {
           try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
         }
         line.ping?.();
@@ -245,6 +268,8 @@ function dial(line: Line): void {
           line.refusals += 1;
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'not_member');
+          // Three in a row: a newcomer's first knock may come before the node has them.
+          if (line.leftAs && msg.house_known === true && line.refusals >= 3) tellLeft(line.spaceId, 'refused');
         }
         return;
       case 'pong': return;
@@ -316,7 +341,8 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
     if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
   }
-  const wanted = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
+  const wanted: Map<string, { nodeId: string; url: string; deviceId?: string }> = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
+  for (const [spaceId, left] of leftHouseLines()) if (!wanted.has(spaceId)) wanted.set(spaceId, left);
   for (const spaceId of [...lines.keys()]) {
     const want = wanted.get(spaceId);
     const line = lines.get(spaceId)!;
@@ -325,10 +351,11 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   for (const [spaceId, want] of wanted) {
     const line = lines.get(spaceId);
     if (line) {
+      line.leftAs = want.deviceId ?? null; // cleared (or taken in again) while the line stood
       if (refusedToo && line.state === 'refused') { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
@@ -393,6 +420,17 @@ export function onHouseLineFrame(handler: HouseLineHandler): () => void {
 export function onHouseLineOpen(handler: (spaceId: string) => void): () => void {
   openHandlers.add(handler);
   return () => { openHandlers.delete(handler); };
+}
+
+/** 5530w: hears the line of a house this device has cleared. Returns the unsubscribe. */
+export function onLeftHouseLine(handler: LeftLineHandler): () => void {
+  leftHandlers.add(handler);
+  return () => { leftHandlers.delete(handler); };
+}
+
+/** The own device id a house knows (or knew, once cleared here) — who its line is logged in as. */
+export function houseLineDevice(spaceId: string): string | null {
+  return lines.get(spaceId)?.leftAs ?? deviceOfLeftHouse(spaceId) ?? hausIdentity(spaceId)?.deviceId ?? null;
 }
 
 /** Sends `frame` on the house's line; false when it is not open (the caller keeps its server way). */

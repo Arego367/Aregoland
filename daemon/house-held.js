@@ -60,6 +60,7 @@ export function createHouseHeld({ db, spaceId, now = Date.now, log = () => {} })
   const oldest = db.prepare('SELECT id, bytes FROM node_held_envelopes ORDER BY id LIMIT 1');
   const drop = db.prepare('DELETE FROM node_held_envelopes WHERE id = ?');
   const expire = db.prepare('DELETE FROM node_held_envelopes WHERE at <= ?');
+  const allNotices = db.prepare("SELECT target, sender, mark, enc, bytes, at FROM node_held_envelopes WHERE mark = 'notice' AND at > ? ORDER BY id");
   const count = db.prepare('SELECT COUNT(*) AS n FROM node_held_envelopes');
 
   const limit = () => now() - HELD_DAYS * DAY_MS;
@@ -103,6 +104,13 @@ export function createHouseHeld({ db, spaceId, now = Date.now, log = () => {} })
         frames: rows.map((r) => `{"type":"space_sync_enc","space_id":${JSON.stringify(spaceId)},"enc":${r.enc},"${r.mark}":true}`),
         read() { db.transaction(() => { for (const r of rows) drop.run(r.id); })(); },
       };
+    },
+    /** 5530w: every waiting notice as a row, and back in (house-closed.js). */
+    notices: () => allNotices.all(limit()),
+    load(rows) {
+      db.transaction(() => {
+        for (const r of rows) if (r?.mark === 'notice' && typeof r.enc === 'string') put.run(r.target, r.sender, r.mark, r.enc, r.bytes, r.at);
+      })();
     },
     /** For the diagnosis: how many envelopes wait. */
     size: () => count.get().n,

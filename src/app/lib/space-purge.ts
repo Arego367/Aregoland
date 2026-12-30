@@ -35,6 +35,7 @@
  * werden, das wir nicht halten können.
  */
 
+import { keepLineOfLeftHouse } from '@/app/lib/house-line-left';
 import { leaveHausBinding } from '@/app/lib/identities/haus-identity';
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
@@ -198,6 +199,10 @@ export async function purgeSpaceData(
 
   const spaces = loadSpaces();
   const space = opts?.space ?? spaces.find(s => s.id === spaceId) ?? null;
+
+  // 0. 5530w: where the house's node stands and as whom we spoke there — a
+  //    leave or the house's death may still have to go out after all of this.
+  try { keepLineOfLeftHouse(space); } catch (err) { console.warn("[space-purge] line not kept", err); }
 
   // 1. Das Haus selbst aus der Liste — zuerst, damit die Oberfläche sofort
   //    nachzieht (`saveSpaces` meldet die Änderung) und nichts mehr nachlädt.

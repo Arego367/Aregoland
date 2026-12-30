@@ -129,6 +129,14 @@ export function hausSessionToken(spaceId: string | null | undefined): string | n
   return getSessionToken();
 }
 
+/** The session token of one of this device's own ids (the page's or a further identity's), null for any other id. */
+export function sessionTokenOfOwnDevice(deviceId: string | null | undefined): string | null {
+  if (!deviceId) return null;
+  if (loadIdentity()?.deviceId === deviceId) return getSessionToken();
+  const further = furtherIdentityOfDevice(deviceId);
+  return further ? getIdentitySessionToken(further) : null;
+}
+
 /**
  * 3301 (H2): a line logged in as the own device `deviceId` (a Haus call line)
  * got a session token: it is that identity's — a further identity's token goes

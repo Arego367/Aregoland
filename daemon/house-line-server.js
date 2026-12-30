@@ -254,7 +254,9 @@ export function startHouseLineServer({
         if (!isHouseDevice(state, anchor(), deviceId)) {
           await handOver(deviceId, false); // 5530v: `_checking` stays, so nothing else starts here
           if (ws.readyState !== OPEN) return;
-          send({ type: 'auth_error', error: 'not_member' });
+          // 5530w: `house_known` — said by a node that holds the house; without it
+          // (no state yet, the house closed) the refusal proves nothing.
+          send({ type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
           ws.close(CLOSE_NOT_MEMBER, 'not a member');
           return;
         }
@@ -323,7 +325,7 @@ export function startHouseLineServer({
       for (const [id, set] of [...lines]) {
         if (isHouseDevice(state, anchor(), id)) continue;
         for (const ws of [...set]) {
-          try { ws.send(JSON.stringify({ type: 'auth_error', error: 'not_member' })); } catch { /* gone */ }
+          try { ws.send(JSON.stringify({ type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) })); } catch { /* gone */ }
           forget(ws);
           try { ws.close(CLOSE_NOT_MEMBER, 'not a member'); } catch { /* gone */ }
         }

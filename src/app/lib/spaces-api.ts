@@ -5,7 +5,7 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
-import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
+import { hausIdentity, hausSessionToken, sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { type SpaceFskLevel } from '@/app/auth/fsk';
@@ -14,6 +14,7 @@ import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
 import { ownAlIdAs } from '@/app/lib/app-helpers';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
+import { houseLineDevice } from '@/app/lib/house-line';
 import { withHouseLineCopy } from '@/app/lib/house-sync-line';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
@@ -1214,7 +1215,10 @@ export async function sendSpaceSync<T extends { space_id: string }>(
   // never enters the core —, the house's identity and session token (240e,
   // 3301 H1) and the network.
   try {
-    const myId = hausIdentity(payload.space_id)?.deviceId ?? '';
+    // 5530w: a house already cleared here still hears of its death or a leave —
+    // as the identity it knew, never as the page's (its binding is gone).
+    const myId = houseLineDevice(payload.space_id) ?? '';
+    const token = sessionTokenOfOwnDevice(myId) ?? hausSessionToken(payload.space_id);
     const rules = serverRules();
     // 5643a: every envelope also over the house's node line (house-sync-line.ts),
     // the addressed device's and each further device's — but only when our
@@ -1223,7 +1227,7 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     // node's way alone carries the house.
     rules.fetch = withHouseLineCopy(rules.fetch as (t: string) => Promise<{ status: number; text: string } | null>);
     const result = await houseServer<SpaceSyncResult>('sendSpaceSync', {
-      ...serverArgs(undefined, hausSessionToken(payload.space_id)),
+      ...serverArgs(undefined, token),
       spaceId: houseText(payload.space_id),
       targetUserId: houseText(targetUserId),
       opts: houseText(opts),

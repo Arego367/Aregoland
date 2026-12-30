@@ -34,9 +34,8 @@
  * What it keeps: the receivers and the fingerprints of the last envelopes, in
  * memory.
  */
-import { onHouseLineFrame, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { houseLineDevice, onHouseLineFrame, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { TwoWayDedupe } from '@/app/lib/house-rooms';
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 /** The request as the core hands it to the web's `fetch` rule. */
 interface CoreRequest {
@@ -163,7 +162,7 @@ function wire(): void {
     // opens only with its Olm session, the answer to an ask goes sealed to the
     // asker through the one outgoing filter).
     if (frame.type === 'space_sender_key_share' || frame.type === 'space_sync_request') {
-      const me = hausIdentity(spaceId)?.deviceId;
+      const me = houseLineDevice(spaceId);
       const receive = me ? receivers.get(me) : undefined;
       if (!receive) return;
       if (frame.type === 'space_sender_key_share') {
@@ -177,7 +176,7 @@ function wire(): void {
       return;
     }
     if (frame.type !== 'space_sync_enc' || frame.space_id !== spaceId || !frame.enc || typeof frame.enc !== 'object') return;
-    const me = hausIdentity(spaceId)?.deviceId;
+    const me = houseLineDevice(spaceId);
     const receive = me ? receivers.get(me) : undefined;
     if (!receive) return;
     const out: Record<string, unknown> = { type: 'space_sync_enc', space_id: spaceId, enc: frame.enc };

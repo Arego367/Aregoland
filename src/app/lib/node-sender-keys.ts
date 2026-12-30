@@ -75,11 +75,16 @@ export function houseLineMissing(spaceId: string, readers: readonly string[]): b
 /**
  * Keeps the checked addresses of a freshly read node list beside the house;
  * no address left = no key. Only for a house this device holds.
+ * 5530w: a list that no longer names a node the house still reads through (our
+ * server drops the rows of a closed house) does not take its address — the
+ * node may hold the very notice that the house was closed.
  */
 export function keepHouseLines(spaceId: string, nodes: readonly SpaceNode[]): HouseLine[] | null {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return null;
-  const lines = verifyNodeHouseLines(space, nodes);
+  const readers = houseNodeReaders(space);
+  const kept = houseLinesOf(spaceId).filter((l) => readers.includes(l.nodeId) && !nodes.some((n) => n?.id === l.nodeId));
+  const lines = [...verifyNodeHouseLines(space, nodes), ...kept];
   const key = HOUSE_LINES(spaceId);
   if (!storedUnchanged(key, JSON.stringify(lines))) writeLocalList(key, lines);
   return lines;

@@ -59,6 +59,7 @@ import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
+import { keepClosedNotices, serveClosedNotices } from './house-closed.js';
 import { createHouseHeld } from './house-held.js';
 import { createHouseWake } from './house-wake.js';
 import { createNodeWebPush, loadOrCreateNodeVapid } from './node-web-push.js';
@@ -105,6 +106,9 @@ async function main() {
   const mark = revokedMark(cfg.dataDir);
   if (mark) {
     log(`[daemon] Dieser Knoten wurde aus dem Haus entfernt (${mark.revoked_at ?? 'Zeit unbekannt'}) — seine Schlüssel sind gelöscht, er tut nichts mehr. Neu einrichten: Datenordner löschen und neu koppeln.`);
+    // 5530w: … except to hand over the notices that waited when its house was closed.
+    const closed = serveClosedNotices({ dataDir: cfg.dataDir, line: cfg.houseLine, log });
+    process.on('SIGHUP', () => { closed?.reload(); });
     setInterval(() => {}, 24 * 60 * 60 * 1000);
     return;
   }
@@ -261,6 +265,8 @@ async function main() {
   let houseAnchor = null;
   // 5523a: the house line (started further down, once the house state stands).
   let houseLine = null;
+  // 5530w: … or, once the house is closed, the same door for the waiting notices alone.
+  let closedLine = null;
   // 5642a: … and the house's rooms on it (house-rooms.js), with the state they ask.
   let houseRooms = null;
   // 5645a: … and the node's own frames on it (house-node-line.js), with the handlers they reach.
@@ -391,7 +397,7 @@ async function main() {
     serverUrl: cfg.serverUrl, dataDir: cfg.dataDir, log,
   });
   health.start();
-  process.on('SIGHUP', () => { houseLine?.reload(); health.renewed(); });
+  process.on('SIGHUP', () => { houseLine?.reload(); closedLine?.reload(); health.renewed(); });
 
   // 5523a: the node's own door for the house's members — a main node for the
   // whole house only (it holds the house state that says who is a member).
@@ -546,9 +552,13 @@ async function main() {
   let mlsTimer = null;
   let revoked = false;
   // 3510cn: the house took this node off — every key goes (revocation.js).
-  const onRevoked = () => {
+  const onRevoked = (how) => {
     if (revoked) return;
     revoked = true;
+    // 5530w: turned away at the login — the house may be closed; its notices are put aside first.
+    if (how === 'login' && houseLine) {
+      try { keepClosedNotices({ dataDir: cfg.dataDir, spaceId: pairing.space_id, nodeId: pairing.node_id, held: houseHeld }); } catch (err) { log(`[held] Hinweise nicht aufgehoben: ${err.message}`); }
+    }
     wsClientRef?.stop();
     callNet?.stop();
     stopUpkeep?.();
@@ -561,7 +571,10 @@ async function main() {
     // 3400: a node out of the house serves no page of it any more — the
     // listener goes with the keys, not only at the next start.
     pageServer?.close();
-    void houseLine?.close(); // 5523a
+    // 5523a; 5530w: the same port opens again for the notices alone.
+    Promise.resolve(houseLine?.close()).catch(() => {}).then(() => {
+      if (how === 'login') closedLine = serveClosedNotices({ dataDir: cfg.dataDir, line: cfg.houseLine, log });
+    });
     diag?.write();
   };
   const publishOlmBundle = async () => {
@@ -655,6 +668,7 @@ async function main() {
     void wishesSocket?.close();
     pageServer?.close();
     void houseLine?.close(); // 5523a
+    void closedLine?.close();
     // 3510dg: the last changes to the house's S3 first (at most 5 s).
     const done = () => { store.close(); process.exit(code); };
     const cap = setTimeout(done, 5000);

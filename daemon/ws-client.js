@@ -189,7 +189,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       log(`[ws] node_auth_error: ${msg.error ?? 'unbekannt'} — Verbindung wird geschlossen`);
       dropLine?.('Anmeldung abgelehnt');
       // 3510cn: the house took this node off while it was away — its keys go.
-      if (msg.error === 'node_revoked' && typeof onRevoked === 'function') onRevoked();
+      // 5530w: … or the house was closed; the reason tells the two ways apart.
+      if (msg.error === 'node_revoked' && typeof onRevoked === 'function') onRevoked('login');
       return;
     }
     // 3510cn: … or right now, on this line (DELETE /space-node).

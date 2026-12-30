@@ -33,10 +33,10 @@
  */
 
 import { loadIdentity } from '@/app/auth/identity';
-import { getSessionToken } from '@/app/auth/session-token';
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { hausIdentity, sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
+import { houseLineDevice, onLeftHouseLine, reconcileHouseLines, sendOnHouseLine } from '@/app/lib/house-line';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { getIdentitySessionToken, onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
+import { onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
 import { localKey, readLocal } from '@/app/lib/local-store';
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
@@ -186,25 +186,24 @@ export function pendingLeaveOf(spaceId: string): PendingLeave | null {
 
 // ── Sending as the identity that signed ─────────────────────────────────────
 
-/** The session token of one of this device's own ids (page or further identity). */
-function sessionTokenOf(deviceId: string): string | null {
-  if (loadIdentity()?.deviceId === deviceId) return getSessionToken();
-  const further = furtherIdentityOfDevice(deviceId);
-  return further ? getIdentitySessionToken(further) : null;
-}
-
 /**
  * One sealed envelope to one target, as the own device `fromDeviceId` — the
  * same post as `sendSpaceSync`, but with the sender named instead of read from
  * the Haus binding (which is gone once the house is cleared here). `true` =
- * the server took it; that says nothing about the target (S2).
+ * the server or the house's own node took it; that says nothing about the
+ * target (S2).
+ *
+ * 5530w: the same envelope goes over the house's line too, under the rule of
+ * `withHouseLineCopy` (`house-sync-line.ts`): not when the server refused it,
+ * and alone when the server gives no answer or this identity has no token
+ * there. The line stands also after the house was cleared here
+ * (`house-line-left.ts`); it takes only the identity it is logged in as.
  */
 async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveMessage): Promise<boolean> {
   try {
     // 4007u: each way it stays undelivered is said — the leave is the one
     // statement whose loss keeps a person in a house they left.
-    const token = sessionTokenOf(fromDeviceId);
-    if (!token) { leaveDiag('house leave not sent', payload.space_id, target, 'no-line-token'); return false; }
+    const token = sessionTokenOfOwnDevice(fromDeviceId);
     const enc = await encryptSpaceSync(fromDeviceId, target, payload);
     if (!enc) { leaveDiag('house leave not sent', payload.space_id, target, 'no-seal'); return false; }
     // 4015ah: marked like a report (`report: true`, 2961ax): a member the
@@ -213,13 +212,16 @@ async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveM
     // in everyone's members tab for good. The mark passes only encrypted and
     // small, and the receiving app takes nothing out of a marked packet but a
     // report, a sender-key ask or a leave (`reportMarkCarries`).
-    const res = await fetch(`${BASE}/space-sync`, {
+    const res = token ? await fetch(`${BASE}/space-sync`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-session-token': token },
       body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc, report: true }),
-    });
-    if (!res.ok) leaveDiag('house leave not sent', payload.space_id, target, `status=${res.status}`);
-    return res.ok;
+    }).catch(() => null) : null;
+    if (res && !res.ok) { leaveDiag('house leave not sent', payload.space_id, target, `status=${res.status}`); return false; }
+    const onLine = houseLineDevice(payload.space_id) === fromDeviceId
+      && sendOnHouseLine(payload.space_id, { type: 'space_sync', space_id: payload.space_id, target, enc, report: true });
+    if (!res && !onLine) leaveDiag('house leave not sent', payload.space_id, target, token ? 'network' : 'no-line-token');
+    return !!res || onLine;
   } catch {
     leaveDiag('house leave not sent', payload.space_id, target, 'network');
     return false;
@@ -309,7 +311,7 @@ type LeavePlan =
 export function leavePoster(p: { from: string; memberDevices?: string[] }): string | null {
   // 5202c: the order is the core's; which ids are mine and hold a token is read here.
   const own = [p.from, ...(p.memberDevices ?? [])].filter(isOwnDeviceId);
-  return houseRoles<string | null>('leavePoster', { from: T(p.from), memberDevices: T(p.memberDevices), fromToken: T(sessionTokenOf(p.from) !== null), own: T(own) });
+  return houseRoles<string | null>('leavePoster', { from: T(p.from), memberDevices: T(p.memberDevices), fromToken: T(sessionTokenOfOwnDevice(p.from) !== null), own: T(own) });
 }
 
 function isOwnDeviceId(id: string): boolean {
@@ -390,6 +392,33 @@ export async function endLeaveByDeath(msg: SpaceDeathMessage, envelopeSpaceId: s
   mirrorPendingLeaves();
   void dropLeaveCarries(envelopeSpaceId);
   return dropped;
+}
+
+/**
+ * 5530w: the house's node holds the house and no longer knows this device as a
+ * member — the leave was applied. Its `space-leave-done` could not reach a
+ * device that has no line there any more, so the refusal itself ends the
+ * parked request.
+ */
+export function endLeaveByRefusal(spaceId: string): boolean {
+  if (!pendingLeaveOf(spaceId)) return false;
+  const dropped = houseRolesAct<boolean>('dropPendingLeave', { spaceId: T(spaceId) });
+  leaveDiag('house leave answer', spaceId, '-', 'no-member-any-more');
+  mirrorPendingLeaves();
+  void dropLeaveCarries(spaceId);
+  void reconcileHouseLines();
+  return dropped;
+}
+
+let leftLineOff: (() => void) | null = null;
+
+/** 5530w: the line of a cleared house came open — what still waits for it goes out now. */
+function wireLeftHouseLines(): void {
+  leftLineOff ??= onLeftHouseLine((spaceId, event) => {
+    if (event === 'refused') { endLeaveByRefusal(spaceId); return; }
+    if (pendingLeaveOf(spaceId)) sendPendingLeavesSoon();
+    void import('@/app/lib/space-death-sync').then((m) => m.flushSpaceDeaths(spaceId)).catch(() => {});
+  });
 }
 
 // ── 4895: my Nest carries the leave ─────────────────────────────────────────
@@ -543,6 +572,7 @@ let tokenUnsub: (() => void) | null = null;
  * for the first tick, up to five minutes).
  */
 export function startSpaceLeaveResends(): void {
+  wireLeftHouseLines();
   if (readPending().length > 0) void sendPendingLeaves().catch(() => 0);
   if (!tokenUnsub) {
     tokenUnsub = onIdentityTokenArrived((deviceId) => {
@@ -599,6 +629,7 @@ export function applyIncomingSpaceLeaveDone(msg: SpaceLeaveDoneMessage, envelope
   if (taken) {
     mirrorPendingLeaves(); // 4350f: the answered request off the own devices too
     void dropLeaveCarries(envelopeSpaceId); // 4895: and off my Nest — for every target no longer waited on
+    void reconcileHouseLines(); // 5530w: nothing waits any more — the cleared house's line ends
   }
   return taken;
 }
@@ -693,6 +724,9 @@ async function afterLeaveApplied(
   } catch { /* the next change bumps it */ }
   // The new roster to the remaining members (as the founder heartbeat does).
   for (const to of after.rosterTo) void sendSpaceSyncTo(to, updated);
+  // 5530w: and the house's node, also when nobody else is left to send to — it
+  // took the last member's line as a member's until the house changed again.
+  void import('@/app/lib/node-house-state').then((m) => m.scheduleHouseStateToNodes(updated.id), () => {});
   // Card 6.99: the signed removal notice — the member's other devices clear the house.
   try {
     const removal = await createSpaceRemoval({
