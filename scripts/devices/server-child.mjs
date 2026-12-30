@@ -144,7 +144,10 @@ async function open(hash = '') {
     viewport: { width: 430, height: 900 },
     locale: 'de-DE',
     // The house call asks for the microphone: a fake one, granted.
-    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+    // 7258: its sound from CC's quiet file - Chromium's own fake microphone beeps
+    // at full scale, on the speaker of every phone in the call. Without the file it
+    // sends plain silence.
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=/srv/cc/kz/bin/quiet-mic.wav'],
     permissions: ['microphone'],
   });
   shutOnSignal(ctx);
