@@ -126,7 +126,6 @@ export function readSupportRequestId(value) {
 
 /** A reply is held for its person at most this long, answered or not. */
 export const SUPPORT_TICKET_RETENTION_MS = 30 * 24 * 60 * 60_000;
-export const SUPPORT_REPLY_MAX = 2000;
 const VIDEO_URL_MAX = 300;
 
 const SHORT_FIELD_MAX = 40;
@@ -310,7 +309,8 @@ export function isTicketId(value) {
 
 /**
  * A reply as CC hands it over: the ticket, the text (written by the agent from
- * the manual and released by Aras), at most one https video link. Returns
+ * the manual and released by Aras, or by a person themselves: no length limit,
+ * 7296), at most one https video link. Returns
  * `{ ok: true, value }` or `{ ok: false, error }`.
  */
 export function readSupportReply(payload) {
@@ -318,7 +318,6 @@ export function readSupportReply(payload) {
   if (!isTicketId(payload.ticket)) return { ok: false, error: 'ticket_invalid' };
   const text = typeof payload.text === 'string' ? payload.text.replace(/\r\n?/g, '\n').trim() : '';
   if (!text) return { ok: false, error: 'text_empty' };
-  if (text.length > SUPPORT_REPLY_MAX) return { ok: false, error: 'text_too_long' };
   let video = null;
   if (payload.video !== undefined && payload.video !== null && payload.video !== '') {
     let u = null;

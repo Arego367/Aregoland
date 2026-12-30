@@ -24434,7 +24434,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (!SUPPORT_REPLY_TOKEN) return reply(503, { error: 'reply_token_missing' });
     if (!bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual)) return reply(403, { error: 'forbidden' });
     let payload;
-    try { payload = JSON.parse(await readBody(req, 16 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    try { payload = JSON.parse(await readBody(req, 1024 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
     const read = readSupportReply(payload);
     if (!read.ok) return reply(400, { error: read.error });
     const { ticket, text, video, section, by } = read.value;
