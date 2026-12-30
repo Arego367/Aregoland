@@ -3755,6 +3755,14 @@
       "declaredIn": "src/app/lib/sending-ledger.ts"
     },
     {
+      "name": "aregoland_sent_copies",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/send-withdraw.ts"
+    },
+    {
       "name": "aregoland_shared_contact_profiles",
       "family": false,
       "reach": {
