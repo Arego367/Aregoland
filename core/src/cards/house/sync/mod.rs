@@ -33,6 +33,9 @@
 //! (`null` = `undefined`). `Date.now()` is the core's clock. What only the web
 //! knows is asked in the batched way of [`ask`].
 
+// 4478ar: native only until the web's inbox runs on it — no byte of the start module before.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod apply;
 pub mod ask;
 pub mod audience;
 pub mod features;
@@ -69,6 +72,10 @@ pub fn text(v: Jv) -> Value {
 }
 
 pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if op == apply::OP {
+        return apply::query(cx, m);
+    }
     let answers = m.opt_value("answers").map_err(super::bad)?;
     let mut ask = Ask::new(answers).map_err(super::bad)?;
     let run = match audience_op(&mut ask, op, m) {
@@ -94,6 +101,15 @@ pub fn query(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
         },
     };
     ask.finish(run)
+}
+
+/// The one writer of this part: a received house state ([`apply`]).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn act(cx: &Context, op: &str, m: &mut Members) -> R<Value> {
+    if op == apply::OP {
+        return apply::act(cx, m);
+    }
+    Err(super::unknown("sync", op))
 }
 
 /// The ops of [`audience`] (`None` = not one of them).

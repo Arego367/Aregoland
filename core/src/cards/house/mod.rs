@@ -238,6 +238,8 @@ impl ViewModel for House {
             "emojis" => emojis::act(cx, &op, &mut m)?,
             "helper" => helper::act(cx, &op, &mut m)?,
             "line" => line::act(cx, &op, &mut m)?,
+            #[cfg(not(target_arch = "wasm32"))]
+            "sync" => sync::act(cx, &op, &mut m)?,
             "server" => server::act(cx, &op, &mut m)?,
             "roles" => roles::act(cx, &op, &mut m)?,
             "wishes" => wishes::act(cx, &op, &mut m)?,
