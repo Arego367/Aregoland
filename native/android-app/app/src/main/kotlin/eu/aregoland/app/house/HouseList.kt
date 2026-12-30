@@ -124,23 +124,17 @@ class HouseList(private val core: AppCore, private val paint: DayPaint) {
         val name = h.member("name") as? String ?: ""
         val look = (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "appearance").put("id", id)).orNull() as? String)
             ?.let { runCatching { JSONTokener(it).nextValue() as? JSONObject }.getOrNull() }
-        val ground = paint.of(h.member("color"))
-        val channels = channels(h)
+        val surface = paint.houseSurface(h.member("color"), look?.member("textColor"))
         return HouseTile(
             id = id,
             name = name,
             description = h.member("description") as? String ?: "",
-            paint = ground,
-            // 4319: the lettering the house chose, else white on a tone and by contrast on a free colour.
-            lightInk = when (look?.member("textColor")) {
-                "light" -> true
-                "dark" -> false
-                else -> (ground as? DayPaint.Paint.Free)?.whiteInk ?: true
-            },
+            paint = surface.paint,
+            lightInk = surface.lightInk,
             icon = icon(look?.optJSONObject("icon"), name),
             state = state(h, id, me),
             unread = (h.optJSONArray("channels") ?: JSONArray()).let { own -> (0 until own.length()).sumOf { own.optJSONObject(it)?.optInt("unreadCount") ?: 0 } },
-            unseen = ((core.askHouse("roles", "countUnseenChannels", JSONObject().put("channels", channels.toString())) as? Number)?.toInt() ?: 0) > 0,
+            unseen = core.unseenChannels(h) > 0,
         )
     }
 
@@ -160,14 +154,6 @@ class HouseList(private val core: AppCore, private val paint: DayPaint) {
         val q = JSONObject().put("spaceId", houseText(id)).put("space", ref).put("myDeviceId", houseText(me)).put("founder", founder.toString())
         val state = core.askHouse("roles", "houseTileState", q)
         return HouseState.entries.firstOrNull { it.wire == state }
-    }
-
-    /** `collectSpaceChannels`: the house's own channels and those of its rooms. */
-    private fun channels(h: JSONObject): JSONArray = JSONArray().also { out ->
-        val add = { list: JSONArray? -> if (list != null) for (i in 0 until list.length()) list.optJSONObject(i)?.let { c -> out.put(JSONObject().put("id", c.opt("id")).put("lastMessageTime", c.opt("lastMessageTime"))) } }
-        add(h.optJSONArray("channels"))
-        val rooms = h.optJSONArray("rooms") ?: JSONArray()
-        for (i in 0 until rooms.length()) add(rooms.optJSONObject(i)?.optJSONArray("channels"))
     }
 
     private fun tagsOf(h: JSONObject): List<String> = (h.optJSONArray("tags") ?: JSONArray()).let { t -> (0 until t.length()).mapNotNull { t.opt(it) as? String } }

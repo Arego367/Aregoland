@@ -1,5 +1,6 @@
 package eu.aregoland.app.people
 
+import eu.aregoland.app.house.HouseSurface
 import org.json.JSONObject
 
 /*
@@ -23,6 +24,9 @@ sealed interface Activity {
     data class Call(override val at: Long, val video: Boolean, val missed: Boolean, val seconds: Long?) : Activity
 }
 
+/** What a house row shows beyond its entry: its own colour (null = the violet ground, 0.1.42) and whether it is muted (4.6). */
+data class HouseLook(val surface: HouseSurface?, val muted: Boolean)
+
 data class PeopleRow(
     val id: String,
     val room: Boolean,
@@ -38,6 +42,8 @@ data class PeopleRow(
     val bitte: Boolean = false,
     /** 7091: the request this row opens — a folded row may carry another device's id. */
     val requestId: String = id,
+    /** A house row's look; null for a person. */
+    val house: HouseLook? = null,
 ) {
     /**
      * The avatar opens the contact detail (4.23, the web's avatar click): a
@@ -64,8 +70,8 @@ data class PeopleRow(
         get() = opensDetail || opensRequest || opensShare
 
     companion object {
-        /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker). */
-        fun of(e: JSONObject, contacts: Set<String>): PeopleRow {
+        /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker), [house] a house row's look. */
+        fun of(e: JSONObject, contacts: Set<String>, house: HouseLook? = null): PeopleRow {
             val id = e.optString("id")
             val room = e.optString("kind") == "room"
             val name = e.optString("name")
@@ -96,6 +102,7 @@ data class PeopleRow(
                 activity = e.optJSONObject("lastActivity")?.let(::activityOf),
                 bitte = bitte,
                 requestId = e.optString("requestId").ifEmpty { id },
+                house = house,
             )
         }
 

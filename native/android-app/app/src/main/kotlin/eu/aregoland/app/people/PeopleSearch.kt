@@ -14,13 +14,15 @@ import java.util.Locale
  * The four sections: [people] and [rooms] are rows of the open tab (the
  * list's entries), [messages] the core's message hits (`MessageHit`:
  * entryId, chatName, chatAvatar, messageId, text, sender, timestamp, kind),
- * [calls] entries of the validated call log.
+ * [calls] entries of the validated call log. [houses] = the look of each house
+ * in [rooms] by its id.
  */
 data class SearchHits(
     val people: List<JSONObject>,
     val rooms: List<JSONObject>,
     val messages: List<JSONObject>,
     val calls: List<JSONObject>,
+    val houses: Map<String, HouseLook> = emptyMap(),
 ) {
     val total: Int get() = people.size + rooms.size + messages.size + calls.size
 }

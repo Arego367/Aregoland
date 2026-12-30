@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.Activity
@@ -129,7 +130,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
             val contacts = people.contactIds()
             val all = people.entries()
             val open = people.shown(all, people.activeTab())
-            open to PeopleShown(open.map { PeopleRow.of(it, contacts) }, anyone = all.isNotEmpty())
+            open to PeopleShown(open.map { PeopleRow.of(it, contacts, people.houseLook(it)) }, anyone = all.isNotEmpty())
         }
         visible = open
         shown = read
@@ -392,22 +393,26 @@ private fun WordBadge(word: String, mark: RowMark, modifier: Modifier = Modifier
 private fun Avatar(row: PeopleRow, onAvatar: (PeopleRow) -> Unit) {
     val c = Aregoland.colors
     val picture = remember(row.avatar) { row.avatar?.let(::decodeDataImage) }
+    val (ground, ink) = avatarSurface(row.room, row.house)
     // The web's avatar button: a person row's avatar opens the contact detail („Profil von … öffnen", 4477t).
     val opens = if (row.opens) label(R.string.menschen__openProfile, row.name) else null
     Box(Modifier.size(48.dp)) {
         Box(
-            Modifier.size(48.dp).clip(CircleShape).background(if (row.room) c.iconVioletSolid else c.iconBlueSolid)
+            Modifier.size(48.dp).clip(CircleShape).background(ground)
                 .then(if (opens != null) Modifier.clickable(onClickLabel = opens, role = Role.Button) { onAvatar(row) }.semantics { contentDescription = opens } else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             if (picture != null) {
                 Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Text(row.initials, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(row.initials, color = ink, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
         if (row.room) {
             CornerMark(R.drawable.ic_users, label(R.string.menschen__roomMarker), c.iconVioletSolid, Modifier.align(Alignment.BottomEnd))
+        }
+        if (row.house?.muted == true) {
+            CornerMark(R.drawable.ic_bell_off, label(R.string.menschen__roomMuted), c.surface2, Modifier.align(Alignment.TopEnd), top = true, ink = c.textMuted, size = 16.dp)
         }
         if (row.unread > 0) {
             val spoken = pluralStringResource(R.plurals.menschen__unseenBadge, row.unread, row.unread)
@@ -430,13 +435,13 @@ private fun Avatar(row: PeopleRow, onAvatar: (PeopleRow) -> Unit) {
 
 /** A small round mark at the avatar's corner; the glyph is the state, so it is named. */
 @Composable
-private fun CornerMark(glyph: Int, name: String, ground: Color, modifier: Modifier) {
+private fun CornerMark(glyph: Int, name: String, ground: Color, modifier: Modifier, top: Boolean = false, ink: Color = Color.White, size: Dp = 20.dp) {
     Box(
-        modifier.offset(x = 2.dp, y = 2.dp).size(20.dp).clip(CircleShape).background(ground)
+        modifier.offset(x = 2.dp, y = if (top) (-2).dp else 2.dp).size(size).clip(CircleShape).background(ground)
             .border(2.dp, Aregoland.colors.line, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Glyph(glyph, contentDescription = name, tint = Color.White, size = 10.dp)
+        Glyph(glyph, contentDescription = name, tint = ink, size = size / 2)
     }
 }
 

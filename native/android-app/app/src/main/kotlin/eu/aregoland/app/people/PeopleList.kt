@@ -12,8 +12,13 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
+import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.HouseholdSend
 import eu.aregoland.app.help.ReportKeep
+import eu.aregoland.app.house.askHouse
+import eu.aregoland.app.house.houseSurface
+import eu.aregoland.app.house.houseText
+import eu.aregoland.app.house.unseenChannels
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -38,10 +43,11 @@ import java.util.Locale
  * person index's inputs (card 2 `rosters` `all`; card 6 `roles`
  * `provenKinshipPairs`).
  *
+ * The houses floating in the list (`rooms`, cover 6254) are the web's
+ * `loadFloatingRoomEntries` ([rooms]): card 4 `houseRows` `rows` over the
+ * stored houses and their chats.
+ *
  * Not gathered, and why:
- *  * the houses floating in the list (`rooms`): the native app keeps no
- *    houses yet (no house sync runs here), so there are none — step 4478c
- *    brings them with the native house store (4478a);
  *  * the server's family groups (`verbund`) and the attested lists
  *    (`attestedIds`): the web holds both only in memory from server answers
  *    this session; none came here, so nothing folds on them — the safe side
@@ -71,6 +77,9 @@ class PeopleList(
         val contactRequestPreview: String,
         val pendingSharePreview: String,
         val sharePreview: (String) -> String,
+        val image: String,
+        val voice: String,
+        val file: String,
     ) {
         companion object {
             fun of(context: Context) = Texts(
@@ -79,12 +88,16 @@ class PeopleList(
                 contactRequestPreview = context.getString(R.string.menschen__contactRequestPreview),
                 pendingSharePreview = context.getString(R.string.menschen__pendingSharePreview),
                 sharePreview = { name -> context.getString(R.string.menschen__contactSharePreview, name) },
+                image = context.getString(R.string.chat__messageText__image),
+                voice = context.getString(R.string.chat__messageText__voice),
+                file = context.getString(R.string.chat__file__fallbackName),
             )
         }
     }
 
     private val names = NameFacts(core)
     private val own = OwnFacts(core)
+    private val paint = DayPaint(core)
 
     /**
      * `searchMenschen(query, visibleEntries)` (card 4 4.5, cover 4477al): card 4
@@ -131,11 +144,13 @@ class PeopleList(
             return (0 until at.length()).map { from(at.getInt(it)) }
         }
         val messages = JSONArray(r.getString("messages"))
+        val rooms = picked("rooms") { visible[it] }
         return SearchHits(
             people = picked("people") { visible[it] },
-            rooms = picked("rooms") { visible[it] },
+            rooms = rooms,
             messages = (0 until messages.length()).map { messages.getJSONObject(it) },
             calls = picked("calls") { calls.getJSONObject(it) },
+            houses = rooms.mapNotNull { e -> houseLook(e)?.let { e.optString("id") to it } }.toMap(),
         )
     }
 
@@ -280,7 +295,7 @@ class PeopleList(
             .put("children", JSONArray(people("family", JSONObject().put("q", "children")) as String))
             .put("pending", JSONArray(people("consent", JSONObject().put("q", "list")) as String))
             .put("own", ownDevices)
-            .put("rooms", JSONArray())
+            .put("rooms", rooms())
             .put(
                 "texts",
                 JSONObject()
@@ -289,6 +304,46 @@ class PeopleList(
                     .put("pendingSharePreview", texts.pendingSharePreview),
             )
             .put("persons", persons())
+    }
+
+    /**
+     * `loadFloatingRoomEntries`: which houses get a row, their unread count and
+     * the newest message are the core's; per stored house it is handed what
+     * other cards answer — the age-level verdict (2943ae), the unseen channels
+     * (873u), the text colour — and the words of a picture, voice or file.
+     */
+    private fun rooms(): JSONArray {
+        val spaces = core.local(SPACES) ?: return JSONArray()
+        val houses = runCatching { JSONTokener(spaces).nextValue() }.getOrNull() as? JSONArray ?: return JSONArray()
+        if (houses.length() == 0) return JSONArray()
+        val myId = houseText(me())
+        // `ownFskLevel`: null while this device knows no level.
+        val level = houseText(if ((own.fsk("load").orNull() as? JSONObject)?.opt("level") is Number) own.level() else null)
+        val fails = JSONArray()
+        val unseen = JSONArray()
+        val textColor = JSONArray()
+        for (i in 0 until houses.length()) {
+            val h = houses.optJSONObject(i)?.takeIf { it.opt("id") is String }
+            fails.put(h?.let { core.askHouse("roles", "storedSpaceFailsOwnFsk", JSONObject().put("space", it.toString()).put("myDeviceId", myId).put("ownLevel", level)) } ?: JSONObject.NULL)
+            unseen.put(h?.let(core::unseenChannels) ?: JSONObject.NULL)
+            // The core answers the lettering as JSON text.
+            textColor.put(h?.let { (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "textColor").put("id", it.getString("id"))).orNull() as? String)?.let { text -> JSONTokener(text).nextValue() } } ?: JSONObject.NULL)
+        }
+        val q = JSONObject().put("q", "rows").put("spaces", spaces).put("chats", core.local(SPACE_CHATS) ?: JSONObject.NULL)
+            .put("fails", fails).put("unseen", unseen).put("textColor", textColor)
+            .put("words", JSONObject().put("image", texts.image).put("voice", texts.voice).put("file", texts.file))
+        return JSONArray(people("houseRows", q) as String)
+    }
+
+    /** What a house row shows beyond its entry (the web's `avatarSurfaceFor` and `roomMuted`); null for a person. */
+    fun houseLook(e: JSONObject): HouseLook? {
+        val id = e.optString("roomId").ifEmpty { null } ?: return null
+        val color = e.opt("roomColor").orNull()?.takeUnless { it == "" }
+        val settings = JSONObject(people("menschen", JSONObject().put("q", "room").put("id", id)) as String)
+        return HouseLook(
+            surface = color?.let { paint.houseSurface(it, e.opt("roomTextColor").orNull()) },
+            muted = settings.optString("notifications") == "muted",
+        )
     }
 
     /** `buildMenschenFrom`: card 4 `list` `build`, asked again with what it needs. */
@@ -447,6 +502,8 @@ class PeopleList(
 
         /** The cards the list reads: app (call log, stores), account, people, house, circle. */
         private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE, CARD_HOUSE, CARD_CIRCLE)
+        private const val SPACES = "aregoland_spaces"
+        private const val SPACE_CHATS = "aregoland_space_chats"
         const val CALL_LOG = "aregoland_call_log"
         const val CALLS_SEEN = "aregoland_calls_seen"
         const val DELETED_ACCOUNTS = "aregoland_deleted_account_contacts"

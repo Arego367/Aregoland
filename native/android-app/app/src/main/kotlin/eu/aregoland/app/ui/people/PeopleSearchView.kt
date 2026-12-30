@@ -57,13 +57,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.people.HouseLook
 import eu.aregoland.app.people.PeopleRow
 import eu.aregoland.app.people.SearchHits
 import eu.aregoland.app.people.matchRange
 import eu.aregoland.app.ui.appFormatLocale
+import eu.aregoland.app.ui.day.toneOf
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -219,8 +223,8 @@ internal fun SearchResults(query: String, hits: SearchHits, onOpen: (PeopleRow) 
     val messagesSaid = label(R.string.menschen__search__sectionCount, hits.messages.size.toString(), messages)
     val callsSaid = label(R.string.menschen__search__sectionCount, hits.calls.size.toString(), calls)
     LazyColumn(Modifier.fillMaxSize()) {
-        section(people, peopleSaid, hits.people, { "p-" + it.optString("id") }) { EntryHit(it, query, onOpen) }
-        section(rooms, roomsSaid, hits.rooms, { "r-" + it.optString("id") }) { EntryHit(it, query) }
+        section(people, peopleSaid, hits.people, { "p-" + it.optString("id") }) { EntryHit(it, query, onOpen = onOpen) }
+        section(rooms, roomsSaid, hits.rooms, { "r-" + it.optString("id") }) { EntryHit(it, query, hits.houses[it.optString("id")]) }
         section(messages, messagesSaid, hits.messages, { "m-" + it.optString("entryId") + "-" + it.optString("messageId") }) { MessageHit(it, query) }
         section(calls, callsSaid, hits.calls.withIndex().toList(), { "c-" + it.index }) { CallHit(it.value, query) }
     }
@@ -256,7 +260,7 @@ private fun <T> LazyListScope.section(title: String, spoken: String, list: List<
 
 /** `EntryHitRow`: avatar, the name with its match, the kind word; a waiting row's badge word as description. */
 @Composable
-private fun EntryHit(e: JSONObject, query: String, onOpen: (PeopleRow) -> Unit = {}) {
+private fun EntryHit(e: JSONObject, query: String, house: HouseLook? = null, onOpen: (PeopleRow) -> Unit = {}) {
     val room = e.optString("kind") == "room"
     val context = when {
         e.optBoolean("guardianBitte") -> label(R.string.spaces__joinWaitingGuardian)
@@ -269,6 +273,7 @@ private fun EntryHit(e: JSONObject, query: String, onOpen: (PeopleRow) -> Unit =
         name = e.optString("name"),
         avatar = e.optString("avatar").ifEmpty { null },
         room = room,
+        house = house,
         title = marked(e.optString("name"), query),
         line = AnnotatedString(label(if (room) R.string.menschen__kinds__room else R.string.menschen__kinds__person)),
         description = context,
@@ -333,12 +338,25 @@ private fun CallHit(c: JSONObject, query: String) {
     )
 }
 
+/** The initials circle's ground and lettering (`avatarSurfaceFor`): a house in its own colour, else violet; a person blue. */
+@Composable
+internal fun avatarSurface(room: Boolean, house: HouseLook?): Pair<Color, Color> {
+    val c = Aregoland.colors
+    val surface = house?.surface ?: return (if (room) c.iconVioletSolid else c.iconBlueSolid) to Color.White
+    val ground = when (val p = surface.paint) {
+        is DayPaint.Paint.Tone -> c.solid(toneOf(p.tone))
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+    }
+    return ground to (if (surface.lightInk) Color.White else Color.Black)
+}
+
 /** One hit row (40 dp avatar, title, line); [description] is said after the name, never shown. */
 @Composable
 private fun HitRow(
     name: String,
     avatar: String?,
     room: Boolean,
+    house: HouseLook? = null,
     title: AnnotatedString,
     line: AnnotatedString,
     trailing: String? = null,
@@ -349,6 +367,7 @@ private fun HitRow(
 ) {
     val c = Aregoland.colors
     val picture = remember(avatar) { avatar?.let(::decodeDataImage) }
+    val (ground, ink) = avatarSurface(room, house)
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -358,13 +377,13 @@ private fun HitRow(
     ) {
         Box(Modifier.size(40.dp)) {
             Box(
-                Modifier.size(40.dp).clip(CircleShape).background(if (room) c.iconVioletSolid else c.iconBlueSolid),
+                Modifier.size(40.dp).clip(CircleShape).background(ground),
                 contentAlignment = Alignment.Center,
             ) {
                 if (picture != null) {
                     Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
-                    Text(PeopleRow.initials(name), color = Color.White, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text(PeopleRow.initials(name), color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
             if (room) {

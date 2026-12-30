@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTasks
 import eu.aregoland.app.day.DayView
 import eu.aregoland.core.AppCore
@@ -38,6 +39,34 @@ internal fun houseText(v: Any?): String = when (v) {
     null, JSONObject.NULL -> "null"
     is String -> JSONObject.quote(v)
     else -> v.toString()
+}
+
+/** What a house's colour paints: the ground and whether the lettering on it is white (0.1.42, the web's `spaceSurfacePaint`). */
+data class HouseSurface(val paint: DayPaint.Paint, val lightInk: Boolean)
+
+/** 4319: the lettering the house chose, else white on a tone and by contrast on a free colour. */
+internal fun DayPaint.houseSurface(color: Any?, textColor: Any?): HouseSurface {
+    val ground = of(color)
+    val light = when (textColor) {
+        "light" -> true
+        "dark" -> false
+        else -> (ground as? DayPaint.Paint.Free)?.whiteInk ?: true
+    }
+    return HouseSurface(ground, light)
+}
+
+/** How many channels of a house and of its rooms (old records: `subrooms`) hold something new here (873u). */
+internal fun AppCore.unseenChannels(house: JSONObject): Int {
+    val channels = JSONArray()
+    fun add(list: JSONArray?) {
+        for (i in 0 until (list?.length() ?: 0)) {
+            list?.optJSONObject(i)?.let { c -> channels.put(JSONObject().put("id", c.opt("id")).put("lastMessageTime", c.opt("lastMessageTime"))) }
+        }
+    }
+    add(house.optJSONArray("channels"))
+    val rooms = house.optJSONArray("rooms") ?: house.optJSONArray("subrooms") ?: JSONArray()
+    for (i in 0 until rooms.length()) add(rooms.optJSONObject(i)?.optJSONArray("channels"))
+    return (askHouse("roles", "countUnseenChannels", JSONObject().put("channels", channels.toString())) as? Number)?.toInt() ?: 0
 }
 
 private fun AppCore.houseRule(fn: String, args: JSONArray): Any? {
