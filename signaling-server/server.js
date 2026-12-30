@@ -22667,12 +22667,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (!sigHeader && url.searchParams.get('signature')) noteLegacyForm('query-proof /space-nodes', 'refused');
       const sigParam = sigHeader ? String(sigHeader) : null;
       const tsParam = Number(tsHeader ? String(tsHeader) : NaN);
-      if (!sigParam || !Number.isFinite(tsParam)) {
+      // 5530z: the caller's own session token (issued at its signed WS login)
+      // proves it as well as the signature does — for a key that asks for a
+      // touch, which never signs a list read in the background.
+      const listSession = sigParam ? null : resolveSessionToken(req.headers['x-session-token']);
+      const byToken = !!listSession?.authOwner && String(listSession.deviceId) === String(callerId);
+      if (!byToken && (!sigParam || !Number.isFinite(tsParam))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'signature_required' }));
         return;
       }
-      if (Math.abs(Date.now() - tsParam) > 60_000) {
+      if (!byToken && Math.abs(Date.now() - tsParam) > 60_000) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
@@ -22687,7 +22692,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       let listJwk = null;
       const listPubkeyRaw = proofField(req, 'pubkey', null);
       if (listPubkeyRaw) { try { listJwk = JSON.parse(listPubkeyRaw); } catch { listJwk = null; } }
-      const listValid = await verifyIdentityOwnership(String(callerId), String(sigParam), listData, listJwk && typeof listJwk === 'object' ? listJwk : undefined);
+      const listValid = byToken || await verifyIdentityOwnership(String(callerId), String(sigParam), listData, listJwk && typeof listJwk === 'object' ? listJwk : undefined);
       if (!listValid) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));

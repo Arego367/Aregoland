@@ -37,8 +37,8 @@
  * addresses the node list already kept; a house without one asks the node
  * list once per ten minutes (the list's own cache).
  */
-import { requiresTouchToSign } from '@/app/auth/identity';
-import { getLineProof } from '@/app/auth/ownership-proof';
+import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
+import { canProveSilently, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
@@ -48,6 +48,8 @@ import { houseLineMissing, houseLinesOf, houseNodeReaders, nodeListFor } from '@
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 
+/** 5530z: a touch key without a usable proof looks again after this (sooner when the person signs one). */
+export const HOUSE_LINE_NO_PROOF_WAIT_MS = 30 * 60_000;
 /** Nothing heard this long after a ping: the line is gone. The node pings too, but a dead line must be noticed here. */
 export const HOUSE_LINE_PONG_WAIT_MS = 10_000;
 /** A line not logged in by then is closed and dialled again (the node allows 30 s). */
@@ -207,8 +209,20 @@ function plan(line: Line, waitMs?: number): void {
 function dial(line: Line): void {
   if (line.ended) return;
   const identity = line.leftAs ? ownIdentityForDevice(line.leftAs) : hausIdentity(line.spaceId);
-  // A key that asks for a touch never signs in the background (as nodeListFor).
-  if (!identity?.deviceId || requiresTouchToSign(identity)) { plan(line); return; }
+  if (!identity?.deviceId) { plan(line); return; }
+  if (!requiresTouchToSign(identity)) { connect(line, identity); return; }
+  // 5530z: a key that asks for a touch never signs in the background; the line
+  // logs in with the proof the person's last touch made (up to 7 days). None
+  // there: it waits, and dials when the next touch made one.
+  void canProveSilently(identity).then((can) => {
+    if (line.ended || line.ws || line.timer) return; // ended or planned anew meanwhile
+    if (can) { connect(line, identity); return; }
+    plan(line, HOUSE_LINE_NO_PROOF_WAIT_MS);
+    setState(line, 'waiting', 'no-proof');
+  });
+}
+
+function connect(line: Line, identity: UserIdentity): void {
   let ws: WebSocket;
   try { ws = new WebSocket(line.url); } catch { plan(line); return; }
   line.ws = ws;
@@ -221,7 +235,7 @@ function dial(line: Line): void {
 
   ws.onopen = () => {
     setState(line, 'proving');
-    void getLineProof(ws, identity, 'auth').then((proof) => {
+    void getLineProof(ws, identity, 'auth', '', { silent: true }).then((proof) => {
       if (line.ws !== ws) return;
       if (!proof) { plan(line); return; }
       try { ws.send(JSON.stringify({ type: 'auth', ...proof })); } catch { plan(line); }
@@ -407,6 +421,15 @@ export function startHouseLines(): void {
   started = true;
   const again = (refusedToo: boolean) => () => { void reconcileHouseLines(refusedToo); };
   window.addEventListener(SPACES_CHANGED_EVENT, again(true));
+  // 5530z: the person's touch made a fresh proof — the lines of that identity that waited for one dial now.
+  onSessionProofSigned((deviceId) => {
+    for (const line of lines.values()) {
+      if (line.state !== 'waiting') continue;
+      const identity = line.leftAs ? ownIdentityForDevice(line.leftAs) : hausIdentity(line.spaceId);
+      if (identity?.deviceId === deviceId && requiresTouchToSign(identity)) plan(line, 0);
+    }
+    void reconcileHouseLines(false);
+  });
   window.addEventListener('online', () => {
     // Back on the network: a waiting line dials now instead of at the end of its wait.
     for (const line of lines.values()) if (line.state === 'waiting') { line.attempts = 0; plan(line, 0); }

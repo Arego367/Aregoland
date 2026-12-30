@@ -18,6 +18,7 @@
  * Knoten aus der Zeit davor unentfernbar stehen.
  */
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
 import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
 import { copyPacketToHouseLine } from '@/app/lib/house-node-line';
@@ -193,8 +194,11 @@ export async function readSpaceNodes(
   // Signatur über `list-nodes|<space_id>|<device_id>|<timestamp>` weist den
   // Aufrufer als registrierten Nutzer aus; der Server verifiziert gegen den im
   // WS-Login bewiesenen Schlüssel (`verifyEcdsaSignature`). Skew ±60 s.
+  // 5530z: a key that asks for a touch does not sign a list read — the session
+  // token its proven line got says the same (`x-session-token`, 240e).
+  const token = signingKey.keyType === 'webauthn' ? sessionTokenOfOwnDevice(callerId) : null;
   const timestamp = Date.now();
-  const signature = await signData(signingKey, houseRoles<string>('nodeListString', { spaceId: T(spaceId), callerId: T(callerId), timestamp: T(timestamp) }));
+  const signature = token ? '' : await signData(signingKey, houseRoles<string>('nodeListString', { spaceId: T(spaceId), callerId: T(callerId), timestamp: T(timestamp) }));
   const url = new URL(`${BASE}/space-nodes`, window.location.origin);
   url.searchParams.set('space_id', spaceId);
   if (opts.includeRevoked) url.searchParams.set('include_revoked', '1');
@@ -202,7 +206,7 @@ export async function readSpaceNodes(
     // 2957 B1: signature and timestamp go as headers, not in the URL (URLs end
     // up in access logs and history).
     const res = await fetch(url.toString(), {
-      headers: {
+      headers: token ? { 'x-aregoland-id': callerId, 'x-session-token': token } : {
         'x-aregoland-id': callerId,
         'x-aregoland-signature': signature,
         'x-aregoland-timestamp': String(timestamp),

@@ -19,7 +19,7 @@
 import { keyShareCopy, keyShareResult } from "@/app/lib/key-share-route";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
+import { hausSessionToken, ownIdentityForDevice, sessionTokenOfOwnDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
 import { isNodeId, type NodeGrant } from "@/app/lib/node-grant";
 import { verifyNodeHouseLines, verifyNodeOlmBundle, type HouseLine } from "@/app/lib/node-olm-bundle";
 import { localKeyFamily, readLocalList, storedUnchanged, writeLocalList } from "@/app/lib/local-store";
@@ -111,8 +111,9 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
     return cached.nodes;
   }
   const identity = ownIdentityForDevice(myDeviceId);
-  // A key that asks for a touch never signs in the background (no dialog per house).
-  if (!identity || requiresTouchToSign(identity)) return null;
+  // A key that asks for a touch never signs in the background (no dialog per
+  // house); 5530z: its session token proves it instead (`readSpaceNodes`).
+  if (!identity || (requiresTouchToSign(identity) && !sessionTokenOfOwnDevice(myDeviceId))) return null;
   let nodes: SpaceNode[] | null;
   try {
     nodes = await readSpaceNodes(spaceId, myDeviceId, getSigningKey(identity), identity.publicKeyJwk);

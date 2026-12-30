@@ -26,7 +26,7 @@
  * frisch — der Server rechnet aber ebenfalls mit dem Betrag und wiese ihn ab.
  */
 
-import type { UserIdentity } from '@/app/auth/identity';
+import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/signing-key';
 import { signData } from '@/app/auth/crypto';
 import { logDiag } from '@/app/lib/diagnostics';
@@ -152,6 +152,7 @@ async function getSessionProof(identity: UserIdentity): Promise<SessionProof | n
       if (myGeneration === sessionGeneration) sessionCached.set(deviceId, proof);
       signRefusedAt.delete(deviceId);
       void keepSessionProof(proof);
+      for (const heard of signedHandlers) { try { heard(deviceId); } catch (err) { console.warn('[ownership-proof] signed handler failed', err); } }
       return proof;
     } catch (err) {
       // 4117: a phone woken by a push while locked cannot sign with its
@@ -203,6 +204,37 @@ const KEPT_MAX_AHEAD_MS = 5 * 60 * 1000;
 const SIGN_RETRY_AFTER_REFUSAL_MS = 30_000;
 
 const signRefusedAt = new Map<string, number>();
+
+// ── 5530z: a line that may never ask for a touch ─────────────────────────────
+//
+// The line to a house's node opens in the background, one per house. For a key
+// that asks for a touch (`requiresTouchToSign`) it takes the session proof the
+// person's own touch made for our server's line — from this run's memory or the
+// kept record — for as long as a server takes it (7 days, the node as well),
+// and never signs one itself.
+
+const signedHandlers = new Set<(deviceId: string) => void>();
+/** Runs each time an identity signed a fresh session proof (a silent line that had none can log in now). */
+export function onSessionProofSigned(handler: (deviceId: string) => void): () => void {
+  signedHandlers.add(handler);
+  return () => { signedHandlers.delete(handler); };
+}
+
+/** The session proof without a touch: a silent key signs as always, a touch key gives only what it signed before. */
+async function silentSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
+  if (!requiresTouchToSign(identity)) return getSessionProof(identity);
+  const cached = sessionCached.get(identity.deviceId);
+  if (cached) {
+    const age = Date.now() - Number(cached.timestamp);
+    if (age <= KEPT_MAX_AGE_MS && age >= -KEPT_MAX_AHEAD_MS) return cached;
+  }
+  return keptSessionProof(identity);
+}
+
+/** Can this identity prove a line right now without asking for a touch? */
+export async function canProveSilently(identity: UserIdentity): Promise<boolean> {
+  return !requiresTouchToSign(identity) || !!await silentSessionProof(identity);
+}
 
 interface KeptSessionRecord {
   deviceId: string;
@@ -366,13 +398,15 @@ export async function getLineProof(
   identity: UserIdentity | null,
   purpose: LinePurpose,
   frameKeyHex = '',
+  /** 5530z: never ask for a touch (`silentSessionProof`). */
+  opts: { silent?: boolean } = {},
 ): Promise<LineProofFields | null> {
   if (!identity?.deviceId) return null;
   const nonce = await lineNonce(ws);
   // No nonce (the line closed, the server did not answer): no proof — the
   // server refuses anything not bound to the line (2955bs).
   if (nonce) {
-    const session = await getSessionProof(identity);
+    const session = await (opts.silent ? silentSessionProof(identity) : getSessionProof(identity));
     if (!session) return null;
     try {
       const data = `aregoland/ws-bind/v1|${session.deviceId}|${nonce}|${purpose}|${frameKeyHex}`;
