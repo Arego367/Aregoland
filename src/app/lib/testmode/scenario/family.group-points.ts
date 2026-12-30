@@ -1,8 +1,8 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { whenCards } from '@/app/lib/core/app-core';
 import { circleAct, circleAsk } from '@/app/lib/core/circle-core';
-import { dropLocal, readLocal, writeLocal } from '@/app/lib/local-store';
-import { POINTS_KEYS, type PointsDone, type PointsItem, type PointsPage } from '@/app/lib/points';
+import type { PointsDone, PointsPage } from '@/app/lib/points';
+import { pointsPeople } from '@/app/lib/testmode/points-people';
 import { finishedInGroup } from '@/app/lib/task-rewards';
 import { toDateStr } from '@/app/lib/calendar-grid';
 import type { Task } from '@/app/types';
@@ -44,40 +44,7 @@ export default scenarioOf({
     const [manager, ben, cem, nur] = ['v', 'b', 'c', 'n'].map((x) => `testlauf-punkte-${x}`);
     const everybody = [manager, ben, cem, nur];
     const today = toDateStr(new Date());
-    const stores = new Map<string, (string | null)[]>();
-    const put = (texts: (string | null)[]) => POINTS_KEYS.forEach((key, i) => { const t = texts[i] ?? null; if (t === null) dropLocal(key); else writeLocal(key, t); });
-    /** On the device of `me`; the own stores stand again before anything else runs. */
-    const as = <T>(me: string, f: () => T): T => {
-      const own = POINTS_KEYS.map((key) => readLocal(key));
-      put(stores.get(me) ?? []);
-      try { return f(); } finally {
-        stores.set(me, POINTS_KEYS.map((key) => readLocal(key)));
-        put(own);
-      }
-    };
-    const page = (me: string) => as(me, () => circleAsk<PointsPage>('points', { q: 'page', scope, me, members: everybody, earned: [], today }));
-    const formFor = (from: string, kind: string, id: string, to: string) => as(from, () => circleAsk<object | null>('points', { q: 'outgoing', kind, id, to }));
-    const take = (me: string, kind: string, item: unknown, sender: string, more: object = {}) =>
-      as(me, () => circleAct<PointsDone>('points', { op: 'receive', kind, item, sender, me, relay: false, mayCreate: true, today, ...more }));
-    /** Act as `me` and bring what changed to the others, each in the form they may have. Answers who got what. */
-    const act = (me: string, a: Record<string, unknown>, to: string[], more: object = {}): { items: PointsItem[]; got: string[] } => {
-      const done = as(me, () => circleAct<PointsDone>('points', { scope, me, ...a }));
-      if (!done.ok) throw new Error(`${String(a.op)} ging nicht: ${done.why}`);
-      const got: string[] = [];
-      for (const { kind, item } of done.items) for (const other of to) {
-        const form = formFor(me, kind, kind === 'system' ? scope : (item as { id: string }).id, other);
-        if (!form) continue;
-        const took = take(other, kind, form, me, more);
-        if (!took.ok && took.why !== 'known') throw new Error(`${kind} von ${String(a.op)} kam nicht an: ${took.why}`);
-        got.push(`${other}:${kind}`);
-      }
-      return { items: done.items, got };
-    };
-    const refused = (me: string, a: Record<string, unknown>, why: string, what: string) => {
-      const done = as(me, () => circleAct<PointsDone>('points', { scope, me, ...a }));
-      if (done.ok || done.why !== why) throw new Error(`${what}: ${done.ok ? 'ging' : done.why} statt ${why}`);
-    };
-    const pointsOf = (reader: string, member: string) => page(reader).ranking.find((r) => r.member === member)?.points;
+    const { as, page, formFor, take, act, refused, join, pointsOf, holdsRedemption } = pointsPeople(scope, everybody, today);
     const settings = { task: 5, goal: 7, bonus: 0, expire: 'never' };
     const task = (over: object) => ({
       id: 'testlauf-t', title: 'Testlauf Müll', groupId: group, status: 'open', invitedBy: manager, createdAt: new Date().toISOString(),
@@ -117,10 +84,7 @@ export default scenarioOf({
       for (const reader of [manager, ben, cem]) if (pointsOf(reader, ben) !== 5) throw new Error('das Einlösen ändert die Rangliste');
     });
     await ctx.step('apart', async () => {
-      as(cem, () => {
-        const text = POINTS_KEYS.map((key) => readLocal(key) ?? '').join('');
-        if (/"red-|"asked"|"confirmed"/.test(text)) throw new Error('beim anderen Mitglied liegt eine Einlösung');
-      });
+      if (holdsRedemption(cem)) throw new Error('beim anderen Mitglied liegt eine Einlösung');
       const person = as(manager, () => circleAsk<object>('points', { q: 'person', scope, me: manager, member: ben }));
       if (!person || /Kino|redeemed/.test(JSON.stringify(person))) throw new Error(`die Seite der Person beim Verwalter: ${JSON.stringify(person)}`);
     });
@@ -131,13 +95,7 @@ export default scenarioOf({
       if (pointsOf(cem, ben) !== 9 || page(ben).points !== 6) throw new Error(`nach dem Geben ${pointsOf(cem, ben)} gesammelt, ${page(ben).points} übrig statt 9 und 6`);
     });
     await ctx.step('join', async () => {
-      for (const from of [manager, ben, cem]) {
-        const owed = as(from, () => circleAsk<{ kind: string; id: string; relay: boolean }[]>('points', { q: 'owed', scope, me: from, asker: nur, members: everybody }));
-        for (const { kind, id, relay } of owed) {
-          const took = take(nur, kind, formFor(from, kind, id, nur), from, { relay });
-          if (!took.ok) throw new Error(`${kind} kam beim neuen Mitglied nicht an: ${took.why}`);
-        }
-      }
+      for (const from of [manager, ben, cem]) join(nur, from);
       if (JSON.stringify(page(nur).ranking) !== JSON.stringify(page(cem).ranking)) throw new Error(`Rangliste des neuen Mitglieds: ${JSON.stringify(page(nur).ranking)}`);
     });
     await ctx.step('leave', async () => {
@@ -161,8 +119,8 @@ export default scenarioOf({
       if (!as(cem, () => circleAct<PointsDone>('points', { op: 'seen', scope: both })).ok || ask(cem).gaveWay) throw new Error('der gelesene Hinweis bleibt stehen');
       take(cem, 'system', first.items[0].item, ben);
       if (ask(cem).gaveWay) throw new Error('der gelesene Hinweis kommt wieder');
-      const form = as(cem, () => circleAsk<object>('points', { q: 'outgoing', kind: 'system', id: both, to: ben }));
-      if ('gaveWay' in form) throw new Error('der Hinweis verlässt das Gerät');
+      const form = formFor(cem, 'system', both, ben);
+      if (!form || 'gaveWay' in form) throw new Error('der Hinweis verlässt das Gerät');
     });
   },
 });

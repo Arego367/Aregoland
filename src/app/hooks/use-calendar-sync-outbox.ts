@@ -133,6 +133,7 @@ import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
+import { flushHousePoints, housePointsQueue, housePointsWire, SEND_HOUSE_POINTS_EVENT, type SendHousePoints } from "@/app/lib/house-points";
 import { addPointsPending, removePointsPending, SEND_POINTS_EVENT, type SendPoints } from "@/app/lib/group-points";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending, removeAttachmentPending, withdrawTaskAttachments } from "@/app/lib/group-attachments";
@@ -1551,8 +1552,24 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
+    // 6791g: one record of a house's points (6.142), one Sendung per form (`house-points.ts`).
+    const onSendHousePoints = async (e: Event) => {
+      const { packet, recipientDeviceIds, silent } = (e as CustomEvent<SendHousePoints>).detail;
+      const side = hausSide(packet.spaceId);
+      if (!side) return;
+      await deliver("house-points", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, {
+        ensure: (t) => manager.connect(t.roomId),
+        acknowledges: () => true,
+        send: (t, ack) => manager.sendHousePoints(t.room, housePointsWire(packet, ack)),
+        park: (t, ack) => housePointsQueue.add(t.roomId, packet, ack),
+        unpark: (t) => { housePointsQueue.remove(t.roomId, packet); },
+        wake: (t, how) => { if (!silent) sendDeliveryWake(side.waker, t, how); },
+      });
+    };
+
     listenEarly(window, 'aregoland-send-budget-item', onSendBudgetItem, 'use-calendar-sync-outbox');
     listenEarly(window, SEND_POINTS_EVENT, onSendPointsItem, 'use-calendar-sync-outbox');
+    listenEarly(window, SEND_HOUSE_POINTS_EVENT, onSendHousePoints, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-pocket-money-config', onSendPocketMoneyConfig, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-family-round', onSendFamilyRound, 'use-calendar-sync-outbox');
     listenEarly(window, NEST_INVITE_SEND_EVENT, onSendNestInvite, 'use-calendar-sync-outbox');
@@ -1670,6 +1687,9 @@ export function useCalendarSyncOutbox(opts: {
     for (const roomId of listRoomTaskPendingRooms()) {
       if (manager.isConnected(roomId)) void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] mount flush failed', err));
     }
+    for (const roomId of housePointsQueue.rooms()) {
+      if (manager.isConnected(roomId)) void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[points] mount flush failed', err));
+    }
     for (const roomId of listBookingPendingRooms()) {
       if (manager.isConnected(roomId)) void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));
     }
@@ -1697,6 +1717,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-cost-item', onSendCostItem);
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
       window.removeEventListener(SEND_POINTS_EVENT, onSendPointsItem);
+      window.removeEventListener(SEND_HOUSE_POINTS_EVENT, onSendHousePoints);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener(NEST_INVITE_SEND_EVENT, onSendNestInvite);

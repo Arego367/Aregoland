@@ -18,6 +18,8 @@ import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { FoodOffer } from "@/app/lib/food-offers";
 import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import type { NestInvite, NestInviteAnswer } from "@/app/lib/nest/nest-invite";
+import type { PendingHousePoints } from "@/app/lib/house-points";
+import type { PointsPacket } from "@/app/lib/shared-points";
 import {
   generateEphemeralKeyPair,
   exportECDHPublicKey,
@@ -1693,6 +1695,11 @@ export interface NestInviteMessage {
   invite: NestInvite;
 }
 
+/** 6791g: one record of a house's points (row `house-points`, `house-points.ts`). */
+export interface HousePointsMessage extends PendingHousePoints {
+  _t: 'house_points';
+}
+
 /** 5737c: the contact's decline back to the owner (row `nest-invite-answer`). */
 export interface NestInviteAnswerMessage {
   _t: 'nest_invite_answer';
@@ -2004,7 +2011,7 @@ export interface PointsItemMessage {
   _ob?: string;
   senderDeviceId: string;
   groupId: string;
-  kind: 'system' | 'entry' | 'redemption';
+  kind: PointsPacket['kind'];
   id: string;
   item: unknown;
   /** Somebody else's record, passed on to a member who asked for what is here. */
@@ -2757,6 +2764,7 @@ export class P2PManager {
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private nestInviteCb: ((roomId: string, msg: NestInviteMessage) => ReceiptResult) | null = null;
+  private housePointsCb: ((roomId: string, msg: HousePointsMessage) => ReceiptResult) | null = null;
   private nestInviteAnswerCb: ((roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
@@ -3256,6 +3264,7 @@ export class P2PManager {
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => ReceiptResult) { this.familyRoundCb = cb; }
   /** 5737c: the handler says what became of the invitation / the decline — the sender's receipt hangs on it. */
   onNestInvite(cb: (roomId: string, msg: NestInviteMessage) => ReceiptResult) { this.nestInviteCb = cb; }
+  onHousePoints(cb: (roomId: string, msg: HousePointsMessage) => ReceiptResult) { this.housePointsCb = cb; }
   onNestInviteAnswer(cb: (roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) { this.nestInviteAnswerCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
@@ -5144,6 +5153,13 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendNestInvite');
     if (roomId === null) return false;
     return this.sendPlain('sendNestInvite', roomId, () => JSON.stringify(msg));
+  }
+
+  /** 6791g: one record of a house's points to one device of a member. */
+  async sendHousePoints(room: SendRoom, msg: HousePointsMessage & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendHousePoints');
+    if (roomId === null) return false;
+    return this.sendPlain('sendHousePoints', roomId, () => JSON.stringify(msg));
   }
 
   /** 5737c: the contact's decline to one device of the owner. */

@@ -258,6 +258,9 @@ export async function purgeSpaceData(
     // 6575: and the file copies of this house still waiting for a member.
     houseOrders: (spaceId) => {
       dropHouseOrdersOfSpace(spaceId);
+      // 6791g: the house's points, with what waits of them.
+      void import("@/app/lib/house-points").then((m) => m.removeHousePointsLocal(spaceId))
+        .catch((err) => console.warn("[space-purge] Punkte blieben liegen", err));
       void import("@/app/lib/cross-owner-delivery").then((m) => m.dropCopiesOfSpace(spaceId))
         .catch((err) => console.warn("[space-purge] Wartende Datei-Kopien blieben liegen", err));
     },

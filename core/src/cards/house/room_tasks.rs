@@ -454,7 +454,8 @@ fn complete(r: &mut Run, space: Option<&Jv>, id: Option<&Jv>) -> S<Option<Jv>> {
     let awarded = has_reward && !already;
     let mut t = Lit::new();
     t.spread(c);
-    let rewarded = if awarded { Some(at.clone()) } else { dot(c, "rewardedAt")? };
+    // 6791g: when it was finished first — the day its points count for.
+    let rewarded = if already { dot(c, "rewardedAt")? } else { Some(at.clone()) };
     // 4894: done ends a waiting report.
     t.set("status", Some(s("done"))).set("updatedAt", Some(at)).set("rewardedAt", rewarded).set("reportedAt", None);
     let done = t.done();
@@ -603,7 +604,7 @@ fn reminder_row_ok(row: &Jv) -> bool {
 
 /// Is the task shut to everybody but its creator and its people (4894,
 /// „Für alle im Haus sichtbar" off)? Absent = visible, as every older task.
-fn hidden(task: Option<&Jv>) -> S<bool> {
+pub(super) fn hidden(task: Option<&Jv>) -> S<bool> {
     Ok(matches!(dot(task, "visibleToAll")?, Some(Jv::Bool(false))))
 }
 
@@ -702,7 +703,7 @@ fn sanitize(r: &mut Run, raw: Option<&Jv>, space: Option<&Jv>) -> S<Option<Jv>> 
 }
 
 /// What the sender is in this house.
-struct Standing {
+pub(super) struct Standing {
     member: Option<Jv>,
     /// Founder (any of the founder's devices) or admin.
     privileged: bool,
@@ -710,9 +711,14 @@ struct Standing {
 }
 
 impl Standing {
+    /// Founder or admin: may finish and change every task.
+    pub(super) fn may_all(&self) -> bool {
+        self.privileged
+    }
+
     /// Does this device id belong to the sender (the same device or a sibling
     /// of the sender's member entry)?
-    fn owns(&self, device: Option<&Jv>) -> S<bool> {
+    pub(super) fn owns(&self, device: Option<&Jv>) -> S<bool> {
         if !truthy(device) {
             return Ok(false);
         }
@@ -727,7 +733,7 @@ impl Standing {
 }
 
 /// `senderStanding(space, senderId)`.
-fn standing(space: &Jv, sender: Option<&Jv>) -> S<Standing> {
+pub(super) fn standing(space: &Jv, sender: Option<&Jv>) -> S<Standing> {
     let members = members_of(space)?;
     let mut member = None;
     for m in &members {

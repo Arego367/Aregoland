@@ -61,7 +61,9 @@ export type ChatPotQueue = "edit" | "delete" | "clear" | "restore-ask" | "restor
 /** 4350a: the Haus syncs' queues — their orders are of the family `house`. */
 export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping" | "pocket-money" | "family-round"
   // 5737: the Nest invitation and its answer.
-  | "nest-invite" | "nest-invite-answer";
+  | "nest-invite" | "nest-invite-answer"
+  // 6791g: a house's points.
+  | "house-points";
 
 /** The family a queue's orders lie under. */
 /*

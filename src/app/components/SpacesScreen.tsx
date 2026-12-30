@@ -15,7 +15,7 @@ import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal"
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2, HardDrive } from "lucide-react";
+import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2, HardDrive, Award } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
@@ -57,6 +57,10 @@ import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenc
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
+import { useTickOn } from "./PointsPage";
+import { housePointsMembers } from "@/app/lib/house-points";
+import { POINTS_EVENT } from "@/app/lib/points";
+import HousePointsPage, { housePointsShown, useHousePointsActivity } from "./HousePointsPage";
 import SpaceEventManagerSection, { HouseEventWindow, type SpaceEventInput } from "./SpaceEventManagerSection";
 import { houseWebFields } from "./house-event-post";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
@@ -940,6 +944,8 @@ const CHANNEL_RECONNECT_CAP_MS = 60_000;
 /** 3382bl: the „Für mich selbst" card in the guardian's absence picker — never a device id. */
 const ABSENCE_FOR_MYSELF = "__self__";
 
+const HOUSE_POINTS_EVENTS = [POINTS_EVENT];
+
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenSpacesSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed, onOpenSpaceChange }: SpacesScreenProps) {
   const { t } = useTranslation();
   // 3301 (H1): the page's own identity — and „me in a Haus" per Haus. A Haus
@@ -1200,7 +1206,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "wishes" | "points">("overview");
   // 2702: a wish to open in the Wünsche tab (deep link from an answer notice).
   const [pendingWishOpenId, setPendingWishOpenId] = useState<string | null>(null);
 
@@ -1232,8 +1238,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [orgChangeRoleMember, setOrgChangeRoleMember] = useState<{ deviceId: string; name: string } | null>(null);
 
   // Kachel-Grid Reihenfolge
-  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots" | "wishes";
-  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world", "shop"];
+  type TileId = "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "shop" | "myRooms" | "status" | "timetable" | "reports" | "organigram" | "reportAbsence" | "createBookingSlots" | "wishes" | "points";
+  const housePointsActivity = useHousePointsActivity();
+  useTickOn(HOUSE_POINTS_EVENTS);
+  const TILE_DEFAULTS: TileId[] = ["reportAbsence", "createBookingSlots", "news", "chats", "tasks", "points", "events", "wishes", "myRooms", "timetable", "status", "members", "organigram", "reports", "settings", "world", "shop"];
   const loadTileOrder = (spaceId: string): TileId[] => {
     try {
       const raw: TileId[] = JSON.parse(readLocal(`aregoland_space_tiles_${spaceId}`) ?? "[]");
@@ -7912,6 +7920,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       wishes: "wishes",
     };
     const required = tabFeature[activeTab];
+    if (activeTab === "points" && !housePointsShown(selectedSpace.id)) { setActiveTab("overview"); return; }
     if ((required && !features[required]) || (activeTab === "wishes" && !hasFskFor("space-feature:wishes"))) {
       setActiveTab("overview");
     }
@@ -10751,11 +10760,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
     const spaceDead = isSpaceDead(selectedSpace.id);
     const spaceContentBlocked = spaceContentBlockedFor(selectedSpace);
+    const pointsOf = activeTab === "points" && !spaceContentBlocked && housePointsShown(selectedSpace.id)
+      ? housePointsMembers(selectedSpace.id) : null;
     // 4873am (0.1.120): the house's main area as a function of what it shows —
     // on a wide window it stands up to three times side by side: the house
     // (no channel, no room), the room opened in it, the channel opened there.
     // On the phone it is the one area of today („all").
-    const houseMain = (chOpen: SpaceChannel | null, rmOpen: Room | null, tab: typeof activeTab, mode: "all" | "house" | "room" | "channel") => (
+    const houseMain = (chOpen: SpaceChannel | null, rmOpen: Room | null, tab: typeof activeTab, mode: "all" | "house" | "room" | "channel") => tab === "points" && pointsOf && !chOpen && !rmOpen ? (
+      // Vision#124: a page with its own head, in the house's colour.
+      <HousePointsPage
+        spaceId={selectedSpace.id}
+        name={selectedSpace.name}
+        people={pointsOf.map((m) => ({ id: m.deviceId, name: memberDisplayName(m) }))}
+        onBack={() => setActiveTab("overview")}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+        backgroundClass={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).className}
+        backgroundStyle={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).style}
+        inkClass={spaceSurfacePaint(selectedSpace.color, loadSpaceTextColor(selectedSpace.id)).inkClass}
+      />
+    ) : (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {/* Aufgabe 1304/1307/1360: Haus-Detail-Header über AppHeader — gleiche
             Linie wie Haus-Liste, Menschen, Settings. Pfeil-zurück links,
@@ -11201,6 +11227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 if (tk === "status" && !canViewAbsence) return false;
                 if (tk === "news" && !spaceFeatures.news) return false;
                 if (tk === "tasks" && !spaceFeatures.tasks) return false;
+                if (tk === "points" && !housePointsShown(selectedSpace.id)) return false;
                 if (tk === "events" && !spaceFeatures.events) return false;
                 if (tk === "timetable" && !spaceFeatures.timetable) return false;
                 if (tk === "status" && !spaceFeatures.absence) return false;
@@ -11278,6 +11305,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       : undefined,
                   };
                 })(),
+                points: {
+                  icon: Award, color: "text-warning", tile: "bg-icon-amber-solid",
+                  label: t('kreis.areaPoints'), desc: t('points.houseTile'),
+                  activity: housePointsActivity(selectedSpace.id),
+                },
                 events: (() => {
                   // 6.62: dieselbe gast-gefilterte Basis wie der Events-Tab (canSeeContent).
                   const eventPosts = visiblePosts.filter(p => p.badge === "event" && p.eventDate);

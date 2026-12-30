@@ -2319,6 +2319,22 @@
       "declaredIn": "src/app/lib/node-sender-keys.ts"
     },
     {
+      "name": "aregoland_house_points_asked",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/house-points.ts"
+    },
+    {
+      "name": "aregoland_house_points_node",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/node-house-points.ts"
+    },
+    {
       "name": "aregoland_house_site",
       "family": false,
       "reach": {

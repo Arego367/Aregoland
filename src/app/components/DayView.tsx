@@ -206,8 +206,6 @@ import {
   loadRoomMemberIds,
   fanOutRoomTaskUpsert,
   completeRoomTaskOccurrence,
-  awardRoomTaskCompletion,
-  getRoomTask,
   loadRoomTasks,
   loadRoomTaskOwn,
 } from "@/app/lib/room-tasks";
@@ -1173,19 +1171,7 @@ export default function DayView({
     ) => {
       let updated;
       if (next === "done") {
-        // 1172c: Vor dem Vorrücken die alte Task lesen, damit `rewardPoints`
-        // und `assignedTo` für die Punkte-Gutschrift verfügbar sind. Beim
-        // Recurrence-Advance bleiben beide Felder erhalten, beim einfachen
-        // `done` ebenfalls — wir lesen `prev` trotzdem, um den Pfad symmetrisch
-        // zum Raum-Tab (`RoomTaskManagerSection.handleStatusChange`) zu halten.
-        const prev = getRoomTask(spaceId, taskId);
-        const result = completeRoomTaskOccurrence(spaceId, taskId);
-        updated = result?.task;
-        // 6.34a: `result.awarded` ist false beim Reopen-Zyklus (Vorkommen
-        // wurde schon einmal gutgeschrieben) — dann keine Doppel-Vergabe.
-        if (result?.awarded && prev?.rewardPoints && prev.assignedTo.length > 0) {
-          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints, result.occurrenceId);
-        }
+        updated = completeRoomTaskOccurrence(spaceId, taskId)?.task;
       } else {
         updated = updateRoomTask(spaceId, taskId, { status: next });
       }

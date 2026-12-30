@@ -51,6 +51,8 @@ interface SpaceMemberLite {
 
 export interface RoomTaskTemplatesSectionProps {
   spaceId: string;
+  /** What the house's points give per task (card 6 6.142); `undefined`: it has none. */
+  pointsPerTask?: number;
   myDeviceId: string;
   members: SpaceMemberLite[];
   /** Namen der Custom-Rollen im Raum — fließen in den Default-Rollen-Picker. */
@@ -106,7 +108,7 @@ function formStateFromTemplate(template: RoomTaskTemplate): TemplateFormState {
         typeof it.relativeDueDays === "number" ? String(it.relativeDueDays) : "",
       defaultAssigneeRole: it.defaultAssigneeRole ?? "",
       defaultRewardPointsText:
-        typeof it.defaultRewardPoints === "number" && it.defaultRewardPoints > 0
+        typeof it.defaultRewardPoints === "number" && it.defaultRewardPoints >= 0
           ? String(it.defaultRewardPoints)
           : "",
     })),
@@ -124,7 +126,7 @@ function itemsFromForm(form: TemplateFormState): RoomTaskTemplateItem[] {
       if (days !== null) item.relativeDueDays = days;
       if (it.defaultAssigneeRole.trim()) item.defaultAssigneeRole = it.defaultAssigneeRole.trim();
       const pts = parseIntOrNull(it.defaultRewardPointsText);
-      if (pts !== null && pts > 0) item.defaultRewardPoints = pts;
+      if (pts !== null && pts >= 0) item.defaultRewardPoints = pts;
       return item;
     })
     .filter((x): x is RoomTaskTemplateItem => x !== null);
@@ -140,6 +142,7 @@ function parseIntOrNull(s: string): number | null {
 
 export default function RoomTaskTemplatesSection({
   spaceId,
+  pointsPerTask,
   myDeviceId,
   members,
   customRoleNames,
@@ -335,6 +338,7 @@ export default function RoomTaskTemplatesSection({
               form={form}
               onChange={setForm}
               roleOptions={roleOptions}
+              pointsPerTask={pointsPerTask}
               onSave={handleSaveForm}
               onCancel={handleCancelForm}
               isEditing={editingTemplateId !== null}
@@ -376,6 +380,7 @@ interface TemplateFormCardProps {
   form: TemplateFormState;
   onChange: (next: TemplateFormState) => void;
   roleOptions: string[];
+  pointsPerTask: number | undefined;
   onSave: () => void;
   onCancel: () => void;
   isEditing: boolean;
@@ -385,6 +390,7 @@ function TemplateFormCard({
   form,
   onChange,
   roleOptions,
+  pointsPerTask,
   onSave,
   onCancel,
   isEditing,
@@ -492,15 +498,15 @@ function TemplateFormCard({
                   </div>
                   <div>
                     <label htmlFor={`${fieldIdBase}-reward-${idx}`} className="text-[10px] text-fg-muted block mb-0.5">
-                      {t("spaces.taskTemplates.itemReward")}
+                      {t("spaces.roomTasks.fieldReward")}
                     </label>
                     <NumberField
                       id={`${fieldIdBase}-reward-${idx}`}
-                      ariaLabel={t("spaces.taskTemplates.itemReward")}
+                      ariaLabel={t("spaces.roomTasks.fieldReward")}
                       min={0}
                       value={item.defaultRewardPointsText.trim() === "" ? null : Number(item.defaultRewardPointsText)}
                       onChange={(n) => updateItem(idx, { defaultRewardPointsText: n === null ? "" : String(n) })}
-                      placeholder="—"
+                      placeholder={pointsPerTask === undefined ? "—" : String(pointsPerTask)}
                     />
                   </div>
                 </div>

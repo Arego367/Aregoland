@@ -1269,12 +1269,8 @@ export interface RoomTask {
    */
   recurrenceStart?: string;
   /**
-   * 1172c: Belohnungs-Punkte. Wenn gesetzt, kriegt ein zugewiesenes Kind beim
-   * Setzen auf `done` die Punkte gutgeschrieben — von dem Gerät, das es als Kind
-   * kennt: seinem eigenen oder dem seines Verwalters (3404, siehe
-   * `awardRoomTaskCompletion` in `room-tasks.ts`). Default beim Anlegen ist
-   * 1 — Aufgaben ohne Feld vergeben keine Punkte. Nur sichtbar, wo
-   * `isRewardActiveForSpace` gilt.
+   * 1172c: points of this task for everybody it is assigned to (6791g, card 6
+   * 6.142). Absent = the house's points per task; 0 = no points.
    */
   rewardPoints?: number;
   /**
@@ -1423,9 +1419,8 @@ export interface RoomTaskTemplateItem {
    */
   defaultAssigneeRole?: string;
   /**
-   * Belohnungs-Punkte (1172c) für die instanzierten Aufgaben. Nur wirksam,
-   * wenn `isRewardActiveForSpace` true ist. Default beim Anlegen ist
-   * `undefined` (keine Belohnung).
+   * Points of the tasks made from this item (card 6 6.142). Absent = the
+   * house's points per task; 0 = no points.
    */
   defaultRewardPoints?: number;
 }

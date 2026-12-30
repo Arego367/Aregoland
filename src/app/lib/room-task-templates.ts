@@ -17,16 +17,13 @@
 
 import type { RoomTask, RoomTaskTemplate, RoomTaskTemplateItem } from '@/app/types';
 import { patchWire } from '@/app/lib/room-tasks';
-import { isChildAccount } from '@/app/lib/child-lock';
-import { isMyChild } from '@/app/lib/space-child-guardians';
 import { localKeyFamily } from "@/app/lib/local-store";
 import { houseRoles, houseRolesAct, houseText, type HouseSyncRules } from "@/app/lib/core/house-core";
 
 // 4013f (N2, 3642s): the templates' records, their cleaning and applying a
 // template run in the core (`core/src/cards/house/room_templates.rs`, part
-// `roles`). Here stay the drawn ids, the local calendar (`computeDueDate`),
-// whether this is a child account and which children are mine — the core
-// asks — and the change event.
+// `roles`). Here stay the drawn ids, the local calendar (`computeDueDate`)
+// and the change event.
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -42,7 +39,6 @@ void templatesKeyOf;
 const RULES: HouseSyncRules = {
   dueDate: (anchor: string, days: number | undefined) => computeDueDate(anchor, days) ?? null,
   uuid: () => crypto.randomUUID(),
-  isMyChild: (id: string) => isMyChild(id),
 };
 
 function wire(args: Record<string, unknown>): Record<string, string | undefined> {
@@ -128,7 +124,7 @@ export function instantiateTemplate(
   templateId: string,
   options: InstantiateOptions,
 ): InstantiationResult {
-  return houseRolesAct<InstantiationResult>('instantiateTemplate', wire({ spaceId, templateId, options, child: isChildAccount() }), RULES);
+  return houseRolesAct<InstantiationResult>('instantiateTemplate', wire({ spaceId, templateId, options }), RULES);
 }
 
 /** The local calendar day `relativeDays` after `anchor` (YYYY-MM-DD), or `undefined`. */

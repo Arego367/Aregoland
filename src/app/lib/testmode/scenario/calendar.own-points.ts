@@ -95,7 +95,7 @@ export default scenarioOf({
         const mine = circleRead<{ id: string }[]>('points', { q: 'list', kind: 'redemption', scope: 'own' });
         if (mine.length !== 1) throw new Error(`${mine.length} Einlösungen liegen hier statt einer`);
         for (const [kind, id] of [['system', 'own'], ['redemption', mine[0].id]]) {
-          if (circleAsk('points', { q: 'outgoing', kind, id, to: 'testlauf-punkte-du' }) !== null) throw new Error(`${kind} ginge an jemand anderen`);
+          if (circleAsk<(object | null)[]>('points', { q: 'outgoing', kind, id, to: ['testlauf-punkte-du'] })[0] !== null) throw new Error(`${kind} ginge an jemand anderen`);
         }
       });
     } finally {

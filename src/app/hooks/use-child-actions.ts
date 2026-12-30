@@ -56,7 +56,7 @@ import {
   refuseGuardianDelivery,
   settingDeliveryKey,
   contactDeliveryKey,
-  waitingDeliveryKeys,
+  deliveryOnTheWay,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
   calendarInviteDeliveryKey,
@@ -1681,7 +1681,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // A copy while this device is still signing: no ack yet (the approval may
       // still be refused), no second signature — the child asks again later.
       if (ownDeviceApprovalsInFlight.has(pairKey)) return false;
-      if (waitingDeliveryKeys([childId], contactDeliveryKey(fromId)).size > 0) {
+      if (deliveryOnTheWay(childId, contactDeliveryKey(fromId))) {
         if (ownRelayId) void sendGuardianRelayAck(identity, childId, ownRelayId);
         return false;
       }

@@ -29,7 +29,7 @@ import { loadPolls } from "@/app/lib/poll";
 import { loadTimetablePlans } from "@/app/lib/group-timetable";
 import { loadExpenses } from "@/app/lib/cost-split";
 import { pointsRecords } from "@/app/lib/points";
-import { pointsSendingKey } from "@/app/lib/group-points";
+import { pointsSendingKey } from "@/app/lib/shared-points";
 import { budgetSendingKey, listAllBudgetConfigs, loadBudgetLedger } from "@/app/lib/group-budget";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 

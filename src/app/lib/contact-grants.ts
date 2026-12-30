@@ -42,7 +42,7 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
-import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey, waitingDeliveryKeys } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey, deliveryOnTheWay } from "@/app/lib/guardian-delivery-outbox";
 import { acceptPendingChildRequest, loadPendingChildRequests } from "@/app/lib/parent-inbox-requests";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -840,6 +840,5 @@ export function releaseAnswersRequest(childId: string, contactId: string, askedA
   const grant = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactId);
   if (!grant) return false;
   if (typeof askedAt === "number" && askedAt <= grant.issuedAt) return true;
-  const key = contactDeliveryKey(contactId);
-  return waitingDeliveryKeys([childId], key).has(key);
+  return deliveryOnTheWay(childId, contactDeliveryKey(contactId));
 }

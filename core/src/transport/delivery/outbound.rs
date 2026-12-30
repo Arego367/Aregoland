@@ -72,6 +72,7 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("family_round", "{\"row\":\"family-round\"}"),
     ("nest_invite", "{\"row\":\"nest-invite\"}"),
     ("nest_invite_answer", "{\"row\":\"nest-invite-answer\"}"),
+    ("house_points", "{\"row\":\"house-points\"}"),
     ("msg_ack", "{\"waits\":\"never\"}"),
     ("pkt_ack", "{\"waits\":\"never\"}"),
     ("delivery_state_request", "{\"waits\":\"never\"}"),

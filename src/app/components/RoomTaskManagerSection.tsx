@@ -20,8 +20,6 @@ import {
   completeRoomTaskOccurrence,
   fanOutRoomTaskUpsert,
   loadRoomMemberIds,
-  isRewardActiveForSpace,
-  awardRoomTaskCompletion,
   roomTaskPhotoContainer,
   roomTaskFullRecipients,
   loadRoomTaskOwn,
@@ -58,6 +56,9 @@ import CollapsibleSection from "./CollapsibleSection";
 import type { Task } from "@/app/types";
 import { resolvePeerName } from "@/app/lib/app-helpers";
 import { PageCard, AlltagStagePills } from "./GroupTasksArea";
+import { useTickOn } from "./PointsPage";
+import { housePoints } from "@/app/lib/house-points";
+import { pointsPage, POINTS_EVENT } from "@/app/lib/points";
 import { houseTaskStage, setHouseTaskStage, TASK_PLACES_EVENT, type AlltagStage } from "@/app/lib/task-places";
 import type {
   RoomTask,
@@ -111,6 +112,8 @@ function formatDateTime(iso: string, locale: string): string {
     return iso;
   }
 }
+
+const POINTS_EVENTS = [POINTS_EVENT];
 
 export default function RoomTaskManagerSection({
   spaceId,
@@ -189,20 +192,11 @@ export default function RoomTaskManagerSection({
     [spaceId],
   );
 
-  // 1172c: Belohnungs-Feature im aktuellen Raum aktiv? Heuristik (Familien-
-  // Raum oder mindestens ein markiertes Kind) lebt in `room-tasks.ts`. Wir
-  // re-rechnen bei jedem Render — der Lookup ist localStorage-billig, und das
-  // Feature kann sich live ändern, wenn ein Verwalter ein Kind markiert.
-  const [rewardActiveBump, setRewardActiveBump] = useState(0);
-  const rewardActive = useMemo(() => {
-    void rewardActiveBump;
-    return isRewardActiveForSpace(spaceId);
-  }, [spaceId, rewardActiveBump]);
-  useEffect(() => {
-    const refreshRewardFlag = () => setRewardActiveBump((b) => b + 1);
-    window.addEventListener("aregoland:spaces-changed", refreshRewardFlag);
-    return () => window.removeEventListener("aregoland:spaces-changed", refreshRewardFlag);
-  }, []);
+  // What the house's points give per task (6.142); `undefined`: it has none.
+  const pointsTick = useTickOn(POINTS_EVENTS);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pointsPerTask = useMemo(() => pointsPage(housePoints(spaceId), "", [])?.settings.task, [spaceId, pointsTick]);
+  const rewardActive = pointsPerTask !== undefined;
 
   // 4698 (0.1.119): one window „Neue Aufgabe" for every kind — here only the
   // house's members, all preselected. The house's own form (with proof, tags
@@ -280,9 +274,8 @@ export default function RoomTaskManagerSection({
     (roomTaskId: string | null, patch: TaskEditorPatch) => {
       const others = patch.invitedMemberIds ?? [];
       const assignedTo = others.length > 0 && patch.includeSelf !== false ? [...others, myMemberId] : others;
-      const rewardPoints = rewardActive && (patch.rewardPoints ?? 0) > 0
-        ? Math.max(1, Math.floor(patch.rewardPoints ?? 0))
-        : undefined;
+      // Without points in the house the field is not shown, and what the task carries stays.
+      const rewardPoints = rewardActive ? patch.rewardPoints : tasks.find((x) => x.id === roomTaskId)?.rewardPoints;
       if (roomTaskId) {
         const updated = updateRoomTask(spaceId, roomTaskId, {
           title: patch.title,
@@ -322,7 +315,7 @@ export default function RoomTaskManagerSection({
       setEditor(null);
       refresh();
     },
-    [spaceId, myDeviceId, myMemberId, rewardActive, refresh],
+    [spaceId, myDeviceId, myMemberId, rewardActive, tasks, refresh],
   );
 
   /** 4894: a sub-task under a house task — its people and its visibility. */
@@ -369,10 +362,6 @@ export default function RoomTaskManagerSection({
         const result = completeRoomTaskOccurrence(spaceId, taskId);
         if (!result) return;
         fanOutRoomTaskUpsert(spaceId, result.task);
-        // 1172c / 6.34a: points only for a child assignee, once per occurrence.
-        if (result.awarded && prev?.rewardPoints && prev.assignedTo.length > 0) {
-          awardRoomTaskCompletion(spaceId, prev.assignedTo, prev.rewardPoints, result.occurrenceId);
-        }
         // Beim Vorrücken auf das nächste Vorkommen ist der alte Nachweis hinfällig.
         if (result.advanced && prev?.proofAttachment) {
           deleteRoomTaskAttachment(prev.proofAttachment).catch((err) => {
@@ -514,7 +503,7 @@ export default function RoomTaskManagerSection({
           defaultInvitedMemberIds={otherMembers.map((m) => m.deviceId)}
           defaultIncludeSelf
           peopleHint={t("day.peopleFromGroup", { name: spaceName })}
-          house={{ rewardActive, rewardPoints: editingTask?.rewardPoints ?? 0, name: spaceName, visibleToAll: editingTask?.visibleToAll }}
+          house={{ pointsPerTask, rewardPoints: editingTask?.rewardPoints, name: spaceName, visibleToAll: editingTask?.visibleToAll }}
           myDeviceId={myDeviceId}
           contacts={contacts}
           samePerson={samePersonById}
@@ -550,6 +539,7 @@ export default function RoomTaskManagerSection({
 
       {/* Aufgabe 1177: Vorlagen-Sektion — wiederverwendbare Aufgaben-Sets. */}
       <RoomTaskTemplatesSection
+        pointsPerTask={pointsPerTask}
         spaceId={spaceId}
         myDeviceId={myDeviceId}
         members={members}

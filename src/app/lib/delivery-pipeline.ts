@@ -337,7 +337,9 @@ export type DeliveryKind =
   // 5737: a place on my Nest offered to a contact (10.77), and the contact's
   // answer back (declined: my device withdraws the place).
   | "nest-invite"
-  | "nest-invite-answer";
+  | "nest-invite-answer"
+  // 6791g: one record of a house's points to the members' devices.
+  | "house-points";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1022,6 +1024,12 @@ const NEST_INVITE_WAKE_WHY =
   "The silent wake (`revoke`): the woken app fetches the invitation over the line and shows it on the Wolke itself (5592). A visible wake text for it is not drawn; one would be a new interface text and is the designer's.";
 const NEST_INVITE_MIRROR_WHY =
   "Only the waiting order travels to my own devices (pot `delivery_order`), so any of them may deliver it. The receiver keeps the invitation in its own pot (`nest_invite`); this row adds no second copy.";
+
+/** 6791g: a house's points — what clears them. */
+const HOUSE_POINTS_ACK_WHY =
+  "Cleared only by the receipt (`clearedBy: \"ack\"`), from every target: a device that does not know a house's points yet cannot keep them either, so its silence keeps the order until it is updated or the deadline ends it. The receiver acknowledges what it holds; what comes before its system or its member list waits.";
+const HOUSE_POINTS_WAKE_WHY =
+  "Only what is about the recipient wakes: a request to the manager, the answer to it, points given or taken by hand. A finished task and everything handed to a new member goes silent (`silent` in `SendHousePoints`).";
 
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
@@ -2246,6 +2254,30 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     },
     mirror: {
       why: NEST_INVITE_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
+  },
+  /**
+   * 6791g: a house's points (Vision#124, `house_points`, `house-points.ts`) —
+   * one record per packet, in the form its reader may have, to every device of
+   * the members who take part. Not in the house sync: a year of a family is
+   * 2 MB of entries, and the sync goes whole with every change.
+   */
+  "house-points": {
+    targets: {
+      why: HOUSE_RELAY_ANCHOR_WHY,
+    },
+    wake: {
+      why: HOUSE_POINTS_WAKE_WHY,
+    },
+    durability: {
+      why: HOUSE_POINTS_ACK_WHY,
+    },
+    mirror: {
+      why: HOUSE_RELAY_MIRROR_WHY,
     },
     expiry: DEADLINE_WITH_CAP_WHY,
     spread: {

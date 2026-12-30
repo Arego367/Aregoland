@@ -321,6 +321,17 @@ export function waitingDeliveryKeys(
 }
 
 /**
+ * Is exactly this delivery still on its way to the child — from the moment it is
+ * held? {@link waitingDeliveryKeys} answers what a person is SHOWN and leaves
+ * out the first 15 seconds; whoever decides whether to sign again asks here
+ * (6791at: two requests 90 ms apart got two signatures).
+ */
+export function deliveryOnTheWay(childId: string, key: string): boolean {
+  const held = outboxAsk<string[]>({ q: "held", devices: [String(childId)], prefix: String(key) });
+  return held.includes(key) && !refusedDeliveryKeys([childId], key).has(key);
+}
+
+/**
  * 3356b: WHICH held deliveries of these child devices the child refused for
  * good — the X of 0.1.68 at the row that made them (0.1.88: „it is 0.1.68's X
  * with „Erneut senden", at this same line"). Several devices fold like the

@@ -323,14 +323,15 @@ function HouseEditor({
 
   // Eigene Belohnungen (6.34f, Card 2.4.33): das Kind sieht seine eigene
   // Punkte/Sterne/Streak-Bilanz für dieses Haus. 3404: Sichtbar für das eigene
-  // Kind-Konto (`isChildAccount`). Eltern sehen die Bilanz ihres Kindes im Alltag (6.34d).
+  // Kind-Konto (`isChildAccount`). 6791g: neue Punkte entstehen hier nicht mehr
+  // (die Punkte des Hauses, 6.142, führt jeder selbst); was da ist, bleibt lesbar. Eltern sehen die Bilanz ihres Kindes im Alltag (6.34d).
   const myBalance = me && isChildAccount() ? getRewardBalance(space.id, me.deviceId) : null;
 
   return (
     <SettingsCard padding="none" className="divide-y divide-line">
       {/* Meine Belohnungen — Eigen-Sicht des Kindes (6.34f); 4950f: a small
           sub-head and the three values as a grid, no inner boxes. */}
-      {myBalance && (
+      {myBalance && myBalance.points > 0 && (
         <div className="p-3 space-y-2">
           <h4 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.rewards.title')}</h4>
           <div className="grid grid-cols-3 gap-2 text-center">

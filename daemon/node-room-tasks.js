@@ -124,18 +124,37 @@ export function proofFor(state, task, recipientId) {
   return [task.createdBy, ...(task.assignedTo ?? [])].some((id) => me.owns(id));
 }
 
-async function sealKeyFor(privateKeyJwk, nodeId) {
+async function sealKeyFor(privateKeyJwk, nodeId, info) {
   const d = Buffer.from(String(privateKeyJwk?.d ?? ''), 'base64url');
   if (d.length !== 32) throw new Error('node_key_without_d');
   const ikm = await subtle.importKey('raw', d, { name: 'HKDF' }, false, ['deriveKey']);
   return subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(`${INFO}|${nodeId}`) },
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode(`${info}|${nodeId}`) },
     ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'],
   );
 }
 
+/** Seals and opens rows of a house table under a key of its own (`info`) from the node's key. */
+export async function sealerFor(privateKeyJwk, nodeId, info) {
+  const key = await sealKeyFor(privateKeyJwk, nodeId, info);
+  return {
+    async seal(obj) {
+      const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+      const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+      return JSON.stringify({ v: 1, iv: Buffer.from(iv).toString('base64'), ct: Buffer.from(ct).toString('base64') });
+    },
+    async unseal(text) {
+      try {
+        const { v, iv, ct } = JSON.parse(text);
+        if (v !== 1) return null;
+        return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'base64') }, key, Buffer.from(ct, 'base64'))));
+      } catch { return null; }
+    },
+  };
+}
+
 export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, houseState, memberLine, now = () => Date.now(), log = () => {} }) {
-  const key = await sealKeyFor(identity.privateKeyJwk, nodeId);
+  const { seal, unseal } = await sealerFor(identity.privateKeyJwk, nodeId, INFO);
   db.exec(`CREATE TABLE IF NOT EXISTS node_room_tasks (
     kind   TEXT NOT NULL,
     id     TEXT NOT NULL,
@@ -148,18 +167,6 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
   const countOf = db.prepare('SELECT COUNT(*) AS n FROM node_room_tasks WHERE kind = ?');
   const drop = db.prepare('DELETE FROM node_room_tasks WHERE kind = ? AND id = ?');
 
-  async function seal(obj) {
-    const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-    const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
-    return JSON.stringify({ v: 1, iv: Buffer.from(iv).toString('base64'), ct: Buffer.from(ct).toString('base64') });
-  }
-  async function unseal(text) {
-    try {
-      const { v, iv, ct } = JSON.parse(text);
-      if (v !== 1) return null;
-      return JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'base64') }, key, Buffer.from(ct, 'base64'))));
-    } catch { return null; }
-  }
   const read = async (kind, id) => { const r = getOne.get(kind, id); return r ? unseal(r.sealed) : null; };
   async function write(kind, id, obj) {
     if (!getOne.get(kind, id) && countOf.get(kind).n >= MAX_ROWS[kind]) return false;

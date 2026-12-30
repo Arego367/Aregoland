@@ -1,45 +1,36 @@
 //! A house's room-task rewards (4013c, card 6 6.141 part 6c; the reward part
 //! of `room-tasks.ts`, card 6 6.34d/6.41).
 //!
+//! WHAT IS LEFT OF THEM: the balance a child collected before the house had
+//! points for everybody (6791g, card 6 6.142). Nothing new is written here and
+//! nothing is moved over: a house may not learn from it who is a child (3404).
+//!
 //! THE LEDGER lies on the member entry in `aregoland_spaces`
 //! (`rewardAwards`): one entry per booked occurrence `{id, points, day}`.
 //! Points, stars (10 points = 1), the streak and the last day are DERIVED
-//! from it and never kept as counters — two devices booking at the same time
-//! would otherwise lose one; the union over the occurrence id (the house
-//! sync's merge) is lossless and books a task ticked by child and parent once.
-//! An entry counts only with finite points above 0; a day only as a text. A
-//! legacy balance (`points`, `lastTaskDoneDay` from before the ledger) counts
-//! until the next booking lifts it in as `legacy:<my device>`.
+//! from it and never kept as counters. An entry counts only with finite
+//! points above 0; a day only as a text. A balance from before the ledger
+//! (`points`, `lastTaskDoneDay`) counts beside it.
 //!
 //! THE STREAK is the unbroken chain of days that reaches today or yesterday;
 //! a day in the future does not count. Days are LOCAL: today is the web's
 //! (`todayDayString`), a day's start the web's `new Date(day + 'T00:00:00')`
 //! (asked as `dayMs`) — the difference in days is rounded, so a day with a
 //! changed clock counts as one.
-//!
-//! ON THIS DEVICE rewards are on in a family house, on a child's own device,
-//! and on a guardian's device whose child is a member (`isMyChild`, asked of
-//! the web — only the child and its guardian know it is a child, 3404).
-//! Booking gives points only to whom this device knows as a child — its own
-//! account, or a child of mine — once per occurrence, and only if the store
-//! took it; the house version (`SpaceVersionStore`) and the spaces event stay
-//! on the web, which raises it with the role this answers.
 
 use serde_json::Value;
 
 use super::js;
-use super::roles::{Run, Stop, S};
-use super::room_tasks::{key_of, read, space};
+use super::roles::{Run, S};
+use super::room_tasks::space;
 use super::sync::ask::arg_text;
-use super::sync::members::{dot, elements, has_device, same, truthy};
+use super::sync::members::{dot, elements, has_device, truthy};
 use crate::cards::cooking::jsx::{self, Lit};
 use crate::cards::people::js::{self as pjs, type_err};
-use crate::doors::keys;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 5] = ["pointsToStars", "isRewardActiveForSpace", "getRewardBalance", "aggregateRewardBalanceForChild", "awardRoomTaskCompletion"];
-pub const WRITERS: [&str; 1] = ["awardRoomTaskCompletion"];
+pub const OPS: [&str; 3] = ["pointsToStars", "getRewardBalance", "aggregateRewardBalanceForChild"];
 
 /// 10 points = 1 star.
 pub const POINTS_PER_STAR: f64 = 10.0;
@@ -68,11 +59,6 @@ fn stars(points: Option<&Jv>) -> Jv {
         other => pjs::number(other),
     };
     Jv::Num((n / POINTS_PER_STAR).floor())
-}
-
-/// `isMyChild(id)` — the web's answer; `false` while it is missing.
-fn my_child(r: &mut Run, id: Option<&Jv>) -> bool {
-    matches!(r.ask.rule("isMyChild", vec![arg_text(id)]), Some(Value::Bool(true)))
 }
 
 /// `new Date(day + 'T00:00:00').getTime()` — the web's answer (`NaN` = `None`).
@@ -130,29 +116,6 @@ fn members_list(space: &Jv) -> S<Vec<Jv>> {
         None | Some(Jv::Null) => Ok(Vec::new()),
         other => Ok(elements(other.as_ref())?.clone()),
     }
-}
-
-/// `isRewardActiveForSpace(spaceId)`; `child` = `isChildAccount()` (the web's).
-pub(super) fn active(r: &mut Run, space_id: Option<&Jv>, child: bool) -> S<bool> {
-    let Some(space) = space(r, space_id)? else { return Ok(false) };
-    if dot(Some(&space), "template")?.is_some_and(|t| t.is_str("family")) {
-        return Ok(true);
-    }
-    if child {
-        return Ok(true);
-    }
-    let mut any = false;
-    for m in members_list(&space)? {
-        if !m.truthy() {
-            continue;
-        }
-        let id = dot(Some(&m), "deviceId")?;
-        if matches!(id, Some(Jv::Str(_))) && my_child(r, id.as_ref()) {
-            any = true;
-            break;
-        }
-    }
-    Ok(any)
 }
 
 /// `getRewardBalance(spaceId, memberId)` — `null` when the member is not in the house.
@@ -228,157 +191,10 @@ fn aggregate(r: &mut Run, child: Option<&Jv>, space_ids: Option<&Jv>, today: &[u
     Ok(o.done())
 }
 
-/// `awardsPointsTo(member, assigneeId, myDeviceId)`.
-fn awards_points_to(r: &mut Run, member: &Jv, assignee: &Jv, me: &Jv, child: bool) -> S<bool> {
-    if child && (same(dot(Some(member), "deviceId")?.as_ref(), Some(me)) || has_device(member, Some(me))?) {
-        return Ok(true);
-    }
-    let a = my_child(r, dot(Some(member), "deviceId")?.as_ref());
-    let b = my_child(r, Some(assignee));
-    Ok(a || b)
-}
-
-/// `liftLegacyBalance(member, myDeviceId)`: the ledger, with a legacy balance lifted in.
-fn lift_legacy(member: &Jv, me: &Jv, today: &[u16]) -> S<Vec<Jv>> {
-    let mut awards = match dot(Some(member), "rewardAwards")? {
-        Some(Jv::Arr(a)) => a,
-        _ => Vec::new(),
-    };
-    let legacy = match dot(Some(member), "points")? {
-        Some(Jv::Num(n)) => n,
-        _ => 0.0,
-    };
-    if legacy <= 0.0 {
-        return Ok(awards);
-    }
-    let id = s(&format!("legacy:{}", key_of(Some(me))));
-    for a in &awards {
-        if same(dot(Some(a), "id")?.as_ref(), Some(&id)) {
-            return Ok(awards);
-        }
-    }
-    let day = match dot(Some(member), "lastTaskDoneDay")? {
-        Some(d @ Jv::Str(_)) => d,
-        _ => Jv::Str(today.to_vec()),
-    };
-    let mut o = Jv::obj();
-    o.set("id", id);
-    o.set("points", Jv::Num(legacy));
-    o.set("day", day);
-    awards.push(Jv::Obj(o));
-    Ok(awards)
-}
-
-fn nothing() -> Jv {
-    let mut o = Jv::obj();
-    o.set("awarded", Jv::Arr(Vec::new()));
-    Jv::Obj(o)
-}
-
-/// `awardRoomTaskCompletion(spaceId, assigneeIds, rewardPoints, occurrenceId)`:
-/// `{awarded, role}` — the role the web raises the house version with.
-#[allow(clippy::too_many_arguments)]
-fn award(r: &mut Run, space_id: Option<&Jv>, assignees: Option<&Jv>, points: Option<&Jv>, occurrence: Option<&Jv>, me: Option<&Jv>, child: bool, today: &[u16]) -> S<Jv> {
-    let points = match points {
-        Some(Jv::Num(n)) if n.is_finite() && *n > 0.0 => *n,
-        _ => return Ok(nothing()),
-    };
-    if !truthy(dot(assignees, "length")?.as_ref()) || !truthy(occurrence) {
-        return Ok(nothing());
-    }
-    if !active(r, space_id, child)? {
-        return Ok(nothing());
-    }
-    let Some(me) = me.filter(|m| m.truthy()) else { return Ok(nothing()) };
-    let Some(Jv::Arr(mut spaces)) = read(r, &keys::AREGOLAND_SPACES, "[]") else { return Ok(nothing()) };
-    let mut idx = None;
-    for (i, h) in spaces.iter().enumerate() {
-        if h.truthy() && same(dot(Some(h), "id")?.as_ref(), space_id) {
-            idx = Some(i);
-            break;
-        }
-    }
-    let Some(idx) = idx else { return Ok(nothing()) };
-    let space = spaces[idx].clone();
-    let mut members = match dot(Some(&space), "members")? {
-        Some(Jv::Arr(a)) => a,
-        _ => Vec::new(),
-    };
-    let mut awarded: Vec<Jv> = Vec::new();
-    for assignee in js::iterate(assignees.expect("has a length"))? {
-        let mut at = None;
-        for (i, m) in members.iter().enumerate() {
-            if m.truthy() && same(dot(Some(m), "deviceId")?.as_ref(), Some(&assignee)) {
-                at = Some(i);
-                break;
-            }
-        }
-        if at.is_none() {
-            for (i, m) in members.iter().enumerate() {
-                if m.truthy() && has_device(m, Some(&assignee))? {
-                    at = Some(i);
-                    break;
-                }
-            }
-        }
-        let Some(i) = at else { continue };
-        let current = members[i].clone();
-        if !awards_points_to(r, &current, &assignee, me, child)? {
-            continue;
-        }
-        let mut awards = lift_legacy(&current, me, today)?;
-        let mut booked = false;
-        for a in &awards {
-            if same(dot(Some(a), "id")?.as_ref(), occurrence) {
-                booked = true;
-                break;
-            }
-        }
-        if booked {
-            continue;
-        }
-        let mut entry = Jv::obj();
-        entry.set("id", occurrence.cloned().unwrap_or(Jv::Null));
-        entry.set("points", Jv::Num(points.floor()));
-        entry.set("day", Jv::Str(today.to_vec()));
-        awards.push(Jv::Obj(entry));
-        let mut m = Lit::new();
-        m.spread(Some(&current));
-        m.set("rewardAwards", Some(Jv::Arr(awards))).set("points", None).set("streak", None).set("lastTaskDoneDay", None);
-        members[i] = m.done();
-        awarded.push(assignee);
-    }
-    if awarded.is_empty() || r.ask.needs() {
-        return if r.ask.needs() { Err(Stop::Wait) } else { Ok(nothing()) };
-    }
-    let mut h = Lit::new();
-    h.spread(Some(&space));
-    h.set("members", Some(Jv::Arr(members.clone())));
-    spaces[idx] = h.done();
-    if r.write && !jsx::write(r.cx, &keys::AREGOLAND_SPACES, &Jv::Arr(spaces).text()) {
-        return Ok(nothing());
-    }
-    let mut role = None;
-    for m in &members {
-        if has_device(m, Some(me))? {
-            role = dot(Some(m), "role")?;
-            break;
-        }
-    }
-    let mut o = Jv::obj();
-    o.set("awarded", Jv::Arr(awarded));
-    o.set("role", js::or(role.as_ref(), s("member")));
-    Ok(Jv::Obj(o))
-}
-
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     match op {
         "pointsToStars" => Ok(Some(stars(a("points")?.as_ref()))),
-        "isRewardActiveForSpace" => {
-            let (sp, child) = (a("spaceId")?, a("child")?);
-            Ok(Some(Jv::Bool(active(r, sp.as_ref(), truthy(child.as_ref()))?)))
-        }
         "getRewardBalance" => {
             let (sp, id, today) = (a("spaceId")?, a("memberId")?, a("today")?);
             let today = today.and_then(|t| t.as_str().map(<[u16]>::to_vec)).unwrap_or_default();
@@ -388,12 +204,6 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (child, ids, today) = (a("childId")?, a("spaceIds")?, a("today")?);
             let today = today.and_then(|t| t.as_str().map(<[u16]>::to_vec)).unwrap_or_default();
             Ok(Some(aggregate(r, child.as_ref(), ids.as_ref(), &today)?))
-        }
-        "awardRoomTaskCompletion" => {
-            let (sp, who, pts, occ) = (a("spaceId")?, a("assigneeIds")?, a("rewardPoints")?, a("occurrenceId")?);
-            let (me, child, today) = (a("me")?, a("child")?, a("today")?);
-            let today = today.and_then(|t| t.as_str().map(<[u16]>::to_vec)).unwrap_or_default();
-            Ok(Some(award(r, sp.as_ref(), who.as_ref(), pts.as_ref(), occ.as_ref(), me.as_ref(), truthy(child.as_ref()), &today)?))
         }
         _ => Err(super::unknown("roles", op).into()),
     }

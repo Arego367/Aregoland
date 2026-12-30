@@ -67,6 +67,7 @@ pub mod move_books;
 pub mod rollback_notices;
 pub mod room_attachments;
 pub mod room_pending;
+pub mod room_points;
 pub mod room_rewards;
 pub mod room_tasks;
 pub mod room_templates;

@@ -50,6 +50,7 @@ import { createNodeKeyAnswer } from './node-key-answer.js';
 import { createNodeFolderKeys } from './node-folder-keys.js';
 import { createNodeAdmission } from './node-admission.js';
 import { createNodeRoomTasks } from './node-room-tasks.js';
+import { createNodeHousePoints } from './node-house-points.js';
 import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer.js';
 import { createCallNet } from './call-net.js';
 import { createForwardProcess } from './forward-process.js';
@@ -318,6 +319,10 @@ async function main() {
   const roomTasks = memberLine
     ? await createNodeRoomTasks({ db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
     : null;
+  // 6791g: … and the house's points.
+  const housePoints = memberLine
+    ? await createNodeHousePoints({ db: houseDb.db, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, houseState, memberLine, log })
+    : null;
   // 3510gg: whoever asks for the house also gets what waits for it — the tasks
   // it missed, and (a device that may decide) the open join requests.
   let admissionRef = null;
@@ -325,9 +330,10 @@ async function main() {
     houseState, memberLine, log,
     // 6553: the node in the house's MLS group marks the members' view as MLS.
     mlsActive: async () => !!(await nodeMls?.hasGroup()),
-    afterAnswer: async (id) => { await roomTasks?.sendTo(id); await admissionRef?.showOpenTo(id); },
+    afterAnswer: async (id) => { await roomTasks?.sendTo(id); await admissionRef?.showOpenTo(id); await housePoints?.announce(id); },
     // 3510gm: an admin opening the house gets the open join requests also when the house is not newer.
-    onProbe: async (id) => { await admissionRef?.showOpenTo(id); },
+    // 6791g: … and each device how far the node is with the house's points.
+    onProbe: async (id) => { await admissionRef?.showOpenTo(id); await housePoints?.announce(id); },
   }) : null;
   // 3510ee: … and hands a reader a channel key whose author is away.
   const keyAnswer = memberLine && senderKeys ? createNodeKeyAnswer({ senderKeys, houseState, memberLine, log }) : null;
@@ -514,6 +520,7 @@ async function main() {
       join_name: (x) => admission?.receiveName(x),
       join_decision: (x) => admission?.receiveDecision(x),
       room_task: (x) => roomTasks?.receive(x),
+      house_points: (x) => housePoints?.receive(x),
       mls_keypackage: (x) => mlsCommitter?.receiveKeyPackage(x),
       // 4356: the house's Wünsche from every member device, moderating or not.
       'space-wishes': (x) => wishes?.handleOlm(x),

@@ -47,7 +47,7 @@ pub const AREA_FRAMES: &[&str] = &[
 /// 6838: what the guardians of one child send each other (card 11.14, 11.24).
 /// Who may write what is the receiver's own check (`pocketMoneySenderRole`).
 pub const FAMILY_FRAMES: &[&str] = &["pocket_money_config", "pocket_money_entry", "pocket_money_request", "family_reward"];
-const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment"];
+const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment", "house_points"];
 
 fn is_one_of(t: Option<&Jv>, set: &[&str]) -> bool {
     set.iter().any(|k| t.is_some_and(|t| t.is_str(k)))

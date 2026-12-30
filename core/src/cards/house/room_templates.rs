@@ -8,14 +8,14 @@
 //! name, times and creator become text (`String(x)`), a description stays
 //! only as text, the items only as a list; an item keeps its title as text, a
 //! description and a role only when they hold more than white space, whole
-//! relative days only when finite, reward points only when finite and above
-//! 0 (both rounded down). A house sync's list replaces the own whole.
+//! relative days only when finite, reward points only when finite and not
+//! below 0 (both rounded down; none = the house's points per task, 0 = no points). A house sync's list replaces the own whole.
 //! Applying a template makes one room task per item (part 6b's records): the
 //! due date is the anchor plus the item's days in the local calendar (the
 //! web's, asked as `dueDate`), the assignees an override for the item or
 //! every member holding the item's role (the founder counts as `founder`
-//! even without an entry), each once; reward points only where rewards are
-//! on (part 6c). The ids are drawn by the web (`uuid`), the change event is
+//! even without an entry), each once; the item's points as they are
+//! (card 6 6.142). The ids are drawn by the web (`uuid`), the change event is
 //! the web's.
 //!
 //! THE AGGREGATOR lists my open room tasks over every house I am a member of
@@ -32,7 +32,6 @@ use serde_json::Value;
 use super::js;
 use super::look;
 use super::roles::{Run, Stop, S};
-use super::room_rewards::active;
 use super::room_tasks::{build, key_of, list, place, read, tasks_key, Patch};
 use super::sync::ask::{arg_text, iso_of, Ask};
 use super::sync::members::{dot, same, same_person, truthy};
@@ -119,7 +118,7 @@ fn clean_item(input: Option<&Jv>) -> S<Jv> {
         o.set("defaultAssigneeRole", role.unwrap());
     }
     if let Some(Jv::Num(n)) = f("defaultRewardPoints")? {
-        if n.is_finite() && n > 0.0 {
+        if n.is_finite() && n >= 0.0 {
             o.set("defaultRewardPoints", Jv::Num(n.floor()));
         }
     }
@@ -271,8 +270,8 @@ fn assignees(item: Option<&Jv>, i: usize, overrides: Option<&Jv>, map: &[(Jv, Ve
     Ok(Vec::new())
 }
 
-/// `instantiateTemplate(spaceId, templateId, options)`; `child` = `isChildAccount()`.
-fn instantiate(r: &mut Run, space_id: Option<&Jv>, template_id: Option<&Jv>, options: Option<&Jv>, child: bool) -> S<Jv> {
+/// `instantiateTemplate(spaceId, templateId, options)`.
+fn instantiate(r: &mut Run, space_id: Option<&Jv>, template_id: Option<&Jv>, options: Option<&Jv>) -> S<Jv> {
     // `{ tasks, count }`.
     let result = |tasks: Vec<Jv>| {
         let mut o = Jv::obj();
@@ -286,7 +285,6 @@ fn instantiate(r: &mut Run, space_id: Option<&Jv>, template_id: Option<&Jv>, opt
     let template = all[idx].clone();
     let space = super::room_tasks::space(r, space_id)?;
     let map = members_by_role(space.as_ref())?;
-    let rewards = active(r, space_id, child)?;
     let items = dot(Some(&template), "items")?;
     let len = pjs::number(dot(items.as_ref(), "length")?.as_ref());
     // One task per item, each added to the house's list as `addRoomTask` did —
@@ -311,8 +309,7 @@ fn instantiate(r: &mut Run, space_id: Option<&Jv>, template_id: Option<&Jv>, opt
             _ => None,
         };
         let points = dot(item, "defaultRewardPoints")?;
-        let reward = (rewards && truthy(points.as_ref()) && jsx::gt(points.as_ref(), Some(&Jv::Num(0.0))))
-            .then(|| Jv::Num(pjs::number(points.as_ref()).floor()));
+        let reward = points.filter(|p| matches!(p, Jv::Num(n) if n.is_finite() && *n >= 0.0));
         let mut input = Lit::new();
         input
             .set("title", dot(item, "title")?)
@@ -598,8 +595,8 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             Ok(None)
         }
         "instantiateTemplate" => {
-            let (sp, id, opts, child) = (a("spaceId")?, a("templateId")?, a("options")?, a("child")?);
-            Ok(Some(instantiate(r, sp.as_ref(), id.as_ref(), opts.as_ref(), truthy(child.as_ref()))?))
+            let (sp, id, opts) = (a("spaceId")?, a("templateId")?, a("options")?);
+            Ok(Some(instantiate(r, sp.as_ref(), id.as_ref(), opts.as_ref())?))
         }
         "loadMyAssignedRoomTasks" => Ok(Some(mine(r, a("myId")?.as_ref())?)),
         "loadChildrenAssignedRoomTasks" => {

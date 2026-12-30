@@ -58,6 +58,8 @@ const BUILT_IN: Record<string, () => Promise<NodeMessageHandler>> = {
     const { applyNodeRoomTasks } = await import("@/app/lib/node-room-tasks");
     return async (msg, ctx) => { applyNodeRoomTasks(msg, ctx); };
   },
+  // 6791g: the house's points the node kept while this device was away.
+  "house_points": async () => (await import("@/app/lib/node-house-points")).applyNodeHousePoints,
   // 3510eo: the requests waiting for an admin's decision (only an admin's device gets them).
   "join_requests": async () => {
     const { applyNodeJoinRequests } = await import("@/app/lib/node-join");

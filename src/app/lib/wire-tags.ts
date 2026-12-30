@@ -77,6 +77,7 @@ export type WireTag =
   // 5737: the Nest invitation and its answer.
   | "nest_invite"
   | "nest_invite_answer"
+  | "house_points"
   | "family_reward"
   | "group_areas"
   | "pinboard_post"

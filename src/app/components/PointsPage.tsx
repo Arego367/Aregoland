@@ -5,7 +5,7 @@
  * (`SharedPointsPage.tsx`) stand on the same ones; {@link OwnPointsPage} is the
  * page of somebody's own points, with nobody to confirm and no ranking.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Award, Clock, Gift, Settings, Trash2, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -231,6 +231,10 @@ export interface PointsHeader {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /** A house's colour. */
+  backgroundClass?: string;
+  backgroundStyle?: CSSProperties;
+  inkClass?: string;
 }
 
 /** A new reward or one that stands: its name, its price, „Löschen". */

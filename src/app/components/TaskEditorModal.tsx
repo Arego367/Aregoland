@@ -177,7 +177,12 @@ interface Props {
    * due date, repetition, its people, description and, where the house has
    * rewards, its points; what it cannot hold is not offered.
    */
-  house?: { rewardActive: boolean; rewardPoints: number; name?: string; visibleToAll?: boolean };
+  house?: {
+    /** What the house gives per task; absent: it has no points. */
+    pointsPerTask?: number;
+    /** The task's own points; absent: the house's count, 0: none. */
+    rewardPoints?: number;
+    name?: string; visibleToAll?: boolean };
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -357,7 +362,7 @@ export default function TaskEditorModal({
     return () => notePageOpen?.("list", false);
   }, [creatingList, notePageOpen]);
   // 4698: a house task's points.
-  const [rewardPoints, setRewardPoints] = useState<number>(() => house?.rewardPoints ?? 0);
+  const [rewardPoints, setRewardPoints] = useState<number | null>(() => house?.rewardPoints ?? null);
   // 4698 (0.1.119): „Fotos (optional)" — kept ones by reference, new ones with their picture.
   const [photos, setPhotos] = useState<EditorTaskPhoto[]>(() =>
     (initial?.photos ?? []).map((ph) => ({ attachmentId: ph.attachmentId, mime: ph.mime })),
@@ -582,7 +587,7 @@ export default function TaskEditorModal({
     const save = copyMode && onSaveAsNew ? onSaveAsNew : onSave;
     save({
       photos,
-      ...(house ? { rewardPoints } : {}),
+      ...(house ? { rewardPoints: rewardPoints ?? undefined } : {}),
       title: trimmed,
       dueDate: dueDate || undefined,
       description: description.trim() || undefined,
@@ -929,8 +934,8 @@ export default function TaskEditorModal({
           </FormPart>
         </FormGroup>
 
-        {/* 4698: a house task's points, where the house has rewards. */}
-        {house?.rewardActive && (
+        {/* 4698: a house task's points, where the house has points. */}
+        {house?.pointsPerTask !== undefined && (
           <div className="rounded-2xl bg-warning-soft border border-warning/30 p-3 space-y-2">
             <div className="flex items-center gap-1.5 text-warning">
               <span aria-hidden="true">⭐</span>
@@ -940,12 +945,15 @@ export default function TaskEditorModal({
               ariaLabel={t("spaces.roomTasks.fieldReward")}
               min={0}
               value={rewardPoints}
-              onChange={(n) => setRewardPoints(Math.max(0, Math.floor(n ?? 0)))}
+              max={9_999}
+              clampToMax
+              maxLength={4}
+              placeholder={String(house.pointsPerTask)}
+              onChange={(n) => setRewardPoints(n === null ? null : Math.max(0, Math.floor(n)))}
               unit={t("spaces.roomTasks.fieldRewardSuffix")}
               className="w-40"
               disabled={readOnly}
             />
-            <p className="text-[11px] text-fg-muted leading-relaxed">{t("spaces.roomTasks.fieldRewardHint")}</p>
           </div>
         )}
 

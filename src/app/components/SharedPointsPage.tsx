@@ -29,12 +29,13 @@ import {
   createPoints, decideRedemption, endPoints, givePoints, pointsPage, pointsPerson, pointsStart, redeemPoints, removePointsReward,
   readGaveWay, savePointsReward, setPointsSettings, POINTS_EVENT, type PointsDone, type PointsPage as PointsState, type PointsReward, type PointsScope,
 } from "@/app/lib/points";
+import { SPACES_CHANGED_EVENT } from "@/app/lib/spaces-events";
 
 const GIVE_MAX = 9_999;
 const NOTE_MAX = 200;
 /** From one more than this the ranking opens with the first five and me. */
 const RANKED_AT_ONCE = 6;
-const EVENTS = [POINTS_EVENT, "aregoland-group-members-changed", "storage"];
+const EVENTS = [POINTS_EVENT, "aregoland-group-members-changed", SPACES_CHANGED_EVENT, "storage"];
 
 export interface SharedPoints {
   scope: PointsScope;
@@ -51,6 +52,7 @@ export interface SharedPoints {
 /** The words that differ between the places points are shared in. */
 const WORDS = {
   group: { mine: "points.mineGroup", ranking: "points.rankingGroup", collected: "points.inGroup", gone: "points.deleteGoneGroup" },
+  house: { mine: "points.mineHouse", ranking: "points.rankingHouse", collected: "points.inHouse", gone: "points.deleteGoneHouse" },
 } as const;
 
 type Request = PointsState["requests"][number];

@@ -239,6 +239,9 @@ export const settlePoints = (scope: PointsScope, me: string, { finished, standin
 export const redeemPoints = (scope: PointsScope, me: string, reward: string, earned: PointsEarned[] = []): PointsDone =>
   act({ op: "redeem", scope, me, reward, earned, today: today() });
 
+export type PointsOwed = { relay: boolean } & ({ kind: "system"; item: PointsSystem } | { kind: "entry"; item: PointsEntry });
+export type PointsBundle = { item: unknown; relay: boolean }[];
+
 // ── Between the people ──────────────────────────────────────────────────────
 
 /** What came in from `sender` (already proven a member); see `Incoming` in the core. */
@@ -248,12 +251,16 @@ export const receivePoints = (
   from: { sender: string; me: string; relay: boolean; mayCreate: boolean; heir?: string },
 ): PointsDone => act({ op: "receive", kind, item: item ?? {}, ...from, today: today() });
 
-/** The record as `to` may have it, or `null`: not at all. A system's id is its scope. */
-export const pointsFor = <K extends PointsKind>(kind: K, id: string, to: string): PointsRecords[K] | null =>
-  circleAsk<PointsRecords[K] | null>("points", { q: "outgoing", kind, id, to });
+/** Entries a new member is given, in one go; `refused`: their places, with what a later try can heal. */
+export const receivePointsBundle = (items: PointsBundle, sender: string): PointsDone & { refused?: { at: number; why: PointsRefusal }[] } =>
+  act({ op: "receiveMany", items, sender, today: today() });
 
-/** What I send a member who asks for what is here already; `relay`: it is somebody else's. */
-export const owedPoints = (scope: PointsScope, me: string, asker: string, members: string[]): { kind: "system" | "entry"; id: string; relay: boolean }[] =>
+/** The record as each of `to` may have it, or `null`: not at all. A system's id is its scope. */
+export const pointsFor = <K extends PointsKind>(kind: K, id: string, to: string[]): (PointsRecords[K] | null)[] =>
+  circleAsk("points", { q: "outgoing", kind, id, to });
+
+/** What I send a member who asks for what is here already, in the form they may have; `relay`: it is somebody else's. */
+export const owedPoints = (scope: PointsScope, me: string, asker: string, members: string[]): PointsOwed[] =>
   circleAsk("points", { q: "owed", scope, me, asker, members });
 
 /** After the manager changed or somebody left: other people's requests go where they no longer belong. */

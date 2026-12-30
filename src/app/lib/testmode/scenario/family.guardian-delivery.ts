@@ -1,6 +1,7 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { appCoreStarted, CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
+import { contactDeliveryKey, deliveryOnTheWay, enqueueGuardianDelivery, removeGuardianDelivery, waitingDeliveryKeys } from '@/app/lib/guardian-delivery-outbox';
 
 /**
  * 4150c (card 2 2.10 „Core module", 2.5.20): a guardian's setting to every
@@ -9,7 +10,10 @@ import { devicesAwaitingResend } from '@/app/lib/child-settings-resend';
  * ones that heal, the one time of a sending (a broken one becomes now), the
  * server request and the held package each device gets with its signature,
  * time and head, and a device nobody marked does not wait. The core is only
- * asked: nothing is sealed or sent, no mark is written.
+ * asked: nothing is sealed or sent, no mark is written. Step `held` (6791at)
+ * holds one package for a made-up child for a moment: it is on its way at
+ * once, so a second request signs no second release, while the family page
+ * shows it as waiting only after its first seconds.
  */
 export default scenarioOf({
   id: 'family.guardian-delivery',
@@ -20,6 +24,7 @@ export default scenarioOf({
       stamp: 'Eine Sendung hat einen Zeitpunkt, ein kaputter wird zu jetzt',
       forms: 'Anfrage und gehaltenes Paket tragen Unterschrift, Zeit und Stufe',
       waiting: 'Ein nicht vorgemerktes Gerät wartet nicht auf Nachlieferung',
+      held: 'Eine Freigabe gilt sofort als unterwegs und wird nicht zweimal unterschrieben',
     },
   },
   timeoutMs: 15_000,
@@ -57,6 +62,22 @@ export default scenarioOf({
     await ctx.step('waiting', async () => {
       const waiting = devicesAwaitingResend(['testlauf-kind-ungemerkt']);
       if (waiting.has('testlauf-kind-ungemerkt')) throw new Error('a device nobody marked waits for a re-delivery');
+    });
+    await ctx.step('held', async () => {
+      const child = 'testlauf-kind-gehalten';
+      const key = contactDeliveryKey('testlauf-kontakt');
+      if (deliveryOnTheWay(child, key)) throw new Error('a release nobody gave is on its way');
+      try {
+        if (!enqueueGuardianDelivery(child, key, {
+          type: 'child_contact_approved', parent_id: 'testlauf-verwalter', child_id: child, contact_device_id: 'testlauf-kontakt',
+          signature: 'testlauf-unterschrift', timestamp: new Date().toISOString(),
+        })) throw new Error('the release was not held');
+        if (!deliveryOnTheWay(child, key)) throw new Error('a release just held does not count as on its way: the next request signs it again');
+        if (waitingDeliveryKeys([child], key).size > 0) throw new Error('a release just held already shows as waiting');
+      } finally {
+        removeGuardianDelivery(child, key);
+      }
+      if (deliveryOnTheWay(child, key)) throw new Error('a delivered release is still on its way');
     });
   },
 });

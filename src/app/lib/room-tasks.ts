@@ -39,7 +39,6 @@ import { readIdentityKeys } from '@/app/lib/identities/keys';
 import { activeSignalIdentityId } from '@/app/lib/signal/identity-scope';
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { nextOccurrenceAfter } from '@/app/lib/rrule';
-import { isMyChild } from '@/app/lib/space-child-guardians';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceMemberDevice } from "@/app/lib/space-member-gate";
 import { dropLocal, localKeyFamily, readLocal, writeLocal } from "@/app/lib/local-store";
@@ -149,8 +148,8 @@ export interface RoomTaskInput {
   public?: boolean;
   // 1172b: RFC-5545-RRULE-String (siehe rrule.ts). Nur sinnvoll mit `dueDate`.
   recurrence?: string;
-  // 1172c: Belohnungs-Punkte für Kind-Mitglieder beim Erledigen — siehe
-  // `awardRoomTaskCompletion`. Undefined heißt „keine Belohnung".
+  // Points for everybody it is assigned to (card 6 6.142); absent = the
+  // house's points per task, 0 = none.
   rewardPoints?: number;
   // 4894 (card 0.1.119): the visibility switch and what „Weitere Angaben" holds.
   visibleToAll?: boolean;
@@ -273,7 +272,11 @@ export function completeRoomTaskOccurrence(
   spaceId: string,
   taskId: string,
 ): { task: RoomTask; advanced: boolean; awarded: boolean; occurrenceId: string } | undefined {
-  return act('completeRoomTaskOccurrence', { spaceId, taskId });
+  const day = getRoomTask(spaceId, taskId)?.dueDate;
+  const done = act<{ task: RoomTask; advanced: boolean; awarded: boolean; occurrenceId: string } | undefined>('completeRoomTaskOccurrence', { spaceId, taskId });
+  // A series keeps no trace of the day behind it: its points are booked now (6.142).
+  if (done?.advanced && day) void import('@/app/lib/house-points').then((m) => m.houseOccurrenceFinished(spaceId, taskId, day)).catch(() => {});
+  return done;
 }
 
 export type RoomTaskPatch = Partial<Omit<RoomTask, 'id' | 'spaceId' | 'createdBy' | 'createdAt'>>;
@@ -423,6 +426,8 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   // 3510ef: the full task to the house's node too, which keeps it for members
   // who are away (node-room-tasks.ts); it strips the proof per recipient itself.
   void import('@/app/lib/node-room-tasks').then((m) => m.handRoomTaskToNodes(spaceId, { op: 'upsert', task })).catch(() => {});
+  // 6791g: … and my points in the house follow it.
+  void import('@/app/lib/house-points').then((m) => m.housePointsFollow(spaceId)).catch(() => {});
   // 7167: … and to my own other devices (room-task-devices.ts).
   void import('@/app/lib/room-task-devices').then((m) => m.mirrorRoomTask(spaceId, task)).catch(() => {});
   const sends = read<Array<{ to: string[]; strip: boolean; hide?: boolean }>>('roomTaskFanOut', { spaceId, task });
@@ -442,31 +447,17 @@ export function fanOutRoomTaskUpsert(spaceId: string, task: RoomTask): void {
   }
 }
 
-// ── Belohnungssystem (1172c) ────────────────────────────────────────────────
+// ── A child's old points (1172c, 6.34f) ─────────────────────────────────────
 //
-// Kind-Mitglieder in Räumen mit Belohnungssystem (Familien-Räume oder Räume
-// mit mindestens einem markierten Kind) sammeln Punkte/Sterne/Streaks für
-// erledigte Aufgaben. Reine UX — keine Sucht-Mechaniken (keine globale
-// Rangliste, keine Popup-Effekte). Sichtbar im Profil-Tab des Kindes (6.41)
-// und für Verwalter in der DayView-Sektion „Aufgaben für [Kindname]" (6.34d).
-//
-// Storage: Belohnungs-Ledger (`rewardAwards`) auf dem `SpaceMember`-Eintrag in
-// `aregoland_spaces` — ein Eintrag je gutgeschriebenem Aufgaben-Vorkommen.
-// Punkte, Sterne, Serie und letzter Erledigungstag werden daraus ABGELEITET
-// und nirgends als Zähler fortgeschrieben (zwei Geräte, die gleichzeitig
-// buchen, verlören sonst eine Gutschrift; die Vereinigung über die
-// Vorkommens-`id` in `mergeSpaceMembers` ist verlustfrei).
-//
-// Sync: `rewardAwards` reist im Räume-Sync mit (`buildSyncPayload` + der
-// Antwort-Pfad in `use-inbox-listener.ts`); `awardRoomTaskCompletion` erhöht
-// dabei die Space-Version, sonst verwirft das Versions-Gate beim Empfänger den
-// Sync und die Punkte kämen nie an.
+// `rewardAwards` on the child's `SpaceMember` in `aregoland_spaces`: one entry
+// per finished occurrence; points, stars and streak are derived. Only the
+// child, its guardians and own devices get it in the house sync (3404f).
+// 6791g: nothing is written there any more — every member collects in the
+// house's points (6.142); what a child has stays readable.
 //
 // 4013c (N2, 3642s): the rules run in the core (`core/src/cards/house/
-// room_rewards.rs`); here stay what only the web knows — whether this is a
-// child account, which children are mine (`isMyChild`), my device in the
-// house, today and a day's start in local time — and the house version and
-// the event after a booking.
+// room_rewards.rs`); here stay what only the web knows: today and a day's
+// start in local time.
 
 // Sterne-Konvertierung (10 Punkte = 1 Stern): the core's `pointsToStars`.
 
@@ -479,26 +470,14 @@ function todayDayString(): string {
   return `${y}-${m}-${day}`;
 }
 
-/** What the reward rules ask the web: my children and a day's local start. */
+/** What the reward rules ask the web: a day's local start. */
 const REWARD_RULES: HouseSyncRules = {
-  isMyChild: (id: string) => isMyChild(id),
   // `null` = NaN (it does not cross as JSON).
   dayMs: (day: string) => {
     const ms = new Date(`${day}T00:00:00`).getTime();
     return Number.isNaN(ms) ? null : ms;
   },
 };
-
-/**
- * Ist das Belohnungs-Feature in diesem Raum aktiv — AUF DIESEM GERÄT?
- * Familien-Räume (`template === 'family'`), das eigene Gerät eines Kindes, und
- * das Gerät eines Verwalters, dessen Kind Mitglied ist. 3404: Wer ein Kind ist,
- * weiß nur das Kind selbst und sein Verwalter (`space-child-guardians.ts`).
- * Andere Räume blenden die Belohnungs-UI komplett aus.
- */
-export function isRewardActiveForSpace(spaceId: string): boolean {
-  return houseRoles<boolean>('isRewardActiveForSpace', wire({ spaceId, child: isChildAccount() }), REWARD_RULES);
-}
 
 export interface RewardBalance {
   points: number;
@@ -510,42 +489,9 @@ export interface RewardBalance {
 /**
  * Aktuelle Bilanz eines Mitglieds — null wenn das Mitglied nicht im Raum ist.
  * Alles wird aus dem Ledger abgeleitet; eine Bestands-Bilanz (`points`,
- * `lastTaskDoneDay`) zählt mit, bis die nächste Buchung sie in den Ledger hebt.
+ * `lastTaskDoneDay`) zählt mit.
  * Die Serie ist die lückenlose Tageskette bis heute oder gestern.
  */
 export function getRewardBalance(spaceId: string, memberId: string): RewardBalance | null {
   return houseRoles<RewardBalance | null>('getRewardBalance', wire({ spaceId, memberId, today: todayDayString() }), REWARD_RULES);
-}
-
-/**
- * Schreibt einen `RoomTaskAward` auf den `SpaceMember`-Eintrag in
- * `aregoland_spaces` — einen je Kind und Vorkommen. Nur Mitglieder, die dieses
- * Gerät als Kind kennt (das eigene Kind-Konto oder ein eigenes verknüpftes
- * Kind), kriegen Punkte. `occurrenceId` (aus `completeRoomTaskOccurrence`) ist
- * der Dedup-Schlüssel.
- *
- * Erhöht danach die Space-Version — ohne sie verwürfe das Versions-Gate beim
- * Empfänger (`SpaceVersionStore.shouldAccept`) den Sync und die Punkte kämen
- * nie an.
- *
- * Liefert die Liste der tatsächlich beschenkten Aregoland-IDs (für Toast-
- * Anzeige im Caller); `[]`, wenn nichts gebucht (oder nicht abgelegt) wurde.
- */
-export function awardRoomTaskCompletion(
-  spaceId: string,
-  assigneeIds: string[],
-  rewardPoints: number,
-  occurrenceId: string,
-): string[] {
-  // 3301 (H5c): my device in THIS Haus — a profile's Haus knows the profile.
-  const me = loadMyDeviceIdIn(spaceId);
-  const out = houseRolesAct<{ awarded: string[]; role?: string }>('awardRoomTaskCompletion', wire({
-    spaceId, assigneeIds, rewardPoints, occurrenceId, me, child: isChildAccount(), today: todayDayString(),
-  }), REWARD_RULES);
-  if (out.awarded.length === 0 || !me) return [];
-  // Space-Version erhöhen, sonst lehnt das Versions-Gate des Empfängers den
-  // Sync mit den frischen Awards ab (siehe Funktions-Doku).
-  SpaceVersionStore.increment(spaceId, me, out.role ?? 'member');
-  notifySpacesChanged();
-  return out.awarded;
 }

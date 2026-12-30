@@ -1,0 +1,2 @@
+// 6791g: points of a house (6.142, 6.34f) — who may set them up, a house task's own points or the setting's, a finished day of a series, a redemption between the person and the manager alone, given and taken, a new member who asks the manager; a made-up house and people, each with stores of their own.
+row("house.points", "house", &[], &["6.142", "6.34f"], &["setUp", "tasks", "series", "redeem", "give", "join"], None)

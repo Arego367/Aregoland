@@ -459,6 +459,13 @@ export function shareGateVerdict(gate: 'held' | 'dropped' | 'full'): ReceiptVerd
 export const ROOM_TASK_REFUSED_WHY =
   "Die Raum-Aufgaben-Regeln haben das Paket nicht übernommen (kein Mitglied, Absender kein Mitglied mehr, keine Berechtigung, älterer Stand oder hier gelöscht). Dasselbe Paket noch einmal fiele genauso aus.";
 
+/** 6791g: a record of a house's points no later try can take. */
+export const HOUSE_POINTS_REFUSED_WHY =
+  "Das Punkte-Paket bricht eine feste Regel: es ist kein gültiger Eintrag, der Speicher ist voll, oder die Einlösung ist schon entschieden. Dasselbe Paket noch einmal fiele genauso aus.";
+/** 6791g: what it hangs on has not come yet. */
+export const HOUSE_POINTS_NOT_YET_WHY =
+  "Zu diesem Punkte-Paket fehlt hier noch etwas: die Mitgliederliste, die Einrichtung der Punkte, ein Wechsel des Verwalters oder die Aufgabe. Es kommt noch einmal.";
+
 /** 4350c: a shopping list without its list. */
 export const SHOPPING_MALFORMED_WHY =
   "Das Einkaufslisten-Paket trägt keine Liste. Dasselbe Paket noch einmal bliebe leer.";

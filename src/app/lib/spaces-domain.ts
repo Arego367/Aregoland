@@ -233,7 +233,7 @@ export interface SpaceMember {
   /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
-   * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
+   * seit 6791g schreibt es niemand mehr (card 6 6.142). Punkte, Serie
    * und letzter Erledigungstag werden daraus abgeleitet (`getRewardBalance`)
    * statt fortgeschrieben — Begründung am {@link RoomTaskAward}-Typ.
    * Nicht-Kind-Mitglieder lassen das Feld undefined.
@@ -242,9 +242,8 @@ export interface SpaceMember {
   /**
    * Bestands-Bilanz vor dem Ledger-Umbau. STRIKT LOKAL: die Felder reisen
    * nicht im Sync (kein Wire-Feld) und können daher auch nicht von einem
-   * eingehenden Sync überschrieben werden. `awardRoomTaskCompletion` hebt sie
-   * beim nächsten Award verlustfrei in den Ledger (`legacy:<deviceId>`) und
-   * löscht sie; bis dahin zählt `getRewardBalance` sie lokal mit. Was hier
+   * eingehenden Sync überschrieben werden. `getRewardBalance` zählt sie
+   * lokal mit. Was hier
    * liegt, hat zwingend dieses Gerät vergeben — die Werte wurden nie
    * synchronisiert, deshalb ist die Geräte-ID in der Ledger-ID korrekt und
    * zwei Geräte addieren sich sauber statt sich zu überschreiben.

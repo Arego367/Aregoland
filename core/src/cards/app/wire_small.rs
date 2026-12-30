@@ -53,6 +53,7 @@ pub const INTERNAL_CONTROL_TYPES: &[&str] = &[
     "family_round",
     // 5737: a place on a Nest offered to a contact, and the contact's answer.
     "nest_invite", "nest_invite_answer",
+    "house_points",
     // Retired kind (Aras 1039b): no longer sent, still in the net.
     "family_group",
     "group_areas",
