@@ -305,6 +305,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var weekPlanAt by rememberSaveable { mutableStateOf<String?>(null) }
     // 4477ahd: the settings of this view, behind the gear.
     var settingsOf by rememberSaveable { mutableStateOf<String?>(null) }
+    // 6791h: „Punkte · Privat", behind the reward card.
+    var pointsOpen by rememberSaveable { mutableStateOf(false) }
     // 4477zk: the shopping list's page.
     var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
@@ -354,6 +356,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     if (settingsOf == VIEW_DAY) {
         AlltagDaySettings(day, onBack = { settingsOf = null }, onMenu = onMenu)
+        return
+    }
+    if (pointsOpen) {
+        AlltagPoints(day, onBack = { pointsOpen = false }, onMenu = onMenu)
         return
     }
     if (settingsOf == VIEW_MONTH) {
@@ -782,6 +788,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     write(WEEK_HANDLED, true) { day.weekPlan.handled(at) }
                 },
                 onSettings = { settingsOf = VIEW_DAY },
+                onPoints = { pointsOpen = true },
                 acts = TaskActs(
                     day = day,
                     finished = justFinished,

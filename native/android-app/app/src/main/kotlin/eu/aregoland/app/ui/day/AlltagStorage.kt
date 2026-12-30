@@ -76,7 +76,7 @@ internal data class NoticeRoom(val below: Int = 0, val window: Int = 0) {
 }
 
 /** From this font size on a sentence and its button both need the whole width. */
-private const val LARGE_FONT = 1.3f
+internal const val LARGE_FONT = 1.3f
 
 /** The place stands always, empty while everything is stored, so the card is read out when it comes. */
 @Composable

@@ -9346,9 +9346,6 @@
     "fromSpacesOpenInSpace": "Im Haus {{space}} öffnen",
     "fromSpacesChildTitle": "Aufgaben für {{name}}",
     "fromSpacesForChild": "für {{name}}",
-    "fromSpacesChildPoints": "{{points}} Punkte",
-    "fromSpacesChildStreak_one": "{{count}} Tag in Folge",
-    "fromSpacesChildStreak_other": "{{count}} Tage in Folge",
     "allDay": "Ganztägig",
     "birthdayToday": "Geburtstag",
     "reminderText": {

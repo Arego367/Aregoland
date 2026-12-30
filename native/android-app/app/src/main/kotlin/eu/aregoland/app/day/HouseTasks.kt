@@ -33,8 +33,8 @@ data class HouseTaskRow(val id: String, val title: String, val house: TaskHouse,
     val key: String get() = "house:${house.id}:$id"
 }
 
-/** „Aufgaben für <Kind>": the open house tasks of one linked child, and what it collected in these houses. */
-data class ChildTasks(val id: String, val name: String, val rows: List<HouseTaskRow>, val stars: Int, val points: Int, val streak: Int)
+/** „Aufgaben für <Kind>": the open house tasks of one linked child. */
+data class ChildTasks(val id: String, val name: String, val rows: List<HouseTaskRow>)
 
 /** What „Tag" shows of the houses: [houses] under „Aufgaben", each with its tasks, [inLists] by the list they were put into, [children]. */
 data class DayHouseTasks(val houses: List<Pair<TaskHouse, List<HouseTaskRow>>>, val inLists: Map<String, List<HouseTaskRow>>, val children: List<ChildTasks>) {
@@ -48,7 +48,7 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
     fun read(date: String, today: String = DayView.today()): DayHouseTasks {
         val me = core.myDeviceId() ?: return DayHouseTasks.NONE
         val (houses, inLists) = mine(me, date, today)
-        return DayHouseTasks(houses, inLists, children(me, today))
+        return DayHouseTasks(houses, inLists, children(me))
     }
 
     private fun mine(me: String, date: String, today: String): Pair<List<Pair<TaskHouse, List<HouseTaskRow>>>, Map<String, List<HouseTaskRow>>> {
@@ -84,18 +84,14 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
     }
 
     /** `loadChildrenAssignedRoomTasks`: my linked children's open tasks in the houses we share, each child's by due day. */
-    private fun children(me: String, today: String): List<ChildTasks> = day.childTaskBundles(me).mapNotNull { (child, items) ->
+    private fun children(me: String): List<ChildTasks> = day.childTaskBundles(me).mapNotNull { (child, items) ->
         val id = (child.member("childId") as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         val rows = items.mapNotNull { e ->
             val space = e.optJSONObject("space") ?: return@mapNotNull null
             e.optJSONObject("task")?.let { row(it, house(space), null) }
         }
         if (rows.isEmpty()) return@mapNotNull null
-        val q = JSONObject().put("childId", JSONObject.quote(id)).put("spaceIds", JSONArray(rows.map { it.house.id }.distinct()).toString())
-            .put("today", JSONObject.quote(today))
-        val got = runCatching { day.houseRoles("aggregateRewardBalanceForChild", q) as? JSONObject }.getOrNull()
-        val n = { k: String -> (got?.member(k) as? Number)?.toInt() ?: 0 }
-        ChildTasks(id, day.childNameOf(id), rows, n("stars"), n("points"), n("streak"))
+        ChildTasks(id, day.childNameOf(id), rows)
     }
 
     private fun row(task: JSONObject, house: TaskHouse, block: TaskBlock?) = HouseTaskRow(

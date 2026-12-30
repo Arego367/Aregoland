@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -97,7 +96,7 @@ internal fun HouseTaskCard(task: HouseTaskRow, child: String?, paint: DayPaint, 
     }
 }
 
-/** „Aufgaben für <Kind>": the child's open house tasks, above them what it collected with them. */
+/** „Aufgaben für <Kind>": the child's open house tasks. What it collected is its own and stands with nobody else (Regel 329). */
 @Composable
 internal fun ChildTasksCard(child: ChildTasks, open: Boolean, onToggle: () -> Unit, paint: DayPaint) {
     val colors = Aregoland.colors
@@ -109,32 +108,7 @@ internal fun ChildTasksCard(child: ChildTasks, open: Boolean, onToggle: () -> Un
         onToggle = onToggle,
     ) {
         Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (child.points > 0 || child.streak > 0) Collected(child)
             child.rows.forEach { key(it.key) { HouseTaskCard(it, child.name, paint) } }
-        }
-    }
-}
-
-/** The stars, the points and the days in a row. */
-@Composable
-private fun Collected(child: ChildTasks) {
-    val colors = Aregoland.colors
-    val shape = RoundedCornerShape(16.dp)
-    val strong = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-    Row(
-        Modifier.fillMaxWidth().background(colors.warningSoft, shape).border(1.dp, colors.warning.copy(alpha = 0.3f), shape)
-            .padding(horizontal = 16.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Ten points are one star: the points say it to a screen reader.
-        Text("⭐ ${child.stars}", modifier = Modifier.clearAndSetSemantics {}, style = strong, color = colors.warning)
-        Text(label(R.string.day__fromSpacesChildPoints, child.points.toString()), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.warning)
-        if (child.streak > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("🔥", modifier = Modifier.clearAndSetSemantics {}, style = strong)
-                Text(pluralStringResource(R.plurals.day__fromSpacesChildStreak, child.streak, child.streak.toString()), style = strong, color = colors.warning)
-            }
         }
     }
 }

@@ -26,19 +26,15 @@ use super::room_tasks::space;
 use super::sync::ask::arg_text;
 use super::sync::members::{dot, elements, has_device, truthy};
 use crate::cards::cooking::jsx::{self, Lit};
-use crate::cards::people::js::{self as pjs, type_err};
-use crate::jsv::jv::{u16s, Jv, U16};
+use crate::cards::people::js as pjs;
+use crate::jsv::jv::{Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 3] = ["pointsToStars", "getRewardBalance", "aggregateRewardBalanceForChild"];
+pub const OPS: [&str; 2] = ["pointsToStars", "getRewardBalance"];
 
 /// 10 points = 1 star.
 pub const POINTS_PER_STAR: f64 = 10.0;
 const DAY_MS: f64 = 86_400_000.0;
-
-fn s(t: &str) -> Jv {
-    Jv::Str(u16s(t))
-}
 
 /// `Math.round(x)`: halves toward +∞.
 fn round(x: f64) -> f64 {
@@ -160,37 +156,6 @@ fn balance(r: &mut Run, space_id: Option<&Jv>, member_id: Option<&Jv>, today: &[
     Ok(o.done())
 }
 
-/// `aggregateRewardBalanceForChild(childId, spaceIds)`.
-fn aggregate(r: &mut Run, child: Option<&Jv>, space_ids: Option<&Jv>, today: &[u16]) -> S<Jv> {
-    let ids = match space_ids {
-        Some(v) => js::iterate(v)?,
-        None => return Err(type_err().into()),
-    };
-    let (mut total, mut max_streak, mut latest): (f64, f64, Option<U16>) = (0.0, 0.0, None);
-    for id in &ids {
-        let b = balance(r, Some(id), child, today)?;
-        if !b.truthy() {
-            continue;
-        }
-        total += match b.get("points") { Some(Jv::Num(n)) => *n, _ => 0.0 };
-        let st = match b.get("streak") { Some(Jv::Num(n)) => *n, _ => 0.0 };
-        if st > max_streak {
-            max_streak = st;
-        }
-        if let Some(Jv::Str(d)) = b.get("lastTaskDoneDay") {
-            if !d.is_empty() && latest.as_ref().is_none_or(|l| d > l) {
-                latest = Some(d.clone());
-            }
-        }
-    }
-    let mut o = Lit::new();
-    o.set("points", Some(Jv::Num(total)))
-        .set("stars", Some(stars(Some(&Jv::Num(total)))))
-        .set("streak", Some(Jv::Num(max_streak)))
-        .set("lastTaskDoneDay", latest.map(Jv::Str));
-    Ok(o.done())
-}
-
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     match op {
@@ -199,11 +164,6 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (sp, id, today) = (a("spaceId")?, a("memberId")?, a("today")?);
             let today = today.and_then(|t| t.as_str().map(<[u16]>::to_vec)).unwrap_or_default();
             Ok(Some(balance(r, sp.as_ref(), id.as_ref(), &today)?))
-        }
-        "aggregateRewardBalanceForChild" => {
-            let (child, ids, today) = (a("childId")?, a("spaceIds")?, a("today")?);
-            let today = today.and_then(|t| t.as_str().map(<[u16]>::to_vec)).unwrap_or_default();
-            Ok(Some(aggregate(r, child.as_ref(), ids.as_ref(), &today)?))
         }
         _ => Err(super::unknown("roles", op).into()),
     }

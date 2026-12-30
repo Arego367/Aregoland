@@ -204,8 +204,11 @@ class DayView(
     /** The shopping list under „Listen" (4477zj). */
     val shopping = DayShopping(core, names, unknownName, household)
 
+    /** The points the person collects for themselves (6791h). */
+    val points = OwnPoints(core, tasks.answers.store)
+
     /** The reward at the top of „Tag" (4477wy). */
-    val reward = DayReward(core, tasks.answers.store)
+    val reward = DayReward(core, tasks.answers.store, points)
 
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in

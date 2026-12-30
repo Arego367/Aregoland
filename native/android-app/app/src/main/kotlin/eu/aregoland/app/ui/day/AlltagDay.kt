@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -125,6 +126,8 @@ internal fun DayTab(
     onWeekPlan: (Boolean) -> Unit,
     /** From „Du hast alle Karten ausgeblendet." to the settings of „Tag". */
     onSettings: () -> Unit,
+    /** From the reward card to „Punkte · Privat". */
+    onPoints: () -> Unit,
 ) {
     // Before the scroll: an empty page measured with it would pull the kept position up to the top (4477vq, back from the chat).
     if (read == null) return
@@ -134,7 +137,7 @@ internal fun DayTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (read.weekPlan) WeekPlanCard(onWeekPlan)
-        read.reward?.let { RewardCard(it) }
+        read.reward?.let { RewardCard(it, onPoints) }
         if (read.layout.shown.isEmpty()) {
             Column(
                 Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(16.dp)).padding(16.dp),
@@ -274,9 +277,12 @@ internal fun CardHeading(text: String, icon: Int) {
     }
 }
 
-/** The dashed „+ …" row under what it adds to (`AddEntryButton`). */
+/** The dashed „+ …" row under what it adds to (`AddEntryButton`); [spoken] where the word alone does not say what comes. */
 @Composable
-internal fun AddRow(text: String, onClick: () -> Unit) {
+internal fun AddRow(text: String, onClick: () -> Unit) = AddRow(text, null, onClick)
+
+@Composable
+internal fun AddRow(text: String, spoken: String?, onClick: () -> Unit) {
     val colors = Aregoland.colors
     val line = colors.line
     Row(
@@ -289,6 +295,7 @@ internal fun AddRow(text: String, onClick: () -> Unit) {
                 )
             }
             .clickable(role = Role.Button, onClick = onClick)
+            .then(if (spoken == null) Modifier else Modifier.semantics { contentDescription = spoken })
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

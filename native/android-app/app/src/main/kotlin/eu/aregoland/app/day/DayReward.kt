@@ -8,20 +8,20 @@ import org.json.JSONObject
 /** One part of what the reward card says under the points; [say] is the text's key under `reward.`. */
 data class RewardSaid(val say: String, val count: Int, val active: Int, val goal: Int)
 
-/** The reward card of „Tag": all points so far and what stands under them. */
+/** The reward card of „Tag": the points not redeemed yet and what stands under them. */
 data class DayRewardCard(val points: Int, val said: List<RewardSaid>)
 
 /**
  * The reward for done tasks (card 5 5.64, cover 4477wy) — the web's
- * `task-rewards.ts` as `DayView.tsx` uses it. The points are read from the
- * done tasks each time, nothing counts them; what a week that is over was
+ * `task-rewards.ts` as `DayView.tsx` uses it. The points are what is left to redeem,
+ * as on the page „Punkte · Privat" ([OwnPoints]); what a week that is over was
  * worth is written down once (`rwSettleWeeks`) and only grows. Every rule is
  * the core's (`rewards.rs`); a write is noted for the own devices by
  * [TaskStore] (`rewardChanged`).
  */
-class DayReward internal constructor(private val core: AppCore, private val store: TaskStore) {
+class DayReward internal constructor(private val core: AppCore, private val store: TaskStore, private val points: OwnPoints) {
 
-    /** The card on [date]; null on any other day than [today] (it is a running total, no day's value) and while it is switched off. */
+    /** The card on [date]; null on any other day than [today] (what is left is no day's value) and while it is switched off. */
     fun card(date: String, today: String = DayView.today()): DayRewardCard? {
         val me = core.myDeviceId()
         val activity = store.ask(
@@ -39,7 +39,7 @@ class DayReward internal constructor(private val core: AppCore, private val stor
         ) as? JSONObject ?: return null
         val said = store.ask("rwSaid", JSONObject().put("stats", stats).put("scheme", scheme)) as? JSONArray ?: JSONArray()
         return DayRewardCard(
-            stats.optInt("totalPoints"),
+            points.left() ?: return null,
             (0 until said.length()).mapNotNull { said.optJSONObject(it) }.map { RewardSaid(it.optString("say"), it.optInt("count"), it.optInt("active"), it.optInt("goal")) },
         )
     }
