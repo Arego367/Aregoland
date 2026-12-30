@@ -12,9 +12,10 @@
  *    (`auth_v 3`, {@link getLineProof}, purpose `auth`), as the identity the
  *    house knows this person as ({@link hausIdentity}). The node answers
  *    `auth_ok` naming its house; a line that names another house is closed
- *    (a wrong address is never talked to). `not_member` stops the line until
- *    the house changes or half an hour has passed — knocking again at once
- *    would only be refused again.
+ *    (a wrong address is never talked to). `not_member` is asked again after
+ *    2, 4, 8 … seconds, up to every half hour (5530p, {@link houseLineRefusedWait}),
+ *    and at once when the house changes: a new member knocks before the
+ *    founder's device has handed the node the house with them in it.
  *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
  *    `line-beat.ts`, about every 15 s); nothing heard within 10 s closes it, and every close dials again after the core's reconnect
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
@@ -44,10 +45,17 @@ import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 export const HOUSE_LINE_PONG_WAIT_MS = 10_000;
 /** A line not logged in by then is closed and dialled again (the node allows 30 s). */
 export const HOUSE_LINE_LOGIN_WAIT_MS = 20_000;
-/** After `not_member`, the next try at the latest (sooner when the house changes). */
+/** After `not_member` the first next try; every further refusal in a row doubles it. */
+export const HOUSE_LINE_REFUSED_FIRST_MS = 2_000;
+/** … up to this (sooner when the house changes). Also the wait after another house's node answered. */
 export const HOUSE_LINE_REFUSED_WAIT_MS = 30 * 60_000;
 /** A house without a known address asks the node list again after this. */
 export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
+
+/** The wait after the `refusals`-th `not_member` in a row (1 = the first). */
+export function houseLineRefusedWait(refusals: number): number {
+  return Math.min(HOUSE_LINE_REFUSED_FIRST_MS * 2 ** Math.max(0, refusals - 1), HOUSE_LINE_REFUSED_WAIT_MS);
+}
 
 export type HouseLineState = 'connecting' | 'proving' | 'open' | 'refused' | 'waiting';
 
@@ -62,6 +70,8 @@ interface Line {
   ws: WebSocket | null;
   state: HouseLineState;
   attempts: number;
+  /** 5530p: `not_member` answers in a row since the line was last open or the house last changed. */
+  refusals: number;
   timer: ReturnType<typeof setTimeout> | null;
   /** Takes the line's ping off the shared beat. */
   ping: (() => void) | null;
@@ -206,6 +216,7 @@ function dial(line: Line): void {
         }
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
         line.attempts = 0;
+        line.refusals = 0;
         setState(line, 'open');
         // 5528c: what went wrong since the last open goes to the node (house monitoring).
         {
@@ -229,7 +240,8 @@ function dial(line: Line): void {
         return;
       case 'auth_error':
         if (msg.error === 'not_member') {
-          plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
+          line.refusals += 1;
+          plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'not_member');
         }
         return;
@@ -307,10 +319,10 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   for (const [spaceId, want] of wanted) {
     const line = lines.get(spaceId);
     if (line) {
-      if (refusedToo && line.state === 'refused') { line.attempts = 0; plan(line, 0); }
+      if (refusedToo && line.state === 'refused') { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
