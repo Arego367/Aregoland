@@ -22,6 +22,8 @@ export interface ChatMessageKeysRun {
   menu(): Promise<void>;
   /** Enter on something a message holds (a link, a player) opens no menu. */
   inside(): Promise<void>;
+  /** Every message holds a named menu button for a screen reader, outside the Tab order; its press opens the menu. */
+  reader(): Promise<void>;
   end(): void;
 }
 
@@ -111,6 +113,22 @@ export async function chatMessageKeysRun(signal: AbortSignal): Promise<ChatMessa
       if (!part) throw new Error('der Text der Nachricht fehlt');
       press(part, 'Enter');
       if (menu()) throw new Error('eine Taste in der Nachricht öffnet das Menü der Nachricht');
+    },
+    async reader() {
+      for (let i = 0; i < COUNT; i++) {
+        const own = [...box(i).querySelectorAll<HTMLButtonElement>('button[aria-haspopup="menu"]')];
+        if (own.length !== 1 || !own[0].textContent?.trim()) throw new Error(`Nachricht ${i} hat keinen benannten Menü-Knopf für den Screenreader`);
+        if (own[0].tabIndex !== -1) throw new Error(`der Menü-Knopf von Nachricht ${i} ist ein eigener Halt der Tabulator-Taste`);
+      }
+      flushSync(() => { box(1).querySelector<HTMLElement>('button[aria-haspopup="menu"]')!.click(); });
+      const open = await until('ein Druck auf den Menü-Knopf öffnet das Menü nicht', menu);
+      await until('nach dem Druck steht der Fokus nicht auf dem ersten Eintrag', () => {
+        const first = open.querySelector('[role="menuitem"]');
+        return !!first && document.activeElement === first;
+      });
+      press(document.activeElement as HTMLElement, 'Escape');
+      await until('das Menü geht mit Esc nicht zu', () => !menu());
+      await until('nach Esc steht der Fokus nicht auf der Nachricht', () => document.activeElement === box(1));
     },
     end,
   };

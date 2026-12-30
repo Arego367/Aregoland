@@ -326,6 +326,25 @@ function whenTouchOrPen(handler: () => void) {
  */
 const OWN_TAP = "a, button, input, textarea, select, audio, video, img, [role='button'], [role='slider'], [role='link']";
 
+/** Marks the button inside the anchored content that opens its menu — see {@link ContextMenuButton}. */
+const MENU_PRESS_ATTR = "data-context-menu-button";
+
+/**
+ * 7205: the way into an {@link AppContextMenu} for a screen reader. Its cursor
+ * walks the page without the keyboard focus, and Android reports neither a press
+ * nor a menu on content that is no button (read from the tree on the Galaxy). So
+ * the content holds a real button with a name, out of sight and out of the Tab
+ * order: by keyboard the content itself opens the menu (`openOnKey`).
+ */
+export function ContextMenuButton({ label }: { label: string }) {
+  // The name is content, not `aria-label`: Android drops that on a menu button (3636).
+  return (
+    <button type="button" tabIndex={-1} aria-haspopup="menu" className="sr-only" {...{ [MENU_PRESS_ATTR]: "" }}>
+      {label}
+    </button>
+  );
+}
+
 export function AppContextMenu({
   actions,
   children,
@@ -397,11 +416,12 @@ export function AppContextMenu({
     onClick: composeHandlers(
       element.props.onClick as ((event: React.MouseEvent) => void) | undefined,
       (event: React.MouseEvent) => {
-        // No finger and no mouse behind it: an assistive tool pressed the focused content.
-        const pressed = openOnKey && event.detail === 0;
-        if ((!openOnTap && !pressed) || event.defaultPrevented) return;
         const target = event.target as Element | null;
-        if (target?.closest?.(OWN_TAP)) return;
+        const button = !!target?.closest?.(`[${MENU_PRESS_ATTR}]`);
+        // No finger and no mouse behind it: an assistive tool pressed the focused content.
+        const pressed = button || (openOnKey && event.detail === 0);
+        if ((!openOnTap && !pressed) || event.defaultPrevented) return;
+        if (!button && target?.closest?.(OWN_TAP)) return;
         if (pressed) { setByKey(true); setOpen(true); return; }
         // Whoever just marked text with the mouse is not asking for a menu.
         if (typeof window !== "undefined" && (window.getSelection?.()?.toString() ?? "") !== "") return;

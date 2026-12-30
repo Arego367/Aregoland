@@ -20,7 +20,7 @@ import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-st
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
-import AppMenu, { AppContextMenu } from "./AppMenu";
+import AppMenu, { AppContextMenu, ContextMenuButton } from "./AppMenu";
 import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDialog";
 import { PageDeleteQuestion } from "@/app/components/PageBar";
 import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
@@ -3584,6 +3584,7 @@ export default function ChatScreen({
                       <SendingSign state={sendingStateOf(msg)} sign={sendingSignOfMsg(msg)} />
                     </div>
                   )}
+                  <ContextMenuButton label={t('chat.actions.menu')} />
                 </div>
             </AppContextMenu>
           </div>

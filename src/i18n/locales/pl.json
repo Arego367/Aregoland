@@ -783,6 +783,7 @@
       "deleteContact": "Usuń kontakt"
     },
     "actions": {
+      "menu": "Opcje wiadomości",
       "reply": "Odpowiedz",
       "copy": "Kopiuj",
       "edit": "Edytuj",

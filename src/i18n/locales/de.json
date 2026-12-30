@@ -2100,6 +2100,7 @@
       "marked": "Markierte Nachrichten"
     },
     "actions": {
+      "menu": "Aktionen zur Nachricht",
       "reply": "Antworten",
       "copy": "Kopieren",
       "edit": "Bearbeiten",

@@ -784,6 +784,7 @@
       "deleteContact": "Poista yhteystieto"
     },
     "actions": {
+      "menu": "Viestin toiminnot",
       "reply": "Vastaa",
       "copy": "Kopioi",
       "edit": "Muokkaa",

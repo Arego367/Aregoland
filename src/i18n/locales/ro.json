@@ -833,6 +833,7 @@
       "deleteContact": "Șterge contactul"
     },
     "actions": {
+      "menu": "Opțiuni pentru mesaj",
       "reply": "Răspunde",
       "copy": "Copiază",
       "edit": "Editează",

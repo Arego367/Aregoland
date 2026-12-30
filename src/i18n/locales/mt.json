@@ -784,6 +784,7 @@
       "deleteContact": "Ħassar il-kuntatt"
     },
     "actions": {
+      "menu": "Għażliet tal-messaġġ",
       "reply": "Wieġeb",
       "copy": "Ikkopja",
       "edit": "Editja",

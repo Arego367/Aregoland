@@ -784,6 +784,7 @@
       "deleteContact": "Névjegy törlése"
     },
     "actions": {
+      "menu": "Üzenet műveletei",
       "reply": "Válasz",
       "copy": "Másolás",
       "edit": "Szerkesztés",

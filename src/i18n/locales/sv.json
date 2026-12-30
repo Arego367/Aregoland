@@ -783,6 +783,7 @@
       "deleteContact": "Ta bort kontakt"
     },
     "actions": {
+      "menu": "Alternativ för meddelandet",
       "reply": "Svara",
       "copy": "Kopiera",
       "edit": "Redigera",

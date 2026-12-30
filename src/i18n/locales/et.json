@@ -784,6 +784,7 @@
       "deleteContact": "Kustuta kontakt"
     },
     "actions": {
+      "menu": "Sõnumi valikud",
       "reply": "Vasta",
       "copy": "Kopeeri",
       "edit": "Muuda",

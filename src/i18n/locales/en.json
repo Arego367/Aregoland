@@ -1998,6 +1998,7 @@
       "marked": "Marked messages"
     },
     "actions": {
+      "menu": "Message options",
       "reply": "Reply",
       "copy": "Copy",
       "edit": "Edit",

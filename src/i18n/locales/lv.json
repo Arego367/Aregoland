@@ -783,6 +783,7 @@
       "deleteContact": "Dzēst kontaktu"
     },
     "actions": {
+      "menu": "Ziņas opcijas",
       "reply": "Atbildēt",
       "copy": "Kopēt",
       "edit": "Rediģēt",

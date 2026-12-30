@@ -784,6 +784,7 @@
       "deleteContact": "Borrar contacto"
     },
     "actions": {
+      "menu": "Opciones del mensaje",
       "reply": "Responder",
       "copy": "Copiar",
       "edit": "Editar",

@@ -783,6 +783,7 @@
       "deleteContact": "Smazat kontakt"
     },
     "actions": {
+      "menu": "Možnosti zprávy",
       "reply": "Odpovědět",
       "copy": "Kopírovat",
       "edit": "Upravit",

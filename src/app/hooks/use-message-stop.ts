@@ -11,7 +11,8 @@
  *
  * Only the message that is the stop carries a name (its own content): a screen
  * reader says it when the focus lands there, and does not read every message
- * twice when it walks through the page.
+ * twice when it walks through the page. The menu is announced by the button each
+ * message holds (`ContextMenuButton`), whose name is part of that content.
  */
 
 import { useCallback, useId, useState, type KeyboardEvent, type RefObject } from "react";
@@ -81,7 +82,7 @@ export function useMessageStop(ids: string[], areaRef: RefObject<HTMLElement | n
     role: "group",
     [STOP_ATTR]: id,
     tabIndex: id === stop ? 0 : -1,
-    ...(id === stop ? { id: nameId, "aria-labelledby": nameId, "aria-haspopup": "menu" } : {}),
+    ...(id === stop ? { id: nameId, "aria-labelledby": nameId } : {}),
     onFocus: () => { if (id !== stop) setAt(id); },
     onKeyDown,
   });

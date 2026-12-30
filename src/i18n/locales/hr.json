@@ -783,6 +783,7 @@
       "deleteContact": "Izbriši kontakt"
     },
     "actions": {
+      "menu": "Opcije poruke",
       "reply": "Odgovori",
       "copy": "Kopiraj",
       "edit": "Uredi",

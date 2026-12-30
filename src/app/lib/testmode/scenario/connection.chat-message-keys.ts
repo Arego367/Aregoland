@@ -15,6 +15,7 @@ export default scenarioOf({
       arrows: 'Pfeiltasten, Pos1 und Ende gehen von Nachricht zu Nachricht',
       menu: 'Enter und Leertaste öffnen das Menü, Esc führt zur Nachricht zurück',
       inside: 'Was in der Nachricht steht, etwa ein Link, behält seine Tasten',
+      reader: 'Jede Nachricht hat für den Screenreader einen Menü-Knopf',
     },
   },
   timeoutMs: 360_000,
@@ -30,6 +31,7 @@ export default scenarioOf({
         await ctx.step('arrows', () => run.arrows());
         await ctx.step('menu', () => run.menu());
         await ctx.step('inside', () => run.inside());
+        await ctx.step('reader', () => run.reader());
       } finally {
         run.end();
       }

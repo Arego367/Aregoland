@@ -783,6 +783,7 @@
       "deleteContact": "Contact verwijderen"
     },
     "actions": {
+      "menu": "Berichtopties",
       "reply": "Beantwoorden",
       "copy": "Kopiëren",
       "edit": "Bewerken",

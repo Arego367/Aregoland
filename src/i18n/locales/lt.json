@@ -783,6 +783,7 @@
       "deleteContact": "Ištrinti kontaktą"
     },
     "actions": {
+      "menu": "Žinutės parinktys",
       "reply": "Atsakyti",
       "copy": "Kopijuoti",
       "edit": "Redaguoti",
