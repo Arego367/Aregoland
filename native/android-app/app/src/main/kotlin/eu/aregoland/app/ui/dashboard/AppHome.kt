@@ -25,6 +25,7 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.house.HouseList
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ScanClassify
@@ -36,6 +37,7 @@ import eu.aregoland.app.ui.day.CommentAt
 import eu.aregoland.app.ui.help.HelpDesk
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.help.LocalHelpDesk
+import eu.aregoland.app.ui.house.HouseHost
 import eu.aregoland.app.ui.people.AddContactScreen
 import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.PersonChatHost
@@ -55,7 +57,8 @@ import kotlinx.coroutines.withContext
  * Until a module's screen is native its place shows the placeholder page
  * (designer order 4477i); a native screen goes into [PlaceView] without
  * touching the stack — Menschen since 4477s, Hilfe since 6097b, Einstellungen
- * since 4477el, Alltag (its month view) since 4477ha. Each place keeps its own saved state while a place above it
+ * since 4477el, Alltag (its month view) since 4477ha, Haus (its list) since
+ * 4478a. Each place keeps its own saved state while a place above it
  * stands (a settings page under the QR screen), and drops it when it is left.
  *
  * At the start of the app the stored start screen (cover 6417) is opened
@@ -155,6 +158,7 @@ fun AppHome(
     day: DayView? = null,
     dayPaint: DayPaint? = null,
     wishes: PublicWishes? = null,
+    houses: HouseList? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -223,7 +227,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -248,6 +252,7 @@ private fun PlaceView(
     day: DayView?,
     dayPaint: DayPaint?,
     wishes: PublicWishes?,
+    houses: HouseList?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -271,6 +276,10 @@ private fun PlaceView(
         CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
             AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
         }
+        return
+    }
+    if (place == Place.Module("community") && houses != null) {
+        HouseHost(houses, onBack, onMenu)
         return
     }
     if (place is Place.Chat && people != null) {

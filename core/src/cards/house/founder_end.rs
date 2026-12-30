@@ -101,7 +101,7 @@ fn gone_action(value: Option<&Jv>) -> Jv {
 
 /// `founderGoneFor(id)`: `read()[id] ?? null` — `None` (`undefined` as JSON
 /// shows it) for a name of the prototype that is a function.
-fn gone_for(r: &Run, id: Option<&Jv>) -> S<Option<Jv>> {
+pub(super) fn gone_for(r: &Run, id: Option<&Jv>) -> S<Option<Jv>> {
     if !truthy(id) {
         return Ok(Some(Jv::Null));
     }
@@ -144,7 +144,7 @@ fn has_reason(e: Option<&Jv>) -> S<bool> {
 }
 
 /// `loadSpaceAnchorFailure(id)`.
-fn failure(r: &Run, id: Option<&Jv>) -> S<Jv> {
+pub(super) fn failure(r: &Run, id: Option<&Jv>) -> S<Jv> {
     if !truthy(id) {
         return Ok(Jv::Null);
     }

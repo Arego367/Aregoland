@@ -62,6 +62,7 @@ import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.house.HouseList
 import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
@@ -446,6 +447,8 @@ class MainActivity : ComponentActivity() {
                 remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) },
                 remember(core) { DayPaint(core) },
                 wishes,
+                // 4478a: the list of my houses.
+                remember(core) { HouseList(core, DayPaint(core)) },
             )
             return
         }

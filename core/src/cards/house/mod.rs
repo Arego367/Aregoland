@@ -74,6 +74,7 @@ pub mod gate;
 mod js;
 pub mod helper;
 pub mod house_images;
+pub mod house_list;
 pub mod ids;
 pub mod intake;
 pub mod line;

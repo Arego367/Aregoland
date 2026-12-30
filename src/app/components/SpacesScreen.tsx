@@ -404,6 +404,7 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 import { setInviteJoinIdentity, setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
+import { houseListRows, houseTileState } from "@/app/lib/house-list";
 import { isSpaceDead, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, hideClosingSpace, closingSpaces, type ClosingSpace } from "@/app/lib/space-death";
 import { ClosingSpaceRow } from "./ClosingSpaceRow";
 import { flushSpacePurges } from "@/app/lib/space-death-sync";
@@ -2633,7 +2634,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1617 Schritt AJ: Die Häuser, deren Gründer weggefallen ist. Ebenfalls ein
   // ZUSTAND, kein Ereignis — er gilt zwei Monate lang und geht erst weg, wenn
   // das Haus fällt.
-  const [founderGoneStates, setFounderGoneStates] = useState<Record<string, SpaceFounderGone>>(() => allFounderGone());
+  const [, setFounderGoneStates] = useState<Record<string, SpaceFounderGone>>(() => allFounderGone());
   useEffect(() => {
     const lesen = () => setFounderGoneStates(allFounderGone());
     lesen();
@@ -4755,8 +4756,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
   };
 
-  // Filtered spaces for list view
-  const filteredSpaces = useMemo(() => {
+  // What the list shows, in its order: sorting, search, tag and the places of
+  // the two other kinds of row are the core's (`houseListRows`, 4478a).
+  // 2096 (card 0.1.90): the founder's rows for a close that is not over there
+  // yet. In the founder's own order (activity, no search) the row stands at the
+  // spot the tile had; in every other order it comes last.
+  // 5527q: an unfinished house (no server yet) stands first in the founder's
+  // own order, last in every other. Neither carries tags, so a tag filter
+  // leaves both out; a search matches their name.
+  type ListEntry = { kind: "space"; space: Space } | { kind: "closing"; closing: ClosingSpace } | { kind: "pending"; pending: PendingHouse };
+  const listEntries = useMemo((): ListEntry[] => {
     let result = [...spaces];
     const myLevel = userFsk?.level ?? 0;
     // 3301 (H1): me per Haus (its profile when bound).
@@ -4791,46 +4800,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       } catch { /* ignore */ }
     }
 
-    if (filterTag) {
-      result = result.filter(s => (s.tags ?? []).includes(filterTag));
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(s =>
-        s.name.toLowerCase().includes(q) ||
-        (s.tags ?? []).some(tag => tag.toLowerCase().includes(q))
-      );
-    }
-
-    // Sort
-    const rest = [...result];
-    switch (sortMode) {
-      case "name":
-        rest.sort((a, b) => a.name.localeCompare(b.name));
-        break;
-      case "tags":
-        rest.sort((a, b) => ((a.tags ?? [])[0] ?? "zzz").localeCompare((b.tags ?? [])[0] ?? "zzz"));
-        break;
-      case "joined": {
-        // 196c: nach dem eigenen Beitritt sortieren (joinedAt des eigenen
-        // Mitglieds-Datensatzes), nicht nach dem Raum-Erstelldatum. Fallback auf
-        // createdAt, wenn kein eigener Datensatz vorliegt (z.B. öffentlich
-        // entdeckte Räume, in denen man noch kein Mitglied ist).
-        const ownJoinedAt = (s: Space) => {
-          const myId = myIdIn(s);
-          const me = myId ? s.members.find(m => memberHasDevice(m, myId)) : undefined;
-          return new Date(me?.joinedAt ?? s.createdAt).getTime();
-        };
-        rest.sort((a, b) => ownJoinedAt(b) - ownJoinedAt(a));
-        break;
-      }
-      case "activity":
-      default:
-        // Keep current order (most recently active first = default localStorage order)
-        break;
-    }
-    return rest;
-  }, [spaces, searchQuery, filterTag, sortMode, userFsk, meIn, pageIdentity]);
+    // 196c: „joined" sorts by my own joining, for a house I am not in by when it was made.
+    const since = (s: Space) => {
+      const myId = myIdIn(s);
+      const me = myId ? s.members.find(m => memberHasDevice(m, myId)) : undefined;
+      return me?.joinedAt ?? s.createdAt;
+    };
+    const waiting = waitingHouses.filter((p) => !spaces.some((sp) => sp.id === p.space.id));
+    return houseListRows({
+      houses: result.map((s) => ({ name: s.name, tags: s.tags, since: sortMode === "joined" ? since(s) : undefined })),
+      waiting, closing, search: searchQuery, tag: filterTag, sort: sortMode,
+    }).map(([kind, at]): ListEntry =>
+      kind === "house" ? { kind: "space", space: result[at] }
+        : kind === "waiting" ? { kind: "pending", pending: waiting[at] }
+          : { kind: "closing", closing: closing[at] });
+  }, [spaces, waitingHouses, closing, searchQuery, filterTag, sortMode, userFsk, meIn, pageIdentity]);
+  const filteredSpaces = useMemo(() => listEntries.flatMap((e) => (e.kind === "space" ? [e.space] : [])), [listEntries]);
 
   // Lists a house in the public directory ("In der Suche zu finden") and, only
   // once the server agreed, marks it public (synced to all members) with the
@@ -9263,41 +9248,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   // Which state a house tile shows — ONE decision for symbol and label, so the
-  // two can never disagree. Precedence (0.1.27): dead, then "being deleted",
-  // then anchor, then subscription. Which FORM each state gets (line or chip)
+  // two can never disagree. Precedence (0.1.27): the core's states, then
+  // subscription. Which FORM each state gets (line or chip)
   // lives in `SPACE_TILE_STATES`.
   const spaceTileStateOf = (space: Space): SpaceTileStateKind | null => {
     const identity = meIn(space.id); // 3301 (H1)
-    // 1097: a closed house is recognisable in the list at once — otherwise one
-    // taps it and wonders why nothing works any more.
-    if (isSpaceDead(space.id)) return "dead";
-    // 1617 AJ: the house is being deleted. Without this line only whoever goes
-    // inside would learn it — and a state with a DEADLINE only helps whoever
-    // learns it in time (finding 1617n). No date on the tile: in a list that
-    // is noise (**P13**); inside, the day stands.
-    if (founderGoneStates[space.id]) return "founderGone";
-    // 1291k: The house arrived as a stub — the founder accepted and closed the
-    // app before any house state went out. Measured by the tester: name, one
-    // member, no channels, and nothing on the screen saying so. Above the
-    // anchor states on purpose: those are founder-only, and whoever waits here
-    // is by definition NOT the founder. `spaceAwaitsFounder` reads it off the
-    // roster (the founder is missing from it), so the state clears itself with
-    // the first sync — no marker that could be set and forgotten.
-    if (spaceAwaitsFounder(space, identity?.deviceId)) return "awaitingFounder";
-    // The anchor did not go through. Before the subscription: who owns the
-    // house on the server is the more basic question, and without an anchor
-    // there is nothing to pay for. Without it a taken house would look intact
-    // in the list ("the one robbed notices nothing", 1273). Two states,
-    // because the two situations differ: "belongs to someone else" is final
-    // and needs us, "not on the server" passes by itself (**P14**).
-    // Founder-only: an entry can outlive a founder change (the retry loop
-    // never touches other people's houses, so it never clears it there) — to
-    // the successor it would be information about a house that is no longer
-    // theirs (**P9**).
-    const anchorFail = isFounderDevice(space, identity) // 3510ab
-      ? anchorFailures.find(f => f.spaceId === space.id)
-      : undefined;
-    if (anchorFail) return anchorFail.reason === 'fremd' ? "anchorForeign" : "anchorPending";
+    // The core's precedence (`houseTileState`): closed (1097), being deleted
+    // (1617 AJ, no date on the tile, P13), waiting for its founder (1291k),
+    // the founder's anchor that did not go through (1273, only to the founder).
+    const own = houseTileState(space, identity?.deviceId, isFounderDevice(space, identity)); // 3510ab
+    if (own) return own;
     const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
     if (ps === "suspended" || ps === "deleted_pending") return "suspended";
     if (ps === "grace") return "grace";
@@ -9393,36 +9353,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     );
   };
 
-  // 2096 (card 0.1.90): the founder's rows for a close that is not over there
-  // yet, merged into the list. In the founder's own order (activity, no
-  // search) the row stands at the spot the tile had; in every other order it
-  // comes last. It carries no tags, so a tag filter leaves it out; a search
-  // matches its name.
-  // 5527q: an unfinished house (no server yet) stands where a new house
-  // would — first in the founder's own order, last in every other; a search
-  // matches its name, a tag filter leaves it out.
-  type ListEntry = { kind: "space"; space: Space } | { kind: "closing"; closing: ClosingSpace } | { kind: "pending"; pending: PendingHouse };
-  const listEntries: ListEntry[] = (() => {
-    const out: ListEntry[] = filteredSpaces.map((space) => ({ kind: "space" as const, space }));
-    if (filterTag) return out;
-    const q = searchQuery.trim().toLowerCase();
-    const waiting = waitingHouses
-      .filter((p) => !spaces.some((sp) => sp.id === p.space.id))
-      .filter((p) => !q || (p.space.name ?? "").toLowerCase().includes(q))
-      .sort((a, b) => b.startedAt - a.startedAt)
-      .map((pending) => ({ kind: "pending" as const, pending }));
-    if (sortMode === "activity" && !q) out.unshift(...waiting); else out.push(...waiting);
-    const shown = q ? closing.filter((c) => (c.name ?? "").toLowerCase().includes(q)) : closing;
-    const atSpot = sortMode === "activity" && !q;
-    const ordered = [...shown].sort(
-      (a, b) => (a.listIndex ?? Number.MAX_SAFE_INTEGER) - (b.listIndex ?? Number.MAX_SAFE_INTEGER),
-    );
-    for (const c of ordered) {
-      const idx = atSpot && c.listIndex !== null ? Math.min(c.listIndex, out.length) : out.length;
-      out.splice(idx, 0, { kind: "closing", closing: c });
-    }
-    return out;
-  })();
   /** 5527q: delete an unfinished house — off our server first when its anchor stands there. */
   const deleteWaitingHouse = async (p: PendingHouse) => {
     if (p.anchored) {

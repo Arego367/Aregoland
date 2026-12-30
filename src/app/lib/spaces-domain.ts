@@ -507,7 +507,7 @@ export function spaceAwaitsFounder(
 }
 
 /** 5326: A house as `spaceAwaitsFounder` reads it — its founder and its members' ids. */
-function spaceRefText(space: unknown): string | undefined {
+export function spaceRefText(space: unknown): string | undefined {
   if (!space || typeof space !== "object" || Array.isArray(space)) return houseText(space);
   const s = space as { founderId?: unknown; members?: unknown };
   const parts: string[] = [];

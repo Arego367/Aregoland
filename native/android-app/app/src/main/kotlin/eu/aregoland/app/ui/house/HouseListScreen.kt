@@ -1,0 +1,360 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
+package eu.aregoland.app.ui.house
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.house.HouseIcon
+import eu.aregoland.app.house.HouseList
+import eu.aregoland.app.house.HouseListView
+import eu.aregoland.app.house.HouseSort
+import eu.aregoland.app.house.HouseState
+import eu.aregoland.app.house.HouseTile
+import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.Reread
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
+import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.dashboard.placeholderFor
+import eu.aregoland.app.ui.day.toneOf
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.people.CrisisHelpCard
+import eu.aregoland.app.ui.people.SearchField
+import eu.aregoland.app.ui.people.decodeDataImage
+import eu.aregoland.app.ui.start.EmergencyPanel
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/*
+ * The page „Haus": the list of my houses (card 6 6.18 and 6.142, cover
+ * 4478a), the web's list view drawn through the Native-Bausteine mapping: the
+ * 0.1.1 header with „Neues Haus", the search and the sorting in its menu, the
+ * search field with the tags under it, one tile per house in its own colour,
+ * the empty states (0.1.58). A house and „Neues Haus" lead to the placeholder
+ * page until their parts are native.
+ */
+
+private const val NEW_HOUSE = "new"
+private const val ONE_HOUSE = "house"
+
+@Composable
+fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(list) {
+        val stop = list.subscribe { tick++ }
+        onDispose { stop() }
+    }
+    var search by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var tag by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf(HouseSort.ACTIVITY) }
+    var view by remember { mutableStateOf<HouseListView?>(null) }
+    Reread(list, search, tag, sort, tick = { tick }) {
+        view = withContext(Dispatchers.Default) { list.read(search, tag, sort) }
+    }
+    var emergency by rememberSaveable { mutableStateOf(false) }
+    if (emergency) {
+        BackHandler { emergency = false }
+        EmergencyPanel(onBack = { emergency = false })
+        return
+    }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    opened?.let { what ->
+        BackHandler { opened = null }
+        val page = if (what == NEW_HOUSE) PlaceholderPage(label(R.string.spaces__newSpace), R.drawable.ic_plus, tone = null) else placeholderFor("community")
+        ModulePlaceholderScreen(page, onBack = { opened = null }, onMenu = onMenu)
+        return
+    }
+    HouseListScreen(
+        view, search, searching, tag, sort, onBack, onMenu,
+        onSearch = { search = it },
+        onSearching = {
+            searching = it
+            if (!it) {
+                search = ""
+                tag = null
+            }
+        },
+        onTag = { tag = it },
+        onSort = { sort = it },
+        onEmergency = { emergency = true },
+        onNew = { opened = NEW_HOUSE },
+        onHouse = { opened = ONE_HOUSE },
+    )
+}
+
+/** The page itself; [view] null while the first read runs. */
+@Composable
+private fun HouseListScreen(
+    view: HouseListView?,
+    search: String,
+    searching: Boolean,
+    tag: String?,
+    sort: HouseSort,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    onSearch: (String) -> Unit,
+    onSearching: (Boolean) -> Unit,
+    onTag: (String?) -> Unit,
+    onSort: (HouseSort) -> Unit,
+    onEmergency: () -> Unit,
+    onNew: () -> Unit,
+    onHouse: (HouseTile) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { BarTitle(label(R.string.spaces__title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { HouseMenu(view?.any == true, searching, sort, onMenu, onNew, onSearching, onSort) },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner)) {
+            if (searching) {
+                SearchField(search, onSearch, placeholder = label(R.string.spaces__filterMine), spoken = label(R.string.spaces__filterMine))
+                HorizontalDivider(color = Aregoland.colors.line)
+            }
+            if (view == null) return@Column
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (searching && view.tags.isNotEmpty()) item("tags") { TagRow(view.tags, tag, onTag) }
+                when {
+                    view.crisis -> item("crisis") { CrisisHelpCard(onEmergency) }
+                    view.tiles.isNotEmpty() -> items(view.tiles, key = { "house:${it.id}" }) { HouseTileCard(it, onHouse) }
+                    !view.any && search.isBlank() && tag == null -> item("empty") { NoHouse() }
+                    else -> item("nothing") { NothingFound() }
+                }
+            }
+        }
+    }
+}
+
+/** The web's menu order: the avatar menu's entries, then what this page adds. */
+@Composable
+private fun HouseMenu(any: Boolean, searching: Boolean, sort: HouseSort, onMenu: (MenuEntry) -> Unit, onNew: () -> Unit, onSearching: (Boolean) -> Unit, onSort: (HouseSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Glyph(R.drawable.ic_user, label(R.string.common__menu)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuEntry.entries.forEach { e -> MenuRow(e.label, e.glyph) { open = false; onMenu(e) } }
+            HorizontalDivider(color = Aregoland.colors.line)
+            MenuRow(R.string.spaces__newSpace, R.drawable.ic_plus) { open = false; onNew() }
+            if (any) {
+                MenuRow(R.string.spaces__filterMine, R.drawable.ic_funnel, on = searching) { open = false; onSearching(!searching) }
+                MenuRow(R.string.spaces__sortMenu, R.drawable.ic_arrow_up_down) { open = false; sorting = true }
+            }
+        }
+        DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
+            HouseSort.entries.forEach { s -> MenuRow(s.word, if (s == sort) R.drawable.ic_check else null, on = s == sort) { sorting = false; onSort(s) } }
+        }
+    }
+}
+
+private val HouseSort.word: Int
+    @StringRes get() = when (this) {
+        HouseSort.ACTIVITY -> R.string.spaces__sortModeActivity
+        HouseSort.NAME -> R.string.spaces__sortModeName
+        HouseSort.TAGS -> R.string.spaces__sortModeTags
+        HouseSort.JOINED -> R.string.spaces__sortModeJoined
+    }
+
+/** [on] = an entry that is a choice, and whether it holds. */
+@Composable
+private fun MenuRow(@StringRes word: Int, @DrawableRes glyph: Int?, on: Boolean? = null, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label(word)) },
+        leadingIcon = { if (glyph != null) Glyph(glyph, contentDescription = null) else Box(Modifier.size(24.dp)) },
+        onClick = onClick,
+        modifier = if (on != null) Modifier.semantics { selected = on } else Modifier,
+    )
+}
+
+@Composable
+private fun TagRow(tags: List<String>, chosen: String?, onTag: (String?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (chosen != null) FilterChip(selected = false, onClick = { onTag(null) }, label = { Text(label(R.string.spaces__filterAll)) })
+        tags.forEach { t -> FilterChip(selected = t == chosen, onClick = { onTag(if (t == chosen) null else t) }, label = { Text(t) }) }
+    }
+}
+
+/** The web's `MEDIA_SURFACE`: the same dark ground with white lettering on every house colour. */
+private val MEDIA_GROUND = Color.Black.copy(alpha = 0.6f)
+
+@Composable
+private fun HouseTileCard(h: HouseTile, onOpen: (HouseTile) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val ground = when (val p = h.paint) {
+        is DayPaint.Paint.Tone -> Aregoland.colors.solid(toneOf(p.tone))
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+    }
+    val ink = if (h.lightInk) Color.White else Color.Black
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(ground).border(1.dp, Aregoland.colors.line, shape)
+            .clickable(role = Role.Button) { onOpen(h) }.padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HouseSign(h.icon)
+        Column(Modifier.weight(1f)) {
+            val sign = h.state?.look
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (sign != null && !sign.chip) Glyph(sign.glyph, contentDescription = null, tint = ink, size = 14.dp)
+            }
+            if (h.description.isNotEmpty()) {
+                Text(h.description, style = MaterialTheme.typography.bodySmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (sign != null) StateLine(sign, ink)
+        }
+        if (h.unread > 0) {
+            val spoken = label(R.string.spaces__unreadCountAria, h.unread)
+            Badge(
+                containerColor = Aregoland.colors.accent, contentColor = Aregoland.colors.accentFg,
+                modifier = Modifier.semantics { contentDescription = spoken },
+            ) { Text(if (h.unread > 9) "9+" else h.unread.toString()) }
+        } else if (h.unseen) {
+            val spoken = label(R.string.spaces__unseenDotLabel)
+            Box(Modifier.size(10.dp).background(Aregoland.colors.accent, CircleShape).semantics { contentDescription = spoken })
+        }
+    }
+}
+
+@Composable
+private fun HouseSign(icon: HouseIcon) {
+    val shape = RoundedCornerShape(12.dp)
+    val picture = remember(icon) { (icon as? HouseIcon.Picture)?.let { decodeDataImage(it.address) } }
+    Box(Modifier.size(56.dp).clip(shape).background(MEDIA_GROUND), contentAlignment = Alignment.Center) {
+        if (picture != null) {
+            Image(picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (icon is HouseIcon.Letter) {
+            // Beside the name it says nothing of its own.
+            Text(icon.text, Modifier.semantics { contentDescription = "" }, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+/** One state on a tile (6.125): a line, its sign beside the house's name, or a [chip] on its own ground with the sign inside. */
+private class StateLook(@DrawableRes val glyph: Int, @StringRes val word: Int, val chip: Boolean)
+
+private val HouseState.look: StateLook
+    get() = when (this) {
+        HouseState.DEAD -> StateLook(R.drawable.ic_lock, R.string.spaces__deadListLabel, chip = false)
+        HouseState.FOUNDER_GONE -> StateLook(R.drawable.ic_hourglass, R.string.spaces__founderGoneListLabel, chip = false)
+        HouseState.AWAITING_FOUNDER -> StateLook(R.drawable.ic_cloud_download, R.string.spaces__awaitingFounderListLabel, chip = true)
+        HouseState.ANCHOR_FOREIGN -> StateLook(R.drawable.ic_cloud_off, R.string.spaces__anchorListForeign, chip = true)
+        HouseState.ANCHOR_PENDING -> StateLook(R.drawable.ic_cloud_off, R.string.spaces__anchorListPending, chip = false)
+    }
+
+@Composable
+private fun StateLine(look: StateLook, ink: Color) {
+    if (!look.chip) {
+        Text(label(look.word), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelSmall, color = ink)
+        return
+    }
+    Row(
+        Modifier.padding(top = 4.dp).background(MEDIA_GROUND, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(look.glyph, contentDescription = null, tint = Color.White, size = 12.dp)
+        Text(label(look.word), style = MaterialTheme.typography.labelSmall, color = Color.White)
+    }
+}
+
+@Composable
+private fun NoHouse() {
+    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.background(Aregoland.colors.surface, CircleShape).padding(16.dp)) {
+            Glyph(R.drawable.ic_house, contentDescription = null, tint = Aregoland.colors.textMuted)
+        }
+        Text(
+            label(R.string.spaces__emptyHeading), Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() },
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        )
+        Text(
+            label(R.string.spaces__emptyDesc), Modifier.widthIn(max = 320.dp),
+            style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.textMuted, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun NothingFound() {
+    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Glyph(R.drawable.ic_search, contentDescription = null, tint = Aregoland.colors.textMuted, size = 32.dp)
+        Text(label(R.string.spaces__noSearchResults), style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.textMuted, textAlign = TextAlign.Center)
+    }
+}
