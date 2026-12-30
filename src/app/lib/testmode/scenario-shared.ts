@@ -43,7 +43,7 @@ import { isSpaceDead } from '@/app/lib/space-death';
 import { tidyTestDeaths } from '@/app/lib/testmode/death-tidy';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, knownRoles, newNonce, partnerContact, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
 
 /**
  * 6600 (card 10 10.81): my own Nest is a guest place its owner removed — it
@@ -1029,7 +1029,8 @@ export async function testhausTakeInPeer(peerId: string, signal: AbortSignal): P
   const { identity } = getTestBridge();
   const house = standingTesthaus(identity.deviceId);
   if (!house) throw new Error('dieses Gerät gründet kein Testhaus');
-  const p = (await partners()).find((x) => x.deviceId === peerId);
+  // 6527n: a role asleep may ask too, woken for a check.
+  const p = (await knownRoles(Date.now(), peerId)).find((x) => x.deviceId === peerId);
   if (!p) throw new Error('der Partner steht nicht in der Partner-Liste');
   if (testhausHas(house.id, p.deviceId)) return;
   if (!isContact(p.deviceId)) throw new Error('kein Kontakt des Gründers');

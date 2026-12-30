@@ -44,6 +44,7 @@ import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, 
 import { JOIN_AWAY_ADMIN_SCENARIO, JOIN_AWAY_LOOK_SCENARIO, JOIN_AWAY_SCENARIO, joinAwayAdmin, joinAwayFounder, joinAwayMember } from '@/app/lib/testmode/join-away-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
+import { TESTHAUS_ENTER_SCENARIO, testhausEnterFounder } from '@/app/lib/testmode/testhaus-enter-partner';
 import { FOLDER_TICKS_SCENARIO, folderTicksFounder } from '@/app/lib/testmode/folder-ticks-partner';
 import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat-delete-partner';
 import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
@@ -1129,6 +1130,12 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === POST_BLOCK_SCENARIO) {
         const nonce = t.nonce;
         void postBlockFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6527n: a role woken for a check asks the founder into the Testhaus. Not awaited.
+      if (t.scenario === TESTHAUS_ENTER_SCENARIO) {
+        const nonce = t.nonce;
+        void testhausEnterFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 6525bw: a Testhaus member asks the founder for two probe chats and

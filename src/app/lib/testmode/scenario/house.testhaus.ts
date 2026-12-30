@@ -13,8 +13,10 @@ import { newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
 import { getTemplate, loadSpaces, memberHasDevice, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 import { initSpaceSubscription, setSpaceFskLevels } from '@/app/lib/spaces-api';
 import { isScriptRole } from '@/app/lib/testmode/script-roles';
-import { isContact, partners } from '@/app/lib/testmode/peer';
-import { serverFsk, houseNotSaved, closeTestHouseTidy, TESTHAUS_LEVELS, standingTesthaus, testhausDiag, testhausHas, testhausLine, testhausTakeIn } from '@/app/lib/testmode/scenario-shared';
+import { STANDING_ROLES } from '@/app/lib/testmode/everyday';
+import { CHAT_EVENTS, hasReceipt, isContact, knownRoles, newNonce, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
+import { TESTHAUS_ENTER_SCENARIO, TESTHAUS_ENTER_WAIT_MS } from '@/app/lib/testmode/testhaus-enter-partner';
+import { serverFsk, houseNotSaved, closeTestHouseTidy, partnerSaid, TESTHAUS_LEVELS, standingTesthaus, testhausDiag, testhausHas, testhausLine, testhausTakeIn } from '@/app/lib/testmode/scenario-shared';
 
 /**
  * 6299s: the anchor's answer carries the house's AL-H-ID (1101c) — the app's
@@ -52,6 +54,28 @@ const TESTHAUS_LEAF_WAIT_MS = 200_000;
  * yet the step is skipped with that reason (`testhaus:mls-waiting`), red once it
  * has been a member for two hours (7095).
  */
+/** 6527n: a standing role runs all the time; any other is woken for a check and sleeps again. */
+const isStanding = (role: string): boolean => (STANDING_ROLES as readonly string[]).includes(role);
+
+/**
+ * 6527n: a role that is not a standing one asks the founder in
+ * (testhaus-enter-partner.ts), whose own list names only roles awake.
+ * Answers the house as it stands here then.
+ */
+async function enterTesthaus(ctx: ScenarioContext, founderId: string): Promise<Space> {
+  const { identity } = getTestBridge();
+  if (!isContact(founderId)) throw new Error(`${TESTHAUS_FOUNDER_ROLE} ist kein Kontakt — connection.contacts legt den Kontakt an`);
+  const nonce = newNonce();
+  await sendText(founderId, testText(TESTHAUS_ENTER_SCENARIO, nonce));
+  await waitFor(() => hasReceipt(founderId, nonce) || partnerSaid(founderId, nonce) !== null,
+    CHAT_EVENTS, TESTHAUS_ENTER_WAIT_MS, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} antwortete nicht auf die Bitte, ins Testhaus aufgenommen zu werden`);
+  if (!hasReceipt(founderId, nonce)) throw new Error(`nicht im Testhaus: ${partnerSaid(founderId, nonce)}`);
+  const sp = standingTesthaus(founderId);
+  if (!sp || !testhausHas(sp.id, identity.deviceId)) throw new Error('der Gründer nahm dieses Gerät auf, aber das Testhaus steht hier nicht');
+  testhausDiag('entered', sp.id);
+  return sp;
+}
+
 async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
   const { identity } = getTestBridge();
   const groupHere = async () => {
@@ -68,7 +92,7 @@ async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
       // 7095: a Welcome comes within minutes of joining; one still missing after hours will not come by itself.
       const mine = now.members.find((m) => memberHasDevice(m, identity.deviceId));
       const since = Date.parse(mine?.joinedAt ?? '');
-      if (now.encryptionProtocol === 'mls' && Date.now() - since > TESTHAUS_WELCOME_MS) {
+      if (isStanding(ctx.role) && now.encryptionProtocol === 'mls' && Date.now() - since > TESTHAUS_WELCOME_MS) {
         await ctx.step('mls', async () => {
           throw new Error(`dieses Gerät ist seit ${new Date(since).toISOString()} im Testhaus, hält aber die Hausgruppe nicht: das Willkommen des Gründers kam nie an — es kann keinen Beitrag des Hauses öffnen`);
         });
@@ -98,9 +122,11 @@ async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
     const { listGroupMemberIdentities } = await import('@/app/lib/mls/group-manager');
     const { getMlsRegistrationId } = await import('@/app/lib/mls');
     const registrationId = await getMlsRegistrationId(sp.id);
+    // 6527n: a role asleep gives no key package; its leaf comes when it is awake.
+    const asleep = new Set((await knownRoles()).filter((p) => p.asleep).map((p) => p.deviceId));
     const outside = async () => {
       const leaves = await listGroupMemberIdentities(sp.id, registrationId);
-      return (loadSpaces().find((s) => s.id === sp.id) ?? sp).members.map((m) => m.deviceId).filter((id) => !leaves.includes(id));
+      return (loadSpaces().find((s) => s.id === sp.id) ?? sp).members.filter((m) => ![...asleep].some((id) => memberHasDevice(m, id))).map((m) => m.deviceId).filter((id) => !leaves.includes(id));
     };
     const until = Date.now() + TESTHAUS_LEAF_WAIT_MS;
     let missing = await outside();
@@ -146,7 +172,13 @@ export default scenarioOf({
         testhausDiag(`former-closed:${r}`, former.id);
       }
       const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
-      const sp = founder ? standingTesthaus(founder.deviceId) : null;
+      let sp = founder ? standingTesthaus(founder.deviceId) : null;
+      if (founder && !isStanding(ctx.role) && !isScriptRole(ctx.role) && !(sp && testhausHas(sp.id, identity.deviceId))) {
+        sp = await ctx.step('members', () => enterTesthaus(ctx, founder.deviceId));
+        await ctx.step('line', () => testhausLine(sp!.id, ctx.signal));
+        await testhausMls(ctx, sp);
+        return;
+      }
       if (!sp || !testhausHas(sp.id, identity.deviceId)) {
         testhausDiag('not-member', sp?.id);
         ctx.skip('members', `not yet a member — ${TESTHAUS_FOUNDER_ROLE} takes this device in on its own run`);
@@ -154,11 +186,12 @@ export default scenarioOf({
         ctx.skip('mls', 'no group without membership');
         return;
       }
+      const house = sp;
       await ctx.step('members', async () => {
-        testhausDiag('member', sp.id);
+        testhausDiag('member', house.id);
       });
-      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
-      await testhausMls(ctx, sp);
+      await ctx.step('line', () => testhausLine(house.id, ctx.signal));
+      await testhausMls(ctx, house);
       return;
     }
     let founded = 0;

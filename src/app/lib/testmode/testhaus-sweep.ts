@@ -28,7 +28,7 @@
  * list that came back short.
  */
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
-import { partners } from '@/app/lib/testmode/peer';
+import { knownRoles } from '@/app/lib/testmode/peer';
 import { pause, writeHouse } from '@/app/lib/testmode/post-block-partner';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { addRemovedMember, loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
@@ -97,14 +97,18 @@ export async function sweepTesthausStrangers(spaceId: string): Promise<SweepResu
   const { identity } = getTestBridge();
   const me = hausIdentity(spaceId) ?? identity;
   let known: string[];
+  let awake: number;
   try {
-    known = (await partners()).map((p) => p.deviceId);
+    // 6527n: a role asleep keeps its place; the length is measured on the roles awake.
+    const roles = await knownRoles();
+    known = roles.map((p) => p.deviceId);
+    awake = roles.filter((p) => !p.asleep).length;
   } catch (err) {
     out.problems.push(`Partner-Liste nicht zu holen (${err instanceof Error ? err.message : String(err)})`);
     return out;
   }
-  if (known.length < SWEEP_MIN_PARTNERS) {
-    out.problems.push(`Partner-Liste zu kurz für das Aufräumen (${known.length})`);
+  if (awake < SWEEP_MIN_PARTNERS) {
+    out.problems.push(`Partner-Liste zu kurz für das Aufräumen (${awake})`);
     return out;
   }
   const isKnown = (deviceId: string) => deviceId === me.deviceId || deviceId === identity.deviceId || known.includes(deviceId);
