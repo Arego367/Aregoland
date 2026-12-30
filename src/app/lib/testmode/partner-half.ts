@@ -1036,6 +1036,10 @@ async function answerTexts(): Promise<void> {
       }
       if (!t || answered.has(t.nonce) || mine.has(receiptText(t.nonce))) continue;
       answered.add(t.nonce);
+      // 6526m: a „no" under the order's own nonce is its last word, as the receipt
+      // is. A page that started anew ran the whole order again after it — the
+      // founder's halves went off the server a second time for nobody.
+      if ([...mine].some((x) => readTrailText(x, t.nonce) !== null)) continue;
       // 3489: a caller whose test call went red asks what this side saw.
       if (t.scenario === 'calls.trail') {
         await sendText(peer, trailText(t.nonce, calleeReport(Date.now() - TRAIL_LOOKBACK_MS, Date.now(), peer))).catch(() => retryLater(t.nonce));

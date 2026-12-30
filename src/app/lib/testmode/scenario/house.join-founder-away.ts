@@ -123,6 +123,8 @@ export default scenarioOf({
     };
     type Probe = { k: number; id: string; deviceId: string; name: string };
     let profile: Probe | null = null;
+    /** Every profile the run made — the founder takes them off the house by these ids. */
+    const made: string[] = [];
     /** J's main identity left the Testhaus — from here on it must come back, whatever fails. */
     let leftMain = false;
     let reachedEnd = false;
@@ -136,6 +138,7 @@ export default scenarioOf({
       if (bound.status !== 'bound') throw new Error(`kein Prüf-Profil anlegbar (${bound.status})`);
       const pid = hausIdentity(sp.id);
       profile = { k, id: bound.profileId, deviceId: pid?.deviceId ?? '', name };
+      if (pid && pid.deviceId !== identity.deviceId) made.push(pid.deviceId);
       if (!pid || pid.deviceId === identity.deviceId) throw new Error('das Prüf-Profil ist nicht an das Testhaus gebunden');
       return profile;
     };
@@ -292,12 +295,12 @@ export default scenarioOf({
       // not awaited past the run, the red stays the step that failed.
       if (!reachedEnd) {
         if (leftMain) await profileGoes().catch(() => testhausDiag('join-founder-away:return-failed', sp.id));
-        await say(founder, joinAwayNonce.gone(nonce), 'Prüf-Profil fort').catch(() => {});
+        await say(founder, joinAwayNonce.gone(nonce), made.join(',') || '-').catch(() => {});
       }
     }
     await ctx.step('back', async () => {
       await profileGoes();
-      await say(founder, joinAwayNonce.gone(nonce), 'Prüf-Profil fort');
+      await say(founder, joinAwayNonce.gone(nonce), made.join(',') || '-');
       await waitFor(() => hasReceipt(founder.deviceId, nonce) || partnerSaid(founder.deviceId, nonce) !== null, CHAT_EVENTS, 10 * 60_000, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} gab keine Quittung`);
       const said = partnerSaid(founder.deviceId, nonce);
       if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
