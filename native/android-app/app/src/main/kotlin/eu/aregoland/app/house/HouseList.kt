@@ -54,8 +54,8 @@ data class HouseTile(
 /** What the page shows. [any] = this device holds a house at all; [tags] of all of them; [crisis] = the search is a call for help. */
 data class HouseListView(val tiles: List<HouseTile>, val any: Boolean, val tags: List<String>, val crisis: Boolean)
 
-/** Reads block on the core's store: off the main thread. */
-class HouseList(private val core: AppCore, private val paint: DayPaint) {
+/** Reads block on the core's store: off the main thread. [page] = the page of one of them. */
+class HouseList(private val core: AppCore, private val paint: DayPaint, internal val page: HousePage) {
     private val own = OwnFacts(core)
 
     fun read(search: String, tag: String?, sort: HouseSort): HouseListView {
@@ -77,6 +77,11 @@ class HouseList(private val core: AppCore, private val paint: DayPaint) {
         ) as? JSONArray ?: JSONArray()
         val tiles = (0 until rows.length()).mapNotNull { rows.optJSONArray(it) }.filter { it.optString(0) == "house" }.map { tile(houses[it.getInt(1)], me) }
         return HouseListView(tiles, any = houses.isNotEmpty(), tags = houses.flatMap(::tagsOf).distinct(), crisis = search.isNotBlank() && crisis(search))
+    }
+
+    /** My own order (`saveSpaceOrder`): [ids] of the whole list as it stands now. */
+    fun place(ids: List<String>) {
+        core.act(CARD_HOUSE, JSONObject().put("store", JSONObject().put("op", "saveOrder").put("ids", JSONArray(ids).toString())).toString())
     }
 
     /** Calls [onChange] whenever a card this list reads changed; the answer stops it. */

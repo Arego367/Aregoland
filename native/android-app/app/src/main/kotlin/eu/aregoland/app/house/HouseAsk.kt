@@ -18,21 +18,21 @@ import org.json.JSONTokener
  * `houseRoles` ([part] `roles`) and `houseSync` (`sync`). The core asks the
  * other cards itself ([AppCore.houseRun], 4478cw); what only the platform
  * knows is answered here. [args] hold JSON texts ([houseText]).
- * A need nobody answers throws.
+ * [rules] answers it where a page knows more. A need nobody answers throws.
  */
-internal fun AppCore.askHouse(part: String, op: String, args: JSONObject = JSONObject()): Any? =
-    (runHouse(part, op, args) as? String)?.let { JSONTokener(it).nextValue().orNull() }
+internal fun AppCore.askHouse(part: String, op: String, args: JSONObject = JSONObject(), rules: (String, JSONArray) -> Any? = ::houseRule): Any? =
+    (runHouse(part, op, args, rules = rules) as? String)?.let { JSONTokener(it).nextValue().orNull() }
 
 /** [askHouse] with the rule's answer as it stands; [act] runs it as an action. */
-internal fun AppCore.runHouse(part: String, op: String, args: JSONObject = JSONObject(), act: Boolean = false, olm: PeerOlm? = null): Any? {
+internal fun AppCore.runHouse(part: String, op: String, args: JSONObject = JSONObject(), act: Boolean = false, olm: PeerOlm? = null, rules: (String, JSONArray) -> Any? = ::houseRule): Any? {
     val asked = JSONObject(args.toString())
     if (part == "roles") asked.put("clock", System.currentTimeMillis().toString())
     val text = asked.toString()
-    return housePlatform { answers -> houseRun(part, op, text, act, answers, olm) }
+    return housePlatform(rules) { answers -> houseRun(part, op, text, act, answers, olm) }
 }
 
 /** Calls [run] again with what it needs of the platform until it answers. */
-internal fun AppCore.housePlatform(run: (String) -> String): Any? {
+internal fun AppCore.housePlatform(rules: (String, JSONArray) -> Any? = ::houseRule, run: (String) -> String): Any? {
     var answers = JSONObject()
     repeat(MAX_ROUNDS) {
         val done = JSONObject(run(answers.toString()))
@@ -40,7 +40,7 @@ internal fun AppCore.housePlatform(run: (String) -> String): Any? {
         answers = done.optJSONObject("answers") ?: JSONObject()
         for (i in 0 until need.length()) {
             val n = need.getJSONObject(i)
-            answers.put(n.getString("key"), houseRule(n.getString("fn"), n.optJSONArray("args") ?: JSONArray()) ?: JSONObject.NULL)
+            answers.put(n.getString("key"), rules(n.getString("fn"), n.optJSONArray("args") ?: JSONArray()) ?: JSONObject.NULL)
         }
     }
     throw IllegalStateException("house: a rule keeps asking")

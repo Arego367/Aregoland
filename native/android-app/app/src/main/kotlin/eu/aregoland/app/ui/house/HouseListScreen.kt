@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,17 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,16 +38,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -71,7 +76,7 @@ import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
-import eu.aregoland.app.ui.dashboard.placeholderFor
+import eu.aregoland.app.ui.day.SortColumn
 import eu.aregoland.app.ui.day.toneOf
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -83,6 +88,7 @@ import eu.aregoland.app.ui.start.EmergencyPanel
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -90,12 +96,13 @@ import kotlinx.coroutines.withContext
  * 4478a), the web's list view drawn through the Native-Bausteine mapping: the
  * 0.1.1 header with „Neues Haus", the search and the sorting in its menu, the
  * search field with the tags under it, one tile per house in its own colour,
- * the empty states (0.1.58). A house and „Neues Haus" lead to the placeholder
- * page until their parts are native.
+ * the empty states (0.1.58). In my own order a tile has a grip (0.1.44). A
+ * house opens its page (HousePageScreen.kt); „Neues Haus" leads to the
+ * placeholder page until it is native.
  */
 
-private const val NEW_HOUSE = "new"
-private const val ONE_HOUSE = "house"
+/** Beside a house's id in `opened`; no id is empty. */
+private const val NEW_HOUSE = ""
 
 @Composable
 fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
@@ -120,11 +127,15 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
     }
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     opened?.let { what ->
+        if (what != NEW_HOUSE) {
+            HousePageHost(list.page, what, { tick }, onBack = { opened = null }, onMenu = onMenu, onSearch = { opened = null; searching = true })
+            return
+        }
         BackHandler { opened = null }
-        val page = if (what == NEW_HOUSE) PlaceholderPage(label(R.string.spaces__newSpace), R.drawable.ic_plus, tone = null) else placeholderFor("community")
-        ModulePlaceholderScreen(page, onBack = { opened = null }, onMenu = onMenu)
+        ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__newSpace), R.drawable.ic_plus, tone = null), onBack = { opened = null }, onMenu = onMenu)
         return
     }
+    val scope = rememberCoroutineScope()
     HouseListScreen(
         view, search, searching, tag, sort, onBack, onMenu,
         onSearch = { search = it },
@@ -139,7 +150,8 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         onSort = { sort = it },
         onEmergency = { emergency = true },
         onNew = { opened = NEW_HOUSE },
-        onHouse = { opened = ONE_HOUSE },
+        onHouse = { opened = it.id },
+        onPlace = { ids, refused -> scope.launch { if (withContext(Dispatchers.Default) { runCatching { list.place(ids) } }.isFailure) refused() } },
     )
 }
 
@@ -160,7 +172,10 @@ private fun HouseListScreen(
     onEmergency: () -> Unit,
     onNew: () -> Unit,
     onHouse: (HouseTile) -> Unit,
+    onPlace: (List<String>, () -> Unit) -> Unit,
 ) {
+    val scroll = rememberScrollState()
+    var seen by remember { mutableStateOf<Rect?>(null) }
     Scaffold(
         topBar = {
             PageTop(
@@ -180,21 +195,39 @@ private fun HouseListScreen(
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             if (view == null) return@Column
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            Column(
+                Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { seen = it.boundsInWindow() }.verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (searching && view.tags.isNotEmpty()) item("tags") { TagRow(view.tags, tag, onTag) }
+                if (searching && view.tags.isNotEmpty()) TagRow(view.tags, tag, onTag)
                 when {
-                    view.crisis -> item("crisis") { CrisisHelpCard(onEmergency) }
-                    view.tiles.isNotEmpty() -> items(view.tiles, key = { "house:${it.id}" }) { HouseTileCard(it, onHouse) }
-                    !view.any && search.isBlank() && tag == null -> item("empty") { NoHouse() }
-                    else -> item("nothing") { NothingFound() }
+                    view.crisis -> CrisisHelpCard(onEmergency)
+                    view.tiles.isNotEmpty() -> {
+                        // Only my own order can be changed, and only as a whole (6.18).
+                        val own = sort == HouseSort.ACTIVITY && search.isBlank() && tag == null && view.tiles.size > 1
+                        if (own) HouseOrder(view.tiles, scroll, { seen }, onHouse, onPlace) else view.tiles.forEach { h -> key(h.id) { HouseTileCard(h, onHouse) } }
+                    }
+                    !view.any && search.isBlank() && tag == null -> NoHouse()
+                    else -> NothingFound()
                 }
             }
         }
     }
+}
+
+/** The tiles in my own order, each with a grip (0.1.44). */
+@Composable
+private fun HouseOrder(tiles: List<HouseTile>, scroll: ScrollState, seen: () -> Rect?, onHouse: (HouseTile) -> Unit, onPlace: (List<String>, () -> Unit) -> Unit) {
+    val byId = tiles.associateBy { it.id }
+    SortColumn(
+        ids = tiles.map { it.id },
+        nameOf = { byId[it]?.name.orEmpty() },
+        scroll = scroll,
+        view = seen,
+        gap = 12.dp,
+        onMove = { id, to, refused -> onPlace((tiles.map { it.id } - id).toMutableList().apply { add(to, id) }, refused) },
+        ink = { id -> byId[id]?.let { if (it.lightInk) Color.White else Color.Black } },
+    ) { id, _, grip -> byId[id]?.let { HouseTileCard(it, onHouse, grip) } }
 }
 
 /** The web's menu order: the avatar menu's entries, then what this page adds. */
@@ -229,7 +262,7 @@ private val HouseSort.word: Int
 
 /** [on] = an entry that is a choice, and whether it holds. */
 @Composable
-private fun MenuRow(@StringRes word: Int, @DrawableRes glyph: Int?, on: Boolean? = null, onClick: () -> Unit) {
+internal fun MenuRow(@StringRes word: Int, @DrawableRes glyph: Int?, on: Boolean? = null, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(label(word)) },
         leadingIcon = { if (glyph != null) Glyph(glyph, contentDescription = null) else Box(Modifier.size(24.dp)) },
@@ -249,16 +282,19 @@ private fun TagRow(tags: List<String>, chosen: String?, onTag: (String?) -> Unit
 /** The web's `MEDIA_SURFACE`: the same dark ground with white lettering on every house colour. */
 private val MEDIA_GROUND = Color.Black.copy(alpha = 0.6f)
 
+/** A house's colour as a ground. */
 @Composable
-private fun HouseTileCard(h: HouseTile, onOpen: (HouseTile) -> Unit) {
+internal fun houseGround(p: DayPaint.Paint): Color = when (p) {
+    is DayPaint.Paint.Tone -> Aregoland.colors.solid(toneOf(p.tone))
+    is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+}
+
+@Composable
+private fun HouseTileCard(h: HouseTile, onOpen: (HouseTile) -> Unit, grip: (@Composable () -> Unit)? = null) {
     val shape = RoundedCornerShape(16.dp)
-    val ground = when (val p = h.paint) {
-        is DayPaint.Paint.Tone -> Aregoland.colors.solid(toneOf(p.tone))
-        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
-    }
     val ink = if (h.lightInk) Color.White else Color.Black
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(ground).border(1.dp, Aregoland.colors.line, shape)
+        Modifier.fillMaxWidth().clip(shape).background(houseGround(h.paint)).border(1.dp, Aregoland.colors.line, shape)
             .clickable(role = Role.Button) { onOpen(h) }.padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,6 +324,7 @@ private fun HouseTileCard(h: HouseTile, onOpen: (HouseTile) -> Unit) {
             val spoken = label(R.string.spaces__unseenDotLabel)
             Box(Modifier.size(10.dp).background(Aregoland.colors.accent, CircleShape).semantics { contentDescription = spoken })
         }
+        grip?.invoke()
     }
 }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -65,6 +66,7 @@ import eu.aregoland.app.ui.theme.Aregoland
  *
  * [onMove] hears the row and its new place once it is let go, and calls its
  * last argument when the order was not stored: the rows then stand as before.
+ * [ink] = the grip's colour on a row with a ground of its own.
  */
 @Composable
 internal fun SortColumn(
@@ -74,6 +76,7 @@ internal fun SortColumn(
     view: () -> Rect?,
     gap: Dp,
     onMove: (String, Int, () -> Unit) -> Unit,
+    ink: (String) -> Color? = { null },
     row: @Composable (id: String, place: Int, grip: @Composable () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
@@ -264,7 +267,7 @@ internal fun SortColumn(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Glyph(R.drawable.ic_grip_vertical, null, tint = if (taken == id) ring else Aregoland.colors.textMuted, size = 16.dp)
+                                Glyph(R.drawable.ic_grip_vertical, null, tint = ink(id) ?: if (taken == id) ring else Aregoland.colors.textMuted, size = 16.dp)
                             }
                         }
                     }

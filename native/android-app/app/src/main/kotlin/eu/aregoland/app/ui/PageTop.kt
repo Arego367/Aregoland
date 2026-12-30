@@ -1,5 +1,6 @@
 package eu.aregoland.app.ui
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -7,12 +8,17 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import eu.aregoland.app.ui.theme.Aregoland
 
 /**
  * The top bar of EVERY page (0 App Module.md 0.1.1, Vision rule 173; the web's
  * AppHeader): on the page's own ground, closed by a line. [under] belongs to
- * the bar and stands above the line, e.g. an opened search field.
+ * the bar and stands above the line, e.g. an opened search field. [ground]
+ * with [ink] = the bar of a page with a colour of its own (a house, card 6).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -20,17 +26,40 @@ internal fun PageTop(
     title: @Composable () -> Unit,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    ground: Color? = null,
+    ink: Color = Color.Unspecified,
     under: @Composable () -> Unit = {},
 ) {
     val c = Aregoland.colors
+    val bar = ground ?: c.background
+    if (ground != null) StatusBarInk(dark = ink == Color.Black)
     Column {
         TopAppBar(
             title = title,
             navigationIcon = navigationIcon,
             actions = actions,
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background, scrolledContainerColor = c.background),
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = bar,
+                scrolledContainerColor = bar,
+                navigationIconContentColor = ink,
+                titleContentColor = ink,
+                actionIconContentColor = ink,
+            ),
         )
         under()
         HorizontalDivider(color = c.line)
+    }
+}
+
+/** The clock and signs over a coloured bar follow its lettering, and go back with the page. */
+@Composable
+private fun StatusBarInk(dark: Boolean) {
+    val view = LocalView.current
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, dark) {
+        val bars = WindowCompat.getInsetsController(window, view)
+        val before = bars.isAppearanceLightStatusBars
+        bars.isAppearanceLightStatusBars = dark
+        onDispose { bars.isAppearanceLightStatusBars = before }
     }
 }

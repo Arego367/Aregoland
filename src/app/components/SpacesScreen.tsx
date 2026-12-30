@@ -11016,8 +11016,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 wer es auflöst und dass der Mensch selbst nichts tun muss
                 (**P14**). Steht ÜBER dem Gast-Banner: „du bist Gast" erklärt
                 die leeren Kanäle sonst mit der Rolle, obwohl sie noch gar nicht
-                angekommen sind. Verschwindet mit dem ersten Hausstand. */}
-            {spaceAwaitsFounder(selectedSpace, identity?.deviceId) && (
+                angekommen sind. Verschwindet mit dem ersten Hausstand.
+                4478do: under a closed house neither line stands — nothing
+                they promise comes any more. */}
+            {!spaceDead && spaceAwaitsFounder(selectedSpace, identity?.deviceId) && (
               <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
                 <CloudDownload size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-fg-muted leading-snug">{t('spaces.awaitingFounderBanner')}</p>
@@ -11027,7 +11029,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* 1171a: Vorraum-Banner für Gäste */}
             {(() => {
               const myRoleForBanner = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
-              if (myRoleForBanner !== "guest") return null;
+              if (spaceDead || myRoleForBanner !== "guest") return null;
               return (
                 <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
                   <UserPlus size={14} className="text-fg-muted shrink-0 mt-0.5"  aria-hidden="true" />

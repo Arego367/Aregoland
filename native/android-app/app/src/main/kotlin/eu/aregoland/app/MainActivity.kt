@@ -462,7 +462,10 @@ class MainActivity : ComponentActivity() {
                 remember(core) { DayPaint(core) },
                 wishes,
                 // 4478a: the list of my houses.
-                remember(core) { HouseList(core, DayPaint(core)) },
+                remember(core) {
+                    val paint = DayPaint(core)
+                    HouseList(core, paint, eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel)))
+                },
                 childLink,
             )
             return
