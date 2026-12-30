@@ -72,6 +72,7 @@ import { nestMailItemHolds, nestMailInnerPacket, type NestMailItem } from "@/app
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { MAILED_ANSWER_TAG, MAILED_REQUEST_TAG, mailedRequestProfiles } from "@/app/lib/contact-request-sinks";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { isTakenBack } from "@/app/lib/taken-back";
 import { dropDeposit, heldDeposits, keepDeposit, type HeldDeposit } from "@/app/lib/relay-deposit-store";
 
 /** The core's answers (card 10 part `relayMailbox`). */
@@ -116,11 +117,12 @@ export type RelayDepositResult = "stored" | "again" | "full" | "too-large" | "la
 export type RelayDeposit = { result: RelayDepositResult; why: string };
 /**
  * `receipts`: what the message's receipt clears in the queue; without them it is not kept across a restart.
+ * `msgIds` + `secret`: a chat message, and what takes its parcel back when it is deleted (7218, `send-withdraw.ts`).
  * `stillWaits`: for a send of another queue (a contact request, 6682bj) — asked before it is laid again this run.
  */
-type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; stillWaits?: () => boolean; item: Omit<NestMailItem, "seq"> };
+type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; msgIds?: string[]; secret?: string; stillWaits?: () => boolean; item: Omit<NestMailItem, "seq"> };
 /** One sealed parcel on its way to the relay. */
-type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed"> & { stillWaits?: () => boolean };
+type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed" | "msgIds" | "secret"> & { stillWaits?: () => boolean };
 
 /**
  * Lays one sealed send for `peerId` on the relay. `item` is the Nest mail's
@@ -140,7 +142,7 @@ export async function depositRelayMail(args: DepositArgs): Promise<RelayDeposit>
     const plain = enc.encode(JSON.stringify(args.item));
     const sealed = waiting?.sealed
       ?? new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
-    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed, ...(args.stillWaits ? { stillWaits: args.stillWaits } : {}) };
+    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed, ...(args.msgIds?.length && args.secret ? { msgIds: args.msgIds, secret: args.secret } : {}), ...(args.stillWaits ? { stillWaits: args.stillWaits } : {}) };
     const lim = await limits();
     if (sealed.length > lim.parcelMax) return note(args.peerId, "too-large", `bytes=${sealed.length}`);
   } catch (err) {
@@ -300,10 +302,13 @@ async function put(url: string, sealed: Uint8Array, keepalive: boolean): Promise
 async function layOne(p: Parcel): Promise<RelayDeposit> {
   try {
     const lim = await limits();
+    // 7218: deleted meanwhile — not laid; and noted before it is, so that a deletion during the request finds it.
+    if (p.msgIds?.some(isTakenBack)) return note(p.peerId, "refused", "taken back");
+    if (p.msgIds && p.secret) (await import("@/app/lib/send-withdraw")).noteCopy({ way: "relay", key: p.key, secret: p.secret, target: p.peerId, msgIds: p.msgIds });
     const url = `${lim.url}/box/${p.key.replace("|", "/")}`;
     const head = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
     if (head?.status === 200) { laid.add(p.key); return note(p.peerId, "again"); }
-    const status = await put(url, p.sealed, p.sealed.length <= lim.keepaliveMax);
+    const status = await put(p.secret ? `${url}?w=${await sha256Hex(p.secret)}` : url, p.sealed, p.sealed.length <= lim.keepaliveMax);
     const verdict = ask<RelayDepositResult>("verdict", { status });
     if (verdict === "stored" || verdict === "again") {
       laid.add(p.key);
@@ -313,6 +318,25 @@ async function layOne(p: Parcel): Promise<RelayDeposit> {
   } catch (err) {
     return note(p.peerId, "error", whyOf(err));
   }
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(text))), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * 7218: takes a laid parcel back. The relay got the hash of `secret` with the
+ * parcel and deletes it for whoever names `secret`. `true` = it is not there
+ * any more, or can never be taken back (laid without a hash, by an app from
+ * before); `false` = not reached, or a relay from before: asked again.
+ */
+export async function withdrawRelayParcel(key: string, secret: string): Promise<boolean> {
+  await laying.get(key)?.catch(() => null); // a deposit under way first: deleted before it is stored, it would lie there after all
+  await forgetDeposit(key);
+  const r = await fetch(`${(await limits()).url}/box/${key.replace("|", "/")}?w=${secret}`, { method: "DELETE", cache: "no-store" });
+  if (r.status !== 204 && r.status !== 403) return false;
+  laid.delete(key);
+  return true;
 }
 
 // ── Recipient ─────────────────────────────────────────────────────────────────

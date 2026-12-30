@@ -53,6 +53,7 @@
  * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
  */
 
+import { takeBack } from "@/app/lib/send-withdraw";
 import { savePendingMessage, savePendingFile, removePendingMessages, removePendingFiles, updatePendingMessageText, type PendingFile } from "@/app/lib/chats";
 import { recordContactSend, forgetContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/delivery-pipeline";
@@ -366,6 +367,7 @@ export async function deleteGroupMessage(
 
 /** A deleted message leaves every queue that could still send it to this person. */
 function dropWaiting(myDeviceId: string, peerId: string, msgId: string): void {
+  takeBack([msgId]); // 7218: with the copies on the relay and at a Nest
   for (const t of resolveAllKnownRooms(myDeviceId, peerId)) {
     removePendingMessages(t.roomId, [msgId]);
     // Eine noch wartende Text-Korrektur derselben Nachricht mit-räumen: das

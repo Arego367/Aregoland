@@ -14,6 +14,8 @@
 //!   `NEST_MAIL_HOLD_MS`, deleted) — `answerSigned`; which of the three
 //!   answers a frame is (`answerKind`); and the light question a sender
 //!   sends instead of the whole mail once it is held (`askFrame`);
+//! * how a deleted message is taken back from the Nest that holds it (7218:
+//!   `withdrawKey`, a hash of the packet, and `withdrawFrame`);
 //! * which Nest a peer's packet goes to (`nestForPeer`: the contact whose
 //!   anchor or attested device the peer is);
 //! * what its receipt clears (`receiptIds`: a packet's `_ob`, else the
@@ -169,6 +171,17 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             // proof (the packet's sha256 hex, which only sender and Nest know), no body.
             let (id, from, proof) = (s(m, "id")?, s(m, "from")?, s(m, "proof")?);
             Value::String(json!({ "type": "nest_mail_ask", "v": 1, "id": id, "from": from, "proof": proof }).to_string())
+        }
+        "withdrawKey" => {
+            // 7218: what takes a packet back from whoever keeps it sealed (a
+            // contact's Nest, the relay mailbox) — a hash of the packet, so
+            // the sender's devices and nobody on the way know it.
+            let text = format!("aregoland/mail-withdraw/v1|{}", s(m, "inner")?);
+            Value::String(crate::crypto::hex(&crate::crypto::sha256(&[text.as_bytes()])))
+        }
+        "withdrawFrame" => {
+            let (id, from, key) = (s(m, "id")?, s(m, "from")?, s(m, "key")?);
+            Value::String(json!({ "type": "nest_mail_withdraw", "v": 1, "id": id, "from": from, "key": key }).to_string())
         }
         "ackSigned" => {
             let (id, from, nest, at) = (s(m, "id")?, s(m, "from")?, s(m, "nest")?, s(m, "at")?);

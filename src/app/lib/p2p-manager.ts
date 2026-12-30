@@ -97,6 +97,7 @@ import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room'
 // hierher zurueck).
 import type { DeliveryKind } from '@/app/lib/delivery-pipeline';
 import { partOf, receiptsOfOrders, registerLineReady } from '@/app/lib/line-ready';
+import { isTakenBack, registerAwaitingReceipt, stopIfTakenBack } from '@/app/lib/taken-back';
 
 /**
  * WELCHE ZEILEN EIN SENDE-WEG TRAEGT — die Zuordnung, ohne die ein Ausweis nur
@@ -2490,6 +2491,7 @@ export class P2PManager {
       stream?: (line: Conn & { channel: RTCDataChannel }, tag: OutboundKey) => Promise<boolean | { rest: boolean }>;
     } = {},
   ): Promise<boolean> {
+    if (isTakenBack(opts.msgId)) return false; // 7218: deleted before anybody had it
     const row = queryCard<PlainRow>(CoreCard.App, { sendtable: { q: 'row', way } });
     // The line is looked up only by the first step that needs it: a refused
     // file, a block or nothing to say answers before the line is touched (2943).
@@ -2550,6 +2552,14 @@ export class P2PManager {
     registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
     // 7063: the same question `sendPlain` asks before it hands a packet to the Nest.
     registerLineReady((roomId) => this.isEncryptionReady(this.conns.get(roomId)));
+    // 7218: deleting asks whether a receipt may still come before it takes a message back.
+    registerAwaitingReceipt((msgId) => {
+      for (const [key, id] of this.awaitedMsgIds) {
+        if (!this.pendingDeliveryAcks.has(key)) this.awaitedMsgIds.delete(key);
+        else if (id === msgId) return true;
+      }
+      return false;
+    });
     // 4220ba: what my Nest took for me while I was away comes in here.
     setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
     // 4353e: and what came with a body (a file of any size) — frames cut from it.
@@ -2652,6 +2662,8 @@ export class P2PManager {
   // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
   private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
   private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
+  /** 7218: the message behind each of these keys; an entry whose timer is gone is dropped at the next question. */
+  private awaitedMsgIds = new Map<string, string>();
   /**
    * 6367: per receipt (same key as {@link pendingDeliveryAcks}) the Nest
    * hand-over of the packet the line took — run when the receipt time ends
@@ -3807,6 +3819,7 @@ export class P2PManager {
     if (existing) clearTimeout(existing);
     const timer = setTimeout(() => {
       this.pendingDeliveryAcks.delete(key);
+      if (isTakenBack(msgId)) { this.nestOnSilence.delete(key); return; } // 7218
       this.deliveryAckTimeoutCb?.(roomId, msgId, peer);
       // 6367: the line took it, the device said nothing — hand it to the Nest.
       const toNest = this.nestOnSilence.get(key);
@@ -3814,6 +3827,7 @@ export class P2PManager {
       if (toNest) void toNest();
     }, timeoutMs);
     this.pendingDeliveryAcks.set(key, timer);
+    this.awaitedMsgIds.set(key, msgId);
   }
 
   /**
@@ -4587,7 +4601,7 @@ export class P2PManager {
       _t: 'file_start', chunkId: msgId, fileName, fileMime, totalChunks: chunkCountForSize(blob.size), size: blob.size,
       ...(readSentAt(sentAt) !== null ? { at: sentAt } : {}),
     });
-    const chunk = (idx: number, data: string) => JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data });
+    const chunk = (idx: number, data: string) => { stopIfTakenBack(msgId); return JSON.stringify({ _t: 'file_chunk', chunkId: msgId, idx, data }); };
     // 5984s: the core's row (`send_table.rs`): not refused by the receiver for
     // good (2943 I MED 4), without a ready line to the contact's Nest as frames,
     // up to its limit (4220bo), only over the proven line (886); the receipt
@@ -5515,7 +5529,7 @@ export class P2PManager {
       members: args.members,
       ...(readSentAt(args.sentAt) !== null ? { at: args.sentAt } : {}),
     }, args.groupId);
-    const chunk = (idx: number, data: string) => JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data });
+    const chunk = (idx: number, data: string) => { stopIfTakenBack(args.msgId); return JSON.stringify({ _t: 'group_file_chunk', chunkId: args.msgId, groupId: args.groupId, idx, data }); };
     for (const target of args.perMemberRoomIds) {
       const roomId = this.ausweis(target.room, 'sendGroupFile');
       if (roomId === null) {

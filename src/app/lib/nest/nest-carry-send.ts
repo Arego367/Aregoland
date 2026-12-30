@@ -53,6 +53,7 @@ import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { getOwnNestCard, sameDeviceId, doorLineKey, type ContactNest } from "@/app/lib/nest/nest-card";
 import { nestCarrySignedData, nestDoorSignedData } from "@/app/lib/nest/nest-carry-receive";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
+import { withdrawKeyOf } from "@/app/lib/nest/nest-mail-withdraw";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 // 4459e (N2): who may carry, the packet id, the inline cap and the order's
@@ -73,7 +74,7 @@ export interface OrderCarry {
    * my Nest needs it to open that Nest's line for a body (any size); a small
    * packet goes into its inbox without it.
    */
-  nest?: { id: string; sealed: string; proof?: string; line?: string };
+  nest?: { id: string; sealed: string; proof?: string; line?: string; /** 7218: takes the mail back from their Nest (`send-withdraw.ts`). */ withdraw?: string };
   /**
    * 4354f: a large order's body — the object my Nest already holds sealed at
    * rest (`nest-transit.ts`), named by its Nest address, its sealed size and
@@ -172,7 +173,7 @@ export async function buildCarry(args: {
       const sig = await signData(key, nestMailSignedData(tn.nestId, me, id, innerSha));
       // 5975 C4: `hold` inside the seal (the target's Nest answers `held` and keeps
       // it until a device takes it); `proof` lets my Nest ask what became of it.
-      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at, hold: 1 }), proof: innerSha, ...(tn.line?.key ? { line: tn.line.key } : {}) };
+      nest = { id: tn.nestId, sealed: await sealTo(tn.nestId, tn.jwk, { inner, sig, to: args.target, kind: args.tag, at, hold: 1 }), proof: innerSha, withdraw: await withdrawKeyOf(inner), ...(tn.line?.key ? { line: tn.line.key } : {}) };
     } catch {
       nest = undefined; // the target device's own seal still goes
     }

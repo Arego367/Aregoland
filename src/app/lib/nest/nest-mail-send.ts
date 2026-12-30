@@ -54,6 +54,8 @@ import type { LineBody, LineSendResult } from "@/app/lib/nest/nest-contact-line"
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { readNestHeld, writeNestHeld, type NestHeldMail } from "@/app/lib/nest/nest-mail-held";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { withdrawKeyOf } from "@/app/lib/nest/nest-mail-withdraw";
+import { isTakenBack } from "@/app/lib/taken-back";
 
 // 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
 // clears, who may hand over, the open mails' timing, the mail id, the way
@@ -309,9 +311,18 @@ export function createNestMailRoute(deps: {
     }
     pending.delete(id);
     if (held.delete(id)) saveHeld();
+    if (p.msgIds.length) void copies().then((c) => c.forgetCopy("nest", `${p.nestId}|${id}`));
     if (kind === "ack") await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
     else await deps.sink.nestUndeliverable(p.roomId, p.msgIds, p.packetIds);
   }
+
+  // 7218: the order's side knows which copies of a chat message lie outside (loaded late: it reads the queue).
+  const copies = () => import("@/app/lib/send-withdraw");
+  /** Noted before the mail leaves, so that a deletion at any moment finds it. */
+  const noteHanded = async (nestId: string, id: string, inner: string, peerId: string, msgIds: string[]) => {
+    if (!msgIds.length) return;
+    try { (await copies()).noteCopy({ way: "nest", key: `${nestId}|${id}`, secret: await withdrawKeyOf(inner), target: peerId, msgIds }); } catch { /* the mail goes all the same */ }
+  };
 
   const listen = (me: string) => {
     const room = `inbox:${me}`;
@@ -368,6 +379,7 @@ export function createNestMailRoute(deps: {
       const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
       if (idsText === null) return false;
       const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
+      if (ids.msgIds.some(isTakenBack)) return false; // 7218: deleted meanwhile
       const identity = loadIdentity();
       if (!identity) return false;
       const me = identity.deviceId;
@@ -402,6 +414,8 @@ export function createNestMailRoute(deps: {
       } catch {
         return false;
       }
+      await noteHanded(nest.nestId, id, inner, args.peerId, ids.msgIds);
+      if (ids.msgIds.some(isTakenBack)) return false;
       const { kty, crv, x, y } = identity.publicKeyJwk;
       const jwk = { kty, crv, x, y };
       const at = new Date(t).toISOString();
@@ -461,6 +475,7 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
     const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
     if (idsText === null) return;
     const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
+    if (ids.msgIds.some(isTakenBack)) return;
     const identity = loadIdentity();
     if (!identity) return;
     const me = identity.deviceId;
@@ -478,6 +493,8 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
       peerJwk,
       mailId: id,
       receipts: [...ids.msgIds, ...ids.packetIds],
+      msgIds: ids.msgIds,
+      secret: await withdrawKeyOf(inner),
       item: { id, from: me, jwk: { kty, crv, x, y }, inner, sig, to: args.peerId, kind: args.tag, at: new Date().toISOString() },
     });
   } catch {

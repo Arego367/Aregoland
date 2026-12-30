@@ -47,6 +47,7 @@ import { exportTombstones, tombstonedAt } from "@/app/lib/device-sync-tombstones
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { messagePreview } from "@/app/lib/message-preview";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
+import { markGone, takeBackUndelivered } from "@/app/lib/send-withdraw";
 import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { chatRule, peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
@@ -214,8 +215,12 @@ function noteMark(kind: "clear" | "theirs" | "from", roomId: string, ...last: (s
  * Messages deleted in a chat of this device — by the person („Für mich",
  * „Für beide", a request to call back taken back) or by the contact for both.
  * `false`: the history could not be written, they still stand.
+ *
+ * 7218: one of mine that nobody has yet is taken back first, so it is never
+ * delivered (`send-withdraw.ts`). A contact's deletion names only its own.
  */
 export function deleteChatMessages(roomId: string, ids: string[]): boolean {
+  takeBackUndelivered(ownIn(roomId, ids));
   sweep({ room: roomId, ids });
   if (loadHistory(roomId).some((m) => ids.includes(m.id))) return false;
   noteDeleted(roomId, ids);
@@ -232,11 +237,22 @@ export function noteAuthorDeleted(groupId: string, author: string, id: string): 
   if (!wasMessageDeleted(groupId, id, author)) noteMark("from", groupId, author, id);
 }
 
+/** My own messages in this chat, all or those of `ids`. */
+function ownIn(roomId: string, ids?: string[]): string[] {
+  return loadHistory(roomId).filter((m) => m.sender === "me" && (!ids || ids.includes(m.id))).map((m) => m.id);
+}
+
+/** 7218: „Nur lokal löschen": the chat goes from this device, and what nobody has yet is not sent any more. */
+export function clearChatHere(roomId: string): void {
+  takeBackUndelivered(ownIn(roomId));
+  clearChatLocal(roomId);
+}
+
 /** The whole chat deleted for both by the person — here, and on every own device. What it reaches goes to the contact. */
 export function clearChatEverywhere(roomId: string): ChatClearReach {
   const at = Date.now();
   const { ids, upTo, last } = chatRule<{ ids: string[]; upTo: number; last: string | null }>("removals", { q: "clearOwn", room: roomId, now: at });
-  clearChatLocal(roomId);
+  clearChatHere(roomId);
   noteDeleted(roomId, ids, false);
   noteMark("clear", roomId, upTo, at);
   return { upTo, at, ...(last ? { last } : {}) };
@@ -310,6 +326,8 @@ export function applyMirroredRemoval(note: string): boolean {
   } else {
     swept = roomsHolding(note).size ? sweep({ ids: [note] }) : [];
   }
+  // 7218: a copy this device laid outside goes back, once nobody waits for it.
+  markGone(isMarkId(note) ? swept.flatMap((s) => s.ids) : [note]);
   for (const s of swept) tellOpenChat(s.room, s.ids);
   return swept.length > 0;
 }
@@ -324,5 +342,7 @@ export function pruneRemovedMessages(): string[] {
     ...sweep({ marks: marksHere() }),
   ];
   for (const s of swept) tellOpenChat(s.room, s.ids);
-  return swept.flatMap((s) => s.ids);
+  const gone = swept.flatMap((s) => s.ids);
+  markGone(gone); // 7218
+  return gone;
 }

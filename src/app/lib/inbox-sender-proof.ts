@@ -453,7 +453,7 @@ function lineOf(auth?: InboxProofContext | null) {
 /**
  * 5136f: types that come into `inbox:<me>` for ANOTHER ear of this device, not
  * for the inbox: a contact's Nest answers my mail there (`nest_mail_ack`,
- * `_held`, `_undeliverable`), and the Nest mail route (`nest-mail-send.ts`)
+ * `_held`, `_undeliverable`, `_withdrawn`), and the Nest mail route (`nest-mail-send.ts`)
  * hears them on its own room handler and checks the Nest's signature itself.
  * The inbox keeps refusing them (no row, nothing runs here) but writes no
  * „inbox refused" line for them — that line read as a lost answer (P324).
@@ -470,7 +470,7 @@ function lineOf(auth?: InboxProofContext | null) {
  * `signal/line-wake.ts`) — every knock from a locked phone left one such line
  * (#428). The scenario `connection.nest-carry` checks every type of this set.
  */
-export const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable", "joined", "auth_challenge", "push_wakeup_result"]);
+export const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable", "nest_mail_withdrawn", "joined", "auth_challenge", "push_wakeup_result"]);
 
 /**
  * Der Riegel selbst. Läuft ganz oben in `handleMessage`, vor dem ersten Zweig.

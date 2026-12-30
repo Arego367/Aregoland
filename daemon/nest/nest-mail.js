@@ -107,6 +107,21 @@ export function mailAskTag(id, innerSha) {
   return sha256hex(`aregoland/nest-mail-ask/v1|${id}|${innerSha}`);
 }
 /**
+ * 7218: a sender takes back a mail that still waits here (it deleted the
+ * message before anybody had it). `nest_mail_withdraw {id, from, key}`: `key` is
+ * a hash of the packet (the core's `withdrawKey`), never sent before that
+ * moment, so nobody on the way can withdraw a mail — the ask's `proof` travels
+ * in clear and would not do. Kept is only this tag of it, with the mail and
+ * then with its outcome: `withdrawn`, which also keeps the same mail out when a
+ * carrying Nest hands it over once more. A row from before has no tag and stays.
+ */
+export function mailWithdrawKey(inner) {
+  return sha256hex(`aregoland/mail-withdraw/v1|${inner}`);
+}
+export function mailWithdrawTag(id, key) {
+  return sha256hex(`aregoland/nest-mail-withdraw/v1|${id}|${key}`);
+}
+/**
  * 5975 C6 (scenario `connection.nest-mail-held`): a probe mail — the tag the
  * app's pickup files without reading (`nest-mail-sink.ts`) — may ask for a
  * hold of PROBE_HOLD_MIN_MS..PROBE_HOLD_MAX_MS instead of 7 days (payload
@@ -166,7 +181,7 @@ export function mailSignedData(nestId, from, id, inner) {
  */
 export const MAIL_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
 export function mailAnswerSignedData(kind, id, from, nest, at) {
-  const word = { ack: 'nest-mail-ack', held: 'nest-mail-held', undeliverable: 'nest-mail-undeliverable' }[kind];
+  const word = { ack: 'nest-mail-ack', held: 'nest-mail-held', undeliverable: 'nest-mail-undeliverable', withdrawn: 'nest-mail-withdrawn' }[kind];
   if (!word) throw new Error(`unknown answer ${kind}`);
   return `aregoland/${word}/v1|${id}|${idHex(from)}|${idHex(nest)}|${at}`;
 }
@@ -310,7 +325,7 @@ export async function buildMailAck({ id, from, nestId, identity, at = new Date()
   return buildMailAnswer({ kind: 'ack', id, from, nestId, identity, at });
 }
 
-const ANSWER_TYPE = { ack: 'nest_mail_ack', held: 'nest_mail_held', undeliverable: 'nest_mail_undeliverable' };
+const ANSWER_TYPE = { ack: 'nest_mail_ack', held: 'nest_mail_held', undeliverable: 'nest_mail_undeliverable', withdrawn: 'nest_mail_withdrawn' };
 /** 5975: one of the Nest's three signed answers (`ack`, `held`, `undeliverable`) in the receipt's shape. */
 export async function buildMailAnswer({ kind, id, from, nestId, identity, at = new Date().toISOString() }) {
   const type = ANSWER_TYPE[kind];
@@ -353,11 +368,14 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   if (!cols.includes('found_at')) db.exec('ALTER TABLE nest_mail ADD COLUMN found_at INTEGER');
   // 5975: the ask tag (`mailAskTag`) a held mail's sender finds it by; NULL for rows from before.
   if (!cols.includes('ask_tag')) db.exec('ALTER TABLE nest_mail ADD COLUMN ask_tag TEXT');
+  // 7218: the tag its sender takes it back by (`mailWithdrawTag`); NULL for rows from before.
+  if (!cols.includes('withdraw_tag')) db.exec('ALTER TABLE nest_mail ADD COLUMN withdraw_tag TEXT');
   // 5975 C6: the earlier end of a probe mail's hold (`probeHoldMs`), NULL for every other mail.
   if (!cols.includes('hold_until')) db.exec('ALTER TABLE nest_mail ADD COLUMN hold_until INTEGER');
   // 5975: what became of a mail — `ack` (my device took it) or `undeliverable`
   // (nobody did within MAIL_HOLD_MS) — kept MAIL_OUTCOME_KEEP_MS; no sender, no content.
   db.exec('CREATE TABLE IF NOT EXISTS nest_mail_outcome (id TEXT PRIMARY KEY, tag TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)');
+  if (!db.prepare('PRAGMA table_info(nest_mail_outcome)').all().some((c) => c.name === 'withdraw_tag')) db.exec('ALTER TABLE nest_mail_outcome ADD COLUMN withdraw_tag TEXT');
   // 5975ah (Aras 5975aq): the found items from before option C (5815) go 7 days
   // after this Nest first ran with C — the day is written once, the owner sees
   // them in the Diagnose card until then. No answer goes out: their senders saw
@@ -367,8 +385,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
   const foundDropAt = () => db.prepare("SELECT v FROM nest_mail_meta WHERE k = 'found_drop_at'").get()?.v ?? Infinity;
   /** 5975: who hears of an outcome now — the mailbox, which tells the sender when it is known (this run). */
   let onOutcome = () => {};
-  const noteOutcome = (id, tag, outcome, t, from) => {
-    db.prepare('INSERT OR REPLACE INTO nest_mail_outcome (id, tag, outcome, at) VALUES (?, ?, ?, ?)').run(id, tag ?? null, outcome, keptAt(t));
+  const noteOutcome = (id, tag, outcome, t, from, withdrawTag = null) => {
+    db.prepare('INSERT OR REPLACE INTO nest_mail_outcome (id, tag, outcome, at, withdraw_tag) VALUES (?, ?, ?, ?, ?)').run(id, tag ?? null, outcome, keptAt(t), withdrawTag);
     try { onOutcome({ id, outcome, from }); } catch { /* the push is extra; the ask finds it */ }
   };
   // 5212: a sealed row used to keep `sha256(id, sender id)` as its sender. The
@@ -423,14 +441,14 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
    */
   const expire = (t) => {
     db.prepare('DELETE FROM nest_mail_outcome WHERE at < ?').run(t - MAIL_OUTCOME_KEEP_MS);
-    const old = db.prepare('SELECT id, ask_tag FROM nest_mail WHERE found_at IS NULL AND (kept_at < ? OR hold_until < ?) ORDER BY seq').all(t - MAIL_HOLD_MS, t);
+    const old = db.prepare('SELECT id, ask_tag, withdraw_tag FROM nest_mail WHERE found_at IS NULL AND (kept_at < ? OR hold_until < ?) ORDER BY seq').all(t - MAIL_HOLD_MS, t);
     let gone = 0;
     for (const r of old) {
       const from = senderOf(r.id) ?? plainSender(r.id);
       if (!db.prepare('DELETE FROM nest_mail WHERE id = ?').run(r.id).changes) continue;
       shareDrop(r.id);
       if (bodiesDir && ID_RE.test(r.id)) dropBody(r.id);
-      noteOutcome(r.id, r.ask_tag, 'undeliverable', t, from);
+      noteOutcome(r.id, r.ask_tag, 'undeliverable', t, from, r.withdraw_tag);
       gone++;
     }
     if (gone) log(`[nest-mail] ${gone} nicht abgeholte Post nach 7 Tagen gelöscht, Absender erfährt „unzustellbar".`);
@@ -600,8 +618,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
         renameSync(body.path, to);
       }
       const shortHold = probeHoldMs(item.inner);
-      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed, ask_tag, hold_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0, tag, shortHold ? t + shortHold : null);
+      db.prepare('INSERT INTO nest_mail (id, sender, body, kept_at, seq, body_size, sealed, ask_tag, hold_until, withdraw_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(item.id, key ? '' : item.from, text, keptAt(t), nextSeq(), bodySize, key ? 1 : 0, tag, shortHold ? t + shortHold : null, mailWithdrawTag(item.id, mailWithdrawKey(item.inner)));
       shareAdd(item.id, item.from, text.length);
       return true;
     },
@@ -665,18 +683,18 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
     /** My devices took these: they go. */
     take(ids) {
       const del = db.prepare('DELETE FROM nest_mail WHERE id = ?');
-      const tagOf = db.prepare('SELECT ask_tag FROM nest_mail WHERE id = ?');
+      const tagOf = db.prepare('SELECT ask_tag, withdraw_tag FROM nest_mail WHERE id = ?');
       const t = now();
       let n = 0;
       for (const id of ids) {
         if (typeof id !== 'string') continue;
         // 5975: the sender and tag are read before the row goes — the late receipt needs them.
         const from = senderOf(id) ?? plainSender(id);
-        const tag = tagOf.get(id)?.ask_tag ?? null;
+        const tags = tagOf.get(id);
         const gone = del.run(id).changes;
         if (gone) shareDrop(id);
         if (gone && bodiesDir && ID_RE.test(id)) dropBody(id);
-        if (gone) noteOutcome(id, tag, 'ack', t, from);
+        if (gone) noteOutcome(id, tags?.ask_tag ?? null, 'ack', t, from, tags?.withdraw_tag ?? null);
         n += gone;
       }
       return n;
@@ -692,6 +710,25 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
       const tag = mailAskTag(id, proof);
       if (db.prepare('SELECT 1 FROM nest_mail WHERE id = ? AND ask_tag = ?').get(id, tag)) return 'held';
       return db.prepare('SELECT outcome FROM nest_mail_outcome WHERE id = ? AND tag = ?').get(id, tag)?.outcome ?? null;
+    },
+    /**
+     * 7218: its sender takes a waiting mail back — deleted with its body, the
+     * outcome `withdrawn` remembered. Else what became of it before, or null
+     * when the id with this key is not known (no answer then).
+     */
+    withdraw(id, key) {
+      if (typeof id !== 'string' || !ID_RE.test(id) || typeof key !== 'string' || !SHA_RE.test(key)) return null;
+      const t = now();
+      expire(t);
+      const tag = mailWithdrawTag(id, key);
+      const row = db.prepare('SELECT ask_tag FROM nest_mail WHERE id = ? AND withdraw_tag = ?').get(id, tag);
+      if (!row) return db.prepare('SELECT outcome FROM nest_mail_outcome WHERE id = ? AND withdraw_tag = ?').get(id, tag)?.outcome ?? null;
+      db.prepare('DELETE FROM nest_mail WHERE id = ?').run(id);
+      shareDrop(id);
+      if (bodiesDir) dropBody(id);
+      // No `from`: the mailbox answers the withdrawal itself.
+      db.prepare('INSERT OR REPLACE INTO nest_mail_outcome (id, tag, outcome, at, withdraw_tag) VALUES (?, ?, ?, ?, ?)').run(id, row.ask_tag ?? null, 'withdrawn', keptAt(t), tag);
+      return 'withdrawn';
     },
     /** 5975: the mailbox hears every outcome (`{ id, outcome, from }`, `from` null when not known this run). */
     setOutcomeListener(fn) { onOutcome = typeof fn === 'function' ? fn : () => {}; },
@@ -814,6 +851,17 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
         // 5975 C4: the sender's Nest that carries the mail (its devices are off) asks
         // in its name and names itself in `ackTo` — the answer goes there too.
         void sendAnswer(kind, id, from, typeof msg.ackTo === 'string' ? msg.ackTo : null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
+        return true;
+      }
+      if (msg?.type === 'nest_mail_withdraw') {
+        // 7218: the sender deleted the message — also at a child's place, whose
+        // line mail it is: nothing is kept for it. Unknown → no answer.
+        const { id, from, key } = msg;
+        if (msg.v !== 1 || typeof from !== 'string' || !DEVICE_RE.test(from) || idHex(from) === idHex(nestId)) return true;
+        const kind = mailStore.withdraw(id, key);
+        if (!kind) return true;
+        if (kind === 'withdrawn') { carriers.delete(id); log('[nest-mail] Post vom Absender zurückgenommen.'); }
+        void sendAnswer(kind, id, from, null).catch((err) => log(`[nest-mail] Antwort nicht gesendet: ${err.message}`));
         return true;
       }
       if (msg?.type !== 'nest_mail') return false;

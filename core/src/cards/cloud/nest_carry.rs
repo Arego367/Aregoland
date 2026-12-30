@@ -357,6 +357,10 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                         n.set("proof", Jv::s(&p));
                     }
                 }
+                // 7218: takes the mail back from the target's Nest when I delete the message.
+                if let Some(Jv::Str(w)) = get(Some(nest), "withdraw") {
+                    n.set("withdraw", Jv::s(&lossy(w)));
+                }
                 if body.is_some() {
                     if let Some(line) = get(Some(nest), "line").filter(|l| l.truthy()) {
                         n.set("line", line.clone());

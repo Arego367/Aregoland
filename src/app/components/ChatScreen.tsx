@@ -27,8 +27,8 @@ import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import RadioCardGroup from "./RadioCardGroup";
 import { messagePreview, quotedText, VOICE_STORED_TEXT } from "@/app/lib/message-preview";
 import { REPLY_OWN_LABEL, replyForWire, type WireReply } from "@/app/lib/reply-quote";
-import { clearChatEverywhere, correctChatMessage, deleteChatMessages } from "@/app/lib/chat-removals";
-import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
+import { clearChatEverywhere, clearChatHere, correctChatMessage, deleteChatMessages } from "@/app/lib/chat-removals";
+import { loadHistory, saveHistory, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
 import { useContactAbsence } from "@/app/hooks/use-contact-absence";
 import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@/app/lib/contact-absence-store";
 import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
@@ -2732,7 +2732,7 @@ export default function ChatScreen({
 
   /**
    * Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für
-   * beide". Räumt 1:1 UND Gruppe, darum `isPersistableRoom`: `clearChatLocal`
+   * beide". Räumt 1:1 UND Gruppe, darum `isPersistableRoom`: `clearChatHere`
    * hängt an keiner Peer-ID, es räumt reine Raum-Schlüssel (Verlauf,
    * Warteschlangen) plus die Medien-Bytes und verträgt eine Gruppen-Id
    * unverändert. Am Pair-Room-Gate leert `setMessages([])` nur die Ansicht: der
@@ -2742,7 +2742,7 @@ export default function ChatScreen({
     setMessages([]);
     let reach: ChatClearReach | null = null;
     if (everywhere) reach = clearChatEverywhere(roomId); // 7137: my other devices and the Nest too
-    else if (isPersistableRoom(roomId)) clearChatLocal(roomId);
+    else if (isPersistableRoom(roomId)) clearChatHere(roomId);
     // 901: Mit dem Verlauf geht auch alles Rückhol-Zubehör dieses Chats — eine
     // offene Frage hätte keinen Gegenstand mehr, und eine eigene Anfrage würde
     // sonst genau das zurückholen, was gerade bewusst gelöscht wurde.

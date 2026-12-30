@@ -112,6 +112,7 @@ import {
   registerCalendarContactRebuilders,
 } from "@/app/lib/calendar-invitations";
 import { chatSending, noteSendingReached } from "@/app/lib/sending-ledger";
+import { forgetCopiesOf } from "@/app/lib/send-withdraw";
 import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sending-resend";
 import { applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
@@ -5685,6 +5686,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           for (const f of weg) noteSendingReached(chatSending(f.msgId), quittiertVon, f.msgId);
         }).catch(() => { /* Warteschlange nicht lesbar — dann ist nichts nachweislich geräumt */ });
       }
+      forgetCopiesOf(roomId, msgIds); // 7218: this device has them, its copies outside are doubles
       for (const id of msgIds) {
         forgetContactSend(roomId, 'msg', id);
         forgetContactSend(roomId, 'file', id);

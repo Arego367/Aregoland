@@ -31,6 +31,7 @@ import {
   targetOfRoom as queueTargetOfRoom, roomOfTarget, attemptsOf, loadOrders,
 } from "@/app/lib/delivery-queue";
 import { knownKind, tryingEndedFor } from "@/app/lib/delivery-pipeline";
+import { isTakenBack } from "@/app/lib/taken-back";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
 import { getChatMediaBlob, putChatMedia, newChatMediaId, chatMediaKindOf } from '@/app/lib/chat-media';
 import { sha256HexOfBlob } from '@/app/lib/sha256-stream';
@@ -1122,6 +1123,7 @@ export function savePendingMessage(
     console.error(`[1817] savePendingMessage: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
     return false;
   }
+  if (isTakenBack(msgId)) return false; // 7218: deleted while its fan-out still ran
   const entry: Record<string, unknown> = { msgId, text };
   if (groupId) entry.groupId = groupId;
   if (discussion?.relatedTaskId) {
@@ -1676,6 +1678,7 @@ export async function savePendingFile(roomId: string, file: PendingFile): Promis
     console.error(`[4352b] savePendingFile: "${roomId}" ist kein Paar-Raum dieses Kontos — nichts vorgemerkt`);
     return false;
   }
+  if (isTakenBack(file.msgId)) return false; // 7218
   if (file.msgId) noteSendingParked(chatSending(file.msgId), target, file.msgId);
   if (fileOrders(target).some((o) => o.receipt === file.msgId)) return true;
   const mediaId = await fileBytesAsMedium(file);
@@ -1685,6 +1688,7 @@ export async function savePendingFile(roomId: string, file: PendingFile): Promis
     try { size = (await getChatMediaBlob(mediaId))?.size ?? null; } catch { size = null; }
   }
   // 1831: the deadline is stamped by the pot when the order arises.
+  if (isTakenBack(file.msgId)) return false;
   const ok = enqueueOrder('file', file.groupId ? 'group-file' : 'file', target, file.msgId, fileOrderPayload(file, mediaId, size), file.attempts ?? 0);
   if (ok && typeof file.triesUntil === 'number') setOrderDeadlines(target, file.triesUntil, file.msgId);
   if (ok && !file.hash) noteFileHashLater(target, file.msgId, mediaId);

@@ -34,6 +34,9 @@ export interface HeldDeposit {
   peerId: string;
   /** What the message's receipt clears in the queue. */
   receipts: string[];
+  /** 7218: of a chat message — its ids, and what takes the parcel back from the relay. */
+  msgIds?: string[];
+  secret?: string;
   /** When it was first to be laid (ms). */
   at: number;
   sealed: Uint8Array;
@@ -79,7 +82,7 @@ const rows = async (): Promise<Row[]> => ((await withStore<Row[]>("readonly", (s
 
 /** Keeps one parcel; the oldest go when there are more than `max` or more than `maxBytes` together. */
 export async function keepDeposit(d: HeldDeposit, max: number, maxBytes: number): Promise<void> {
-  const meta = new TextEncoder().encode(JSON.stringify({ me: d.me, peerId: d.peerId, receipts: d.receipts }));
+  const meta = new TextEncoder().encode(JSON.stringify({ me: d.me, peerId: d.peerId, receipts: d.receipts, msgIds: d.msgIds, secret: d.secret }));
   const head = new Uint8Array(4);
   new DataView(head.buffer).setUint32(0, meta.length);
   const blob = await sealBlob(new Blob([head, meta, d.sealed as BlobPart]), aadOf(d.key));
@@ -111,7 +114,7 @@ export async function heldDeposits(me: string, keepMs: number, now: number = Dat
     try {
       const plain = new Uint8Array(await (await openBlob(r.blob, aadOf(r.key), "")).arrayBuffer());
       const len = new DataView(plain.buffer).getUint32(0);
-      const meta = JSON.parse(new TextDecoder().decode(plain.subarray(4, 4 + len))) as { me: string; peerId: string; receipts: string[] };
+      const meta = JSON.parse(new TextDecoder().decode(plain.subarray(4, 4 + len))) as { me: string; peerId: string; receipts: string[]; msgIds?: string[]; secret?: string };
       if (meta.me === me) out.push({ key: r.key, at: r.at, ...meta, sealed: plain.slice(4 + len) });
     } catch {
       await dropDeposit(r.key);
