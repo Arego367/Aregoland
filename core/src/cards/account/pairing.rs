@@ -149,6 +149,11 @@ pub enum Action {
     InboxAdd { inbox: u64, anchor: String },
     /// TS `AnchorInbox.clear` — the inbox is gone afterwards.
     InboxClear { inbox: u64 },
+    /// The marker half of TS `markDeviceNeedsInitialSnapshot` (607g): this
+    /// device joined and holds nothing yet; its own-device sync asks for the
+    /// first full state until it came. Native only — the web writes it itself.
+    #[cfg(not(target_arch = "wasm32"))]
+    Joined,
 }
 
 #[derive(Debug, Clone)]
@@ -209,6 +214,8 @@ impl Action {
             "inboxOpen" => Action::InboxOpen,
             "inboxAdd" => Action::InboxAdd { inbox: whole(&mut m, "inbox")?, anchor: m.string("anchor")? },
             "inboxClear" => Action::InboxClear { inbox: whole(&mut m, "inbox")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "joined" => Action::Joined,
             other => return Err(format!("pairing action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -552,7 +559,7 @@ impl Pairing {
         })
     }
 
-    pub fn act(&mut self, _cx: &Context, a: Action) -> Result<Value, CoreError> {
+    pub fn act(&mut self, cx: &Context, a: Action) -> Result<Value, CoreError> {
         Ok(match a {
             Action::Remember { kind, target, nonce } => {
                 let list = self.nonces.entry(nonce_key(kind, &target)).or_default();
@@ -586,6 +593,8 @@ impl Pairing {
                 self.inboxes.remove(&inbox);
                 Value::Null
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            Action::Joined => json!(crate::transport::sync::mark_device_needs_initial_snapshot(cx.store.as_ref()).is_ok()),
         })
     }
 }

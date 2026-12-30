@@ -256,7 +256,15 @@ private fun AddView(redeem: ShortCodeRedeem, inPersonOnly: Boolean, onScan: () -
         }
 
         if (!inPersonOnly && tab == 0) {
-            CodeField(code, enabled = !loading, refusal = error, onChange = { code = it }, onDone = submit)
+            CodeField(
+                code,
+                name = label(R.string.addContact__shortCode),
+                hint = label(R.string.addContact__enterShortCode),
+                enabled = !loading,
+                refusal = error,
+                onChange = { typed -> code = typed.uppercase().filter { it in 'A'..'Z' || it in '2'..'9' }.take(ShortCodeRedeem.CODE_LENGTH) },
+                onDone = submit,
+            )
             Button(
                 onClick = submit,
                 enabled = !loading && code.length == ShortCodeRedeem.CODE_LENGTH,
@@ -296,19 +304,19 @@ private fun AddView(redeem: ShortCodeRedeem, inPersonOnly: Boolean, onScan: () -
 
 /**
  * The code form of the input field (0.1.37): six boxes over one field, so a
- * pasted code fills them all and the back key crosses the box edge; only A–Z
- * and 2–9 are taken, small letters as large. The label is the field's name,
- * the hint hangs under it, a refusal stands in the hint's place in danger.
+ * pasted code fills them all and the back key crosses the box edge. The caller
+ * keeps what its code can hold ([onChange] gets the text as typed). The label
+ * is the field's name, the hint hangs under it, a refusal stands in the hint's
+ * place in danger.
  */
 @Composable
-private fun CodeField(value: String, enabled: Boolean, refusal: String?, onChange: (String) -> Unit, onDone: () -> Unit) {
+internal fun CodeField(value: String, name: String, hint: String, enabled: Boolean, refusal: String?, onChange: (String) -> Unit, onDone: () -> Unit) {
     val c = Aregoland.colors
-    val name = label(R.string.addContact__shortCode)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(name, style = MaterialTheme.typography.labelLarge, color = c.text)
         BasicTextField(
             value = value,
-            onValueChange = { typed -> onChange(typed.uppercase().filter { it in 'A'..'Z' || it in '2'..'9' }.take(ShortCodeRedeem.CODE_LENGTH)) },
+            onValueChange = onChange,
             enabled = enabled,
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
@@ -346,7 +354,7 @@ private fun CodeField(value: String, enabled: Boolean, refusal: String?, onChang
             if (refusal != null) {
                 ErrorLine(refusal)
             } else {
-                Text(label(R.string.addContact__enterShortCode), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
         }
     }

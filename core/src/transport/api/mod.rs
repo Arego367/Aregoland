@@ -686,6 +686,15 @@ fn place_request_id(call: &Call, headers: &mut Vec<(String, String)>) {
     }
 }
 
+/// The time the caller wrote into the body itself: only an ISO text within
+/// the route's window; anything else is none and the core's own time counts.
+fn own_stamp(sig: &Sig, body: &[(String, Value)], now: Millis) -> Option<String> {
+    let Carrier::Body { ts, .. } = sig.carrier else { return None };
+    let text = body.iter().find(|(k, _)| k == ts)?.1.as_str()?;
+    let at = stamp_ms(text)?;
+    ((now - at).abs() <= sig.window_ms && iso_from_ms(at) == text).then(|| text.to_string())
+}
+
 /// Step 1: everything but the signature. `now` gives the stamp.
 pub fn prepare(call: &Call, now: Millis) -> Result<Prepared, BuildError> {
     let mut call = call.clone();
@@ -698,7 +707,15 @@ pub fn prepare(call: &Call, now: Millis) -> Result<Prepared, BuildError> {
             place_signer(sig, &mut call, &mut headers);
             let stamp = match sig.stamp {
                 Stamp::Ms => now.to_string(),
-                Stamp::Iso => iso_from_ms(now),
+                // 4476bu: a caller whose body signs over the same time (the
+                // `hold_claim` of `/identity/link`) names it; it stands once.
+                Stamp::Iso => match (&sig.carrier, own_stamp(sig, &call.body, now)) {
+                    (Carrier::Body { ts, .. }, Some(own)) => {
+                        call.body.retain(|(k, _)| k != ts);
+                        own
+                    }
+                    _ => iso_from_ms(now),
+                },
                 Stamp::None => String::new(),
             };
             // The stamp (and sig_v) stand in the body before the canonical

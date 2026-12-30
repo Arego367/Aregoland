@@ -121,6 +121,45 @@ class DeviceKeys(
         return Made.Created(identityOf(JSONObject(done.getString("text"))), g.attestationChain)
     }
 
+    /** A new key and its record, not stored: [text] is the record as the core reads it. */
+    class Fresh(val identity: Identity, val text: String, val attestationChain: List<String>?)
+
+    /**
+     * A new key and record beside the stored one, for joining an account
+     * ([JoinAccount], TS `addThisDeviceToEudi`): the core builds the record
+     * (`make`), nothing is stored. [profileName] is the account's name from
+     * the server; the core drops one that is a device id (961).
+     */
+    fun fresh(profileName: String?, challenge: ByteArray): Fresh {
+        val alias = aliasFor(world, ByteArray(16).also { random.nextBytes(it) })
+        val g = keys.generate(alias, challenge)
+        try {
+            val make = JSONObject()
+                .put("q", "make")
+                .put("kind", "android")
+                .put("deviceId", KeyMath.deviceId(g.x, g.y))
+                .put("name", profileName ?: JSONObject.NULL)
+                .put("fromProfile", true)
+                .put("publicKeyJwk", KeyMath.jwkText(g.x, g.y))
+                .put("keystoreAlias", alias)
+                .put("securityLevel", g.securityLevel)
+                .put("unlockRequired", g.unlockedDeviceRequired)
+            val text = JSONTokener(core.query(CARD_ACCOUNT, JSONObject().put("identity", make).toString())).nextValue() as String
+            return Fresh(read(text), text, g.attestationChain?.takeIf { it.isNotEmpty() })
+        } catch (t: Throwable) {
+            keys.delete(alias)
+            throw t
+        }
+    }
+
+    /** An identity record's text as far as this device signs with it. */
+    fun read(text: String): Identity = identityOf(JSONObject(text))
+
+    /** The key of a record that never came into use goes. */
+    fun drop(alias: String?) {
+        if (!alias.isNullOrEmpty()) keys.delete(alias)
+    }
+
     /** The signer the core's [eu.aregoland.core.ServerLine] asks: raw `r‖s`, base64 (TS `signData`). */
     fun signer(identity: Identity): RequestSigner {
         val alias = identity.keystoreAlias

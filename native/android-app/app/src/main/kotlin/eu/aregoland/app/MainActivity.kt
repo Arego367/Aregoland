@@ -22,7 +22,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -43,6 +45,7 @@ import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.account.FirstRunState
+import eu.aregoland.app.account.JoinDoor
 import eu.aregoland.app.account.OwnAccount
 import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
@@ -104,7 +107,9 @@ import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.system.HardwareKeyStore
+import eu.aregoland.app.ui.onboarding.DeviceHoldNotice
 import eu.aregoland.app.ui.onboarding.FirstRun
+import eu.aregoland.app.ui.onboarding.JoinScreen
 import eu.aregoland.app.ui.onboarding.LevelStep
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerOlm
@@ -462,10 +467,16 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
+        val account = remember(core) { OwnAccount(core, keys, line) }
+        val kind = getString(R.string.deviceProfile__kind__android)
+        val door = remember(core) { JoinDoor(core, keys, line, world.server, DeviceSealKey(core, HardwareKeyStore), account::challenge, kind) }
         FirstRun(
             state = firstRun,
-            createAccount = { OwnAccount(core, keys, line).create("") },
+            createAccount = { account.create("") },
+            settle = door.join::settle,
             onComplete = { done = true },
+            holdNotice = { DeviceHoldNotice(door.join, Modifier.padding(bottom = 12.dp)) },
+            joinStep = { onBack, onDone -> JoinScreen(door, onBack, onDone) },
         ) { onDone ->
             LevelStep(remember(core) { OwnLevel(core, keys, line) }, onDone)
         }

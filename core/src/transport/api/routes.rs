@@ -278,6 +278,9 @@ pub static ROUTES: &[Route] = &[
     // 589e: the attestation nonce a new device key bakes in, before any key
     // exists — no proof (4476x).
     r("attestation-challenge", Post, "/attestation/challenge", Open),
+    // The account behind an anchor, for a device about to join it: asked before
+    // the device belongs to anything — no proof (4476bu).
+    r("eudi-recover", Post, "/eudi/recover", Open),
     r("eudi-sandbox-start", Post, "/eudi/sandbox/start", Signed(cat(&[Id, L("eudi_sandbox_start"), Ts], "device_id", Some("public_key_jwk")))),
     r("eudi-register", Post, "/eudi/register", Signed(cat(&[Id, L("eudi_register"), F("eudi_hash"), Ts], "device_id", Some("public_key_jwk")))),
     // 31390: the token of any proven caller; the signature only without one.

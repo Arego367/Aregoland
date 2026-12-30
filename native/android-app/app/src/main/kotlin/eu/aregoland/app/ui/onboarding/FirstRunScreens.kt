@@ -193,8 +193,8 @@ internal fun ConsentGate(
 
 /**
  * The door choice: „Weiter mit deinem Konto" when an anchor is stored (on top,
- * with its one line, support #133), „Neues Konto anlegen". The device door and
- * the recovery are not built yet and are left out (4476aa b). While door A
+ * with its one line, support #133), „Neues Konto anlegen", „Vorhandenes Konto
+ * hinzufügen" (4476bv). While door A
  * runs its card is disabled (the web's waiting state); when it failed, a
  * danger notice with „Erneut versuchen" stands under it.
  */
@@ -205,6 +205,7 @@ internal fun DoorChoice(
     failed: Boolean,
     onExisting: () -> Unit,
     onCreate: () -> Unit,
+    onDevice: () -> Unit,
 ) {
     val c = Aregoland.colors
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -255,6 +256,11 @@ internal fun DoorChoice(
                 }
             }
         }
+        RowCard(name = label(R.string.onboarding__doorDeviceTitle), onClick = onDevice, enabled = !busy, gap = 16) {
+            DoorTile(R.drawable.ic_smartphone, c.iconTealSolid, Color.White)
+            Text(label(R.string.onboarding__doorDeviceTitle), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = c.text)
+            Glyph(R.drawable.ic_chevron_right, contentDescription = null, tint = c.textMuted, size = glyphSize(20.sp), modifier = Modifier.mirrorInRtl())
+        }
     }
 }
 
@@ -289,7 +295,7 @@ private fun RowCard(name: String, onClick: () -> Unit, enabled: Boolean = true, 
 
 /** The 48 dp door tile with its 24 glyph (`w-12 h-12 rounded-xl`). */
 @Composable
-private fun DoorTile(@DrawableRes glyph: Int, ground: Color, ink: Color) {
+internal fun DoorTile(@DrawableRes glyph: Int, ground: Color, ink: Color) {
     Box(
         Modifier
             .size(48.dp)
