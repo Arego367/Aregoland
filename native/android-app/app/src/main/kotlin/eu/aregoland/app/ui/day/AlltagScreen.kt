@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +88,7 @@ import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.day.WithdrawnEvent
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -918,7 +918,7 @@ private fun AlltagScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.calendar__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,6 +80,7 @@ import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.qr.QrEncode
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -256,7 +256,7 @@ private fun QrScreen(
     var scanning by rememberSaveable { mutableStateOf(ui == null || (startOnScan && scanner != null)) }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.qrScreen__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

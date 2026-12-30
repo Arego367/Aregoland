@@ -7,6 +7,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.ChildProposals
+import eu.aregoland.app.day.POT_INVITATION
 import eu.aregoland.app.day.actDay
 import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
@@ -14,8 +15,11 @@ import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.foreign
 import eu.aregoland.app.day.isoNow
 import eu.aregoland.app.day.member
-import eu.aregoland.app.day.noteInvitationRemoved
+import eu.aregoland.app.day.noteEvent
+import eu.aregoland.app.day.noteInvitation
+import eu.aregoland.app.day.noteRemoved
 import eu.aregoland.app.day.provenOn
+import eu.aregoland.app.day.storeAnswer
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.people.ShareGate
 import eu.aregoland.app.people.ShareNotices
@@ -223,9 +227,9 @@ class CalendarInbox(
         return provenAsk("series", JSONObject().put("splitFrom", splitFrom).put("peerId", peer), proven)
     }
 
-    /** `updateRsvp`: my answer, stored here only. */
+    /** My answer, stored here and noted for my own devices; nothing is sent to the organizer. */
     private fun store(eventId: String, status: String) {
-        core.actDay("invitations", "rsvp", JSONObject().put("eventId", eventId).put("status", status))
+        core.storeAnswer(eventId, status)
     }
 
     /** One question of part `invitations`, asked again with whether the ids it names are the line's person. */
@@ -253,6 +257,8 @@ class CalendarInbox(
             "noEvent" -> notYet(room, "rsvp: no such appointment here")
             "noInvitee" -> notYet(room, "rsvp: responder is no proven invitee")
             else -> {
+                // Only one of my devices may have got the answer.
+                (done as? JSONObject)?.optJSONObject("ev")?.let(core::noteEvent)
                 Log.i(TAG, "${room.takeLast(8)} rsvp filed (${if (done == "same") "already recorded" else "written"})")
                 "yes"
             }
@@ -276,8 +282,12 @@ class CalendarInbox(
                 val a = JSONObject().put("eventId", eventId).put("origin", to.opt("origin")).put("at", to.opt("at"))
                 when (val r = core.actDay("invitations", "cancel", a)) {
                     "none" -> null
-                    "removed" -> { core.noteInvitationRemoved(eventId); "removed" }
-                    else -> if (r == "same") "already withdrawn" else "marked withdrawn"
+                    "removed" -> { core.noteRemoved(POT_INVITATION, eventId); "removed" }
+                    "same" -> "already withdrawn"
+                    else -> {
+                        (r as? JSONObject)?.optJSONObject("rec")?.let(core::noteInvitation)
+                        "marked withdrawn"
+                    }
                 }
             }
             else -> null

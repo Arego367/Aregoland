@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +55,7 @@ import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -152,7 +152,7 @@ internal fun AlltagBlockTypesPage(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.calendar__manageTypes)) },
                 navigationIcon = {
                     IconButton(onClick = {

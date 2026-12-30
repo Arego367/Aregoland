@@ -2,7 +2,6 @@ package eu.aregoland.app.day
 
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.ask
-import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -90,7 +89,7 @@ internal class ChildProposals(private val core: AppCore) {
         }
         (plan.member("invitation") as? JSONObject)?.let { inv ->
             core.addInvitation(inv)
-            core.actDay("invitations", "rsvp", JSONObject().put("eventId", inv.optString("eventId")).put("status", "accepted"))
+            core.storeAnswer(inv.optString("eventId"), "accepted")
         }
         // A guardian from before 2944 names no appointment: an own copy.
         (plan.member("copy") as? JSONObject)?.let { keep(it.put("id", newId())) }
@@ -98,11 +97,11 @@ internal class ChildProposals(private val core: AppCore) {
         return "yes"
     }
 
-    /** An own appointment stored as planned (card 5 `events` `upsertPlan`: organizer, stamp), without telling anybody. */
+    /** An own appointment stored as planned (card 5 `events` `upsertPlan`: organizer, stamp), noted for the own devices; nobody else is told. */
     private fun keep(ev: JSONObject) {
         val args = JSONObject().put("ev", ev).put("me", core.myDeviceId() ?: undefMark()).put("newId", newId())
         val plan = core.askDay("events", "upsertPlan", args) as? JSONObject ?: throw IllegalStateException("upsertPlan: no answer")
-        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        core.storePlan(plan)
     }
 
     private fun status(id: String, status: String, note: String?) {

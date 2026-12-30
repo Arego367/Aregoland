@@ -134,11 +134,14 @@ class DayPaint(private val core: AppCore) {
     /**
      * `saveColorRow` natively (card 0 `colorRow` `save`, 4477ld): the core
      * cleans the row and stores it under the one colour-row key. False when
-     * the store did not take it. Telling the own devices is not done natively yet.
+     * the store did not take it. A new row is noted for the own devices, as
+     * the web does it (`settings-sync.ts`).
      */
     fun saveRow(row: List<String>): Boolean = runCatching {
         val act = JSONObject().put("colorRow", JSONObject().put("op", "save").put("value", org.json.JSONArray(row).toString()))
-        JSONTokener(core.act(CARD_APP, act.toString())).nextValue() is String
+        val stored = JSONTokener(core.act(CARD_APP, act.toString())).nextValue() as? String ?: return@runCatching false
+        core.noteValue(POT_ROW, stored, ROW_STAMP_KEY)
+        true
     }.getOrDefault(false)
 
     private val names = HashMap<String, Name>()
@@ -156,6 +159,9 @@ class DayPaint(private val core: AppCore) {
         const val FALLBACK_TONE = "blue"
         /** `COLOR_ROW_KEY` (event-colors.ts): the person's own colour row. */
         const val COLOR_ROW_KEY = "aregoland_calendar_color_row"
+        /** The row as a value of the account (`settings-sync.ts`) and its stamp (`COLOR_ROW_SYNC_AT_KEY`). */
+        const val POT_ROW = "setting_calendar_colors"
+        const val ROW_STAMP_KEY = "aregoland_app_setting_at_calendar_colors"
         val DEFAULT_ROW = listOf("amber", "green", "teal", "cyan", "blue", "indigo", "violet", "pink")
     }
 }

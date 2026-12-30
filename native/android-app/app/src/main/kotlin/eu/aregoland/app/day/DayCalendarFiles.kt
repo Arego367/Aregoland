@@ -57,10 +57,12 @@ class DayCalendarFiles internal constructor(private val core: AppCore) {
         return CalendarFile(records, shown.sortedWith(compareBy({ it.date }, { it.time })), found.optBoolean("truncated"), blocked = calendar == null)
     }
 
-    /** Takes the picked ones in; false when the stored calendar does not read. A write the store refused throws. */
+    /** Takes the picked ones in and notes each for the own devices; false when the stored calendar does not read. A write the store refused throws. */
     fun take(file: CalendarFile, ids: Collection<String>): Boolean {
         val picked = JSONArray(ids.mapNotNull { file.records[it] })
-        return core.actDay("events", "takeIn", JSONObject().put("events", picked)) is JSONArray
+        val written = core.actDay("events", "takeIn", JSONObject().put("events", picked)) as? JSONArray ?: return false
+        for (i in 0 until written.length()) written.optJSONObject(i)?.optJSONObject("ev")?.let(core::noteEvent)
+        return true
     }
 
     /** [preset] = `thisYear`, `last12` or `next12`, counted from today. */

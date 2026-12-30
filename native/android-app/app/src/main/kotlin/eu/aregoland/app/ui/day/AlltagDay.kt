@@ -89,8 +89,6 @@ import eu.aregoland.app.ui.theme.solid
  * [ChildTasksCard] stands once per linked child with a house task (4477rd).
  *
  * The card „Essen" is [MealsCard] (4477zi, 5.61).
- *
- * Not yet here (the further steps of 4477hf): the week plan (4477re).
  */
 
 /** What „Tag" shows of [date], read together. */

@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.people.ContactDetail
@@ -243,7 +243,7 @@ fun ContactDetailScreen(
     var tabsOpen by remember(shown?.id) { mutableStateOf(tabsStart) }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.contactDetail__contactDetails)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

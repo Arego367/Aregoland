@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +48,7 @@ import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -104,7 +104,7 @@ internal fun AlltagCheckPage(
     BackHandler { if (declining) decline(false) else onBack() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.day__approvalDecideTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

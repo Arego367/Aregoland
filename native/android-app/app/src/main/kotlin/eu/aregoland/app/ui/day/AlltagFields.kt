@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /*
  * Two fields side by side in the Alltag forms (4477afx): as long as both show
@@ -66,3 +67,11 @@ internal fun FieldPair(room: Dp, first: @Composable (Modifier) -> Unit, second: 
         }
     }
 }
+
+/**
+ * What a field with its label on the border leaves above its box (Material's
+ * `OutlinedTextFieldTopPadding`, 8 sp). A box without one beside it takes the
+ * same room above, so both boxes stand on one line.
+ */
+@Composable
+internal fun borderLabelRoom(): Dp = with(LocalDensity.current) { 8.sp.toDp() }

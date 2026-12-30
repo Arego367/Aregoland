@@ -132,7 +132,7 @@ private fun BufferRow(name: String, minutes: String, what: String, onMinutes: (S
                 suffix = { Text("min") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(2f).semantics { contentDescription = name },
+                modifier = Modifier.weight(2f).padding(top = borderLabelRoom()).semantics { contentDescription = name },
             )
             OutlinedTextField(
                 value = what,

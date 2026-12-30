@@ -19,7 +19,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,13 +33,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.theme.Aregoland
 
 /** 3a — frame and navigation. */
 @Composable
 internal fun FrameSection() {
     Block("0.1.1", "AppHeader · TopAppBar", padded = false) {
-        TopAppBar(
+        PageTop(
             title = { BarTitle(label(R.string.common__settings)) },
             navigationIcon = {
                 IconButton(onClick = {}) { Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl()) }

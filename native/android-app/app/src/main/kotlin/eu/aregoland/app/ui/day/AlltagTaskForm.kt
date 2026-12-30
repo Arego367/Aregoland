@@ -10,9 +10,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,7 +34,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +65,7 @@ import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -450,7 +453,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(if (editing) R.string.day__taskEdit else R.string.day__taskNew)) },
                 navigationIcon = {
                     IconButton(onClick = { leave(onDone) }) {
@@ -633,7 +636,7 @@ private fun TurnsPart(on: Boolean, onSwitch: (Boolean) -> Unit, turns: TaskTurns
     val name = label(R.string.day__turnsFirst)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium, color = Aregoland.colors.textMuted)
-        PickSelect(turns.people.map { it to nameOf(it) }, turns.first, name, Modifier.fillMaxWidth(), onFirst)
+        PickSelect(turns.people.map { it to nameOf(it) }, turns.first, name, Modifier.fillMaxWidth(), onPick = onFirst)
     }
     Small(label(R.string.day__turnsAfter, turns.order.drop(1).joinToString(label(R.string.day__turnsThen)) { nameOf(it) }, nameOf(turns.first)))
 }
@@ -659,10 +662,12 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
                     if (TIME.matches(t)) put(r.copy(minutes = t.take(2).toInt() * 60 + t.takeLast(2).toInt()))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PickSelect(CHOICES.map { it.first to label(it.second) }, r.choice, name, Modifier.weight(1f)) { put(r.copy(choice = it)) }
-                if (beside) time(Modifier.width(REMINDER_TIME))
-                if (!look) IconButton(onClick = { onChange(rows.filterIndexed { j, _ -> j != i }) }) {
+            // Beside the time's border label every box starts below it, all of one height (4477anh).
+            val top = if (beside) borderLabelRoom() else 0.dp
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PickSelect(CHOICES.map { it.first to label(it.second) }, r.choice, name, Modifier.weight(1f).fillMaxHeight().padding(top = top), tall = true) { put(r.copy(choice = it)) }
+                if (beside) time(Modifier.width(REMINDER_TIME).fillMaxHeight())
+                if (!look) IconButton(modifier = Modifier.padding(top = top), onClick = { onChange(rows.filterIndexed { j, _ -> j != i }) }) {
                     Glyph(R.drawable.ic_x, label(R.string.day__taskPhotoRemove), size = 18.dp)
                 }
             }

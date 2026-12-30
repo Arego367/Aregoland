@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +53,7 @@ import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -140,7 +140,7 @@ internal fun AlltagProposalsPage(
     BackHandler { if (declining != null) decline(null) else onBack() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.calendar__proposal__inboxTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

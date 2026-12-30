@@ -30,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.start.EmergencyPanel
 import org.json.JSONObject
 import androidx.compose.ui.Alignment
@@ -224,7 +224,7 @@ fun PeopleScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.menschen__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

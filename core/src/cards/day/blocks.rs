@@ -825,6 +825,46 @@ pub fn pause_for(cx: &Context, a: &Jv) -> R<Jv> {
     Ok(next)
 }
 
+/// The pauses follow the own appointments' change from `prev` to `next`
+/// ([`reconcile`], 3485) over the stored blocks, stored in the same step; for
+/// an app that holds no list of its own (4477ane). A followed block gets the
+/// stamp `stamp`. The answer: `changed`, the ids to tell the own devices.
+pub fn follow_events(cx: &Context, a: &Jv) -> R<Jv> {
+    let g = |n: &str| arg(a, n);
+    let mut ids = Vec::new();
+    if let Jv::Arr(list) = stored_blocks(cx) {
+        let list = Jv::Arr(list);
+        let mut same_ids = Vec::new();
+        let next = by_id(g("next"))?;
+        for (id, before) in by_id(g("prev"))? {
+            if lookup(&next, &id).is_some_and(|now| store::stringify(now) == store::stringify(&before)) {
+                same_ids.push(id);
+            }
+        }
+        if let (Some(followed), Jv::Arr(old)) = (reconcile(Some(&list), g("prev"), g("next"), Some(&Jv::Arr(same_ids)))?, &list) {
+            let mut out = Vec::with_capacity(old.len());
+            for (block, new) in old.iter().zip(followed) {
+                if !matches!(new, Jv::Obj(_)) {
+                    out.push(block.clone());
+                    continue;
+                }
+                ids.push(undef_or(get(Some(&new), "id")?));
+                let mut o = new.spread();
+                if let Some(stamp) = def(g("stamp")) {
+                    o.set("updatedAt", stamp.clone());
+                }
+                out.push(Jv::Obj(o));
+            }
+            if let Some(text) = store::stringify(&Jv::Arr(out)) {
+                store::write(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS, &text);
+            }
+        }
+    }
+    let mut o = JsObject::new();
+    o.set("changed", Jv::Arr(ids));
+    Ok(Jv::Obj(o))
+}
+
 // ── the questions and actions ──────────────────────────────────────────────
 
 pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
@@ -867,6 +907,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
 pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     match q {
         "pauseFor" => Ok(Some(pause_for(cx, a)?)),
+        "followEvents" => Ok(Some(follow_events(cx, a)?)),
         // 4477abb: one block changed over the stored list ([`super::block_list`]).
         "put" | "remove" | "move" => Ok(Some(super::block_list::change(cx, q, a)?)),
         // 4477abh: one type of the catalogue changed or removed.

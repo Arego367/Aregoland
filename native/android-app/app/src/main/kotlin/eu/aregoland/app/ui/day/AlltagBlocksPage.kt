@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +73,7 @@ import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -343,7 +343,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.calendar__timeBlocks)) },
                 navigationIcon = {
                     IconButton(onClick = ::leave) {

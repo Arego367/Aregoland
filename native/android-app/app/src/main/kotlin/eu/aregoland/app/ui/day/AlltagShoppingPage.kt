@@ -29,7 +29,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +51,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.HouseholdPerson
 import eu.aregoland.app.day.ShoppingPage
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -89,7 +89,7 @@ internal fun AlltagShoppingPage(day: DayView, tick: () -> Int, acts: ShoppingAct
     BackHandler { onBack() }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.shopping__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -30,8 +29,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +56,7 @@ import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -230,34 +228,32 @@ private fun SettingsList(known: ListFacts?, onBack: () -> Unit, onMenu: (MenuEnt
     Scaffold(
         containerColor = c.background,
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { BarTitle(label(R.string.settings__title)) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = {
-                            searching = !searching
-                            if (!searching) query = ""
-                        }) {
-                            Glyph(R.drawable.ic_search, label(R.string.settings__searchToggle), tint = if (searching) c.accent else c.text)
-                        }
-                        AvatarMenu(onMenu)
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
-                )
-                if (searching) {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 512.dp)) {
-                            ManualSearchField(query, label(R.string.settings__searchPlaceholder)) { query = it }
+            PageTop(
+                title = { BarTitle(label(R.string.settings__title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        searching = !searching
+                        if (!searching) query = ""
+                    }) {
+                        Glyph(R.drawable.ic_search, label(R.string.settings__searchToggle), tint = if (searching) c.accent else c.text)
+                    }
+                    AvatarMenu(onMenu)
+                },
+                under = {
+                    if (searching) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.TopCenter) {
+                            Box(Modifier.widthIn(max = 512.dp)) {
+                                ManualSearchField(query, label(R.string.settings__searchPlaceholder)) { query = it }
+                            }
                         }
                     }
-                }
-                HorizontalDivider(color = c.line)
-            }
+                },
+            )
         },
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {

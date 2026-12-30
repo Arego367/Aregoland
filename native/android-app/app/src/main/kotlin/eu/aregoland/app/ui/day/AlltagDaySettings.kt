@@ -1,16 +1,7 @@
 package eu.aregoland.app.ui.day
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -18,15 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NumberChoice
 import eu.aregoland.app.day.TaskSettings
+import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.HelpPageFrame
@@ -106,20 +96,10 @@ private fun TasksGroup(day: DayView, settings: StoredSettings<TaskSettings>) {
     }
 }
 
-/** Numbers as ChoicePills (0.1.15), without the tick of the chosen one: the room is the word's; one too long wraps, never cut. */
+/** Numbers as ChoicePills (0.1.15, [Segments]). */
 @Composable
 internal fun NumberSegments(of: NumberChoice, word: @Composable (Int) -> String, onPick: (Int) -> Unit) {
-    val enabled = !LocalLookOnly.current
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        of.choices.forEachIndexed { i, n ->
-            SegmentedButton(
-                selected = n == of.value,
-                onClick = { if (n != of.value) onPick(n) },
-                shape = SegmentedButtonDefaults.itemShape(index = i, count = of.choices.size),
-                enabled = enabled,
-                icon = {},
-                modifier = Modifier.fillMaxHeight().heightIn(min = 48.dp),
-            ) { Text(word(n), textAlign = TextAlign.Center) }
-        }
+    Segments(of.choices.map { word(it) }, of.choices.indexOf(of.value), !LocalLookOnly.current, least = 48.dp) { i ->
+        of.choices[i].let { if (it != of.value) onPick(it) }
     }
 }

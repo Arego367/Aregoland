@@ -116,7 +116,9 @@ internal fun TasksCard(
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // The list shows only so many at once, so how many there are stands above it.
-                Small(label(R.string.day__bubbleCount, (card.open + houses.count).toString(), (card.total + houses.count).toString()))
+                // Without any it is left out: „0 in total" above a withdrawn task reads as false.
+                val total = card.total + houses.count
+                if (total > 0) Small(label(R.string.day__bubbleCount, (card.open + houses.count).toString(), total.toString()), Modifier.padding(start = 12.dp))
                 if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty() && houses.count == 0) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
@@ -363,8 +365,8 @@ internal fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier:
 }
 
 @Composable
-internal fun Small(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
+internal fun Small(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
 }
 
 @Composable

@@ -5,9 +5,10 @@
 //! `aregoland_calendar_color_row`, the key the web writes through its store
 //! door. Nothing else is written: no other key can be named, so a native screen
 //! can only ever store a clean colour row. Answers the row as stored (text), or
-//! `false` when the store did not take it. Telling the own devices (the value
-//! pot `setting_calendar_colors`) is not done natively yet. Native only — the
-//! web writes through its own door, so the cards module does not grow.
+//! `false` when the store did not take it. The own devices get it as the value
+//! pot `setting_calendar_colors`, which the caller notes (card 2 `sync`
+//! `valueSend`). Native only — the web writes through its own door, so the
+//! cards module does not grow.
 
 use serde::Deserialize;
 use serde_json::{json, Value};

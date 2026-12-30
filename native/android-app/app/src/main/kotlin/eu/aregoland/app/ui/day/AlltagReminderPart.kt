@@ -7,6 +7,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -174,15 +175,15 @@ internal fun SelectFace(text: String, name: String, expanded: Boolean, enabled: 
     }
 }
 
-/** A plain select (0.1.32) of [options] (id to shown text). */
+/** A plain select (0.1.32) of [options] (id to shown text); [tall] = as high as the row it stands in. */
 @Composable
-internal fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, onPick: (String) -> Unit) {
+internal fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, tall: Boolean = false, onPick: (String) -> Unit) {
     val enabled = !LocalLookOnly.current
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && enabled }, modifier = modifier) {
         SelectFace(
             options.firstOrNull { it.first == value }?.second.orEmpty(), name, expanded, enabled,
-            Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled),
+            Modifier.fillMaxWidth().then(if (tall) Modifier.fillMaxHeight() else Modifier).menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, text) ->

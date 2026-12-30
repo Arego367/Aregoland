@@ -2,6 +2,7 @@ package eu.aregoland.app.ui.people
 
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
+import eu.aregoland.app.ui.PageTop
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
@@ -39,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -177,7 +177,7 @@ fun ChatScreen(
     large?.let { pic -> LargePicture(pic) { large = null } }
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = {
                     Text(
                         name,

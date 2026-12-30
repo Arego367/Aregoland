@@ -33,7 +33,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,13 +46,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayDates
@@ -65,6 +66,7 @@ import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageBar
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -450,7 +452,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     val editing = initial != null && start.copy == null
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(if (editing) R.string.calendar__editEvent else R.string.calendar__newEvent)) },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
@@ -672,7 +674,7 @@ internal fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (Me
     val colors = Aregoland.colors
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -725,22 +727,31 @@ internal fun Group(title: String, padded: Boolean = true, content: @Composable (
     }
 }
 
-/** A date typed as „TT.MM.JJJJ" (0.1.37), the calendar glyph opens the day grid; holds `YYYY-MM-DD`. */
+/** A date typed in the app language's order (0.1.37, [DateMask]), which sets the separators by itself; the calendar glyph opens the day grid. Holds `YYYY-MM-DD`. */
 @Composable
 internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, onPick: () -> Unit, error: String?, modifier: Modifier) {
     val enabled = !LocalLookOnly.current
-    val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
-    var text by remember { mutableStateOf(shownDate(iso)) }
+    val mask = dateMask()
+    fun shown() = mask.shown(iso).let { TextFieldValue(it, TextRange(it.length)) }
+    var text by remember(mask) { mutableStateOf(shown()) }
     // A date set from outside (the day grid, the moved start) shows; a half-typed one stays as typed.
-    LaunchedEffect(iso) { if ((isoOf(text) ?: "") != iso) text = shownDate(iso) }
+    // Compared as drawn: the effect runs later, and a sign typed until then would be taken for a change from outside.
+    val drawn = text.text
+    LaunchedEffect(iso) { if ((mask.iso(drawn) ?: "") != iso) text = shown() }
     OutlinedTextField(
         value = text,
         onValueChange = { t ->
-            text = t
-            onChange(isoOf(t) ?: "")
+            // Moving the mark or a half-typed word alone changes no date.
+            val typed = t.text != text.text
+            text = if (typed) mask.typed(t) else t
+            if (typed) onChange(mask.iso(text.text) ?: "")
         },
         label = { Text(name) },
-        placeholder = { Text(mask) },
+        placeholder = {
+            // Letters are wider than digits: a size smaller, on one line, or the empty field grows taller than the filled one.
+            val parts = mask.placeholder(label(R.string.common__dateMaskDay), label(R.string.common__dateMaskMonth), label(R.string.common__dateMaskYear))
+            Text(parts, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
+        },
         singleLine = true,
         enabled = enabled,
         isError = error != null,
@@ -755,7 +766,9 @@ internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, on
 @Composable
 internal fun TimeField(name: String, value: String, enabled: Boolean, error: String?, modifier: Modifier, onChange: (String) -> Unit) {
     var text by remember { mutableStateOf(value) }
-    LaunchedEffect(value) { if ((normalTime(text) ?: text) != value) text = value }
+    // Compared as drawn, like [DateField]: else fast typing loses a digit.
+    val drawn = text
+    LaunchedEffect(value) { if ((normalTime(drawn) ?: drawn) != value) text = value }
     OutlinedTextField(
         value = text,
         onValueChange = { t ->
@@ -891,26 +904,6 @@ internal val TIME = Regex("^\\d{2}:\\d{2}$")
 private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
 internal fun isDate(v: String): Boolean = DATE.matches(v)
-
-/** „18.11.2026" of `2026-11-18` (empty for no date). */
-internal fun shownDate(iso: String): String {
-    if (!isDate(iso)) return ""
-    val (y, m, d) = iso.split("-")
-    return "$d.$m.$y"
-}
-
-/** `2026-11-18` of „18.11.2026" (also „18.11.26" is not read), null for anything else. */
-private fun isoOf(text: String): String? {
-    val p = text.trim().split(".")
-    if (p.size != 3) return null
-    val d = p[0].toIntOrNull() ?: return null
-    val m = p[1].toIntOrNull() ?: return null
-    val y = p[2].toIntOrNull()?.takeIf { p[2].length == 4 } ?: return null
-    if (m !in 1..12 || d !in 1..31) return null
-    val iso = "%04d-%02d-%02d".format(Locale.ROOT, y, m, d)
-    // A day the month does not have („31.02.") is no date.
-    return iso.takeIf { DayDates.plus(it, 0) == it }
-}
 
 /** „9:30" → „09:30"; null when it is no time. */
 private fun normalTime(t: String): String? {

@@ -31,7 +31,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +54,7 @@ import eu.aregoland.app.day.ReportedDone
 import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -237,7 +237,7 @@ internal fun AlltagPutOffPage(onPick: (PutOff) -> Unit, onBack: () -> Unit, onMe
     BackHandler(onBack = onBack)
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.day__cardSnooze)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

@@ -233,7 +233,9 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
 @Composable
 internal fun NumberBox(value: Int, name: String, modifier: Modifier, max: Int = 999, refused: Int = 0, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
-    LaunchedEffect(value, refused) { if (text.toIntOrNull() != value) text = value.toString() }
+    // Compared as drawn, like [DateField]: else fast typing loses a digit.
+    val drawn = text
+    LaunchedEffect(value, refused) { if (drawn.toIntOrNull() != value) text = value.toString() }
     OutlinedTextField(
         value = text,
         onValueChange = { t ->

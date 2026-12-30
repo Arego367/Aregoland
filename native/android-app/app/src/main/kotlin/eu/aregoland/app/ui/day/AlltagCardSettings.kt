@@ -7,39 +7,31 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.CardSettings
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.MenuGroup
+import eu.aregoland.app.ui.segmentRoom
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
@@ -118,22 +110,16 @@ private fun CardLine(name: String, look: CardLook, state: String, grip: @Composa
     val off = state == "off"
     val style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
     val words = STATES.map { (_, word) -> label(word) }
-    val measurer = rememberTextMeasurer()
-    val word = MaterialTheme.typography.labelLarge
-    val need = with(LocalDensity.current) { words.maxOf { measurer.measure(it, word).size.width }.toDp() } + SEGMENT_PAD
+    val ticked = segmentRoom(words, tick = true)
+    val plain = segmentRoom(words, tick = false)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 12.dp)) {
-        val beside = maxWidth - GRIP - NAME_LEAST >= need * STATES.size
+        // Beside the name with the tick, else without it, else in a line of its own.
+        val room = (maxWidth - GRIP - NAME_LEAST) / STATES.size
+        val need = if (room >= ticked) ticked else plain
+        val beside = room >= need
         val states: @Composable (Modifier) -> Unit = { at ->
-            SingleChoiceSegmentedButtonRow(at.height(IntrinsicSize.Min).semantics { contentDescription = name }) {
-                STATES.forEachIndexed { i, (value, _) ->
-                    SegmentedButton(
-                        selected = value == state,
-                        onClick = { if (value != state) onPick(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index = i, count = STATES.size),
-                        icon = {},
-                        modifier = Modifier.fillMaxHeight().heightIn(min = 48.dp),
-                    ) { Text(words[i], textAlign = TextAlign.Center) }
-                }
+            Segments(words, STATES.indexOfFirst { it.first == state }, modifier = at.semantics { contentDescription = name }, least = 48.dp) { i ->
+                STATES[i].first.let { if (it != state) onPick(it) }
             }
         }
         Column(Modifier.padding(vertical = 4.dp)) {
@@ -174,5 +160,3 @@ private fun CookingLine(day: DayView, settings: StoredSettings<CardSettings>, @S
 private val GRIP = 48.dp
 /** So much stays for a card's glyph and name beside its states. */
 private val NAME_LEAST = 116.dp
-/** What a segment keeps around its word. */
-private val SEGMENT_PAD = 26.dp

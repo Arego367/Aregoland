@@ -607,6 +607,7 @@ class DayView(
             val events = JSONArray()
             for (i in 0 until stored.length()) stored.opt(i).let { if ((it as? JSONObject)?.optString("id") != own.optString("id")) events.put(it) }
             core.actDay("events", "save", JSONObject().put("events", events.put(own)))
+            core.noteEvent(own)
         }
         core.removeInvitation(eventId)
         keeping.remove(eventId)
@@ -998,15 +999,19 @@ class DayView(
 
     /**
      * „Ja, pausieren" on save (`writePauses`, core `blocks` `pauseFor`): each
-     * named block pauses over the appointment's days, bound to it. Telling
-     * the own devices and planning the block reminders are not done natively yet.
+     * named block pauses over the appointment's days, bound to it, and is
+     * noted for the own devices. Planning the block reminders is not done
+     * natively yet.
      */
     fun pauseBlocks(ids: Collection<String>, eventId: String, date: String, endDate: String?) {
         if (ids.isEmpty()) return
+        val stamp = isoNow()
         val args = JSONObject().put("ids", JSONArray(ids.toList())).put("eventId", eventId).put("date", date)
-            .put("now", System.currentTimeMillis().toString()).put("stamp", isoNow())
+            .put("now", System.currentTimeMillis().toString()).put("stamp", stamp)
         if (endDate != null) args.put("endDate", endDate)
-        core.actDay("blocks", "pauseFor", args)
+        val stored = core.actDay("blocks", "pauseFor", args) as? JSONArray ?: return
+        val paused = ids.toSet()
+        for (i in 0 until stored.length()) stored.optJSONObject(i)?.optString("id")?.takeIf { it in paused }?.let { core.noteChanged(DayBlocks.POT, it, stamp) }
     }
 
     /** An own appointment as stored (core `events` `load`), or null. */
@@ -1060,8 +1065,9 @@ class DayView(
      * written as planned (`events` `save`). True when the series had gone
      * meanwhile and the values became a single appointment (the notice).
      *
-     * Not done here yet: the reminders' planning (cover 4480), telling the
-     * own devices (the card 5 sync on the native app) and the invitees (4477he).
+     * Every changed appointment is noted for the own devices ([storePlan]) and
+     * told to its invitees (4477he). Not done here yet: the reminders'
+     * planning (cover 4480).
      */
     fun saveEvent(ev: JSONObject, scope: String?, instanceDate: String?, masterId: String?): Boolean {
         val args = JSONObject()
@@ -1072,7 +1078,7 @@ class DayView(
             .put("me", core.myDeviceId() ?: undefMark())
             .put("newId", java.util.UUID.randomUUID().toString())
         val plan = core.askDay("events", "upsertPlan", args) as? JSONObject ?: return false
-        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        core.storePlan(plan)
         // Per changed record (2944b #6/#7): all current invitees get the state; on an edit the removed ones the cancellation.
         val changed = plan.optJSONArray("changed") ?: JSONArray()
         for (i in 0 until changed.length()) {
@@ -1140,8 +1146,8 @@ class DayView(
      * False when the appointment was not in the list any more.
      *
      * The invitees get the cancellation (or a cut series' state) through
-     * [calendar] (4477nv). Not done here yet: the reminders (cover 4480) and
-     * telling the own devices.
+     * [calendar] (4477nv), the own devices the note ([storePlan]). Not done
+     * here yet: the reminders (cover 4480).
      */
     fun deleteEvent(id: String, scope: String?, instanceDate: String?): Boolean {
         val args = JSONObject()
@@ -1149,7 +1155,7 @@ class DayView(
             .put("scope", scope ?: undefMark())
             .put("instanceDate", instanceDate ?: undefMark())
         val plan = core.askDay("events", "deletePlan", args) as? JSONObject ?: return false
-        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        core.storePlan(plan)
         // 2944b #6: a series cut keeps the rest — the invitees get its state; a whole deletion the cancellation (817h, origin `deleted`).
         (plan.member("updated") as? JSONObject)?.let { runCatching { notifyInvitees(it) } }
         (plan.member("removed") as? JSONObject)?.let { gone ->
@@ -1190,13 +1196,14 @@ class DayView(
      * `skipDays`, taken back from both pots) and the list is written as
      * planned (`events` `save`). False when the appointment was not there.
      *
-     * The invitees get the new state through [calendar] (4477nv). Not done
-     * here yet: the reminders (cover 4480) and telling the own devices.
+     * The invitees get the new state through [calendar] (4477nv), the own
+     * devices the note ([storePlan]). Not done here yet: the reminders (cover
+     * 4480).
      */
     fun setDayExcluded(id: String, date: String, excluded: Boolean): Boolean {
         val args = JSONObject().put("id", id).put("date", date).put("excluded", excluded)
         val plan = core.askDay("events", "skipDayPlan", args) as? JSONObject ?: return false
-        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        core.storePlan(plan)
         (plan.member("updated") as? JSONObject)?.let { runCatching { notifyInvitees(it) } }
         return true
     }

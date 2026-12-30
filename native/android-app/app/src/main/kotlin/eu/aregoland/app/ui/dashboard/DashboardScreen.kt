@@ -30,7 +30,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +56,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.atLeastSize
 import eu.aregoland.app.ui.fittedStyle
 import eu.aregoland.app.ui.gallery.Glyph
@@ -213,7 +213,7 @@ fun DashboardScreen(
 /** 0.1.1 on the start page: no back; the weather slot on the left, the avatar menu on the right. */
 @Composable
 private fun DashboardHeader(onMenu: (MenuEntry) -> Unit, onWeather: () -> Unit, menuOpen: Boolean) {
-    TopAppBar(
+    PageTop(
         title = { WeatherTeaser(onWeather) },
         actions = { AvatarMenu(onMenu, menuOpen) },
     )

@@ -3051,10 +3051,14 @@ function ContainerBubble({
         ) : undefined
       }
     >
-      {/* 6972: the list caps and scrolls, so the count is said here. */}
-      <p className="px-4 pt-3 text-xs text-fg-muted">
-        {t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
-      </p>
+      {/* 6972: the list caps and scrolls, so the count is said here. Without
+          any entry it is left out: „0 in total" above a withdrawn task reads as
+          false (4477anh). */}
+      {totalCount + extraTotal > 0 && (
+        <p className="px-4 pt-3 text-xs text-fg-muted">
+          {t("day.bubbleCount", { open: openCount + extraOpen, total: totalCount + extraTotal })}
+        </p>
+      )}
       {bodyContent}
     </CollapsibleSection>
   );

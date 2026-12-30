@@ -4,7 +4,6 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.personInputs
 import eu.aregoland.core.AppCore
@@ -86,11 +85,12 @@ internal fun AppCore.provenOn(line: String?): (String) -> Boolean {
     return { id -> !line.isNullOrEmpty() && id.isNotEmpty() && same(JSONObject().put("k", "same").put("t", JSONArray().put(id).put(line))) }
 }
 
-/** `addInvitation`: a received invitation stored; its record, or null when a deletion note holds it off. */
+/** `addInvitation`: a received invitation stored and noted for the own devices; its record, or null when a deletion note holds it off. */
 internal fun AppCore.addInvitation(invite: JSONObject): JSONObject? {
     val tomb = tombstonedAt(POT_INVITATION, invite.optString("eventId"))
     val added = actDay("invitations", "add", JSONObject().put("inv", invite).put("tombstoned", tomb > 0)) as? JSONObject
-    return if (added?.optBoolean("saved") == true) added.optJSONObject("record") ?: JSONObject() else null
+    if (added?.optBoolean("saved") != true) return null
+    return (added.optJSONObject("record") ?: JSONObject()).also { noteInvitation(it) }
 }
 
 /**
@@ -100,7 +100,7 @@ internal fun AppCore.addInvitation(invite: JSONObject): JSONObject? {
  */
 internal fun AppCore.answerInvitation(send: CalendarSend, eventId: String, status: String): Boolean {
     val way = askDay("invitations", "answerWay", JSONObject().put("eventId", eventId)) as? JSONObject ?: return false
-    actDay("invitations", "rsvp", JSONObject().put("eventId", eventId).put("status", status))
+    storeAnswer(eventId, status)
     val organizer = way.member("organizer") as? String
     if (way.optBoolean("send") && !organizer.isNullOrEmpty()) send.rsvp(eventId, organizer, status)
     return true
@@ -109,15 +109,14 @@ internal fun AppCore.answerInvitation(send: CalendarSend, eventId: String, statu
 /** `removeInvitation`: the received invitation goes, with its deletion note against a late one. */
 internal fun AppCore.removeInvitation(eventId: String) {
     actDay("invitations", "remove", JSONObject().put("eventId", eventId))
-    noteInvitationRemoved(eventId)
+    noteRemoved(POT_INVITATION, eventId)
 }
 
-/** `broadcastInvitationRemove`: the deletion note (card 2 `sync` `remove`) that holds off a late invitation. */
-internal fun AppCore.noteInvitationRemoved(eventId: String) {
-    val origin = ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-    val note = JSONObject().put("op", "remove").put("pot", POT_INVITATION).put("ids", JSONArray().put(eventId))
-        .put("many", false).put("origin", origin).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false))
-    act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+/** `updateRsvp`: my own answer, stored and noted for the own devices; false when no such invitation is stored. */
+internal fun AppCore.storeAnswer(eventId: String, status: String): Boolean {
+    val stamp = actDay("invitations", "rsvp", JSONObject().put("eventId", eventId).put("status", status)) as? String ?: return false
+    noteChanged(POT_INVITATION, eventId, stamp)
+    return true
 }
 
 /** One question of part `invitations`, asked again with the same-person answers it needs. */

@@ -1,13 +1,9 @@
 package eu.aregoland.app.day
 
-import eu.aregoland.app.core.CARD_ACCOUNT
-import eu.aregoland.app.core.ask
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 
 /**
  * The border to card 5's part `tasks` (the web's `tasksCall` in `tasks.ts`):
@@ -89,8 +85,8 @@ internal class TaskStore(
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
                 "rewardChanged" -> rewardChanged()
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.
-                "tombMark" -> sync(JSONObject().put("op", "mark").put("pot", e.optString("pot")).put("id", e.member("id") as? String ?: "").put("at", e.opt("at")))
-                "tombClear" -> (e.member("id") as? String)?.let { sync(JSONObject().put("op", "clear").put("pot", e.optString("pot")).put("id", it)) }
+                "tombMark" -> core.syncNote(JSONObject().put("op", "mark").put("pot", e.optString("pot")).put("id", e.member("id") as? String ?: "").put("at", e.opt("at")))
+                "tombClear" -> (e.member("id") as? String)?.let { core.syncNote(JSONObject().put("op", "clear").put("pot", e.optString("pot")).put("id", it)) }
                 else -> other(e)
             }
         }
@@ -99,18 +95,10 @@ internal class TaskStore(
     /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it; the family points' pot too ([FamilyPoints]). */
     internal fun noteChanged(pot: String, record: JSONObject) = noteChanged(pot, record.optString("id"), record.member("updatedAt") as? String ?: "")
 
-    internal fun noteChanged(pot: String, id: String, stamp: String) = sync(
-        JSONObject().put("op", "upsert").put("pot", pot).put("id", id)
-            .put("stamp", stamp).put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false),
-    )
+    internal fun noteChanged(pot: String, id: String, stamp: String) = core.noteChanged(pot, id, stamp)
 
     /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back; the meal plan's pot too ([DayMeals]). */
-    internal fun noteRemoved(pot: String, id: String) = sync(
-        JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray().put(id)).put("many", false)
-            .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false)),
-    )
-
-    private fun sync(note: JSONObject): String = core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+    internal fun noteRemoved(pot: String, id: String) = core.noteRemoved(pot, id)
 
     /** `syncValueChanged("reward_config")`: the reward's setting and its settled weeks are one value of the account — its stamp, then the note. */
     private fun rewardChanged() {
@@ -130,15 +118,7 @@ internal class TaskStore(
     }
 
     /** `syncValueChanged(pot)`: a setting that is one value of the account — its stamp when [value] is new, then the note for the own devices. */
-    internal fun valueChanged(pot: String, value: JSONObject) {
-        val plan = JSONTokener(
-            sync(JSONObject().put("op", "valueSend").put("pot", pot).put("key", "aregoland_sync_at_$pot").put("ser", value.toString())),
-        ).nextValue().orNull() as? JSONObject
-        if (plan?.optBoolean("send") != true) return
-        noteChanged(pot, VALUE_ID, plan.optString("updatedAt"))
-    }
-
-    private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+    internal fun valueChanged(pot: String, value: JSONObject) = core.noteValue(pot, value.toString())
 
     /** One [call], asked again with what it needs (`tasksCall`); null when it never stops asking. */
     private fun answered(args: JSONObject, rounds: Int, proven: (String) -> Boolean = NOBODY, call: (JSONObject) -> Any?): JSONObject? {
@@ -155,9 +135,8 @@ internal class TaskStore(
         const val POT_TASK = "task"
         /** `POT_TASK_LIST`. */
         const val POT_LIST = "task_list"
-        /** The reward's setting (`task-rewards.ts`); a value's one entry has the id `v` (`sync-engine.ts`). */
+        /** The reward's setting (`task-rewards.ts`). */
         private const val POT_REWARD = "reward_config"
-        private const val VALUE_ID = "v"
         private const val POT_LAYOUT = "setting_day_layout"
         private const val MAX_ROUNDS = 10
         /** A list comes with all its entries, each with questions of its own. */

@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -22,9 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +42,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.DayWeekSettings
 import eu.aregoland.app.day.WeekBlock
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -147,17 +142,7 @@ internal fun AlltagWeekSettings(day: DayView, paint: DayPaint, onBack: () -> Uni
 /** 1 to 7 as ChoicePills (0.1.15). Without the tick of the chosen one: seven segments leave room for the number alone. */
 @Composable
 private fun CountSegments(chosen: Int, onPick: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-        for (n in 1..MAX_DAYS) {
-            SegmentedButton(
-                selected = n == chosen,
-                onClick = { if (n != chosen) onPick(n) },
-                shape = SegmentedButtonDefaults.itemShape(index = n - 1, count = MAX_DAYS),
-                icon = {},
-                modifier = Modifier.fillMaxHeight().heightIn(min = 48.dp),
-            ) { Text("$n", softWrap = false) }
-        }
-    }
+    Segments((1..MAX_DAYS).map { "$it" }, chosen - 1, least = 48.dp) { i -> if (i + 1 != chosen) onPick(i + 1) }
 }
 
 @Composable

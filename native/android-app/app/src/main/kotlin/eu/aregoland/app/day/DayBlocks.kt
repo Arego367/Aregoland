@@ -244,7 +244,7 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
         fun newId() = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}"
 
         /** The own devices' pot (`calendar-sync.ts` `POT_BLOCK`). */
-        private const val POT = "cal_block"
+        internal const val POT = "cal_block"
 
         /** The types' pot; a removed one travels as a change (`deleted`). */
         private const val POT_TYPE = "cal_block_type"

@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +59,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -94,7 +94,7 @@ fun AlltagDatePage(value: String, pickMonth: Boolean, onPick: (String) -> Unit, 
     val today = DayView.today()
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.calendar__pickDateTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

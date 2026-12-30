@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -35,8 +32,6 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -62,9 +57,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.tokens.AccentTone
@@ -302,26 +297,7 @@ internal fun ActionsSection() {
     }
 }
 
-/**
- * ChoicePills (0.1.15) as Material's segmented row. At large text a label wraps
- * to two lines inside its segment — never cut (Native-Bausteine §4) — and every
- * segment takes the tallest one's height, so the row stays one pill (4075j).
- */
+/** [Segments] of named words. */
 @Composable
-internal fun EvenSegments(options: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-    ) {
-        options.forEachIndexed { i, option ->
-            SegmentedButton(
-                selected = i == selected,
-                onClick = { onSelect(i) },
-                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
-                enabled = enabled,
-                modifier = Modifier.fillMaxHeight(),
-            ) { Text(label(option), textAlign = TextAlign.Center) }
-        }
-    }
-}
+internal fun EvenSegments(options: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) =
+    Segments(options.map { label(it) }, selected, enabled, onSelect = onSelect)

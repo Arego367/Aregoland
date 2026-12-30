@@ -5,6 +5,7 @@ package eu.aregoland.app.ui.help
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,15 +28,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +66,7 @@ import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -390,19 +389,15 @@ internal fun PageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) ->
     Scaffold(
         containerColor = c.background,
         topBar = {
-            Column {
-                TopAppBar(
-                    title = { BarTitle(title) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
-                        }
-                    },
-                    actions = { AvatarMenu(onMenu) },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
-                )
-                HorizontalDivider(color = c.line)
-            }
+            PageTop(
+                title = { BarTitle(title) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { AvatarMenu(onMenu) },
+            )
         },
         bottomBar = bottom,
         content = page,
@@ -507,10 +502,13 @@ internal fun MenuGroup(@StringRes title: Int, rows: @Composable () -> Unit) {
     }
 }
 
+/** A card of the settings and help pages, bordered like a form's group (Vision rule 176; the web's SettingsCard). */
 @Composable
 internal fun MenuCard(content: @Composable () -> Unit) {
     Card(
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Aregoland.colors.surface),
+        border = BorderStroke(1.dp, Aregoland.colors.line),
         modifier = Modifier.fillMaxWidth(),
     ) { Column { content() } }
 }
