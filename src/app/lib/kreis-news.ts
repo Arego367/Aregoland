@@ -41,8 +41,7 @@ export type KreisNewsArea =
   | "budget"
   | "points"
   | "areas"
-  | "pocketMoney"
-  | "rewards";
+  | "pocketMoney";
 
 /** The word for each area, as „Neu: …" names it (row subtitle, notification). */
 export const KREIS_NEWS_AREA_LABEL: Record<KreisNewsArea, string> = {
@@ -57,7 +56,6 @@ export const KREIS_NEWS_AREA_LABEL: Record<KreisNewsArea, string> = {
   points: "kreis.areaPoints",
   areas: "kreis.newsAreas",
   pocketMoney: "kreis.newsPocketMoney",
-  rewards: "kreis.newsRewards",
 };
 
 export interface KreisNewsEntry {

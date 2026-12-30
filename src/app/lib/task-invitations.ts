@@ -42,7 +42,6 @@ import type {
   TaskInviteDeclineMessage,
   TaskApprovalReportMessage,
   TaskApprovalDecisionMessage,
-  FamilyRewardMessage,
 } from "@/app/lib/p2p-manager";
 import {
   applyReceivedInvite,
@@ -155,13 +154,6 @@ export interface PendingTaskApprovalDecision {
   msg: TaskApprovalDecisionMessage;
 }
 
-/** Familien-Belohnung (11.24) — ein geprägter Punkt reist über die geteilte
- *  Task-Outbox mit (kein eigener Room-Pending-Topf; Schlüssel = Award-/Aufgaben-Id). */
-export interface PendingFamilyReward {
-  kind: "family_reward";
-  msg: FamilyRewardMessage;
-}
-
 /**
  * 802 (4.77): Quittungs-Buchhaltung, die JEDER Warteschlangen-Eintrag zusätzlich
  * tragen kann. `ackId` ist die Sende-Ack-ID (`_ob`), die der Empfänger im `pkt_ack`
@@ -181,7 +173,6 @@ interface PendingTaskMeta {
 }
 
 export type PendingTaskItem = (
-  | PendingFamilyReward
   | PendingTaskInvite
   | PendingTaskStatus
   | PendingTaskListInvite
@@ -206,6 +197,7 @@ interface ParkPlan {
 
 /** What the flush does with one entry (the core's `step`). */
 type FlushStep =
+  | { do: "former" }
   | { do: "ended"; key: string }
   | { do: "stop" }
   | {
@@ -213,7 +205,7 @@ type FlushStep =
       way:
         | "sendTaskInvite" | "sendTaskStatusUpdate" | "sendTaskListInvite" | "sendTaskListItemStatus"
         | "sendTaskListInviteRevoke" | "sendTaskInviteRevoke" | "sendTaskInviteDecline"
-        | "sendTaskApprovalReport" | "sendTaskApprovalDecision" | "sendFamilyReward";
+        | "sendTaskApprovalReport" | "sendTaskApprovalDecision";
       row: DeliveryKind;
       key: string;
       msg: unknown;
@@ -503,8 +495,8 @@ export function listTaskPendingRooms(): string[] {
  * seiner Zeile, nicht diese Zuordnung. Eine Art, die diese Fassung nicht kennt,
  * hat keine Zeile (`undefined`) statt einer geratenen (**A17**).
  *
- * 1874: alle zehn haben eine Zeile; die Frist ihrer Zeile wird beim Vormerken
- * gestempelt. Seit 4099 (3642au Punkt 3) gehen alle zehn auch durch die
+ * 1874: alle neun haben eine Zeile; die Frist ihrer Zeile wird beim Vormerken
+ * gestempelt. Seit 4099 (3642au Punkt 3) gehen alle neun auch durch die
  * Nachsende-Tür.
  */
 export function deliveryKindOfPendingTask(kind: PendingTaskItem["kind"]): DeliveryKind | null {
@@ -749,6 +741,12 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
     // `Resender::gate`): trying ended → may I deliver → the brake → the
     // spacing → send.
     const step = askTasks<FlushStep>("step", { item, acks });
+    // 6791bb: a family point an older version parked goes without a send — the
+    // feature is gone, and a stuck first entry would block the room.
+    if (step.do === "former") {
+      removeOrders(target, [order.receipt]);
+      continue;
+    }
     // 1831: Ist das Versuchen vorbei, wird nicht mehr gesendet — der Eintrag
     // bleibt trotzdem liegen und steht beim Absender als „nicht zugestellt"
     // (**P16**). `continue` statt `break`: ein abgelaufener Eintrag darf die
@@ -807,9 +805,6 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
         break;
       case "sendTaskApprovalDecision":
         ok = await resendFromQueue(resend, () => manager.sendTaskApprovalDecision(roomId, step.msg as TaskApprovalDecisionMessage));
-        break;
-      case "sendFamilyReward":
-        ok = await resendFromQueue(resend, () => manager.sendFamilyReward(roomId, step.msg as FamilyRewardMessage));
         break;
       default: {
         // Compile-Zeit-Wächter: ein neuer Sende-Weg MUSS hier verdrahtet werden.

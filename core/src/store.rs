@@ -168,6 +168,10 @@ pub mod sqlite {
     /// the next save failed again (4477afs).
     const ROOM_TO_SPARE: usize = 1024 * 1024;
 
+    /// What features that are gone left in the file, removed as it opens (the
+    /// web's `former-stores.ts`). 6791bb: the family points.
+    const FORMER_KEYS: [&str; 1] = ["aregoland_family_rewards"];
+
     thread_local! {
         /// [`Store::refusals`]: two threads writing at once do not take each
         /// other's refusal for their own.
@@ -212,6 +216,10 @@ pub mod sqlite {
             db.pragma_update(None, "journal_mode", "WAL").map_err(backend)?;
             db.execute_batch("CREATE TABLE IF NOT EXISTS kv (name TEXT PRIMARY KEY NOT NULL, value BLOB NOT NULL) WITHOUT ROWID;")
                 .map_err(backend)?;
+            for key in FORMER_KEYS {
+                // Refused on a full device: the next start removes it.
+                let _ = db.execute("DELETE FROM kv WHERE name = ?1", params![key]);
+            }
             Ok(SqliteStore { db: Mutex::new(db), seal_key: Zeroizing::new(*seal_key), refused: Mutex::default() })
         }
 

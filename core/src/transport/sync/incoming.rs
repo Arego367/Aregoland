@@ -61,6 +61,15 @@ impl Outcome {
     }
 }
 
+/// Pots of features that are gone (6791bb: the family points). An older own
+/// device still sends them; nobody waits for them, so they are declined — as
+/// „missed" they would hold the watermark for good.
+pub const FORMER_POTS: [&str; 1] = ["family_reward"];
+
+pub fn is_former(pot: &str) -> bool {
+    FORMER_POTS.contains(&pot)
+}
+
 /// Before the pot is asked: `None` = go on (the pot's check, then its write).
 /// An unknown pot first (its id cannot be read without it), then no id, then
 /// a deletion note newer than the entry's stamp.

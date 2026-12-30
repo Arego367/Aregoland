@@ -283,7 +283,7 @@ class LineInbox(
 
     /**
      * `takeSignal`: a 1:1 correction, „delete for both" of a message or of the
-     * whole chat, and the gone slot packets, with the receipt of each
+     * whole chat, and a packet of a feature that is gone, with the receipt of each
      * (`chat-signals-receive.ts`); the device roster (6147ci) and the shared
      * profile (6147cb) go to their parts; a house welcome waits for 4478.
      */
@@ -303,7 +303,7 @@ class LineInbox(
                 log(room, "chat cleared by the peer")
                 ack("yes")
             }
-            "slotGone" -> ack("never")
+            "gone" -> ack("never")
             // 6147ci: the peer is the line's, never the packet field; the STATE is acknowledged (1817w).
             "roster" -> {
                 val me = self.me() ?: return

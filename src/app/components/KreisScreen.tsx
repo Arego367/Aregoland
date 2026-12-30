@@ -211,7 +211,6 @@ import { groupOwnership } from "@/app/lib/group-ownership";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { primeOwnFounderActor } from "@/app/lib/group-actor-proof";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { todayLocalDay as familyRewardToday } from "@/app/lib/family-rewards";
 import { isLegacyFamilyGroupId } from "@/app/lib/room-id";
 import {
   GROUP_AREAS_EVENT,
@@ -962,7 +961,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
   const buildRoundContent = useCallback((deviceIds: Set<string>, mine: ReadonlySet<string> = new Set(), groupId?: string): RoundContent => {
     // 2950f: the LOCAL day — the UTC day hid tonight's entries after midnight UTC.
-    const today = familyRewardToday();
+    const today = heutigerTag();
     const horizonDate = new Date();
     horizonDate.setDate(horizonDate.getDate() + 60);
     const horizon = toDateStr(horizonDate);
@@ -1665,7 +1664,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     myDeviceId: taskMe,
     myName: ownShareableName(),
     ownIds: taskOwnIds,
-    todayIsoStr: familyRewardToday(),
+    todayIsoStr: heutigerTag(),
     refresh: () => setSnapshot(loadSnapshot()),
   });
   /**
@@ -1676,7 +1675,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * shown. Only a series with no open day left is done.
    */
   const groupTaskEntries = (groupId: string): GroupTaskEntry[] => {
-    const today = familyRewardToday();
+    const today = heutigerTag();
     const dayAhead = (n: number) => {
       const d = new Date();
       d.setDate(d.getDate() + n);
@@ -1712,7 +1711,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * keeps `groupTaskEntries` (every task with its next day).
    */
   const groupTaskPageParts = (groupId: string): { open: Task[]; coming: ComingTaskEntry[]; done: Task[] } => {
-    const today = familyRewardToday();
+    const today = heutigerTag();
     const shift = (iso: string, days: number, months = 0) => {
       const d = new Date(`${iso}T00:00:00`);
       if (months) d.setMonth(d.getMonth() + months);
@@ -1781,7 +1780,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * creator opens one as „Termin bearbeiten", for everybody else nothing opens.
    */
   const groupEventEntries = (groupId: string): GroupEventEntry[] => {
-    const today = familyRewardToday();
+    const today = heutigerTag();
     const ahead = new Date();
     ahead.setDate(ahead.getDate() + 366);
     const back = new Date();
@@ -1852,8 +1851,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       timeBlockById={NO_TIME_BLOCKS}
       blockTypeCatalog={[]}
       myDeviceId={taskMe}
-      day={familyRewardToday()}
-      todayIso={familyRewardToday()}
+      day={heutigerTag()}
+      todayIso={heutigerTag()}
       calendarEvents={snapshot.events}
       onDone={(id) => taskActions.handleToggleItem(id)}
       onIncrement={taskActions.handleIncrementCounter}
@@ -1883,7 +1882,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * auf: …" as in Alltag. The creator's tap still opens the editor.
    */
   const renderGroupComingCard = (groupId: string) => (entry: ComingTaskEntry): ReactNode => {
-    const today = familyRewardToday();
+    const today = heutigerTag();
     const item = entry.item;
     return (
       <TaskCard
@@ -2688,7 +2687,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         coming={parts.coming}
         done={parts.done}
         deletable={parts.done.filter((item) => doneTaskDeletable(item, groupTaskMaster(item), taskMe, taskOwnIds).all)}
-        today={familyRewardToday()}
+        today={heutigerTag()}
         atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
         stage={place.stage ?? "none"}
         comingFilter={comingFilterOf(place)}
@@ -5265,7 +5264,7 @@ function PollComposeSheet({ group, identity: pageIdentity, memberDeviceIds, audi
   const [saveFailed, setSaveFailed] = useState(false);
   const validOptions = options.map((o) => o.trim()).filter(Boolean);
   // 2950b: a deadline before today would close the poll the moment it opens.
-  const deadlinePast = !!deadline && deadline < familyRewardToday();
+  const deadlinePast = !!deadline && deadline < heutigerTag();
   const canSave = question.trim().length > 0 && validOptions.length >= 2 && !deadlinePast;
   const setOption = (i: number, v: string) => setOptions((prev) => prev.map((x, idx) => (idx === i ? v : x)));
   const save = () => {

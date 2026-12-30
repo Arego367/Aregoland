@@ -42,10 +42,10 @@
 //!   only and the cards module carries the rest — the same split as card 0's
 //!   reports, the other way round. Native builds carry all parts in one card.
 //!
-//! * `rewards` and `familyMove` — the family points ledger and the old family
-//!   group's move (3893b), beside the groups in the START module: the ledger's
-//!   pot registers and its receiver applies from the start on, the move runs
-//!   at start.
+//! * `familySender` and `familyMove` — who sent a pocket money packet
+//!   (4477xd) and the old family group's move (3893b), beside the groups in
+//!   the START module: a receiver asks from the start on, the move runs at
+//!   start.
 //!
 //! * `momentView`, `momentLabels`, `momentKeep` — the moments' records of
 //!   this device (4000a): „Ausgeblendet", „An diesem Tag", the six switches,
@@ -197,8 +197,6 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Groups(groups::GroupsAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-    Rewards(family::RewardsAction),
-    #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Timetable(timetable::TimetableAction),
@@ -247,7 +245,7 @@ pub enum CircleQuery {
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Groups(groups::GroupsQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-    Rewards(family::RewardsQuery),
+    FamilySender(family::Sender),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     FamilyMove(family::MoveQuery),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -313,8 +311,6 @@ impl<'de> Deserialize<'de> for CircleAction {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "groups" => groups::GroupsAction::parse(body).map(CircleAction::Groups),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            "rewards" => family::RewardsAction::parse(body).map(CircleAction::Rewards),
-            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveAction::parse(body).map(CircleAction::FamilyMove),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "timetable" => timetable::TimetableAction::parse(body).map(CircleAction::Timetable),
@@ -369,7 +365,7 @@ impl<'de> Deserialize<'de> for CircleQuery {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "groups" => groups::GroupsQuery::parse(body).map(CircleQuery::Groups),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            "rewards" => family::RewardsQuery::parse(body).map(CircleQuery::Rewards),
+            "familySender" => family::Sender::parse(body).map(CircleQuery::FamilySender),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             "familyMove" => family::MoveQuery::parse(body).map(CircleQuery::FamilyMove),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -446,7 +442,7 @@ impl ViewModel for Circle {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::Groups(q) => groups::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            CircleQuery::Rewards(q) => family::query_rewards(cx, q),
+            CircleQuery::FamilySender(q) => Ok(family::query_sender(&q)),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleQuery::FamilyMove(q) => family::query_move(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -500,8 +496,6 @@ impl ViewModel for Circle {
             CircleAction::News(a) => self.news.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::Groups(a) => groups::act(cx, a)?,
-            #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            CircleAction::Rewards(a) => family::act_rewards(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             CircleAction::FamilyMove(a) => family::act_move(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]

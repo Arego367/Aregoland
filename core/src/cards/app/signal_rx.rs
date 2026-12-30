@@ -10,8 +10,9 @@
 //!   stops), the receipt id a text that is set (4349);
 //! * `chat_clear` counts even with an old sender's body; its receipt id
 //!   likewise;
-//! * `slot_request`, `slot_response`, `slot_withdraw` are gone (3300g): any
-//!   text receipt id is acknowledged as never filed;
+//! * `slot_request`, `slot_response`, `slot_withdraw` (3300g) and
+//!   `family_reward` (6791bb) are gone: any text receipt id is acknowledged
+//!   as never filed, so an older sender stops;
 //! * `mls_welcome` (380a) needs version 1, a welcome text and a house id;
 //!   from a Nest it counts as filed only once the house took it (4354m);
 //! * `profile_share` needs its sender and a profile, a deletion or an avatar
@@ -86,11 +87,11 @@ fn signal(a: &Jv) -> Value {
         // An old sender's body (no JSON) still counts as a clear.
         return json!({ "v": "clear", "ob": ob(obj) });
     }
-    if is("slot_request") || is("slot_response") || is("slot_withdraw") {
+    if is("slot_request") || is("slot_response") || is("slot_withdraw") || is("family_reward") {
         // `packet._ob` of null throws; any text receipt id, even an empty one, is answered.
         let Some(p) = parsed.as_ref().filter(|p| !matches!(p, Jv::Null)) else { return ignore };
         return match p.get("_ob") {
-            Some(o @ Jv::Str(_)) if matches!(p, Jv::Obj(_)) => json!({ "v": "slotGone", "ob": o.text() }),
+            Some(o @ Jv::Str(_)) if matches!(p, Jv::Obj(_)) => json!({ "v": "gone", "ob": o.text() }),
             _ => ignore,
         };
     }

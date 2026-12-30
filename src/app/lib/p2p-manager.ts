@@ -75,8 +75,8 @@ import {
 } from '@/app/lib/contact-delivery';
 import { CHAT_SIGNAL_MALFORMED_WHY, CO_MEMBER_FRAME_WHY, neverFiled, receiptIsDue, turnedAway, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
 
-/** Why a slot packet of an older client is receipted without being kept (3300g). */
-const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein Nachsenden änderte nichts.';
+/** Why a packet of a feature that is gone (appointment requests 3300g, family points 6791bb) is receipted without being kept. */
+const KIND_GONE_WHY = 'Diese Sorte gibt es nicht mehr — ein Nachsenden änderte nichts.';
 import { findContactByDevice } from '@/app/lib/contact-device-rosters';
 import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
@@ -693,7 +693,7 @@ function restFrame(c: { roomId: string }, t: unknown, text: string, heldOf: (key
 function signalRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { signalrx: { q, a: JSON.stringify(a) } });
 }
-type Signal = { v: 'other' | 'ignore' | 'edit' | 'delete' | 'clear' | 'slotGone' | 'welcome' | 'profile' | 'roster'; valid?: boolean; group?: boolean; ob?: string | null };
+type Signal = { v: 'other' | 'ignore' | 'edit' | 'delete' | 'clear' | 'gone' | 'welcome' | 'profile' | 'roster'; valid?: boolean; group?: boolean; ob?: string | null };
 /** 4931aa: the live line's packet table on the core (card App part `packetrx`, `packet_rx.rs`). */
 function packetRx<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { packetrx: { q, a: JSON.stringify(a) } });
@@ -1746,22 +1746,6 @@ export interface PocketMoneyEntryMessage {
   };
 }
 
-/** Familien-Belohnung (11.24): ein vom Verwalter geprägter Punkt für eine
- *  bestätigte, dem Kind zugewiesene Aufgabe. Append-only, Union-Merge per id. */
-export interface FamilyRewardMessage extends AckablePacket {
-  _t: 'family_reward';
-  senderDeviceId: string;
-  award: {
-    id: string;
-    childDeviceId: string;
-    points: number;
-    day: string;
-    awardedBy: string;
-    taskTitle?: string;
-    updatedAt: string;
-  };
-}
-
 /** Wunsch/Bargeld-Anfrage des Kindes bzw. deren Auflösung durch den Verwalter. */
 export interface PocketMoneyRequestMessage {
   _t: 'pocket_money_request';
@@ -2761,7 +2745,6 @@ export class P2PManager {
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => ReceiptResult) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) | null = null;
-  private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private nestInviteCb: ((roomId: string, msg: NestInviteMessage) => ReceiptResult) | null = null;
   private housePointsCb: ((roomId: string, msg: HousePointsMessage) => ReceiptResult) | null = null;
@@ -3259,7 +3242,6 @@ export class P2PManager {
   }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => ReceiptResult) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => ReceiptResult) { this.pocketMoneyRequestCb = cb; }
-  onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
   /** 4350e: the handler says what became of the round (its verdict) — the sender's receipt hangs on it. */
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => ReceiptResult) { this.familyRoundCb = cb; }
   /** 5737c: the handler says what became of the invitation / the decline — the sender's receipt hangs on it. */
@@ -5127,11 +5109,6 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendPocketMoneyEntry');
     if (roomId === null) return false;
     return this.sendPlain('sendPocketMoneyEntry', roomId, () => JSON.stringify(msg));
-  }
-
-  /** Sendet einen Familien-Belohnungs-Punkt (Verwalter → Kind + Mit-Verwalter, 11.24). */
-  async sendFamilyReward(roomId: string, msg: FamilyRewardMessage): Promise<boolean> {
-    return this.sendPlain('sendFamilyReward', roomId, () => JSON.stringify(msg));
   }
 
   /** Sendet einen Taschengeld-Wunsch / eine Bargeld-Anfrage bzw. deren Auflösung. */
@@ -7109,8 +7086,8 @@ export class P2PManager {
 
   /**
    * 4931ad: a chat or house signal as the core judged it — the handler, the
-   * receipt (never filed for a malformed edit or deletion and for the gone
-   * slot packets, 3300g/4349) and, for an MLS welcome from a Nest, its
+   * receipt (never filed for a malformed edit or deletion and for a packet of
+   * a feature that is gone, 3300g/4349/6791bb) and, for an MLS welcome from a Nest, its
    * verdict once the house took it (4354m).
    */
   private takeSignal(c: Conn, text: string, s: Signal): void {
@@ -7123,8 +7100,8 @@ export class P2PManager {
           : s.v === 'edit' ? this.messageEditCb?.(c.roomId, p.msgId as string, p.text as string, group) : this.messageDeleteCb?.(c.roomId, p.msgId as string, group));
       } else if (s.v === 'clear') {
         ack(this.chatClearCb?.(c.roomId, chatClearReachOf(text)));
-      } else if (s.v === 'slotGone') {
-        ack(neverFiled(SLOT_REQUEST_GONE_WHY));
+      } else if (s.v === 'gone') {
+        ack(neverFiled(KIND_GONE_WHY));
       } else if (s.v === 'welcome') {
         const taken = this.mlsWelcomeCb?.(c.roomId, JSON.parse(text) as MlsWelcomeInner);
         this.nestIngestVerdicts?.push(Promise.resolve(taken).then((v) => v === true).catch(() => false));

@@ -1,7 +1,6 @@
 package eu.aregoland.app.live
 
 import android.util.Log
-import eu.aregoland.app.day.FamilyPoints
 import eu.aregoland.app.day.ReceivedTasks
 import eu.aregoland.app.day.TaskAnswers
 import eu.aregoland.app.day.TaskSend
@@ -28,9 +27,8 @@ import org.json.JSONObject
  * keeps it.
  *
  * A withdrawal only marks the task or list; „Behalten" and „Löschen" stand
- * on its card (`ui/day/AlltagAnswerPart.kt`). A family point of another
- * guardian (11.24, 4477xd) comes in here too ([FamilyPoints]). The notices of a member's done, put off or reported task are
- * system notices (cover 4480).
+ * on its card (`ui/day/AlltagAnswerPart.kt`). The notices of a member's done,
+ * put off or reported task are system notices (cover 4480).
  */
 class TaskInbox(
     private val core: AppCore,
@@ -42,15 +40,12 @@ class TaskInbox(
     private val answers = TaskAnswers(core, send)
     private val tasks = ReceivedTasks(core, answers::toViewers) { kind, id, line, origin -> shares.withdraw(kind, id, line, origin, core.provenOn(line)) }
 
-    private val points = FamilyPoints(core, tasks.store)
-
     override fun take(handler: String, room: String, peer: String?, packet: JSONObject): String? {
         val type = TYPES[handler] ?: return null
         return try {
             when (type) {
                 "task_invite" -> task(room, peer, packet)
                 "task_list_invite" -> list(room, peer, packet)
-                "family_reward" -> reward(room, peer, packet)
                 else -> change(type, room, peer, packet)
             }
         } catch (t: Exception) {
@@ -99,16 +94,6 @@ class TaskInbox(
         val done = tasks.take(type, p, peer)
         val ok = if (type == "task_invite_decline") tasks.leaveFiled(done) else done != false
         return if (ok) filed(room, type) else notYet(room, "$type: sender not proven or nothing here to change ($done)")
-    }
-
-    /** `onFamilyReward`: only a guardian of the child gives it a point, and only in the own name. */
-    private fun reward(room: String, peer: String?, p: JSONObject): String {
-        var why = ""
-        return when (points.take(p, peer) { why = it }) {
-            "yes" -> filed(room, "family point")
-            "never" -> never(room, "family point: $why")
-            else -> notYet(room, "family point: $why")
-        }
     }
 
     private fun sender(p: JSONObject, peer: String?): Boolean = core.provenOn(peer)(p.member("senderDeviceId") as? String ?: "")
@@ -166,7 +151,6 @@ class TaskInbox(
             "taskInviteDeclineCb" to "task_invite_decline",
             "taskApprovalReportCb" to "task_approval_report",
             "taskApprovalDecisionCb" to "task_approval_decision",
-            "familyRewardCb" to "family_reward",
         )
     }
 }

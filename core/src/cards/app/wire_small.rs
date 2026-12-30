@@ -49,6 +49,7 @@ pub const INTERNAL_CONTROL_TYPES: &[&str] = &[
     "moment_media_hold", "moment_media_request",
     "group_call_ring", "group_call_cancel", "group_call_key", "group_call_live",
     "pocket_money_config", "pocket_money_entry", "pocket_money_request",
+    // 6791bb: an older client may still send the former family point.
     "family_reward",
     "family_round",
     // 5737: a place on a Nest offered to a contact, and the contact's answer.

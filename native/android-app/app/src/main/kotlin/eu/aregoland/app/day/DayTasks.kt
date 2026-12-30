@@ -26,8 +26,7 @@ import org.json.JSONObject
  * turns and who else sees it (4477vv); somebody else's opens to look at
  * (4477vw), „Löschen" there leaves it. Where the creator confirms, the tick asks
  * for the report ([reporting], [report], 4477rc); as its creator the person
- * checks it ([checking], [decide], 4477wx), and a confirmed one of the own
- * child gives a family point ([FamilyPoints], 4477xd). Not yet here: the
+ * checks it ([checking], [decide], 4477wx). Not yet here: the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -268,7 +267,6 @@ class DayTasks internal constructor(
 ) {
     internal val answers = TaskAnswers(core, send)
     private val store = answers.store
-    private val points = FamilyPoints(core, store)
 
     /** What is on its way of the person's own shared tasks and lists (4477vi). */
     val signs = TaskSigns(core, answers, send)
@@ -622,7 +620,7 @@ class DayTasks internal constructor(
         )
     }
 
-    /** „Bestätigen" or „Ablehnen" of that report; a declined one is open again, with [why] as a message in the chat, a confirmed one of the own child gives a family point (11.24). Its proof goes with it. */
+    /** „Bestätigen" or „Ablehnen" of that report; a declined one is open again, with [why] as a message in the chat. Its proof goes with it. */
     fun decide(id: String, member: String, approved: Boolean, why: String) {
         val had = photos.of(id)
         val said = checking(id, member) ?: return
@@ -630,7 +628,6 @@ class DayTasks internal constructor(
         val state = answers.answer(if (approved) "approve" else "reject", id, member = member)
         photos.sweep(had)
         if (state == "rejected" && why.isNotBlank()) answers.tell(member, said.name, why.trim(), task)
-        if (state == "approved") points.mint(member, task, id.substringAfter('@', "").ifEmpty { null })?.let { send?.reward(it, points.targets(member)) }
     }
 
     /** One more on a counted habit. */

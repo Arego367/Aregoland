@@ -31,9 +31,6 @@ interface TaskSend {
     /** `task_approval_decision`: as its creator I confirmed or declined a done, to its members. */
     fun decision(msg: JSONObject, to: List<String>)
 
-    /** `family_reward`: the family [award] of a confirmed done (11.24, 4477xd), to the child and its other guardians. */
-    fun reward(award: JSONObject, to: List<String>)
-
     /** A 1:1 message [text] to [peer] ([name] = as I see them) that stands with the task or list (id, title) in our chat (5.51): why I declined a report (4477wx), a comment on a shared list (4477vq). False when it could not be stored. */
     fun discussion(peer: String, name: String, text: String, task: Pair<String, String>): Boolean
 

@@ -60,7 +60,7 @@ internal class QueuePot(
      * The receipt ids of one delivery under [row], one per room (6147im). The
      * door gives none where the row clears by the receipt only of a peer that
      * acknowledges it (`ack-if-acknowledged`): the wish and its answer, the two
-     * approvals, a family point. The web sends those outside the door, always
+     * approvals. The web sends those outside the door, always
      * with an id of its own (`makeAckId`) — so the entry waits for its receipt,
      * and the recipient's Nest takes the packet (`offerIds` wants an id).
      */

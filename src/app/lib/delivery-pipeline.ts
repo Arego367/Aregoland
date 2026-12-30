@@ -278,7 +278,6 @@ export type DeliveryKind =
   | "task-decline"
   | "task-approval-report"
   | "task-approval-decision"
-  | "family-reward"
   | "calendar-rsvp"
   | "calendar-proposal"
   | "calendar-proposal-response"
@@ -1452,26 +1451,6 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     targets: {
       why: TASK_REPLY_ANCHOR_WHY,
     },
-    durability: {
-      why: PLAN_ACK_WHY,
-    },
-    expiry: DEADLINE_WITH_CAP_WHY,
-    spread: {
-      why: MANY_PEOPLE_SPREAD_WHY,
-    },
-  },
-  /**
-   * Familien-Punkt (11.24) an das Kind und die Mit-Verwalter. Der Punkt selbst
-   * ist ein append-only Ledger-Eintrag und reist über seinen eigenen Topf; diese
-   * Zeile beschreibt allein den Weg, auf dem er beim Empfänger ankommt.
-   */
-  "family-reward": {
-    targets: {
-      why: PAIR_ANCHOR_WHY,
-    },
-    // 3313: the point is shown in the circle (Kreis), so it wakes as `moment`
-    // („Neues im Kreis") — `family` is the child→guardian report alone.
-    // (`wake`: the core's row, `transport::delivery::rule`)
     durability: {
       why: PLAN_ACK_WHY,
     },

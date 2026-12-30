@@ -59,8 +59,8 @@ pub const LEGACY_NOTES_MAX: f64 = 1000.0;
 /// The key of a one-off call-off (`CANCEL_MARK_ONE_OFF`, `task-cancel.ts`).
 const ONE_OFF: &str = "*";
 
-/// The ten sorts: stored kind, row of the delivery door, the send way.
-const SORTS: [(&str, &str, &str); 10] = [
+/// The nine sorts: stored kind, row of the delivery door, the send way.
+const SORTS: [(&str, &str, &str); 9] = [
     ("task_invite", "task", "sendTaskInvite"),
     ("task_status_update", "task-status", "sendTaskStatusUpdate"),
     ("task_list_invite", "task-list", "sendTaskListInvite"),
@@ -70,8 +70,10 @@ const SORTS: [(&str, &str, &str); 10] = [
     ("task_invite_decline", "task-decline", "sendTaskInviteDecline"),
     ("task_approval_report", "task-approval-report", "sendTaskApprovalReport"),
     ("task_approval_decision", "task-approval-decision", "sendTaskApprovalDecision"),
-    ("family_reward", "family-reward", "sendFamilyReward"),
 ];
+
+/// The former family point (6791bb): an entry an older version parked goes without a send.
+const FORMER: &str = "family_reward";
 
 fn obj(members: Vec<(&str, Jv)>) -> Jv {
     let mut o = JsObject::new();
@@ -132,8 +134,6 @@ pub fn key(item: Option<&Jv>) -> R<Option<Jv>> {
         Some(s_of(&[&to_str(g("listId")?), &u16s(":"), &to_str(g("taskId")?), &occurrence_suffix(g("msg")?)?]))
     } else if is_kind(k, "task_approval_decision") {
         Some(s_of(&[&to_str(g("taskId")?), &u16s(":"), &to_str(g("memberDeviceId")?), &occurrence_suffix(g("msg")?)?]))
-    } else if is_kind(k, "family_reward") {
-        get(get(g("msg")?, "award")?, "id")?.cloned()
     } else {
         None
     })
@@ -418,6 +418,9 @@ fn receipt_toward(r: &str, ack: Option<&Jv>, acks: bool) -> Jv {
 pub fn step(cx: &Context, a: &Jv) -> R<Jv> {
     let item = arg(a, "item");
     let kind = kind_of(item)?;
+    if is_kind(kind.as_ref(), FORMER) {
+        return Ok(obj(vec![("do", Jv::s("former"))]));
+    }
     let until = match get(item, "triesUntil")? {
         Some(Jv::Num(t)) => Some(*t),
         _ => None,

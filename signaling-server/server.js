@@ -16853,8 +16853,8 @@ const CHILD_SWITCH_COLUMNS = ['nickname_self_edit', 'max_call_participants'];
 
 // 2941g: Die Kategorien von `POST /child-settings/update` — Spiegel von
 // `GUARDIAN_SETTING_CATEGORIES` in `src/app/lib/guardian-settings.ts` (mit
-// `fsk`; `calls` ist seit 4703 weg — der Schalter „Anrufe" ist ausgebaut, ein
-// älterer Verwalter-Client bekommt dafür `400 unknown_category`). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
+// `fsk`; `calls` is gone since 4703, `rewards` since 6791bb — a child runs its own
+// points, Vision#124; an older guardian app gets `400 unknown_category` for both). Wer dort eine dazuschreibt, schreibt sie hier dazu; der Abgleich
 // steht in `signaling-server/guardian-setting-categories.smoke.mjs`.
 const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'language', 'start_screen', 'notifications', 'quiet_hours', 'visible_spaces',
@@ -16863,20 +16863,7 @@ const GUARDIAN_SETTING_KATEGORIEN = new Set([
   'call_votes',
   // 3404i: „Nachrichten von Unbekannten" fürs Kind unter 12.
   'strangers',
-  // Aras 2944q: die Wochen-Belohnung des Kindes.
-  'rewards',
 ]);
-
-// Aras 2944z: die EINE Ausnahme von 987 — die Wochen-Belohnung eines
-// Kind-Kontos setzt der Verwalter auch ab FSK 12. Spiegel von
-// `GUARDIAN_PAST_SELF_DETERMINATION` in `src/app/lib/guardian-locks.ts`.
-const GUARDIAN_PAST_SELF_DETERMINATION = new Set(['rewards']);
-
-// 2944q: Der Wert ist Ende-zu-Ende verschlossen — lesen kann ihn nur das Kind
-// (`parseGuardianRewardSetting`, streng, ohne `ledger`). Hier steht nur die
-// Größe: der Klartext ist höchstens 512 Zeichen (`GUARDIAN_REWARD_PAYLOAD_MAX`),
-// der Umschlag (gemessen: 240 Zeichen für einen echten Wert) darum weit unter dieser Grenze.
-const GUARDIAN_REWARDS_PAYLOAD_MAX = 2048;
 
 function setAccountChildSwitches(childId, values) {
   // 3274: the separated profiles of the child follow the account.
@@ -26904,14 +26891,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'unknown_category' }));
         return;
       }
-      // 2944q: Die Belohnung reist immer als verschlossener Wert — ohne ihn oder
-      // übergroß ist sie kein Auftrag, den das Kind lesen könnte.
-      if (kategorie === 'rewards' && (typeof payload_encrypted !== 'string' || !payload_encrypted
-        || payload_encrypted.length > GUARDIAN_REWARDS_PAYLOAD_MAX)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'payload_invalid' }));
-        return;
-      }
       // Timestamp-Validierung (max 5 Minuten alt). 1855: Ein unlesbarer
       // Zeitstempel ergibt NaN, und `NaN > 5 min` ist falsch — er lief also als
       // frisch durch, und eine Unterschrift darüber galt für immer.
@@ -26972,11 +26951,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 987b: Der frühere Riegel `guardian_settings_allowed` („Verwalter-
       // Einstellungen erlauben", ab FSK 16) ist damit ERSATZLOS weg — ab 12 wäre
       // er ohnehin immer aus, ein zweiter Schalter für dieselbe Aussage.
-      //
-      // Aras 2944z: Ausgenommen ist `rewards` — die Wochen-Belohnung setzt der
-      // Verwalter auch ab 12 (deckungsgleich zu `isGuardianCategorySelfDetermined`
-      // beim Kind).
-      if (isChildSelfDetermined(child_id) && !GUARDIAN_PAST_SELF_DETERMINATION.has(kategorie)) {
+      if (isChildSelfDetermined(child_id)) {
         denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind seine Einstellungen selbst — kein Verwalter-Eingriff.');
         return;
       }

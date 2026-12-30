@@ -222,7 +222,7 @@ import { isNamedWakeKind, nameWakeNotice } from "@/app/lib/wake-sender-notice";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer } from "@/app/lib/pocket-money";
 import { flushPocketMoneyPendingQueue, removePocketMoneyByAckIds } from "@/app/lib/pocket-money-requests";
-import { applyReceivedFamilyReward, familySenderRole, loadFamilyAwards } from "@/app/lib/family-rewards";
+import { familySenderRole } from "@/app/lib/family-sender";
 import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { answerGroupCatchUp, askGroupCatchUp } from "@/app/lib/group-catch-up";
@@ -287,7 +287,7 @@ import {
   TIMELINE_ANNOUNCE_ALREADY_IN_WHY, TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_CATCH_UP_NOT_MEMBER_WHY, TIMELINE_CATCH_UP_UNKNOWN_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
-  REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
+  APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import { turnedAway } from "@/app/lib/receipt-verdict";
@@ -3694,34 +3694,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       return FILED;
     });
-    // Familien-Belohnung (11.24): NUR ein Verwalter des Kindes prägt Punkte —
-    // der Absender muss (a) ein Verwalter des `childDeviceId` sein (dieselbe
-    // Rollen-Prüfung wie beim Taschengeld) UND (b) sich selbst als `awardedBy`
-    // ausweisen (konto-gebunden), damit niemand einen fremden Präger vortäuscht.
-    // So kann ein Kind sich keine Punkte selbst prägen (Aras' Vertrauens-Sorge).
-    manager.onFamilyReward((roomId, msg) => {
-      if (!msg?.award) return neverFiled(REWARD_MALFORMED_WHY);
-      const placed = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
-      const role = placed.role;
-      // 1975: `not-yet`, nicht `never` — wer hier Verwalter dieses Kindes ist,
-      // liest dieses Gerät aus seinen eigenen Daten, und die können noch
-      // ankommen (die belegte Geräte-Liste, die Verknüpfung des Kindes). Im
-      // Zweifel bleibt die Sendung beim Absender liegen (**P16**).
-      if (role !== 'guardian') return notYetFiled(placed.role === null ? placed.why : REWARD_NOT_GUARDIAN_WHY);
-      if (!isSenderAccountProven(msg.award.awardedBy, msg.senderDeviceId)) {
-        return notYetFiled(SENDER_UNPROVEN_WHY);
-      }
-      // `false` heisst hier: schon da und nicht neuer (der Punkt LIEGT, also
-      // quittiert) oder unbrauchbar geformt. Das Ledger ist append-only per
-      // `id`, ein Doppel ist damit dasselbe wie ein Treffer.
-      // 6791e: no screen shows these points any more, so no „Neu" either; an
-      // older app still sends them and gets its receipt.
-      applyReceivedFamilyReward(msg.award);
-      return loadFamilyAwards().some((a) => a.id === msg.award.id)
-        ? FILED
-        : neverFiled(REWARD_MALFORMED_WHY);
-    });
-
     // Bereichs-Einschalt-Stand (11.17): geteilte Gruppen-Eigenschaft (LWW).
     // Absender konto-gebunden zum Transport-Peer. 3329at (Aras: „Das sollte nur
     // der Gründer machen können, nicht egal wer"): nur der EIGENTÜMER der Gruppe

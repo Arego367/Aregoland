@@ -92,7 +92,7 @@ internal class TaskStore(
         }
     }
 
-    /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it; the family points' pot too ([FamilyPoints]). */
+    /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
     internal fun noteChanged(pot: String, record: JSONObject) = noteChanged(pot, record.optString("id"), record.member("updatedAt") as? String ?: "")
 
     internal fun noteChanged(pot: String, id: String, stamp: String) = core.noteChanged(pot, id, stamp)

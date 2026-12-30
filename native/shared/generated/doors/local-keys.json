@@ -1917,15 +1917,6 @@
       "declaredIn": "src/app/lib/family-group-migrate.ts"
     },
     {
-      "name": "aregoland_family_rewards",
-      "family": false,
-      "reach": {
-        "travels": "pot",
-        "pot": "family_reward"
-      },
-      "declaredIn": "src/app/lib/family-rewards.ts"
-    },
-    {
       "name": "aregoland_family_round",
       "family": false,
       "reach": {

@@ -948,6 +948,9 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::PeerSeq { peer } => peer_seq_of(cx.store.as_ref(), &peer).to_value(),
         Query::EntryPlan { pot, known, id, ts } => {
             let id = id.unwrap_or_default();
+            if incoming::is_former(&pot) {
+                return Ok(outcome_json(Outcome::Declined, None));
+            }
             match incoming::entry_plan(known, !id.is_empty(), || sync.with_tombstones(cx, |t| t.is_resurrection(&pot, &id, ts))) {
                 None => json!({ "go": true }),
                 Some(o) => outcome_json(o, None),
@@ -1430,6 +1433,9 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
                     clamp_future_ms(n, now)
                 }
             };
+            if incoming::is_former(&pot) {
+                return Ok((outcome_json(Outcome::Declined, None), false));
+            }
             match incoming::removal_plan(known, !id.is_empty(), at, local_ts) {
                 Some(o) => (outcome_json(o, None), false),
                 None => {
@@ -1790,7 +1796,7 @@ fn state_plan(cx: &Context, from: &str, full: bool, pots: &[Value]) -> Result<Va
                 }
                 _ => false,
             };
-            out.push(json!({ "missed": n > 0 && !decided }));
+            out.push(json!({ "missed": n > 0 && !decided && !incoming::is_former(pot) }));
             continue;
         }
         let ids = p.get("ids").and_then(Value::as_array).ok_or_else(|| bad("a known pot without ids"))?;

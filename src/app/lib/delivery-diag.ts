@@ -212,7 +212,6 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "task-decline": "Aufgaben-Austritt",
   "task-approval-report": "Erledigungs-Meldung",
   "task-approval-decision": "Freigabe-Entscheidung",
-  "family-reward": "Familien-Punkt",
   "calendar-rsvp": "Termin-Antwort",
   "calendar-proposal": "Termin-Wunsch",
   "calendar-proposal-response": "Antwort auf den Termin-Wunsch",

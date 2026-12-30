@@ -47,7 +47,6 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("task_invite_decline", "{\"row\":\"task-decline\"}"),
     ("task_approval_report", "{\"row\":\"task-approval-report\"}"),
     ("task_approval_decision", "{\"row\":\"task-approval-decision\"}"),
-    ("family_reward", "{\"row\":\"family-reward\"}"),
     ("calendar_rsvp", "{\"row\":\"calendar-rsvp\"}"),
     ("calendar_proposal", "{\"row\":\"calendar-proposal\"}"),
     ("calendar_proposal_response", "{\"row\":\"calendar-proposal-response\"}"),

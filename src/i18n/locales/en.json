@@ -835,7 +835,6 @@
     "newsSubtitle": "New: {{areas}}",
     "newsAreas": "Areas",
     "newsPocketMoney": "Pocket money",
-    "newsRewards": "Points",
     "costReceiptWord": "Receipt",
     "pinboardLinkInvalid": "Only links with http:// or https:// work.",
     "composeSaveFailed": "Not saved: this device couldn't store the entry just now. Nothing was sent. Free up space in the device storage and try again.",

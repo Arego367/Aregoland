@@ -138,7 +138,7 @@ pub const FSK_REQUIRED: &[(&str, i64)] = &[
     // Whoever adds a tile adds it here.
     ("tile:menschen", 0),  // chat, calls, contacts — the child protection is built for exactly this
     ("tile:calendar", 0),  // Alltag: calendar, tasks, lists — Aras explicitly for children
-    ("tile:kreis", 0),     // groups, with the children's area, pocket money, family reward
+    ("tile:kreis", 0),     // groups, with the children's area, pocket money
     ("tile:diary", 0),     // diary, local only
     ("tile:community", 0), // house — the tile is only the list, its content is rated
     ("tile:world", 0),     // world — content filtered by the own level

@@ -9,8 +9,8 @@
 //! and the Kreis shows it until the person has looked: a „Neu" on the
 //! group's row, and inside the group window on each area that changed.
 //!
-//! A place is a group id, or `kids` for the children window (pocket money,
-//! family points). Only what another person did counts — the receivers note
+//! A place is a group id, or `kids` for the children window (pocket money).
+//! Only what another person did counts — the receivers note
 //! only a stand that is really new on this device.
 //!
 //! The record `aregoland_kreis_news` (stays on the device: every device
@@ -35,8 +35,8 @@ use crate::viewmodel::{Context, CoreError};
 pub const KIDS: &str = "kids";
 
 /// The areas a „Neu" can stand on; the group ones are the area keys of 11.17.
-pub const AREAS: [&str; 12] = [
-    "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "points", "areas", "pocketMoney", "rewards",
+pub const AREAS: [&str; 11] = [
+    "moments", "pinboard", "bring", "food", "polls", "timetable", "costs", "budget", "points", "areas", "pocketMoney",
 ];
 
 /// The rule a JavaScript `TypeError` of the web code is refused under.

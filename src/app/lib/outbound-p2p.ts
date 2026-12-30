@@ -112,7 +112,6 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   task_invite_decline: {},
   task_approval_report: {},
   task_approval_decision: {},
-  family_reward: {},
   calendar_rsvp: {},
   calendar_proposal: {},
   calendar_proposal_response: {},

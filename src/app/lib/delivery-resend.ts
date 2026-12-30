@@ -60,15 +60,15 @@ if (import.meta.hot) import.meta.hot.dispose(() => resendIssuer.release());
  * stehen darum weiter in dieser Liste (die beiden der Terminanfrage gingen mit
  * ihr, 3300g): `sendCalendarRsvp`,
  * `sendCalendarProposal`, `sendCalendarProposalResponse`,
- * `sendEventAlternativeProposal`, `sendFamilyReward`,
+ * `sendEventAlternativeProposal`,
  * `sendTaskStatusUpdate`, `sendTaskListItemStatus`, `sendTaskInviteDecline`,
  * `sendTaskApprovalReport`, `sendTaskApprovalDecision`. Their ways still take
  * a plain `string`, so none of them presents an Ausweis. Since 4098 (3642au
  * item 3) the calendar flush sends its four through this door anyway — the
  * callback ignores the room it gets: their resend is spaced here, noted here
  * and reported to the probe; only the Ausweis check does not hold them. Since
- * 4099 the task flush does the same with its six task and reward kinds
- * (`task-invitations.ts`): every queue resend of the ten is spaced, noted and
+ * 4099 the task flush does the same with its five task kinds
+ * (`task-invitations.ts`): every queue resend of the nine is spaced, noted and
  * reported here.
  *
  * **Die Liste wird nicht von Hand gepflegt.** `tests/send-room-ausweis.smoke.mjs`
@@ -90,7 +90,6 @@ export const RESEND_WAYS_WITHOUT_ROW: readonly string[] = Object.freeze([
   "sendCalendarRsvp",
   "sendDeviceRoster",
   "sendEventAlternativeProposal",
-  "sendFamilyReward",
   "sendMomentMediaRequest",
   "sendProfileShare",
   "sendTaskApprovalDecision",

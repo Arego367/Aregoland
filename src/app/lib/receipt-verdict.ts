@@ -421,14 +421,6 @@ export const TIMELINE_OWNER_PROTECTED_WHY =
   "Den Gründer kann niemand entfernen. Das ändert sich beim zweiten Versuch nicht.";
 /* 1975: the eight rows of the appointment, approval and family replies. */
 
-/** Ein Familien-Punkt, dessen Felder die Empfangs-Härtung nicht passieren. */
-export const REWARD_MALFORMED_WHY =
-  "Der Familien-Punkt kommt durch die Empfangs-Härtung nicht durch (`sanitizeFamilyAward`: Kennung, Kind, Präger, Tag oder Punktzahl fehlen bzw. sind unbrauchbar). Dasselbe Paket noch einmal zu schicken ändert daran nichts.";
-
-/** Der Absender ist auf diesem Gerät (noch) kein Verwalter des genannten Kindes. */
-export const REWARD_NOT_GUARDIAN_WHY =
-  "Der Absender ist auf diesem Gerät (noch) kein Verwalter des genannten Kindes (`pocketMoneySenderRole`). Wer das ist, liest dieses Gerät aus seinen eigenen Daten — die Verknüpfung des Kindes und die belegte Geräte-Liste können ohne sein Zutun ankommen. Darum keine Quittung: der Punkt soll wiederkommen.";
-
 /** Meldung oder Entscheidung einer Freigabe-Aufgabe, die hier nicht übernommen wurde. */
 export const APPROVAL_NOT_APPLIED_WHY =
   "Die Freigabe-Sendung ist hier nicht übernommen: die Aufgabe liegt nicht (mehr) da, sie ist gar keine Freigabe-Aufgabe, der Eintrag des Mitglieds ist jünger, oder der Absender ist an dieser Leitung (noch) keinem Konto zuzuordnen. Mehreres davon kann sich ohne sein Zutun ändern — die Einladung zur Aufgabe kommt noch, die Geräte-Liste des Kontakts kommt noch. Im Zweifel bleibt die Sendung beim Absender liegen (**P16**).";

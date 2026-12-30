@@ -213,7 +213,6 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendBudgetItem", CONTENT, "budget_item"),
     ("sendPointsItem", CONTENT, "points_item"),
     ("sendPocketMoneyEntry", CONTENT, "pocket_money_entry"),
-    ("sendFamilyReward", CONTENT, "family_reward"),
     ("sendPocketMoneyRequest", CONTENT, "pocket_money_request"),
     ("sendFamilyRound", CONTENT, "family_round"),
     ("sendNestInvite", CONTENT, "nest_invite"),

@@ -9,7 +9,8 @@ import { loadPocketMoneyPending, removePocketMoneyPending, type PocketMoneyEntry
 import { othersOnly } from '@/app/lib/delivery-targets';
 import { getAccountRoster } from '@/app/lib/account-devices';
 import { deriveRoomId } from '@/app/auth/share';
-import { whenCards } from '@/app/lib/core/app-core';
+import { CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
+import { type FamilySenderFacts, familySenderRole } from '@/app/lib/family-sender';
 import { heutigerTag } from '@/app/lib/group-timetable';
 import { newNonce, partners, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, waitForPartner } from '@/app/lib/testmode/peer';
 import { pollFor } from '@/app/lib/testmode/scenario-shared';
@@ -20,8 +21,12 @@ import { pollFor } from '@/app/lib/testmode/scenario-shared';
  * stranger to the sender gate, its pocket money dropped without a receipt.
  * `own` — this account's own device is no stranger (asked from a made-up
  * device's side of the line, so no second device is needed); `guardians` — the
- * family's packets of a co-member pass, a plain message does not; `targets` —
- * own devices get no delivery order; `send` and `receipt` — elternteil and its
+ * family's packets of a co-member pass, a plain message does not; `who` — the
+ * sender of a packet about a child is a guardian of it on any of its devices,
+ * the child itself, or held by the check that says why (4477xd); `former` — a
+ * family point of an older app is receipted and changes nothing, and its pot
+ * holds no comparison between own devices up (6791bb); `targets` — own
+ * devices get no delivery order; `send` and `receipt` — elternteil and its
  * linked child kind send each other a real booking over the line and wait
  * until the receipt clears it. The booking is a `credit`: the receiver places
  * its sender and acknowledges it, but never keeps one that comes over the
@@ -35,6 +40,8 @@ export default scenarioOf({
     steps: {
       own: 'Ein anderes eigenes Gerät gilt nicht als fremd',
       guardians: 'Taschengeld eines zweiten Verwalters kommt durch, eine Nachricht eines Fremden nicht',
+      who: 'Wer Taschengeld schickt, ist ein Verwalter des Kindes, das Kind selbst oder wird abgewiesen',
+      former: 'Ein Familien-Punkt einer älteren App wird quittiert und ändert nichts',
       targets: 'An die eigenen Geräte geht keine Sendung, die auf eine Quittung wartet',
       send: 'Eine Buchung geht an das Kind oder den Verwalter',
       receipt: 'Das andere Gerät quittiert sie',
@@ -64,6 +71,32 @@ export default scenarioOf({
         if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines zweiten Verwalters ohne Kontakt wird verworfen`);
       }
       if (coMemberFramePasses('msg', JSON.stringify({ _t: 'msg' }))) throw new Error('eine Einzel-Nachricht eines Fremden kommt durch');
+    });
+    await ctx.step('who', async () => {
+      const [ich, child, mit, mit2, fremd] = ['ich', 'kind', 'mit', 'mit-2', 'fremd'].map((x) => `testlauf-taschengeld-${x}`);
+      const base: FamilySenderFacts = { line: true, me: ich, child, sender: mit, isChild: false, aliases: [child], linked: [child], guardians: [], round: [ich, mit], proven: [] };
+      const is = (what: string, facts: Partial<FamilySenderFacts>, want: string) => {
+        const said = familySenderRole({ ...base, ...facts });
+        const got = said.role ?? said.why;
+        if (got !== want) throw new Error(`${what}: ${got} statt ${want}`);
+      };
+      is('der zweite Verwalter', {}, 'guardian');
+      is('sein zweites Gerät', { sender: mit2, proven: [mit] }, 'guardian');
+      is('das Kind selbst', { sender: child }, 'child');
+      is('ein Fremder', { sender: fremd }, 'round');
+      is('ein nicht belegter Absender', { line: false }, 'line');
+      is('ein fremdes Kind', { linked: [] }, 'child');
+      if (familySenderRole({ ...base, linked: [] }).role !== null) throw new Error('für ein fremdes Kind hat der Absender eine Rolle');
+      is('ohne Runde des Kindes', { round: undefined }, 'guardians');
+      is('auf dem Gerät des Kindes', { me: child, isChild: true, linked: [], guardians: [mit], round: undefined }, 'guardian');
+    });
+    await ctx.step('former', async () => {
+      const text = JSON.stringify({ _t: 'family_reward', _ob: `testlauf-${nonce}`, award: { id: 'a:b' } });
+      const said = queryCard<{ v: string; ob?: string | null }>(CoreCard.App, { signalrx: { q: 'signal', a: JSON.stringify({ t: 'family_reward', text }) } });
+      if (said.v !== 'gone' || said.ob !== JSON.stringify(`testlauf-${nonce}`)) throw new Error(`der Punkt einer älteren App wird gelesen als ${JSON.stringify(said)}`);
+      const plan = queryCard<{ pots: { missed?: boolean }[] }>(CoreCard.Account, { sync: { q: 'statePlan', from: other, full: false, pots: ['family_reward', 'testlauf-topf'].map((pot) => ({ pot, known: false, n: 1, changedAt: {} })) } });
+      if (plan.pots[0]?.missed !== false) throw new Error('der frühere Topf der Familien-Punkte hält den Abgleich an');
+      if (plan.pots[1]?.missed !== true) throw new Error('ein unbekannter Topf gilt nicht mehr als fehlend');
     });
     await ctx.step('targets', async () => {
       const left = othersOnly([me, ...own, other, other], me);
