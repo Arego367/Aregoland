@@ -752,6 +752,10 @@ static class _UniFFILib {
     public delegate void UniffiCallbackInterfaceRequestSignerMethod0(
         ulong @uniffiHandle,RustBuffer @canonical,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
     );
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate void UniffiCallbackInterfaceHouseSideMethod0(
+        ulong @uniffiHandle,RustBuffer @rule,RustBuffer @args,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
+    );
     [StructLayout(LayoutKind.Sequential)]
     public struct UniffiVTableCallbackInterfaceChangeListener
     {
@@ -766,6 +770,31 @@ static class _UniFFILib {
         public IntPtr @uniffiClone;
         public IntPtr @sign;
     }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct UniffiVTableCallbackInterfaceHouseSide
+    {
+        public IntPtr @uniffiFree;
+        public IntPtr @uniffiClone;
+        public IntPtr @answer;
+    }
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     
     
     
@@ -1103,6 +1132,7 @@ static class _UniFFILib {
         _UniFFILib.uniffiCheckApiChecksums();
         
         UniffiCallbackInterfaceChangeListener.Register();
+        UniffiCallbackInterfaceHouseSide.Register();
         UniffiCallbackInterfaceRequestSigner.Register();
         }
 
@@ -1225,6 +1255,94 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_appcore_house_run(ulong @ptr,RustBuffer @part,RustBuffer @op,RustBuffer @args,sbyte @act,RustBuffer @answers,RustBuffer @olm,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_ask(ulong @ptr,RustBuffer @spaceId,RustBuffer @me,RustBuffer @cause,ulong @session,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_asked(ulong @ptr,RustBuffer @spaceId,RustBuffer @requester,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_appcore_house_clear(ulong @ptr,RustBuffer @spaceId,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_message(ulong @ptr,RustBuffer @spaceId,RustBuffer @sender,RustBuffer @me,sbyte @notice,sbyte @report,RustBuffer @message,RustBuffer @olm,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_opened(ulong @ptr,RustBuffer @spaceId,RustBuffer @me,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_owed(ulong @ptr,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_send(ulong @ptr,RustBuffer @spaceId,RustBuffer @sending,RustBuffer @me,ulong @session,RustBuffer @olm,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_shown(ulong @ptr,RustBuffer @spaceId,RustBuffer @outcome,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2632,6 +2750,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     void uniffi_aregoland_core_fn_init_callback_vtable_houseside(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceHouseSide*/ @vtable
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer @recipientDeviceId,RustBuffer @recipientJwk,RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -3568,6 +3697,94 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_appcore_house_run(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_ask(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_asked(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_clear(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_message(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_opened(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_owed(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_send(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_shown(
     );
 
     #if NET8_0_OR_GREATER
@@ -4744,6 +4961,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_houseside_answer(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      uint ffi_aregoland_core_uniffi_contract_version(
     );
 
@@ -4880,6 +5108,54 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_run();
             if (checksum != 62561) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_run` checksum `62561`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_ask();
+            if (checksum != 19379) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_ask` checksum `19379`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_asked();
+            if (checksum != 26224) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_asked` checksum `26224`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_clear();
+            if (checksum != 65478) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_clear` checksum `65478`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_message();
+            if (checksum != 61446) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_message` checksum `61446`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_opened();
+            if (checksum != 41801) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_opened` checksum `41801`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_owed();
+            if (checksum != 3974) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_owed` checksum `3974`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_send();
+            if (checksum != 44408) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_send` checksum `44408`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_shown();
+            if (checksum != 58382) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_shown` checksum `58382`, library returned `{checksum}`");
             }
         }
         {
@@ -5518,6 +5794,12 @@ static class _UniFFILib {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_requestsigner_sign` checksum `5520`, library returned `{checksum}`");
             }
         }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_houseside_answer();
+            if (checksum != 27540) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_houseside_answer` checksum `27540`, library returned `{checksum}`");
+            }
+        }
     }
 }
 
@@ -5813,6 +6095,58 @@ internal interface IAppCore {
     /// <exception cref="CoreFault"></exception>
     string HouseRun(string @part, string @op, string @args, bool @act, string @answers, PeerOlm? @olm);
     /// <summary>
+    /// An open house asks its founder for its state, when an ask is due:
+    /// `cause` is `open` (the house opens, or the time named by the answer
+    /// before has come) or `back` (this device's line is up again — the
+    /// server keeps no house frame, so what was sent meanwhile is lost). The
+    /// answer is `{asked, taken, next?}`: `next` are the milliseconds after
+    /// which the page calls again with `open`, while it stands. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseAsk(string @spaceId, string @me, string @cause, ServerSession @session, HouseSide @side);
+    /// <summary>
+    /// A member's `space_sync_request`: the state as this member may have it, a
+    /// closed house's death, a removed member's removal (`{how, changed, send}`).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseAsked(string @spaceId, string @requester, HouseSide @side);
+    /// <summary>
+    /// Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    void HouseClear(string @spaceId, HouseSide @side);
+    /// <summary>
+    /// One opened envelope of the house `space_id` (the envelope's, never the
+    /// message's) from `sender` (the id its session proves). `notice`,
+    /// `report`: the marks it came under. The answer is `{how, changed,
+    /// send}`; `how: "state"` leaves the text to `applyHouseSync`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseMessage(string @spaceId, string @sender, string @me, bool @notice, bool @report, string @message, PeerOlm? @olm, HouseSide @side);
+    /// <summary>
+    /// An opened house hears what it does not have of me: my wake wish (the
+    /// house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseOpened(string @spaceId, string @me, HouseSide @side);
+    /// <summary>
+    /// What is still owed to somebody of a closed house: a list of sendings.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseOwed(HouseSide @side);
+    /// <summary>
+    /// One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+    /// Blocking: off the main thread.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseSend(string @spaceId, string @sending, string @me, ServerSession @session, PeerOlm? @olm, HouseSide @side);
+    /// <summary>
+    /// Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+    /// device's own, as a list of sendings; also notes that a state arrived.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseShown(string @spaceId, string @outcome);
+    /// <summary>
     /// Removes the medium; true when there was one.
     /// </summary>
     /// <exception cref="CoreFault"></exception>
@@ -6058,6 +6392,115 @@ internal class AppCore : IAppCore, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_run(thisPtr, FfiConverterString.INSTANCE.Lower(@part), FfiConverterString.INSTANCE.Lower(@op), FfiConverterString.INSTANCE.Lower(@args), FfiConverterBoolean.INSTANCE.Lower(@act), FfiConverterString.INSTANCE.Lower(@answers), FfiConverterOptionalTypePeerOlm.INSTANCE.Lower(@olm), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// An open house asks its founder for its state, when an ask is due:
+    /// `cause` is `open` (the house opens, or the time named by the answer
+    /// before has come) or `back` (this device's line is up again — the
+    /// server keeps no house frame, so what was sent meanwhile is lost). The
+    /// answer is `{asked, taken, next?}`: `next` are the milliseconds after
+    /// which the page calls again with `open`, while it stands. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseAsk(string @spaceId, string @me, string @cause, ServerSession @session, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_ask(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@me), FfiConverterString.INSTANCE.Lower(@cause), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A member's `space_sync_request`: the state as this member may have it, a
+    /// closed house's death, a removed member's removal (`{how, changed, send}`).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseAsked(string @spaceId, string @requester, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_asked(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@requester), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public void HouseClear(string @spaceId, HouseSide @side) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_clear(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// One opened envelope of the house `space_id` (the envelope's, never the
+    /// message's) from `sender` (the id its session proves). `notice`,
+    /// `report`: the marks it came under. The answer is `{how, changed,
+    /// send}`; `how: "state"` leaves the text to `applyHouseSync`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseMessage(string @spaceId, string @sender, string @me, bool @notice, bool @report, string @message, PeerOlm? @olm, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_message(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@sender), FfiConverterString.INSTANCE.Lower(@me), FfiConverterBoolean.INSTANCE.Lower(@notice), FfiConverterBoolean.INSTANCE.Lower(@report), FfiConverterString.INSTANCE.Lower(@message), FfiConverterOptionalTypePeerOlm.INSTANCE.Lower(@olm), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// An opened house hears what it does not have of me: my wake wish (the
+    /// house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseOpened(string @spaceId, string @me, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_opened(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@me), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// What is still owed to somebody of a closed house: a list of sendings.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseOwed(HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_owed(thisPtr, FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+    /// Blocking: off the main thread.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseSend(string @spaceId, string @sending, string @me, ServerSession @session, PeerOlm? @olm, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_send(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@sending), FfiConverterString.INSTANCE.Lower(@me), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterOptionalTypePeerOlm.INSTANCE.Lower(@olm), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+    /// device's own, as a list of sendings; also notes that a state arrived.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseShown(string @spaceId, string @outcome) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_shown(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@outcome), ref _status)
 )));
     }
     
@@ -11691,6 +12134,117 @@ class FfiConverterTypeChangeListener: FfiConverter<ChangeListener, ulong> {
     }
 
     public override void Write(ChangeListener value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// What only the app knows, answered at once: `args` is a JSON list of JSON
+/// texts, the answer a JSON text (none = `null`).
+///
+/// * `identity` — `{deviceId, publicKeyJwk}` of this device;
+/// * `bundle` — its signed live bundle;
+/// * `signDevice` — a text signed by the device key;
+/// * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+/// </summary>
+internal interface HouseSide {
+    string? Answer(string @rule, string @args);
+}
+
+class UniffiCallbackInterfaceHouseSide {
+    static void Answer(ulong @uniffiHandle,RustBuffer @rule,RustBuffer @args,IntPtr /*RustBuffer*/ @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
+        var handle = @uniffiHandle;
+        try {
+            if (!FfiConverterTypeHouseSide.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
+                throw new InternalException($"No callback in handlemap '{handle}'");
+            }
+            var result =
+            uniffiObject.Answer(
+                FfiConverterString.INSTANCE.Lift(@rule), 
+                FfiConverterString.INSTANCE.Lift(@args));
+            unsafe {
+                *(RustBuffer*)uniffiOutReturn = FfiConverterOptionalString.INSTANCE.Lower(result);
+            }
+
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.SUCCESS;
+        }
+        catch (System.Exception e){
+            _uniffi_out_err.code = UniffiCallbackResponseStatus.UNEXPECTED_ERROR;
+            try {
+                _uniffi_out_err.error_buf = FfiConverterString.INSTANCE.Lower(e.Message);
+            }
+            catch {
+            }
+        }
+    }
+
+    static void UniffiFree(ulong @handle) {
+        FfiConverterTypeHouseSide.INSTANCE.handleMap.Remove(@handle);
+    }
+
+    static ulong UniffiClone(ulong @handle) {
+        try {
+            if (!FfiConverterTypeHouseSide.INSTANCE.handleMap.TryGet(@handle, out var obj)) {
+                throw new InternalException($"No callback in handlemap '{@handle}'");
+            }
+            return FfiConverterTypeHouseSide.INSTANCE.handleMap.Insert(obj);
+        } catch (System.Exception) {
+            return 0; // 0 is never a valid handle; ConcurrentHandleMap starts at 1
+        }
+    }
+    static _UniFFILib.UniffiCallbackInterfaceHouseSideMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceHouseSideMethod0(Answer);
+    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
+    static _UniFFILib.UniffiCallbackInterfaceClone _callback_interface_clone = new _UniFFILib.UniffiCallbackInterfaceClone(UniffiClone);
+
+    private static GCHandle? _vtablePin;
+
+    public static void Register() {
+        if (_vtablePin.HasValue) return;
+        _UniFFILib.UniffiVTableCallbackInterfaceHouseSide _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceHouseSide {
+            @answer = Marshal.GetFunctionPointerForDelegate(_m0),
+            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free),
+            @uniffiClone = Marshal.GetFunctionPointerForDelegate(_callback_interface_clone),
+        };
+
+        // Pin the vtable so the GC never moves it. The GCHandle is intentionally never freed —
+        // this pin must remain valid for the process lifetime.
+        _vtablePin = GCHandle.Alloc(_vtable, GCHandleType.Pinned);
+        _UniFFILib.uniffi_aregoland_core_fn_init_callback_vtable_houseside(_vtablePin.Value.AddrOfPinnedObject());
+    }
+}
+
+
+
+
+// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
+class FfiConverterTypeHouseSide: FfiConverter<HouseSide, ulong> {
+    public static FfiConverterTypeHouseSide INSTANCE = new FfiConverterTypeHouseSide();
+
+    public ConcurrentHandleMap<HouseSide> handleMap = new ConcurrentHandleMap<HouseSide>();
+
+    public override ulong Lower(HouseSide value) {
+        return handleMap.Insert(value);
+    }
+
+    public override HouseSide Lift(ulong value) {
+        if (handleMap.TryGet(value, out var uniffiCallback)) {
+            return uniffiCallback;
+        } else {
+            throw new InternalException($"No callback in handlemap '{value}'");
+        }
+    }
+
+    public override HouseSide Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(HouseSide value) {
+        return 8;
+    }
+
+    public override void Write(HouseSide value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }

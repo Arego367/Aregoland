@@ -619,6 +619,9 @@ internal interface UniffiCallbackInterfaceChangeListenerMethod0 : com.sun.jna.Ca
 internal interface UniffiCallbackInterfaceRequestSignerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`canonical`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
+internal interface UniffiCallbackInterfaceHouseSideMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`rule`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "changed")
 internal open class UniffiVTableCallbackInterfaceChangeListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -654,6 +657,25 @@ internal open class UniffiVTableCallbackInterfaceRequestSigner(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `sign` = other.`sign`
+    }
+
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "answer")
+internal open class UniffiVTableCallbackInterfaceHouseSide(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `answer`: UniffiCallbackInterfaceHouseSideMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `answer`: UniffiCallbackInterfaceHouseSideMethod0? = null,
+    ): UniffiVTableCallbackInterfaceHouseSide(`uniffiFree`,`uniffiClone`,`answer`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceHouseSide) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `answer` = other.`answer`
     }
 
 }
@@ -721,6 +743,22 @@ external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
 external fun uniffi_aregoland_core_checksum_method_appcore_house_follow(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_run(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_ask(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_asked(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_clear(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_message(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_opened(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_owed(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_send(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_shown(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
@@ -934,6 +972,8 @@ external fun uniffi_aregoland_core_checksum_method_changelistener_changed(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_requestsigner_sign(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_houseside_answer(
+): Short
 external fun ffi_aregoland_core_uniffi_contract_version(
 ): Int
 
@@ -951,6 +991,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "aregoland_core"))
         uniffiCallbackInterfaceChangeListener.register(this)
+        uniffiCallbackInterfaceHouseSide.register(this)
         uniffiCallbackInterfaceRequestSigner.register(this)
         
     }
@@ -975,6 +1016,22 @@ external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id
 external fun uniffi_aregoland_core_fn_method_appcore_house_follow(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`outcome`: RustBuffer.ByValue,`clock`: RustBuffer.ByValue,`answers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_run(`ptr`: Long,`part`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`act`: Byte,`answers`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_ask(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`cause`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_asked(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`requester`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_clear(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_house_message(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`notice`: Byte,`report`: Byte,`message`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_opened(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_owed(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`sending`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_shown(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`outcome`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1230,6 +1287,8 @@ external fun uniffi_aregoland_core_fn_init_callback_vtable_changelistener(`vtabl
 ): Unit
 external fun uniffi_aregoland_core_fn_init_callback_vtable_requestsigner(`vtable`: UniffiVTableCallbackInterfaceRequestSigner,
 ): Unit
+external fun uniffi_aregoland_core_fn_init_callback_vtable_houseside(`vtable`: UniffiVTableCallbackInterfaceHouseSide,
+): Unit
 external fun uniffi_aregoland_core_fn_func_seal_for_recipient(`recipientDeviceId`: RustBuffer.ByValue,`recipientJwk`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_func_mesh_pair_room(`prefix`: RustBuffer.ByValue,`channelId`: RustBuffer.ByValue,`own`: RustBuffer.ByValue,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1436,6 +1495,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_ask() != 19379.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_asked() != 26224.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_clear() != 65478.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_message() != 61446.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_opened() != 41801.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_owed() != 3974.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_send() != 44408.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_shown() != 58382.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -1754,6 +1837,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_requestsigner_sign() != 5520.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_houseside_answer() != 27540.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -2311,6 +2397,58 @@ public interface AppCoreInterface {
     fun `houseRun`(`part`: kotlin.String, `op`: kotlin.String, `args`: kotlin.String, `act`: kotlin.Boolean, `answers`: kotlin.String, `olm`: PeerOlm?): kotlin.String
     
     /**
+     * An open house asks its founder for its state, when an ask is due:
+     * `cause` is `open` (the house opens, or the time named by the answer
+     * before has come) or `back` (this device's line is up again — the
+     * server keeps no house frame, so what was sent meanwhile is lost). The
+     * answer is `{asked, taken, next?}`: `next` are the milliseconds after
+     * which the page calls again with `open`, while it stands. Blocking.
+     */
+    fun `houseAsk`(`spaceId`: kotlin.String, `me`: kotlin.String, `cause`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A member's `space_sync_request`: the state as this member may have it, a
+     * closed house's death, a removed member's removal (`{how, changed, send}`).
+     */
+    fun `houseAsked`(`spaceId`: kotlin.String, `requester`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+     */
+    fun `houseClear`(`spaceId`: kotlin.String, `side`: HouseSide)
+    
+    /**
+     * One opened envelope of the house `space_id` (the envelope's, never the
+     * message's) from `sender` (the id its session proves). `notice`,
+     * `report`: the marks it came under. The answer is `{how, changed,
+     * send}`; `how: "state"` leaves the text to `applyHouseSync`.
+     */
+    fun `houseMessage`(`spaceId`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `notice`: kotlin.Boolean, `report`: kotlin.Boolean, `message`: kotlin.String, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * An opened house hears what it does not have of me: my wake wish (the
+     * house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+     */
+    fun `houseOpened`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * What is still owed to somebody of a closed house: a list of sendings.
+     */
+    fun `houseOwed`(`side`: HouseSide): kotlin.String
+    
+    /**
+     * One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+     * Blocking: off the main thread.
+     */
+    fun `houseSend`(`spaceId`: kotlin.String, `sending`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+     * device's own, as a list of sendings; also notes that a state arrived.
+     */
+    fun `houseShown`(`spaceId`: kotlin.String, `outcome`: kotlin.String): kotlin.String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean
@@ -2603,6 +2741,153 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_run(
         it,
         FfiConverterString.lower(`part`),FfiConverterString.lower(`op`),FfiConverterString.lower(`args`),FfiConverterBoolean.lower(`act`),FfiConverterString.lower(`answers`),FfiConverterOptionalTypePeerOlm.lower(`olm`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * An open house asks its founder for its state, when an ask is due:
+     * `cause` is `open` (the house opens, or the time named by the answer
+     * before has come) or `back` (this device's line is up again — the
+     * server keeps no house frame, so what was sent meanwhile is lost). The
+     * answer is `{asked, taken, next?}`: `next` are the milliseconds after
+     * which the page calls again with `open`, while it stands. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseAsk`(`spaceId`: kotlin.String, `me`: kotlin.String, `cause`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_ask(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterString.lower(`cause`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A member's `space_sync_request`: the state as this member may have it, a
+     * closed house's death, a removed member's removal (`{how, changed, send}`).
+     */
+    @Throws(CoreFault::class)override fun `houseAsked`(`spaceId`: kotlin.String, `requester`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_asked(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`requester`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+     */
+    @Throws(CoreFault::class)override fun `houseClear`(`spaceId`: kotlin.String, `side`: HouseSide)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_clear(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * One opened envelope of the house `space_id` (the envelope's, never the
+     * message's) from `sender` (the id its session proves). `notice`,
+     * `report`: the marks it came under. The answer is `{how, changed,
+     * send}`; `how: "state"` leaves the text to `applyHouseSync`.
+     */
+    @Throws(CoreFault::class)override fun `houseMessage`(`spaceId`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `notice`: kotlin.Boolean, `report`: kotlin.Boolean, `message`: kotlin.String, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_message(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`notice`),FfiConverterBoolean.lower(`report`),FfiConverterString.lower(`message`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * An opened house hears what it does not have of me: my wake wish (the
+     * house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+     */
+    @Throws(CoreFault::class)override fun `houseOpened`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_opened(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What is still owed to somebody of a closed house: a list of sendings.
+     */
+    @Throws(CoreFault::class)override fun `houseOwed`(`side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_owed(
+        it,
+        FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+     * Blocking: off the main thread.
+     */
+    @Throws(CoreFault::class)override fun `houseSend`(`spaceId`: kotlin.String, `sending`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_send(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`sending`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+     * device's own, as a list of sendings; also notes that a state arrived.
+     */
+    @Throws(CoreFault::class)override fun `houseShown`(`spaceId`: kotlin.String, `outcome`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_shown(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`outcome`),_status)
 }
     }
     )
@@ -10377,6 +10662,76 @@ internal object uniffiCallbackInterfaceChangeListener {
  * @suppress
  */
 public object FfiConverterTypeChangeListener: FfiConverterCallbackInterface<ChangeListener>()
+
+
+
+
+
+/**
+ * What only the app knows, answered at once: `args` is a JSON list of JSON
+ * texts, the answer a JSON text (none = `null`).
+ *
+ * * `identity` — `{deviceId, publicKeyJwk}` of this device;
+ * * `bundle` — its signed live bundle;
+ * * `signDevice` — a text signed by the device key;
+ * * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+ */
+public interface HouseSide {
+    
+    fun `answer`(`rule`: kotlin.String, `args`: kotlin.String): kotlin.String?
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceHouseSide {
+    internal object `answer`: UniffiCallbackInterfaceHouseSideMethod0 {
+        override fun callback(`uniffiHandle`: Long,`rule`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeHouseSide.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`answer`(
+                    FfiConverterString.lift(`rule`),
+                    FfiConverterString.lift(`args`),
+                )
+            }
+            val writeReturn = { value: kotlin.String? -> uniffiOutReturn.setValue(FfiConverterOptionalString.lower(value)) }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeHouseSide.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeHouseSide.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceHouseSide.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `answer`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_aregoland_core_fn_init_callback_vtable_houseside(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeHouseSide: FfiConverterCallbackInterface<HouseSide>()
 
 
 

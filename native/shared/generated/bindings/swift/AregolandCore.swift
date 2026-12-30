@@ -645,6 +645,58 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseRun(part: String, op: String, args: String, act: Bool, answers: String, olm: PeerOlm?) throws  -> String
     
     /**
+     * An open house asks its founder for its state, when an ask is due:
+     * `cause` is `open` (the house opens, or the time named by the answer
+     * before has come) or `back` (this device's line is up again — the
+     * server keeps no house frame, so what was sent meanwhile is lost). The
+     * answer is `{asked, taken, next?}`: `next` are the milliseconds after
+     * which the page calls again with `open`, while it stands. Blocking.
+     */
+    func houseAsk(spaceId: String, me: String, cause: String, session: ServerSession, side: HouseSide) throws  -> String
+    
+    /**
+     * A member's `space_sync_request`: the state as this member may have it, a
+     * closed house's death, a removed member's removal (`{how, changed, send}`).
+     */
+    func houseAsked(spaceId: String, requester: String, side: HouseSide) throws  -> String
+    
+    /**
+     * Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+     */
+    func houseClear(spaceId: String, side: HouseSide) throws 
+    
+    /**
+     * One opened envelope of the house `space_id` (the envelope's, never the
+     * message's) from `sender` (the id its session proves). `notice`,
+     * `report`: the marks it came under. The answer is `{how, changed,
+     * send}`; `how: "state"` leaves the text to `applyHouseSync`.
+     */
+    func houseMessage(spaceId: String, sender: String, me: String, notice: Bool, report: Bool, message: String, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * An opened house hears what it does not have of me: my wake wish (the
+     * house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+     */
+    func houseOpened(spaceId: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * What is still owed to somebody of a closed house: a list of sendings.
+     */
+    func houseOwed(side: HouseSide) throws  -> String
+    
+    /**
+     * One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+     * Blocking: off the main thread.
+     */
+    func houseSend(spaceId: String, sending: String, me: String, session: ServerSession, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+     * device's own, as a list of sendings; also notes that a state arrived.
+     */
+    func houseShown(spaceId: String, outcome: String) throws  -> String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     func mediaDrop(mediaId: String) throws  -> Bool
@@ -882,6 +934,135 @@ open func houseRun(part: String, op: String, args: String, act: Bool, answers: S
         FfiConverterBool.lower(act),
         FfiConverterString.lower(answers),
         FfiConverterOptionTypePeerOlm.lower(olm),$0
+    )
+})
+}
+    
+    /**
+     * An open house asks its founder for its state, when an ask is due:
+     * `cause` is `open` (the house opens, or the time named by the answer
+     * before has come) or `back` (this device's line is up again — the
+     * server keeps no house frame, so what was sent meanwhile is lost). The
+     * answer is `{asked, taken, next?}`: `next` are the milliseconds after
+     * which the page calls again with `open`, while it stands. Blocking.
+     */
+open func houseAsk(spaceId: String, me: String, cause: String, session: ServerSession, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_ask(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterString.lower(cause),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A member's `space_sync_request`: the state as this member may have it, a
+     * closed house's death, a removed member's removal (`{how, changed, send}`).
+     */
+open func houseAsked(spaceId: String, requester: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_asked(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(requester),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
+     */
+open func houseClear(spaceId: String, side: HouseSide)throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_clear(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+}
+}
+    
+    /**
+     * One opened envelope of the house `space_id` (the envelope's, never the
+     * message's) from `sender` (the id its session proves). `notice`,
+     * `report`: the marks it came under. The answer is `{how, changed,
+     * send}`; `how: "state"` leaves the text to `applyHouseSync`.
+     */
+open func houseMessage(spaceId: String, sender: String, me: String, notice: Bool, report: Bool, message: String, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_message(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(sender),
+        FfiConverterString.lower(me),
+        FfiConverterBool.lower(notice),
+        FfiConverterBool.lower(report),
+        FfiConverterString.lower(message),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * An opened house hears what it does not have of me: my wake wish (the
+     * house's own setting here, `getRoomFloatingSettings`) and my AL-ID (1101a).
+     */
+open func houseOpened(spaceId: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * What is still owed to somebody of a closed house: a list of sendings.
+     */
+open func houseOwed(side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_owed(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
+     * Blocking: off the main thread.
+     */
+open func houseSend(spaceId: String, sending: String, me: String, session: ServerSession, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(sending),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
+     * device's own, as a list of sendings; also notes that a state arrived.
+     */
+open func houseShown(spaceId: String, outcome: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_shown(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(outcome),$0
     )
 })
 }
@@ -6741,6 +6922,141 @@ public func FfiConverterCallbackInterfaceChangeListener_lower(_ v: ChangeListene
 
 
 /**
+ * What only the app knows, answered at once: `args` is a JSON list of JSON
+ * texts, the answer a JSON text (none = `null`).
+ *
+ * * `identity` — `{deviceId, publicKeyJwk}` of this device;
+ * * `bundle` — its signed live bundle;
+ * * `signDevice` — a text signed by the device key;
+ * * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+ */
+public protocol HouseSide: AnyObject, Sendable {
+    
+    func answer(rule: String, args: String)  -> String?
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceHouseSide {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // This creates 1-element array, since this seems to be the only way to construct a const
+    // pointer that we can pass to the Rust code.
+    static let vtable: [UniffiVTableCallbackInterfaceHouseSide] = [UniffiVTableCallbackInterfaceHouseSide(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceHouseSide.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface HouseSide: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceHouseSide.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface HouseSide: handle missing in uniffiClone")
+            }
+        },
+        answer: { (
+            uniffiHandle: UInt64,
+            rule: RustBuffer,
+            args: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            let makeCall = {
+                () throws -> String? in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceHouseSide.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.answer(
+                     rule: try FfiConverterString.lift(rule),
+                     args: try FfiConverterString.lift(args)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )]
+}
+
+private func uniffiCallbackInitHouseSide() {
+    uniffi_aregoland_core_fn_init_callback_vtable_houseside(UniffiCallbackInterfaceHouseSide.vtable)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceHouseSide {
+    fileprivate static let handleMap = UniffiHandleMap<HouseSide>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceHouseSide : FfiConverter {
+    typealias SwiftType = HouseSide
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceHouseSide_lift(_ handle: UInt64) throws -> HouseSide {
+    return try FfiConverterCallbackInterfaceHouseSide.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceHouseSide_lower(_ v: HouseSide) -> UInt64 {
+    return FfiConverterCallbackInterfaceHouseSide.lower(v)
+}
+
+
+
+
+/**
  * The app's side of a signed request: it signs `canonical` (the string the
  * route's rule names, UTF-8) with its device key in the platform key store
  * and gives back the signature as the server reads it (base64 of the raw
@@ -7583,6 +7899,30 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_ask() != 19379) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_asked() != 26224) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_clear() != 65478) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_message() != 61446) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_opened() != 41801) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_owed() != 3974) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_send() != 44408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_shown() != 58382) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7901,8 +8241,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_requestsigner_sign() != 5520) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_houseside_answer() != 27540) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
     uniffiCallbackInitChangeListener()
+    uniffiCallbackInitHouseSide()
     uniffiCallbackInitRequestSigner()
     return InitializationResult.ok
 }()

@@ -270,8 +270,9 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            // 4478cw: a member's change to a house, sealed into my own inbox.
-            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive).also { serverFrames.listen(it::onFrame) } }
+            // 4478cy: what this device sends into a house; 4478cw/cx: what a house's members send me, sealed into my own inbox.
+            val houseLine = remember(core) { eu.aregoland.app.house.HouseLine(core, lineSelf, session) }
+            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine).also { serverFrames.listen(it::onFrame) } }
             // 4478b: linking a child on the guardian's side — the code, the child's request, my yes, my card to the child.
             val childLink = remember(core) {
                 eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(R.string.guardianNotice__childLinkedParent)) }
@@ -319,6 +320,7 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(serverFrames) {
                 onDispose {
                     serverFrames.stop()
+                    houseLine.stop()
                     pairing.stop()
                     session.shut()
                 }

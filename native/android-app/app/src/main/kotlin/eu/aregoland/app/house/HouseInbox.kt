@@ -5,54 +5,73 @@ import android.util.Log
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerOlmMessage
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.util.concurrent.Executors
 
 /**
- * A house's full state in (card 6 6.23, cover 4478cw) — the web's
- * `space_sync_enc` (`use-inbox-listener.ts`): a member's change to a house,
- * sealed for this device in the 1:1 session and laid into its own inbox.
+ * What a house sends me (card 6 6.23, covers 4478cw, 4478cx, 4478cy) — the
+ * web's `space_sync_enc` and `space_sync_request` (`use-inbox-listener.ts`).
  *
- * The order is the web's: open (card 6 `line` `spaceSyncEnvelopeSender`,
- * `spaceSyncOpened`), the sender counts as awake, the marks `notice` and
- * `report` — they pass a block on the server, so no state is taken out of
- * them —, a sender whose removal is proven here is not heard, then the state.
- * What it changes is the core's alone (`sync` `applyHouseSync`), and so is
- * what other cards keep of it ([AppCore.houseFollow]): the read mark of a
- * channel that arrived for the first time, the sender's AL-ID, the timetable,
- * the holidays, the children's times.
+ * An envelope is sealed for this device in the 1:1 session and laid into its
+ * own inbox. The order is the web's: open (card 6 `line`
+ * `spaceSyncEnvelopeSender`, `spaceSyncOpened`), the sender counts as awake,
+ * then the core says what the message is ([AppCore.houseMessage]): a closing
+ * and its receipt, a removal, a leave and its answer, a member's name, AL-ID
+ * or wake wish — or a state. A state changes what `sync` `applyHouseSync`
+ * says, and so does what other cards keep of it ([AppCore.houseFollow]): the
+ * read mark of a channel that arrived for the first time, the sender's AL-ID,
+ * the timetable, the holidays, the children's times.
  *
  * The sender is always the id the envelope's session proves, never a field of
- * the state. The states are applied one after the other.
- *
- * Not taken yet: the messages with a `kind` (a house closed, a member removed
- * or gone, a name, a wake wish) and the answers a state asks for.
+ * the message. All of it runs one after the other; what has to be sent goes
+ * to [HouseLine].
  */
 class HouseInbox(
     private val core: AppCore,
     private val self: LineSelf,
     /** Something of this sender arrived just now: it is awake. */
     private val alive: (String) -> Unit,
+    private val line: HouseLine,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "house-inbox").apply { isDaemon = true } }
 
     /** The line's roomless frames. */
     fun onFrame(type: String, frame: JSONObject) {
-        if (type != "space_sync_enc") return
+        if (type == "auth_ok") return line.signedIn()
         val house = frame.opt("space_id") as? String ?: return
-        val envelope = frame.optJSONObject("enc") ?: return
-        val marked = frame.opt("notice") == true || frame.opt("report") == true
-        runner.execute {
-            try {
-                take(house, envelope, marked)
-            } catch (e: Exception) {
-                Log.w(TAG, "${house.takeLast(8)} not taken: ${e.javaClass.simpleName}")
+        when (type) {
+            "space_sync_enc" -> {
+                val envelope = frame.optJSONObject("enc") ?: return
+                val notice = frame.opt("notice") == true
+                val report = frame.opt("report") == true
+                run(house) { take(house, envelope, notice, report) }
+            }
+            "space_sync_request" -> {
+                val asker = (frame.opt("requester_id") as? String)?.takeIf { it.isNotEmpty() } ?: return
+                run(house) { answer(house, asker, JSONObject(core.houseAsked(house, asker, line.side))) }
             }
         }
     }
 
-    private fun take(house: String, envelope: JSONObject, marked: Boolean) {
+    private fun run(house: String, job: () -> Unit) = runner.execute {
+        try {
+            job()
+        } catch (e: Exception) {
+            Log.w(TAG, "${house.takeLast(8)} not taken: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /** What came of a message: said, and what it asks for sent. */
+    private fun answer(house: String, peer: String, came: JSONObject) {
+        val send = came.optJSONArray("send")
+        log(house, "${peer.takeLast(8)}: ${came.optString("how")}, answers ${send?.length() ?: 0}")
+        line.send(house, send)
+        if (came.optString("how") == "closed") line.owedSoon()
+    }
+
+    private fun take(house: String, envelope: JSONObject, notice: Boolean, report: Boolean) {
         val me = self.me() ?: return
         val sender = core.askHouse(
             "line", "spaceSyncEnvelopeSender",
@@ -65,14 +84,10 @@ class HouseInbox(
             return log(house, "not opened: no house in it")
         }
         alive(sender)
-        if (state.has("kind")) return log(house, "message ${(state.opt("kind") as? String).orEmpty().take(MAX_KIND)} not taken here yet")
-        if (marked) return log(house, "a state under a mark: refused")
-        val who = JSONObject().put("spaceId", houseText(house)).put("deviceId", houseText(sender))
-        if (core.runHouse("roles", "currentSpaceRemoval", who, act = true).let { it != null && it != "null" }) {
-            return log(house, "from a removed member ${sender.takeLast(8)}: refused")
-        }
         // The house is the envelope's; the text stays the sender's own unless it names another.
-        apply(house, sender, me, if (inner == house) text else state.put("space_id", house).toString())
+        val message = if (inner == house) text else state.put("space_id", house).toString()
+        val came = JSONObject(core.houseMessage(house, sender, me, notice, report, message, self.olm, line.side))
+        if (came.optString("how") == "state") apply(house, sender, me, message) else answer(house, sender, came)
     }
 
     /** The 1:1 open (`openOneToOne`); null when it stays shut. */
@@ -98,13 +113,14 @@ class HouseInbox(
         val how = out.optString("how")
         if (how == "refused") return log(house, "state from ${sender.takeLast(8)} refused: ${out.optString("why")}")
         core.housePlatform { answers -> core.houseFollow(house, sender, out.toString(), clock, answers) }
-        log(house, "state from ${sender.takeLast(8)}: $how, stored ${out.opt("stored")}, answers due ${out.optJSONArray("send")?.length() ?: 0}")
+        val send = JSONArray(core.houseShown(house, out.toString()))
+        log(house, "state from ${sender.takeLast(8)}: $how, stored ${out.opt("stored")}, answers ${send.length()}")
+        line.send(house, send)
     }
 
     private fun log(house: String, text: String) { Log.i(TAG, "${house.takeLast(8)} $text") }
 
     private companion object {
         const val TAG = "HouseInbox"
-        const val MAX_KIND = 32
     }
 }

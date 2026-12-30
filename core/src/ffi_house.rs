@@ -22,23 +22,23 @@ use serde_json::{json, Map, Value};
 
 use crate::doors::families;
 use crate::ffi::{AppCore, CoreFault};
+use crate::ffi_house_line::{answered, HouseSide, Outgoing};
 use crate::ffi_peer::PeerOlm;
 use crate::jsv::jv::Jv;
-use crate::store::Store as _;
 use crate::viewmodel::Card;
 
 /// Rounds one rule may ask before it counts as stuck.
 const MAX_ROUNDS: usize = 256;
 
-fn bad(detail: impl std::fmt::Display) -> CoreFault {
+pub(crate) fn bad(detail: impl std::fmt::Display) -> CoreFault {
     CoreFault::Format { detail: format!("house: {detail}") }
 }
 
-fn parse(text: &str, what: &str) -> Result<Value, CoreFault> {
+pub(crate) fn parse(text: &str, what: &str) -> Result<Value, CoreFault> {
     serde_json::from_str(text).map_err(|e| bad(format!("{what} is no JSON: {e}")))
 }
 
-fn object(text: &str, what: &str) -> Result<Map<String, Value>, CoreFault> {
+pub(crate) fn object(text: &str, what: &str) -> Result<Map<String, Value>, CoreFault> {
     match parse(text, what)? {
         Value::Object(o) => Ok(o),
         _ => Err(bad(format!("{what} is no object"))),
@@ -46,33 +46,37 @@ fn object(text: &str, what: &str) -> Result<Map<String, Value>, CoreFault> {
 }
 
 /// A rule's answer: its value, or what only the platform can say.
-enum Said {
+pub(crate) enum Said {
     Done(Value),
     Platform,
 }
 
-struct Host<'a> {
-    core: &'a AppCore,
-    olm: Option<&'a PeerOlm>,
-    answers: Map<String, Value>,
-    need: Vec<Value>,
+pub(crate) struct Host<'a> {
+    pub(crate) core: &'a AppCore,
+    pub(crate) olm: Option<&'a PeerOlm>,
+    pub(crate) answers: Map<String, Value>,
+    pub(crate) need: Vec<Value>,
+    /// Who answers the platform's questions at once ([`crate::ffi_house_line`]); without one they go back as `need`.
+    pub(crate) side: Option<&'a dyn HouseSide>,
+    /// The envelope under way: what `seal`, `fetch` and `post` work on.
+    pub(crate) out: Option<Outgoing<'a>>,
 }
 
 impl Host<'_> {
-    fn ask(&self, card: Card, part: &str, body: Value) -> Result<Value, CoreFault> {
+    pub(crate) fn ask(&self, card: Card, part: &str, body: Value) -> Result<Value, CoreFault> {
         let mut q = Map::new();
         q.insert(part.into(), body);
         parse(&self.core.query(card.number(), Value::Object(q).to_string())?, part)
     }
 
-    fn tell(&self, card: Card, part: &str, body: Value) -> Result<Value, CoreFault> {
+    pub(crate) fn tell(&self, card: Card, part: &str, body: Value) -> Result<Value, CoreFault> {
         let mut a = Map::new();
         a.insert(part.into(), body);
         parse(&self.core.act(card.number(), Value::Object(a).to_string())?, part)
     }
 
     /// One house rule until it answers. `lists` takes no answers, the others do.
-    fn rule(&mut self, part: &str, op: &str, args: &Map<String, Value>, act: bool) -> Result<Said, CoreFault> {
+    pub(crate) fn rule(&mut self, part: &str, op: &str, args: &Map<String, Value>, act: bool) -> Result<Said, CoreFault> {
         for _ in 0..MAX_ROUNDS {
             let mut body = args.clone();
             body.insert(if act { "op" } else { "q" }.into(), json!(op));
@@ -92,12 +96,18 @@ impl Host<'_> {
                     Said::Done(v) => {
                         self.answers.insert(key.to_string(), v);
                     }
-                    Said::Platform => {
-                        open = true;
-                        if !self.need.contains(n) {
-                            self.need.push(n.clone());
+                    Said::Platform => match self.side {
+                        Some(side) => {
+                            let v = answered(side, n["fn"].as_str().unwrap_or_default(), &n["args"])?;
+                            self.answers.insert(key.to_string(), v);
                         }
-                    }
+                        None => {
+                            open = true;
+                            if !self.need.contains(n) {
+                                self.need.push(n.clone());
+                            }
+                        }
+                    },
                 }
             }
             if open {
@@ -158,13 +168,26 @@ impl Host<'_> {
             "update" => self.tell(Card::People, "contacts", json!({ "op": "updateAlId", "id": plain(0), "alId": plain(1), "me": self.me()? }))?,
             "folderPolicies" => self.folder_policies(at(0).as_str().unwrap_or("null"))?,
             "folderPoliciesCombine" => self.folder_combine(&at(0), &at(1), &plain(2))?,
+            "guardians" => {
+                let mut child = Map::new();
+                child.insert("childId".into(), at(0));
+                match self.rule("rights", "guardiansOf", &child, false)? {
+                    Said::Done(v) => untext(v),
+                    Said::Platform => return Ok(Said::Platform),
+                }
+            }
+            "dead" => json!(self.dead(&at(0))?),
+            // The native app binds no profile to a house: this device's own id everywhere.
+            "myDeviceId" | "hausDeviceId" => self.me()?,
+            "founder" => json!(self.house(&plain(0))?.and_then(|h| h.get("founderId").cloned()).map_or(Value::Null, |f| f.to_value())),
+            "signer" | "sibling" | "cert" | "sign" | "ownOffer" | "rosterOffer" | "seal" | "fetch" | "post" if self.side.is_some() || self.out.is_some() => self.own(f, args)?,
             // `alId`, `dateParse`, `collate`, `hausDevice` — and what a rule not named here asks: the app's.
             _ => return Ok(Said::Platform),
         }))
     }
 
     /// `loadIdentity()?.deviceId`.
-    fn me(&self) -> Result<Value, CoreFault> {
+    pub(crate) fn me(&self) -> Result<Value, CoreFault> {
         self.ask(Card::Account, "identity", json!({ "q": "deviceIdRaw" }))
     }
 
@@ -238,7 +261,7 @@ impl Host<'_> {
 }
 
 /// A value that may cross as JSON text.
-fn untext(v: Value) -> Value {
+pub(crate) fn untext(v: Value) -> Value {
     match v {
         Value::String(text) => serde_json::from_str(&text).unwrap_or(Value::Null),
         other => other,
@@ -246,7 +269,7 @@ fn untext(v: Value) -> Value {
 }
 
 /// A list that crosses as JSON text.
-fn items(v: &Value) -> Vec<Jv> {
+pub(crate) fn items(v: &Value) -> Vec<Jv> {
     match v.as_str().and_then(Jv::parse) {
         Some(Jv::Arr(a)) => a,
         _ => Vec::new(),
@@ -272,7 +295,7 @@ impl AppCore {
     /// round in which nothing is missing any more. `answers`: `{}`, or the
     /// `answers` of the call before with the platform's added.
     pub fn house_run(&self, part: String, op: String, args: String, act: bool, answers: String, olm: Option<Arc<PeerOlm>>) -> Result<String, CoreFault> {
-        let mut h = Host { core: self, olm: olm.as_deref(), answers: object(&answers, "`answers`")?, need: Vec::new() };
+        let mut h = Host { core: self, olm: olm.as_deref(), answers: object(&answers, "`answers`")?, need: Vec::new(), side: None, out: None };
         let args = object(&args, "`args`")?;
         let ret = match h.rule(&part, &op, &args, act)? {
             Said::Done(v) => v,
@@ -289,7 +312,7 @@ impl AppCore {
     /// part can be stored twice without a difference, so the app calls again
     /// with the platform's answers; the timetable goes only once all are there.
     pub fn house_follow(&self, space_id: String, sender: String, outcome: String, clock: String, answers: String) -> Result<String, CoreFault> {
-        let mut h = Host { core: self, olm: None, answers: object(&answers, "`answers`")?, need: Vec::new() };
+        let mut h = Host { core: self, olm: None, answers: object(&answers, "`answers`")?, need: Vec::new(), side: None, out: None };
         let out = object(&outcome, "`outcome`")?;
         let space = json!(space_id);
         let space_text = space.to_string();

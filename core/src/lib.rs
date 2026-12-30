@@ -68,6 +68,9 @@ pub mod ffi_nest;
 // Card 6's questions answered inside the core (4478cw, card 6 6.23): a received house state.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house;
+// What a house's envelope carries besides its state, and what this device sends into a house (4478cx, 4478cy).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_line;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

@@ -86,7 +86,7 @@ internal fun AppCore.unseenChannels(house: JSONObject): Int {
 }
 
 /** What the core cannot say: a stamp that is no ISO text, the order of names, the one shape of an AL-ID beyond ASCII. */
-private fun houseRule(fn: String, args: JSONArray): Any? {
+internal fun houseRule(fn: String, args: JSONArray): Any? {
     val first = (args.opt(0) as? String)?.let { JSONTokener(it).nextValue() }
     return when (fn) {
         "dateParse" -> (first as? String)?.let { DayTasks.stampMs(it) }

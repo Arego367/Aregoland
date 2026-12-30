@@ -163,6 +163,11 @@ impl AppCore {
         self.model().cx.store.clone()
     }
 
+    /// The profile's clock, in milliseconds.
+    pub(crate) fn clock_ms(&self) -> i64 {
+        self.model().cx.clock.now()
+    }
+
     /// Tells every listener what the last call changed, once per card and
     /// in the order the cards changed.
     fn tell(&self) {
