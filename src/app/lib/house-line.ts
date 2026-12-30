@@ -16,6 +16,8 @@
  *    2, 4, 8 … seconds, up to every half hour (5530p, {@link houseLineRefusedWait}),
  *    and at once when the house changes: a new member knocks before the
  *    founder's device has handed the node the house with them in it.
+ *    A notice that waited at the node for a person who is no member any more
+ *    comes just before that answer (5530v, daemon/house-held.js).
  *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
  *    `line-beat.ts`, about every 15 s); nothing heard within 10 s closes it, and every close dials again after the core's reconnect
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
@@ -247,7 +249,11 @@ function dial(line: Line): void {
         return;
       case 'pong': return;
       default:
-        if (line.state !== 'open') return;
+        // 5530v: somebody the house let go gets the removal or death notice that
+        // waited for them right before `not_member` — the one frame taken from a
+        // line that is not open. What it says is proven in the envelope (its Olm
+        // session, the founder's signature), never by the line.
+        if (line.state !== 'open' && !(line.state === 'proving' && msg.type === 'space_sync_enc' && msg.notice === true)) return;
         for (const h of handlers) {
           try { h(line.spaceId, msg, line.nodeId); } catch (err) { console.warn('[house-line] handler failed', err); }
         }

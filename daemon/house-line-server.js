@@ -27,6 +27,11 @@
 // with `auth_error` (`not_member`) and the line closes. When a member leaves
 // the house, the node's next state closes their lines (`setHouseState`).
 //
+// 5530v: a notice that waited for its person (`waiting`, house-held.js) goes
+// out at the next proven login — behind `auth_ok` to a member, before
+// `not_member` to somebody the house let go. It counts as read when the ping
+// behind it comes back.
+//
 // What the node keeps: the open lines in memory, nothing on disk, and it
 // writes no address of anyone anywhere (3510ai).
 
@@ -53,6 +58,9 @@ export const LINES_PER_DEVICE = 8;
 export const LINES_MAX = 20_000;
 /** Ping every so often; a line that did not answer the last one is gone. */
 export const PING_EVERY_MS = 30_000;
+
+/** 5530v: this long a refused person's line waits until they have read their notices. */
+export const NOTICE_READ_WAIT_MS = 5_000;
 
 /** Close codes the app reads apart (as at our server: 4001 no proof, 4003 not let in). */
 export const CLOSE_NO_PROOF = 4001;
@@ -123,7 +131,7 @@ export function isHouseDevice(state, anchor, deviceId) {
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId,
   houseState = () => null, anchor = () => null,
-  onFrame = () => {}, onClose = () => {}, onLines = () => {},
+  waiting = () => null, onFrame = () => {}, onClose = () => {}, onLines = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
 }) {
@@ -194,6 +202,26 @@ export function startHouseLineServer({
     loginTimer.unref?.();
     const send = (obj) => { if (ws.readyState === OPEN) ws.send(JSON.stringify(obj)); };
 
+    /** 5530v: sends what waited for this person; resolves when it was read (or the wait is over). */
+    const handOver = (deviceId, member) => new Promise((resolve) => {
+      let held = null;
+      try { held = waiting(deviceId, { member }); } catch (err) { log(`[line] Wartendes nicht gelesen: ${err.message}`); }
+      if (!held?.frames.length) { resolve(); return; }
+      const mark = randomBytes(12);
+      const done = () => { clearTimeout(timer); ws.off('pong', onPong); ws.off('close', done); resolve(); };
+      const onPong = (payload) => {
+        if (!payload || !mark.equals(payload)) return;
+        try { held.read(); } catch { /* it goes out again next time */ }
+        done();
+      };
+      const timer = setTimeout(done, NOTICE_READ_WAIT_MS);
+      timer.unref?.();
+      ws.on('pong', onPong);
+      ws.on('close', done);
+      for (const f of held.frames) ws.send(f);
+      ws.ping(mark);
+    });
+
     ws.on('pong', () => { ws._alive = true; });
     ws.on('error', () => {}); // the close below tidies up
     ws.on('close', () => { clearTimeout(loginTimer); forget(ws); });
@@ -214,7 +242,6 @@ export function startHouseLineServer({
         const deviceId = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
         let proven = false;
         try { proven = await verifyLineProof(msg, ws._nonce, { now: now() }); } catch { proven = false; }
-        ws._checking = false;
         if (ws.readyState !== OPEN) return;
         if (!proven) {
           send({ type: 'auth_error', error: 'invalid_proof' });
@@ -225,14 +252,18 @@ export function startHouseLineServer({
         try { state = await houseState(); } catch { state = null; }
         if (ws.readyState !== OPEN) return;
         if (!isHouseDevice(state, anchor(), deviceId)) {
+          await handOver(deviceId, false); // 5530v: `_checking` stays, so nothing else starts here
+          if (ws.readyState !== OPEN) return;
           send({ type: 'auth_error', error: 'not_member' });
           ws.close(CLOSE_NOT_MEMBER, 'not a member');
           return;
         }
         clearTimeout(loginTimer);
+        ws._checking = false;
         ws._houseDevice = deviceId;
         keep(deviceId, ws);
         send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId });
+        void handOver(deviceId, true);
         return;
       }
       if (!ws._houseDevice) {

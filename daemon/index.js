@@ -59,6 +59,7 @@ import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
+import { createHouseHeld } from './house-held.js';
 import { createHouseWake } from './house-wake.js';
 import { createNodeWebPush, loadOrCreateNodeVapid } from './node-web-push.js';
 import { createHouseBlocks } from './house-blocks.js';
@@ -344,6 +345,8 @@ async function main() {
   admissionRef = admission;
   // 5686a: … and the house's posting and call blocks, as our server hands them (house-blocks.js).
   const houseBlocks = nodeOlm ? createHouseBlocks({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
+  // 5530v: … and the notices and reports that found no line of their person.
+  const houseHeld = nodeOlm ? createHouseHeld({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
   const blockOf = (id, scope) => houseBlocks?.find(id, scope) ?? null;
   // 3510de: … and the house cloud's folder keys for members who ask.
   const folderKeys = memberLine
@@ -414,6 +417,7 @@ async function main() {
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
+      waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v
       onFrame: (deviceId, msg, line, text) => {
         // 5528c: a member's app tells what went wrong on its way here (house monitoring).
         if (msg?.type === 'line_trouble') { health.noteMemberTrouble(deviceId, msg); return; }
@@ -445,7 +449,7 @@ async function main() {
       send: (f) => wsClientRef?.send(f) ?? false,
       webPush: nodeWebPush ? (id) => nodeWebPush.wake(id) : null,
     });
-    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, missed: (id) => houseWake.wake(id), log });
+    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, missed: (id) => houseWake.wake(id), held: houseHeld, log });
     // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).
     houseKeysLine = createHouseKeysLine({
       spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,

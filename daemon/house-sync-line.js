@@ -37,7 +37,9 @@
 //   * a recipient line that has not read RECIPIENT_BUFFER_MAX is skipped for
 //     this frame, not waited for (857).
 // Only member lines exist here, so an envelope for a non-member (the removal
-// notice to the removed, 6.98) finds no line: it keeps the server's way.
+// notice to the removed, 6.98) finds no line. 5530v: such a notice, and a
+// report-marked envelope for a member who is away, waits at the node until its
+// person proves itself (`held`, house-held.js).
 //
 //   * 5686b: a member under the house's posting block (`space-post`, card
 //     6.65, house-blocks.js) gets no envelope through — but a report
@@ -75,7 +77,7 @@ function idHex(id) {
  * The house sync of one house on the node's line. `linesOf(deviceId)` gives
  * the open lines of a device (the line server's map).
  */
-export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, missed = () => {}, log = () => {}, now = Date.now }) {
+export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, missed = () => {}, held = null, log = () => {}, now = Date.now }) {
   /** sender hex → times of its frames in the last minute */
   const recent = new Map();
 
@@ -115,7 +117,11 @@ export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, mi
     }
     // 5526a: nobody took it — as the server did for a missed target (a
     // clogged line counts as missed, as there).
-    if (n === 0) { try { missed(msg.target); } catch { /* best effort */ } }
+    if (n === 0) {
+      const mark = out.notice ? 'notice' : out.report ? 'report' : null;
+      if (mark) { try { held?.keep({ target: msg.target, sender: deviceId, mark, enc }); } catch (err) { log(`[line] Umschlag nicht aufgehoben: ${err.message}`); } }
+      try { missed(msg.target); } catch { /* best effort */ }
+    }
     return n;
   }
 
