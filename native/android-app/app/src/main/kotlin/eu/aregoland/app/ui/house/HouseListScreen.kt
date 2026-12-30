@@ -35,7 +35,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +66,7 @@ import eu.aregoland.app.house.HouseSort
 import eu.aregoland.app.house.HouseState
 import eu.aregoland.app.house.HouseTile
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -163,7 +163,7 @@ private fun HouseListScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            PageTop(
                 title = { BarTitle(label(R.string.spaces__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -171,15 +171,14 @@ private fun HouseListScreen(
                     }
                 },
                 actions = { HouseMenu(view?.any == true, searching, sort, onMenu, onNew, onSearching, onSort) },
+                under = {
+                    if (searching) SearchField(search, onSearch, placeholder = label(R.string.spaces__filterMine), spoken = label(R.string.spaces__filterMine))
+                },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-            if (searching) {
-                SearchField(search, onSearch, placeholder = label(R.string.spaces__filterMine), spoken = label(R.string.spaces__filterMine))
-                HorizontalDivider(color = Aregoland.colors.line)
-            }
             if (view == null) return@Column
             LazyColumn(
                 Modifier.fillMaxWidth().weight(1f),
