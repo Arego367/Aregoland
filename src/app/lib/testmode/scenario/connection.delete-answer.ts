@@ -8,7 +8,10 @@ import { whenCards } from '@/app/lib/core/app-core';
  * folder, nothing is sent). `open`: asked as a person does, on the real Wolke.
  * `declined`: answer, whole reason, one notice, none on a repeated sync. `tap`:
  * the notice leads to the file's folder. `again`: a new request is open again.
- * `accepted`: the line outlives the house's file. `bare`: no reason, no
+ * `accepted`: the line outlives the house's file. `final`: then the menu entry
+ * is locked, and no request replaces the answer. `trash`, `gone`: only a
+ * deletion for good settles an open request, told once. `missing`: a file not
+ * here is unknown. `unasked`: gone without an open request, no notice. `bare`: no reason, no
  * „Grund". `others`: another member's answer shows and tells nothing. `quiet`:
  * the switch for houses off. Two accounts and an own profile stay by hand.
  */
@@ -22,6 +25,11 @@ export default scenarioOf({
       tap: 'Antippen der Meldung führt in den Ordner der Datei',
       again: 'Neue Anfrage nach einer Ablehnung zeigt wieder „noch keine Antwort“',
       accepted: 'Im Haus gelöscht: die Antwort bleibt an der eigenen Datei',
+      final: 'Danach ist die Anfrage im Menü gesperrt, und keine verdrängt die Antwort',
+      trash: 'Datei im Papierkorb des Hauses und zurück: die Anfrage bleibt offen',
+      gone: 'Endgültig gelöscht mit offener Anfrage: „Im Haus gelöscht“, eine Meldung',
+      missing: 'Datei fehlt hier nur: nichts sagt „gelöscht“, die Anfrage bleibt möglich',
+      unasked: 'Endgültig gelöscht ohne offene Anfrage: gesperrt, keine Meldung',
       bare: 'Ohne Begründung steht kein „Grund“ da',
       others: 'Die Anfrage eines anderen Mitglieds zeigt und meldet nichts',
       quiet: 'Schalter für Häuser aus: keine Meldung, die Antwort steht trotzdem da',
@@ -45,6 +53,11 @@ export default scenarioOf({
         await ctx.step('tap', () => check.tapOpensFolder(ctx.signal, own));
         await ctx.step('again', () => check.askedAgain(ctx.signal, wolke));
         await ctx.step('accepted', () => check.acceptedStays(ctx.signal, own, wolke));
+        await ctx.step('final', () => check.acceptedIsFinal(ctx.signal, own, wolke));
+        await ctx.step('trash', () => check.trashIsNoAnswer(ctx.signal, own, wolke));
+        await ctx.step('gone', () => check.goneAnswers(ctx.signal, own, wolke));
+        await ctx.step('missing', () => check.missingIsUnknown(ctx.signal, own, wolke));
+        await ctx.step('unasked', () => check.goneUnasked(ctx.signal, own, wolke));
         await ctx.step('bare', () => check.declinedBare(ctx.signal, own, wolke));
         await ctx.step('others', () => check.othersStaySilent(ctx.signal, own, wolke));
         await ctx.step('quiet', () => check.housesOff(ctx.signal, own, wolke));

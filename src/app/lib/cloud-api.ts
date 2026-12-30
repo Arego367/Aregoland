@@ -119,6 +119,8 @@ export interface CloudFile {
   source_space_id?: string | null;
   source_space_file_id?: string | null;
   source_space_name?: string | null;
+  /** 6878: when the house deleted that file for good, as noted at the copy. */
+  source_deleted_at?: string | null;
   received_at?: string | null;
   /** 1242: ISO-Timestamp wenn die Datei im Papierkorb liegt, sonst null. */
   deleted_at?: string | null;
@@ -256,6 +258,7 @@ function indexToFile(r: CloudIndexFileRecord, owner: string, tags: string[]): Cl
     source_space_id: r.sourceSpaceId ?? null,
     source_space_file_id: r.sourceSpaceFileId ?? null,
     source_space_name: r.sourceSpaceName ?? null,
+    source_deleted_at: r.sourceDeletedAt ?? null,
     received_at: r.receivedAt ?? null,
     deleted_at: r.deletedAt ?? null,
     retention_mode: r.retentionMode ?? null,
@@ -308,6 +311,7 @@ function fileToIndex(f: CloudFile): CloudIndexFileRecord {
     sourceSpaceId: f.source_space_id ?? null,
     sourceSpaceFileId: f.source_space_file_id ?? null,
     sourceSpaceName: f.source_space_name ?? null,
+    sourceDeletedAt: f.source_deleted_at ?? null,
     receivedAt: f.received_at ?? null,
     deletedAt: f.deleted_at ?? null,
     retentionMode: f.retention_mode ?? null,

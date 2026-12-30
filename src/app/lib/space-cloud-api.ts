@@ -763,14 +763,16 @@ export function createSpaceCloudFileDeleteRequest(
  * 6878: this person's newest delete request for each file of a house, with its
  * answer, by the house file's id — what the line under the copy in the own
  * cloud says. It outlives the house file; empty while the cards module loads.
+ * `gone`: the files the house deleted for good, and when — an open request for
+ * one of them reads as deleted (6878r).
  */
-export function ownDeleteRequests(spaceId: string): Map<string, SpaceCloudFileDeleteRequest> {
+export function ownDeleteRequests(spaceId: string, gone: ReadonlyMap<string, string>): Map<string, SpaceCloudFileDeleteRequest> {
   const out = new Map<string, SpaceCloudFileDeleteRequest>();
   const asked = new Set(deleteRequestsOf(spaceId, true).map((r) => r.space_file_id));
   if (asked.size === 0) return out;
   const mine = J(ownHouseDevices(spaceId));
   for (const file of asked) {
-    const found = ask<string | null>({ q: 'ownRequest', spaceId, spaceFileId: J(file), mine });
+    const found = ask<string | null>({ q: 'ownRequest', spaceId, spaceFileId: J(file), mine, goneAt: J(gone.get(file)) });
     if (found !== null) out.set(file, J2(found));
   }
   return out;

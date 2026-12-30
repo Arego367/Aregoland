@@ -505,12 +505,55 @@ fn by_one_of(r: &Jv, key: &str, mine: &[Jv]) -> bool {
 
 /// 6878: the newest delete request `mine` (this person's devices in the house)
 /// made for this house file — what its line in the own cloud says. It stays
-/// readable after the house file is gone.
+/// readable after the house file is gone: an accepted one is the last word
+/// (6878n), a request made after it has no file left that anyone could decide on.
 pub fn own_request<'a>(requests: &'a [Jv], file: &Jv, mine: &[Jv]) -> Option<&'a Jv> {
     requests
         .iter()
         .filter(|r| r.get("spaceFileId") == Some(file) && by_one_of(r, "requestedByDeviceId", mine))
-        .max_by(|a, b| a.get("createdAt").and_then(Jv::as_str).cmp(&b.get("createdAt").and_then(Jv::as_str)))
+        .max_by_key(|r| (r.get("status").is_some_and(|s| s.is_str("accepted")), r.get("createdAt").and_then(Jv::as_str)))
+}
+
+/// `delete_request_view` for the asker: an open request whose file the house
+/// deleted for good otherwise (`gone`: when) reads as deleted, without a reason (6878r).
+pub fn own_request_view(r: &Jv, gone: Option<&Jv>) -> Jv {
+    let mut o = delete_request_view(r).spread();
+    if let Some(at) = gone.filter(|g| g.truthy() && r.get("status").is_some_and(|s| s.is_str("pending"))) {
+        o.set("status", Jv::s("accepted"));
+        o.set("decided_at", at.clone());
+        o.set("decided_reason", Jv::s(""));
+    }
+    Jv::Obj(o)
+}
+
+/// 6878r: which of these house files are deleted for good, and when. Only a
+/// deletion this device checked and keeps (the archive) says so: a file that is
+/// merely missing here is unknown, one in the trash still has its record.
+pub fn gone_files(ix: &HouseIndex, space: &str, files: &[Jv]) -> Result<Vec<(Jv, Jv)>, CoreError> {
+    let gone: Vec<(Jv, Jv)> = ix
+        .deletions(space)?
+        .iter()
+        .filter(|p| p.get("record_kind").is_some_and(|k| k.is_str("file")))
+        .filter_map(|p| Some((p.get("record_id")?.clone(), p.get("deleted_at")?.clone())))
+        .filter(|(id, _)| files.contains(id))
+        .collect();
+    if gone.is_empty() {
+        return Ok(gone);
+    }
+    let held = ix.read("file", space)?;
+    Ok(gone.into_iter().filter(|(id, _)| !held.iter().any(|f| f.get("id") == Some(id))).collect())
+}
+
+/// 6878r: the open request of `mine` that this deletion settles — asked BEFORE
+/// it is applied, so a repeated sync tells nothing twice; who deleted the file
+/// themselves is not told.
+pub fn settles_mine(ix: &HouseIndex, space: &str, proof: &Jv, mine: &[Jv]) -> Result<Option<Jv>, CoreError> {
+    let Some(file) = proof.get("record_id").filter(|_| proof.get("record_kind").is_some_and(|k| k.is_str("file"))) else { return Ok(None) };
+    if by_one_of(proof, "signer_id", mine) || !gone_files(ix, space, std::slice::from_ref(file))?.is_empty() {
+        return Ok(None);
+    }
+    let requests = ix.read("fileDeleteRequest", space)?;
+    Ok(own_request(&requests, file, mine).filter(|r| r.get("status").is_some_and(|s| s.is_str("pending"))).and_then(|r| r.get("id").cloned()))
 }
 
 /// 6878: does this record bring the answer to an open request of `mine`? Only
@@ -820,12 +863,25 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
             list(ix.read("fileDeleteRequest", &space)?.iter().filter(|r| all || r.get("status").is_some_and(|s| s.is_str("pending"))).map(delete_request_view).collect())
         }
         "ownRequest" => {
-            let (space, file, mine) = (s(m, "spaceId")?, must(jv(m, "spaceFileId")?), ids(jv(m, "mine")?));
-            own_request(&ix.read("fileDeleteRequest", &space)?, &file, &mine).map(delete_request_view).map_or(Value::Null, txt)
+            let (space, file, mine, gone) = (s(m, "spaceId")?, must(jv(m, "spaceFileId")?), ids(jv(m, "mine")?), jv(m, "goneAt")?);
+            own_request(&ix.read("fileDeleteRequest", &space)?, &file, &mine).map(|r| own_request_view(r, gone.as_ref())).map_or(Value::Null, txt)
+        }
+        "goneFiles" => {
+            let (space, files) = (s(m, "spaceId")?, ids(jv(m, "files")?));
+            list(gone_files(&ix, &space, &files)?.into_iter().map(|(id, at)| Jv::Arr(vec![id, at])).collect())
+        }
+        "settlesMine" => {
+            let (space, proof, mine) = (s(m, "spaceId")?, must(jv(m, "proof")?), ids(jv(m, "mine")?));
+            settles_mine(&ix, &space, &proof, &mine)?.map_or(Value::Null, |id| Value::String(lossy(&js_string(Some(&id)))))
         }
         "answersMine" => {
             let (before, after, mine) = (jv(m, "before")?, must(jv(m, "after")?), ids(jv(m, "mine")?));
-            Value::Bool(answers_mine(before.as_ref(), &after, &mine))
+            // 6878r: the deletion came first and was told already.
+            let told = match (after.get("spaceId").and_then(Jv::as_str), after.get("spaceFileId")) {
+                (Some(space), Some(file)) => !gone_files(&ix, &lossy(space), std::slice::from_ref(file))?.is_empty(),
+                _ => false,
+            };
+            Value::Bool(!told && answers_mine(before.as_ref(), &after, &mine))
         }
         "chain" => {
             let (space, folder, shell) = (s(m, "spaceId")?, s(m, "folderId")?, b(m, "desktopShell")?);

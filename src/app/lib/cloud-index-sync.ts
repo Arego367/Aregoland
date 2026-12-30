@@ -96,6 +96,8 @@ export interface CloudIndexFileRecord extends CloudIndexBase {
   sourceSpaceId?: string | null;
   sourceSpaceFileId?: string | null;
   sourceSpaceName?: string | null;
+  /** 6878: when the house deleted that file for good (`house-file-gone.ts`). */
+  sourceDeletedAt?: string | null;
   receivedAt?: string | null;
   /** ISO-Timestamp wenn im Papierkorb, sonst null. */
   deletedAt?: string | null;

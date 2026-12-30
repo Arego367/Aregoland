@@ -27,7 +27,7 @@ import {
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
   ArrowLeft, Bookmark, Cloud, Folder, FileText,
-  Pencil, Trash2, Download,
+  AlertCircle, Pencil, Trash2, Download,
   FolderInput, ChevronRight, Loader2, X, Clock, Send, Filter,
   LayoutGrid, List as ListIcon, Video as VideoIcon,
   Undo2, History,
@@ -74,6 +74,7 @@ import {
 } from '@/app/lib/cloud-provider-api';
 // 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
+import { goneInHouse } from '@/app/lib/house-file-gone';
 import { createSpaceCloudFileDeleteRequest, ownDeleteRequests, type SpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
 import { CLOUD_INDEX_ACCOUNT_EVENTS, readRecord, type CloudIndexFolderRecord } from '@/app/lib/cloud-index-sync';
 import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
@@ -572,13 +573,28 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return () => window.removeEventListener('aregoland-space-index-delete-requests-changed', changed);
   }, []);
 
+  // Per file of the folder that came from a house: this person's request with
+  // its answer, and when the house deleted its file for good.
+  const houseSays = useMemo(() => {
+    const byHouse = new Map<string, CloudFile[]>();
+    for (const f of files) {
+      if (f.source_space_id && f.source_space_file_id) byHouse.set(f.source_space_id, [...(byHouse.get(f.source_space_id) ?? []), f]);
+    }
+    const out = new Map<string, { request: SpaceCloudFileDeleteRequest | null; deletedAt: string | null }>();
+    for (const [spaceId, copies] of byHouse) {
+      const gone = goneInHouse(spaceId, copies.map((f) => f.source_space_file_id!));
+      for (const f of copies) if (f.source_deleted_at) gone.set(f.source_space_file_id!, f.source_deleted_at);
+      const asked = ownDeleteRequests(spaceId, gone);
+      for (const f of copies) {
+        const request = asked.get(f.source_space_file_id!) ?? null;
+        out.set(f.id, { request, deletedAt: request?.status === 'accepted' ? request.decided_at : gone.get(f.source_space_file_id!) ?? null });
+      }
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, answersTick]);
+
   const entries: ListEntry[] = useMemo(() => {
-    const asked = new Map<string, ReturnType<typeof ownDeleteRequests>>();
-    const askedOf = (space: string) => {
-      let found = asked.get(space);
-      if (!found) { found = ownDeleteRequests(space); asked.set(space, found); }
-      return found;
-    };
     const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type,
       externalUrl: f.external_url ?? null,
@@ -588,7 +604,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       deletableAfter: f.deletable_after ?? null,
       sourceSpaceId: f.source_space_id ?? null,
       sourceSpaceName: f.source_space_name ?? null,
-      deleteRequest: f.source_space_id && f.source_space_file_id ? askedOf(f.source_space_id).get(f.source_space_file_id) ?? null : null,
+      deleteRequest: houseSays.get(f.id)?.request ?? null,
       receivedAt: f.received_at ?? null,
       tags: Array.isArray(f.tags) ? f.tags : [],
     }));
@@ -618,7 +634,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       ...tagFiltered,
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [folders, files, filterDeletableReady, tagFilter, answersTick]);
+  }, [folders, files, filterDeletableReady, tagFilter, houseSays]);
 
   // 1226b: Anzahl Dateien insgesamt im aktuellen Ordner — für den Filter-
   // „leer"-Hinweis-Text.
@@ -1067,6 +1083,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Datei dort (source_space_file_id) — der Antrag wandert client-direkt dorthin.
     const { source_space_id: spaceId, source_space_file_id: spaceFileId } = deleteRequestTarget;
     if (!spaceId || !spaceFileId) { setDialogError('delete_request_no_source'); return; }
+    // The answer came while the window stood open: it is at the file now.
+    if (houseSays.get(deleteRequestTarget.id)?.deletedAt) { setDeleteRequestTarget(null); setDeleteRequestReason(''); return; }
     setBusy('delete-request');
     setDialogError(null);
     try {
@@ -1078,7 +1096,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setBusy(null);
     }
-  }, [deleteRequestTarget, deleteRequestReason, owner]);
+  }, [deleteRequestTarget, deleteRequestReason, owner, houseSays]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey || !owner) return;
@@ -1266,7 +1284,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       ? [{
           id: 'delete-request',
           label: t('cloud.deleteRequest'),
-          icon: Send,
+          // 6878p: the house deleted its file, nobody is left to answer — locked, and it says why.
+          disabled: !!houseSays.get(file.id)?.deletedAt,
+          disabledLabel: t('cloud.deleteRequestAccepted', { date: formatDateDe(houseSays.get(file.id)?.deletedAt ?? '') }),
+          icon: houseSays.get(file.id)?.deletedAt ? AlertCircle : Send,
           warning: true,
           onClick: () => { setDeleteRequestTarget(file); setDeleteRequestReason(''); },
         }]
@@ -1279,7 +1300,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       separatorBefore: true,
       onClick: () => void handleDelete({ kind: 'file', id: file.id, name: file.name }),
     },
-  ], [handleDownload, openVersionsSheet, handleDelete, loadFileBlob, t]);
+  ], [handleDownload, openVersionsSheet, handleDelete, loadFileBlob, houseSays, t]);
 
   // Vollständiges Mehr-Menü (Trigger + Inhalt) pro Datei — für die Galerie-Tiles.
   const renderFileMenu = useCallback((file: CloudFile): ReactNode => (

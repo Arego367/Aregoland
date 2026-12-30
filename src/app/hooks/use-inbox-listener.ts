@@ -95,6 +95,7 @@ import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
+import { noteAllGoneInHouses } from "@/app/lib/house-file-gone";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, dropForeignDeleteRequests, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
@@ -416,6 +417,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         try { tidyLearnedKeys(); } catch { /* tidying holds nothing up */ }
         // 7102: and delete requests of a house that are not for this device.
         try { dropForeignDeleteRequests(); } catch { /* tidying holds nothing up */ }
+        // 6878: house files deleted for good are noted at the copies in the own cloud.
+        try { noteAllGoneInHouses(); } catch { /* tidying holds nothing up */ }
         // 7012: and what older purges left of houses cleared here.
         void Promise.resolve().then(sweepClearedHouses).catch(() => { /* tidying holds nothing up */ });
       }, () => undefined);

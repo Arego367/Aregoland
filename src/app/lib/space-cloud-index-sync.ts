@@ -62,6 +62,7 @@
  * `backfillOwnWriteProofs` reicht ihn nach, sobald wieder unterschrieben wird.
  */
 
+import { copiesOf, goneInHouse, noteGoneInHouse } from '@/app/lib/house-file-gone';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
 import { loadSpaces, memberDeviceIds, memberHasDevice } from "@/app/lib/spaces-domain";
@@ -582,7 +583,13 @@ export function ownHouseDevices(spaceId: string): string[] {
 
 /** 6878: does `after` answer an open request of this person (the core's)? */
 export function answersOwnRequest(before: SpaceIndexFileDeleteRequestRecord, after: SpaceIndexFileDeleteRequestRecord): boolean {
-  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseApi: { q: 'answersMine', before: text(before), after: text(after), mine: text(ownHouseDevices(after.spaceId)) } }, false);
+  return askHouseApi<boolean>({ q: 'answersMine', before: text(before), after: text(after), mine: text(ownHouseDevices(after.spaceId)) }) ?? false;
+}
+
+const askHouseApi = <T>(q: Record<string, unknown>): T | null => queryCardOr<T, null>(CoreCard.Cloud, { houseApi: q }, null);
+
+function tellDeleteAnswer(spaceId: string, spaceFileId: string, deleted: boolean, requestId: string): void {
+  void import('@/app/lib/delete-answer-notice').then((m) => m.noticeDeleteAnswer(spaceId, spaceFileId, deleted, requestId)).catch(() => {});
 }
 
 // ── 7102b: who a delete request is for ───────────────────────────────────────
@@ -1014,7 +1021,10 @@ export async function removeAndBroadcastSpaceRecord(
   // 370: die lokale Löschung hinterlässt eine Lösch-Notiz, sonst belebt ein
   // späterer Schnappschuss eines anderen Mitglieds den Eintrag wieder.
   internalRemoveSpaceRecord(kind, spaceId, id, at);
-  if (deletion) storeDeletionProof(deletion);
+  if (deletion) {
+    storeDeletionProof(deletion);
+    if (kind === 'file') noteGoneInHouse(spaceId, id, deletedAt);
+  }
   else announceUnsigned(spaceId, 'delete');
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
@@ -1157,7 +1167,7 @@ async function keepFolderHoldingFiles(target: DeletionTarget, spaceId: string, n
 }
 
 /** A deletion that holds and concerns this house — before its rights are asked. */
-interface DeletionTarget {
+export interface DeletionTarget {
   proof: SpaceIndexDeleteProof;
   /** Its time anchor (`deleted_at`, else the receive time). */
   at: number;
@@ -1185,11 +1195,21 @@ async function deletionTarget(
  * The apply half, once the signer may delete there (the core's): a NEWER
  * record held here stays (a genuine but old proof does not clear it), and the
  * note never lies ahead of the receive time (2949r).
+ * 6878r: a file gone for good is noted at the own copies made from it, and
+ * settles an open delete request of this person: they are told, once.
  */
-function applyAllowedDeletion(target: DeletionTarget, spaceId: string, now: number): boolean {
+export function applyAllowedDeletion(target: DeletionTarget, spaceId: string, now: number): boolean {
   const { proof, at, localBefore } = target;
+  const isFile = proof.record_kind === 'file';
+  const settled = isFile ? askHouseApi<string | null>({ q: 'settlesMine', spaceId, proof: text(proof), mine: text(ownHouseDevices(spaceId)) }) : null;
+  // An older one than the archive keeps comes with every sync: told only while no copy knows it.
+  const known = settled !== null && copiesOf(spaceId, proof.record_id).some((f) => f.sourceDeletedAt);
   // `kept`: a newer record held here stays — nothing removed, nothing to sweep.
   if (act<'kept' | 'removed'>({ op: 'applyDeletion', proof: text(proof), at, localBefore: text(localBefore), spaceId, now }) === 'kept') return true;
+  if (isFile) noteGoneInHouse(spaceId, proof.record_id, proof.deleted_at);
+  if (settled !== null && (!known || goneInHouse(spaceId, [proof.record_id]).size > 0)) {
+    tellDeleteAnswer(spaceId, proof.record_id, true, settled);
+  }
   if (proof.record_kind === 'download') {
     // Keys, grants and the bound copy of a download another device deleted
     // (dynamic import: space-downloads imports this module).
@@ -1309,11 +1329,8 @@ export function storeAllowedRecord(kind: SpaceIndexKind, record: SpaceIndexRecor
   if (kind === 'fileDeleteRequest' && !readsHere(record.spaceId, record as DeleteRequest)) return false;
   const before = kind === 'fileDeleteRequest' ? readSpaceRecord<SpaceIndexFileDeleteRequestRecord>(kind, record.id) : undefined;
   if (!internalSaveSpaceRecord(kind, record)) return false;
-  if (before) {
-    void import('@/app/lib/delete-answer-notice')
-      .then((m) => m.noticeDeleteAnswer(before, record as SpaceIndexFileDeleteRequestRecord))
-      .catch(() => {});
-  }
+  const after = record as SpaceIndexFileDeleteRequestRecord;
+  if (before && answersOwnRequest(before, after)) tellDeleteAnswer(after.spaceId, after.spaceFileId, after.status === 'accepted', after.id);
   return true;
 }
 
