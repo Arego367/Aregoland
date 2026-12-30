@@ -58,6 +58,11 @@ export const HOUSE_LINE_REFUSED_FIRST_MS = 2_000;
 export const HOUSE_LINE_REFUSED_WAIT_MS = 30 * 60_000;
 /** A house without a known address asks the node list again after this. */
 export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
+/** 5530y: a house that names no node at all asks the node list this often; an unread list is asked again after {@link HOUSE_LINE_UNREAD_AGAIN_MS}. */
+export const HOUSE_LINE_NODELESS_ASK_MS = 30 * 60_000;
+export const HOUSE_LINE_UNREAD_AGAIN_MS = 30_000;
+/** 5530y: after this many failed dials in a row the node list is asked for a newer node. */
+export const HOUSE_LINE_MOVED_AFTER = 4;
 
 /** The wait after the `refusals`-th `not_member` in a row (1 = the first). */
 export function houseLineRefusedWait(refusals: number): number {
@@ -194,6 +199,7 @@ function plan(line: Line, waitMs?: number): void {
     line.attempts = next.attempts;
     wait = next.delayMs;
     setState(line, 'waiting');
+    askForMovedNode(line);
   }
   line.timer = setTimeout(() => { line.timer = null; dial(line); }, wait);
 }
@@ -331,20 +337,49 @@ export function wantedHouseLines(
   return out;
 }
 
+/**
+ * 5530y: takes the founder's grant for the house's node from the node list
+ * (node-grant-adopt.ts; what it adopts is announced and the round runs again).
+ * A list that could not be read is asked again shortly, not in half an hour.
+ */
+async function takeListedNode(spaceId: string, fresh: boolean): Promise<void> {
+  const got = await import('@/app/lib/node-grant-adopt')
+    .then((m) => m.adoptListedGrants(spaceId, fresh))
+    .catch(() => 'unread' as const);
+  if (got !== 'unread' || houseNodeReaders(loadSpaces().find((s) => s.id === spaceId)).length) return;
+  setTimeout(() => { asked.delete(spaceId); void reconcileHouseLines(false); }, HOUSE_LINE_UNREAD_AGAIN_MS);
+}
+
+/** 5530y: a node that stays out of reach may be a replaced one — the fresh list names the house's new node. */
+function askForMovedNode(line: Line): void {
+  if (line.leftAs || line.attempts < HOUSE_LINE_MOVED_AFTER) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (Date.now() - (asked.get(line.spaceId) ?? 0) < HOUSE_LINE_ASK_EVERY_MS) return;
+  asked.set(line.spaceId, Date.now());
+  // The round after it dials the address the fresh list brought, also when the grant stayed the same.
+  void takeListedNode(line.spaceId, true).then(() => reconcileHouseLines(false));
+}
+
 /** Opens the lines that are wanted, ends the ones that are not, re-dials a refused one at a house change. */
 export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   const spaces = loadSpaces();
   // A house with a node but no address for it yet asks the node list (it keeps the addresses).
   // 6608: an address kept only for a node that no longer reads the house counts as none.
+  // 5530y: a house that names no node yet (a newcomer's stump), or only one that
+  // is gone, takes the founder's grant from the same list (node-grant-adopt.ts).
+  for (const id of asked.keys()) if (!spaces.some((s) => s.id === id)) asked.delete(id); // left and joined again: asked anew
   for (const space of spaces) {
     const readers = houseNodeReaders(space);
-    if (!readers.length || !houseLineMissing(space.id, readers)) continue;
+    if (readers.length && !houseLineMissing(space.id, readers)) continue;
     const last = asked.get(space.id) ?? 0;
-    if (Date.now() - last < HOUSE_LINE_ASK_EVERY_MS) continue;
+    if (Date.now() - last < (readers.length ? HOUSE_LINE_ASK_EVERY_MS : HOUSE_LINE_NODELESS_ASK_MS)) continue;
     asked.set(space.id, Date.now());
+    // Beside the round: houses without a node must not hold up the lines of the others.
+    if (!readers.length) { void takeListedNode(space.id, false); continue; }
     const me = hausIdentity(space.id)?.deviceId;
     // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
     if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
+    if (houseLineMissing(space.id, houseNodeReaders(space))) void takeListedNode(space.id, false);
   }
   const wanted: Map<string, { nodeId: string; url: string; deviceId?: string }> = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
   for (const [spaceId, left] of leftHouseLines()) if (!wanted.has(spaceId)) wanted.set(spaceId, left);

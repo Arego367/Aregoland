@@ -414,7 +414,8 @@ import { ClosingSpaceRow } from "./ClosingSpaceRow";
 import { flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
-import { tapHouseRoom } from "@/app/lib/house-rooms";
+import { tapHouseRoom, wakeWithHouseLine } from "@/app/lib/house-rooms";
+import { onHouseLineOpen } from "@/app/lib/house-line";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
@@ -6324,6 +6325,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Its own beat, in the cap alone: the reason stands at
       // `CHANNEL_RECONNECT_CAP_MS`.
       plan: erzeugeWiederverbindePlan({ deckelMs: CHANNEL_RECONNECT_CAP_MS }),
+      wakeOn: wakeWithHouseLine(channel.spaceId), // 5530av
       // Builds ONE line and wires it up. May throw — `signalingWsUrl()` reads
       // `window.location`; the bracket around it is part of the build form.
       open: () => {
@@ -6885,6 +6887,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // jede Entwarnung daneben.
         let roundGapKnown: boolean | null = null;
 
+        let lastDigestAt = 0; // 5530av
         // 5724: `back` marks an ask back (gossip.ts `AskBackGate`) — never asked back on.
         const sendDigest = (opts?: { back?: boolean }) => {
           if (!identity || ws.readyState !== WebSocket.OPEN) return;
@@ -6909,6 +6912,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
           // braucht auch niemand nachzufragen.
           digestTrigger.noteAsked(Date.now());
+          lastDigestAt = Date.now();
         };
 
         /**
@@ -7293,7 +7297,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         };
         // 5642a: the channel also over the house's node line (card 6.73) —
         // every post goes both ways, each arrives once.
-        tapHouseRoom(ws, channel.spaceId, roomId);
+        // 5530av: back on the node after a gap, the channel asks for what it
+        // missed — past the answerers' cooldown, else they drop the ask.
+        let houseAskTimer: ReturnType<typeof setTimeout> | null = null;
+        tapHouseRoom(ws, channel.spaceId, roomId, () => {
+          if (houseAskTimer) return;
+          houseAskTimer = setTimeout(() => { houseAskTimer = null; sendDigest(); },
+            Math.max(0, lastDigestAt + gossipLimits().digestFollowupMs - Date.now()));
+        });
         wsRef.current = ws;
         return ws;
       },
@@ -7533,6 +7544,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // davon. Er liest KEINEN Close-Code: warum das der falsche Griff wäre,
     // steht im Kopf von `reconnect-plan.ts` und wird hier nicht wiederholt.
     metaLineRef.current = keepSocketOpen<WebSocket>({
+      wakeOn: wakeWithHouseLine(spaceId), // 5530av
       // Baut EINE Leitung samt ihren Handlern. Darf werfen — `signalingWsUrl()`
       // liest `window.location`; die Klammer darum steht in der Bauform.
       open: () => {
@@ -7885,7 +7897,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 5976: the inbox line is open again — what the founder answered while it
     // was down is lost (the server buffers no house frame), so ask once more.
     window.addEventListener(INBOX_LINE_OPEN_EVENT, askNow);
+    // 5530av: the same for the line to the house's node.
+    const houseLineOff = onHouseLineOpen((spaceId) => { if (returnAskRef.current?.id === spaceId) askNow(); });
     return () => {
+      houseLineOff();
       window.removeEventListener("online", onOnline);
       window.removeEventListener(INBOX_LINE_OPEN_EVENT, askNow);
       for (const t of timers) clearTimeout(t);

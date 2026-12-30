@@ -468,6 +468,9 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         // 5526i: the houses' browser push hangs on the line's opening — started before the lines.
         runInit(() => import("@/app/lib/house-push").then((p) => p.startHousePush())
           .catch(() => { /* best effort */ })
+          // 5530y: a newcomer's first house state is asked for when the line opens — before the lines too.
+          .then(() => import("@/app/lib/house-first-state")).then((f) => f.startHouseFirstState())
+          .catch(() => { /* best effort */ })
           .then(() => import("@/app/lib/house-line")).then((m) => m.startHouseLines()));
         // 3301 (H5e): every profile stand into the one view — after every pot
         // is registered and the engine is wired, so what it adds is announced.

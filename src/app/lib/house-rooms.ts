@@ -33,6 +33,7 @@
  */
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onHouseLineFrame, onHouseLineOpen, sendTextOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { defaultWakeOn } from '@/app/lib/persistent-socket';
 
 /** How long a frame's fingerprint waits for the copy over the other way. */
 export const HOUSE_ROOM_SEEN_MS = 2 * 60_000;
@@ -125,6 +126,8 @@ export class TwoWayDedupe {
 
 interface Tap {
   deliver(text: string): void;
+  /** 5530av: the node took this line into the room (again). */
+  joined?(): void;
 }
 
 interface Room {
@@ -151,6 +154,7 @@ function wire(): void {
     const r = rooms.get(room);
     if (!r || r.spaceId !== spaceId) return;
     if (typeof frame.type === 'string' && NODE_ROOM_ANSWERS.has(frame.type)) {
+      if (frame.type === 'joined') for (const tap of r.taps) tap.joined?.();
       if (frame.type === 'join_rejected') logDiag('connection', 'house-room:refused', `${room.split(':')[0]} ${shortId(spaceId)} ${String(frame.reason ?? '')}`);
       return;
     }
@@ -183,8 +187,12 @@ function addTap(spaceId: string, room: string, tap: Tap): () => void {
  * the house's node line too. Call it after `ws.onmessage` is set (that handler
  * gets the node's frames too, and sees each frame once). Returns the untap;
  * the socket's close unties it by itself.
+ *
+ * 5530av: `onJoined` runs each time the NODE took the room's line in — also
+ * when the house line comes back while the server's socket stood all along (a
+ * lifted ban, a node restart): what was said meanwhile has to be asked for.
  */
-export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string): () => void {
+export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string, onJoined?: () => void): () => void {
   const dedupe = new TwoWayDedupe();
   const handler = ws.onmessage;
   ws.onmessage = function (this: WebSocket, ev: MessageEvent) {
@@ -199,6 +207,10 @@ export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string): () =
     if (tagged) sendTextOnHouseLine(spaceId, tagged);
   }) as WebSocket['send'];
   const untap = addTap(spaceId, room, {
+    joined: () => {
+      if (ws.readyState !== WebSocket.OPEN) return; // its own join asks
+      try { onJoined?.(); } catch (err) { console.warn('[house-rooms] join handler failed', err); }
+    },
     deliver: (text) => {
       if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) return;
       if (!dedupe.pass('house', text)) return;
@@ -209,6 +221,19 @@ export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string): () =
   const end = () => { if (done) return; done = true; untap(); };
   ws.addEventListener('close', end);
   return end;
+}
+
+/**
+ * 5530av: the `wakeOn` of a room's persistent line (`persistent-socket.ts`) —
+ * the usual events, and the house's node taking this device in. After a lifted
+ * ban the room's line else sits out its grown wait while the house line stands.
+ */
+export function wakeWithHouseLine(spaceId: string): (onOnline: () => void, onVisible: () => void) => () => void {
+  return (onOnline, onVisible) => {
+    const usual = defaultWakeOn(onOnline, onVisible);
+    const house = onHouseLineOpen((id) => { if (id === spaceId) onOnline(); });
+    return () => { usual(); house(); };
+  };
 }
 
 /** A room frame without a listening socket (written as `text`) also over the house line; false when the line is not open. */

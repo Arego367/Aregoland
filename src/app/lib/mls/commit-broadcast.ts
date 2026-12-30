@@ -52,7 +52,7 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
-import { sendToHouseRoom, tapHouseRoom } from '@/app/lib/house-rooms';
+import { sendToHouseRoom, tapHouseRoom, wakeWithHouseLine } from '@/app/lib/house-rooms';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { shortId } from '@/app/lib/diagnostics';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
@@ -291,6 +291,7 @@ export function subscribeMlsBroadcastPersistent(
     setTimer: opts.setTimer,
     clearTimer: opts.clearTimer,
     now: opts.jetzt,
+    wakeOn: wakeWithHouseLine(opts.spaceId),
   });
 
   return {

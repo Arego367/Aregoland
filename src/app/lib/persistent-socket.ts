@@ -311,7 +311,8 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
   };
 }
 
-function defaultWakeOn(onOnline: () => void, onVisible: () => void): () => void {
+/** What pulls a waiting line forward everywhere; a house's line adds its own (house-rooms.ts `wakeWithHouseLine`). */
+export function defaultWakeOn(onOnline: () => void, onVisible: () => void): () => void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
   return wakeOnEvents(window, document, onOnline, onVisible);
 }
