@@ -424,7 +424,7 @@ fn save(c: &mut Call, pot: Option<&Jv>, rec: Option<&Jv>, tomb: f64) -> R<bool> 
             if stored >= at {
                 return Ok(false);
             }
-            all[i] = rec;
+            all[i] = super::past::later_cut(rec, Some(&all[i]));
         }
         None => all.push(rec),
     }
@@ -989,7 +989,7 @@ fn merge_task(f: &mut Facts, local: Option<&Jv>, incoming: Option<&Jv>) -> R<Jv>
     let (newer, older) = if incoming_newer { (incoming, local) } else { (local, incoming) };
     let newer = newer.cloned().unwrap_or_else(undef);
     let older = older.cloned().unwrap_or_else(undef);
-    let mut out = newer.spread();
+    let mut out = super::past::later_cut(newer.clone(), Some(&older)).spread();
 
     // The per-date state.
     let nc = norm_completed(get(Some(&newer), "completedDates")?);

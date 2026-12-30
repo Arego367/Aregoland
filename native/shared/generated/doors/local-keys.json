@@ -3258,6 +3258,23 @@
       "declaredIn": "src/app/lib/passwords/entries.ts"
     },
     {
+      "name": "aregoland_past",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_past"
+      },
+      "declaredIn": "src/app/lib/past.ts"
+    },
+    {
+      "name": "aregoland_past_since",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/past.ts"
+    },
+    {
       "name": "aregoland_peer_bundle_",
       "family": true,
       "reach": {

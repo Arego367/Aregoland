@@ -84,12 +84,21 @@ internal class TaskStore(
                 "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
                 "rewardChanged" -> rewardChanged()
+                // 7048: the deletion by age, and its setting.
+                "pastChanged" -> (ask("pastValue") as? JSONObject)?.let { valueChanged(POT_PAST, it) }
+                "eventsGone" -> ids(e).forEach { noteRemoved(POT_EVENT, it) }
+                "invitesGone" -> ids(e).forEach { noteRemoved(POT_INVITATION, it) }
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.
                 "tombMark" -> core.syncNote(JSONObject().put("op", "mark").put("pot", e.optString("pot")).put("id", e.member("id") as? String ?: "").put("at", e.opt("at")))
                 "tombClear" -> (e.member("id") as? String)?.let { core.syncNote(JSONObject().put("op", "clear").put("pot", e.optString("pot")).put("id", it)) }
                 else -> other(e)
             }
         }
+    }
+
+    private fun ids(e: JSONObject): List<String> {
+        val all = e.optJSONArray("ids")
+        return (0 until (all?.length() ?: 0)).mapNotNull { all?.opt(it) as? String }
     }
 
     /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
@@ -138,6 +147,7 @@ internal class TaskStore(
         /** The reward's setting (`task-rewards.ts`). */
         private const val POT_REWARD = "reward_config"
         private const val POT_LAYOUT = "setting_day_layout"
+        private const val POT_PAST = "setting_past"
         private const val MAX_ROUNDS = 10
         /** A list comes with all its entries, each with questions of its own. */
         private const val RECEIVED_ROUNDS = 40

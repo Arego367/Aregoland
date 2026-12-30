@@ -191,7 +191,11 @@ type TaskEffect =
   | { e: "unreadable"; key: string; chars: number }
   | { e: "tombMark"; pot: "task" | "task_list"; id: string; at: number }
   | { e: "tombClear"; pot: "task" | "task_list"; id: string }
-  | { e: "viewers"; task: Task; to: string[] };
+  | { e: "viewers"; task: Task; to: string[] }
+  | { e: "pastChanged" }
+  | { e: "eventsGone"; ids: string[] }
+  | { e: "invitesGone"; ids: string[] }
+  | { e: "rewardChanged" };
 type TaskAnswer<T> = { need: TaskNeed[] } | { ret?: T; error?: string; fx?: TaskEffect[] };
 
 function answerClock(clock: TaskClock, need: TaskNeed[], prove: (id: string) => boolean): void {
@@ -236,8 +240,20 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
       // 6659l: who only looks at my task is unknown to its members — I pass on what became of it.
       case "viewers": dispatchToViewers(e.task, e.to); break;
       case "tombClear": clearTombstone(e.pot === "task" ? POT_TASK : POT_TASK_LIST, e.id); break;
+      // 7048: what the deletion by age changed around the tasks (`past.ts`).
+      case "pastChanged":
+      case "eventsGone":
+      case "invitesGone":
+      case "rewardChanged": pastEffect?.(e); break;
     }
   }
+}
+
+/** The effects of 5.89 that are not the tasks' own; `past.ts` hands its replay in when it loads. */
+export type PastEffect = Extract<TaskEffect, { e: "pastChanged" | "eventsGone" | "invitesGone" | "rewardChanged" }>;
+let pastEffect: ((e: PastEffect) => void) | null = null;
+export function setPastEffects(replay: (e: PastEffect) => void): void {
+  pastEffect = replay;
 }
 
 /**
@@ -276,6 +292,11 @@ export function askInTaskSession<T>(part: DayPart, q: string, args: Record<strin
   return tasksCall<T>(false, q, args, undefined, part);
 }
 const tasksAct = <T>(q: string, args: Record<string, unknown> = {}): T => tasksCall<T>(true, q, args);
+
+/** A question or an action of „Vergangenes" (5.89, `past.ts`): it runs in the tasks' session. */
+export function callPast<T>(act: boolean, q: string, args: Record<string, unknown> = {}): T {
+  return tasksCall<T>(act, q, { ...args, localToday: localTodayIso() });
+}
 
 /** A writer that asks for its new id once its rules let it write. */
 function tasksActWithId<T>(q: string, args: Record<string, unknown>): T {

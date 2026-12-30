@@ -14,7 +14,7 @@ import { todayLocal } from "@/app/lib/calendar-grid";
  * whenever the app comes back to the front — a timer does not run while the app
  * sleeps, and the time zone may have changed meanwhile.
  */
-function subscribe(onChange: () => void): () => void {
+export function subscribeToday(onChange: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => {
     if (timer !== undefined) clearTimeout(timer);
@@ -43,5 +43,5 @@ function subscribe(onChange: () => void): () => void {
 }
 
 export function useToday(): string {
-  return useSyncExternalStore(subscribe, todayLocal, todayLocal);
+  return useSyncExternalStore(subscribeToday, todayLocal, todayLocal);
 }

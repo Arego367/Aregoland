@@ -29,7 +29,10 @@ import { Fragment, createContext, useContext, useState, useEffect, useId, useMem
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Plus, Minus, Check, Clock, Cake, CalendarDays, CheckSquare, ListChecks, AlarmClock, Pencil, Eye, CornerDownRight, Sparkles, Award, Building2, ClipboardList, Repeat, Clock3, Utensils, Trash2, Undo2, CalendarRange, Home, Users, User as UserIcon } from "lucide-react";
+import { Plus, Minus, Check, Clock, Cake, CalendarDays, CheckSquare, ListChecks, AlarmClock, Pencil, Eye, CornerDownRight, Sparkles, Award, Building2, ClipboardList, Repeat, Clock3, Utensils, Trash2, Undo2, CalendarRange, Home, History, Users, User as UserIcon } from "lucide-react";
+import ListRow from "./ListRow";
+import SettingsCard from "./SettingsCard";
+import { moduleColor } from "@/app/lib/module-colors";
 import type {
   CalendarEvent,
   CalendarBirthday,
@@ -415,6 +418,8 @@ interface DayViewProps {
   onOpenSettings?: () => void;
   /** The card of my points: opens the page „Punkte · Privat" (6791). */
   onOpenPoints: () => void;
+  /** The card at the bottom: opens the page „Vergangenes" (5.89). */
+  onOpenPast: () => void;
   onOpenHelp?: () => void;
   onDialogOpenChange?: (open: boolean) => void;
   /** Settings → Alltag → Tagesansicht — the way back when every card is off (3300e). */
@@ -460,6 +465,7 @@ export default function DayView({
   onOpenQRCode,
   onOpenSettings,
   onOpenPoints,
+  onOpenPast,
   onOpenHelp,
   onOpenDaySettings,
   layerEvents,
@@ -1430,6 +1436,14 @@ export default function DayView({
           }
           return shownCards.map((key) => <Fragment key={key}>{cards[key]}</Fragment>);
         })()}
+        {/* 7048: the way to what is over, below every other card. */}
+        <SettingsCard padding="none">
+          <ListRow
+            onClick={onOpenPast}
+            icon={<div className={`${moduleColor("calendar").bgSoft} p-2 rounded-lg ${moduleColor("calendar").text}`}><History size={20} aria-hidden="true" /></div>}
+            label={t("past.title")}
+          />
+        </SettingsCard>
       </div>
 
       {/* Wochenplan-Hilfe (5.63): die geführte Seite (0.1.124, 5812) — über

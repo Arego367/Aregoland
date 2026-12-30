@@ -62,7 +62,7 @@ impl Me<'_> {
     /// `effectiveStatus(item)`: my own state on it — of a shared one my
     /// entry's (an occurrence carries its day's), of one I only set „done"
     /// once every member is done.
-    fn status(&self, item: &Jv) -> R<Option<Jv>> {
+    pub(super) fn status(&self, item: &Jv) -> R<Option<Jv>> {
         let own_status = || -> R<Option<Jv>> { Ok(get(Some(item), "status")?.cloned()) };
         let members = member_list(get(Some(item), "invitedMembers")?)?;
         // Where one person is enough (6659l) the task's own state is everybody's.
@@ -86,6 +86,27 @@ impl Me<'_> {
             }
         }
         Ok(Some(Jv::s("done")))
+    }
+
+    /// Are the buttons of this task, or of the `day` of its series, this
+    /// person's (4477qy; `acts` of [`Session::card_facts`])?
+    pub(super) fn acts(&self, master: &Jv, day: Option<&Jv>) -> R<bool> {
+        let m = Some(master);
+        let up = match day {
+            Some(d) if truthy(get(m, "turns")?) => turn(m, Some(d))?,
+            _ => None,
+        };
+        let viewer = matches!(get(m, "viewer")?, Some(Jv::Bool(true)));
+        if viewer || truthy(get(m, "revoked")?) {
+            return Ok(false);
+        }
+        let mine = !locked(m, self.id, self.own)?;
+        let only_set = self.only_set(m, &member_list(get(m, "invitedMembers")?)?)?;
+        let up_is_me = match &up {
+            Some(t) => self.is(get(Some(t), "up")?),
+            None => true,
+        };
+        Ok((!only_set || (up.is_some() && mine)) && (up_is_me || mine))
     }
 
     /// `isFinishedForCard(item)`: done or called off — but a habit counted
@@ -185,7 +206,7 @@ fn master_of<'b>(item: &'b Jv, all: &'b [Jv]) -> R<&'b Jv> {
 /// of one I only set or only look at „done" once everybody is. A series with
 /// approval is done on its day when the creator said so (5.60, 11.24); its
 /// creator who takes part reads it like any shared series (P8-1).
-fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<Option<Jv>> {
+pub(super) fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<Option<Jv>> {
     let (it, m) = (Some(item), Some(master));
     if members.is_empty() || one_enough(m)? {
         return Ok(get(it, "status")?.cloned());
@@ -512,7 +533,7 @@ impl Session<'_> {
             Some(t) => me.is(get(Some(t), "up")?),
             None => true,
         };
-        let acts = (!only_set || (turn.is_some() && !locked)) && !viewer && !truthy(get(m, "revoked")?) && (up_is_me || !locked);
+        let acts = me.acts(&master, occ.as_ref())?;
         let by_approval = super::own_answer::reports(m, me)? || (turn.is_some() && !up_is_me && !locked);
         let called_off = get(Some(item), "cancelledAt")?;
         let stamp = match &occ {

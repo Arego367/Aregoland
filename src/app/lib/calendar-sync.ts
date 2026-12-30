@@ -257,6 +257,11 @@ export function broadcastBlockTypeUpsert(def: BlockTypeDef): void {
   syncUpsert(POT_BLOCK_TYPE, def);
 }
 
+/** 7048: many deleted appointments, their deletion notes in one write. */
+export function broadcastEventRemoveMany(eventIds: readonly string[]): void {
+  if (eventIds.length) syncRemoveMany(POT_EVENT, eventIds);
+}
+
 export function broadcastBirthdayUpsert(birthday: CalendarBirthday, _mode: 'add' | 'update' = 'update'): void {
   syncUpsert(POT_BIRTHDAY, birthday);
 }

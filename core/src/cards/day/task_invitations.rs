@@ -1097,17 +1097,20 @@ pub fn viewers(a: &Jv) -> Jv {
 }
 
 /// The item as it travels: who else may look at it stays home — the item's
-/// `viewers` and those of a list's items are dropped.
+/// `viewers` and those of a list's items are dropped — and so does the day
+/// from which a series still stands here (`pastCut`, 7048).
 fn unviewed(item: &Jv) -> Jv {
     let Jv::Obj(o) = item else { return item.clone() };
     let mut o = o.clone();
     o.remove("viewers");
+    o.remove("pastCut");
     if let Some(Jv::Arr(items)) = def(o.get("items")).cloned() {
         let items = items
             .into_iter()
             .map(|it| match it {
                 Jv::Obj(mut x) => {
                     x.remove("viewers");
+                    x.remove("pastCut");
                     Jv::Obj(x)
                 }
                 x => x,

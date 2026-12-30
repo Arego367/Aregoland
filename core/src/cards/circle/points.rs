@@ -925,6 +925,9 @@ pub struct Standing {
     task: String,
     #[serde(default)]
     at: Option<String>,
+    /// Of a series whose old days were deleted (7048): the first day it still speaks for.
+    #[serde(default)]
+    from: Option<String>,
 }
 
 /// My points follow my finished tasks: what is finished and not booked gives
@@ -966,6 +969,9 @@ fn settle(cx: &Context, ask: &mut Ask, scope: &str, me: &str, finished: &[Settle
                 continue;
             }
             let occurrence = e.id[start.len()..].strip_suffix(&format!(":{me}"));
+            if occurrence.zip(t.from.as_deref()).is_some_and(|(day, from)| day < from) {
+                continue;
+            }
             if !add(undo(cx, ask, scope, me, &t.task, occurrence, now)?) {
                 return Ok(no("storage"));
             }

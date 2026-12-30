@@ -125,6 +125,8 @@ pub fn take_in(cx: &Context, brought: Option<&Jv>) -> R<Jv> {
             Some(i) => super::ics::merge(Some(&all[i]), Some(&ev))?.spread(),
             None => ev.spread(),
         };
+        let mut next = next;
+        super::past::carry_entered(&mut next, place.map(|i| &all[i]), &now);
         let next = stamped(next, &now);
         let mut o = JsObject::new();
         o.set("ev", next.clone());
@@ -244,6 +246,27 @@ fn stamped(mut o: JsObject<Jv>, now: &str) -> Jv {
 /// `events` is the list to work on (the web passes its screen's list); without
 /// it the stored one is read.
 pub fn upsert_plan(cx: &Context, a: &Jv) -> R<Jv> {
+    let Jv::Obj(mut out) = upserted(cx, a)? else { return Err(CoreError::Format("day events: the plan is no object".into())) };
+    // 7048: when each one was entered, and from which day a series stands.
+    let now = iso(cx.clock.now());
+    let (Some(Jv::Arr(mut next)), Some(Jv::Arr(mut changes))) = (out.get("next").cloned(), out.get("changed").cloned()) else { return Ok(Jv::Obj(out)) };
+    for c in changes.iter_mut() {
+        let Jv::Obj(mut pair) = c.clone() else { continue };
+        let Some(Jv::Obj(mut event)) = pair.get("event").cloned() else { continue };
+        super::past::carry_entered(&mut event, def(pair.get("before")), &now);
+        let event = Jv::Obj(event);
+        if let Some(e) = next.iter_mut().find(|e| same(e.get("id"), event.get("id"))) {
+            *e = event.clone();
+        }
+        pair.set("event", event);
+        *c = Jv::Obj(pair);
+    }
+    out.set("next", Jv::Arr(next));
+    out.set("changed", Jv::Arr(changes));
+    Ok(Jv::Obj(out))
+}
+
+fn upserted(cx: &Context, a: &Jv) -> R<Jv> {
     use super::{series, span};
     let g = |n: &str| def(match a {
         Jv::Obj(o) => o.get(n),
@@ -430,8 +453,10 @@ pub fn delete_plan(cx: &Context, a: &Jv) -> R<Jv> {
         } else {
             series::truncate(Some(&target), Some(&inst))?
         };
-        if let Jv::Obj(r) = remaining {
-            let updated = stamped(r, &iso(cx.clock.now()));
+        if let Jv::Obj(mut r) = remaining {
+            let now = iso(cx.clock.now());
+            super::past::carry_entered(&mut r, Some(&target), &now);
+            let updated = stamped(r, &now);
             next[idx] = updated.clone();
             out.set("next", Jv::Arr(next));
             out.set("updated", updated);
@@ -482,6 +507,8 @@ pub fn duplicate(a: &Jv) -> R<Jv> {
         }
     }
     copy.remove("splitFrom");
+    copy.remove("enteredAt");
+    copy.remove("pastCut");
     let mut title = js::to_str(get(Some(ev), "title")?);
     title.push(' ' as u16);
     title.extend(js::to_str(g("suffix")));
@@ -590,7 +617,9 @@ pub fn skip_day_plan(cx: &Context, a: &Jv) -> R<Jv> {
     let mut o = master.spread();
     o.set("exdates", if ex.is_empty() { js::undef() } else { Jv::Arr(ex) });
     o.set("skipDays", if skip.is_empty() { js::undef() } else { Jv::Arr(skip) });
-    let updated = stamped(o, &iso(cx.clock.now()));
+    let now = iso(cx.clock.now());
+    super::past::carry_entered(&mut o, Some(&master), &now);
+    let updated = stamped(o, &now);
     next[idx] = updated.clone();
     let mut out = JsObject::new();
     out.set("next", Jv::Arr(next));

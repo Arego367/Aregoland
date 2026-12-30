@@ -68,6 +68,7 @@ import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuAction
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
@@ -382,9 +383,9 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
     }
 }
 
-/** The same header over a page that scrolls by itself; [bottom] stays in sight under it. */
+/** The same header over a page that scrolls by itself; [bottom] stays in sight under it, [gear] leads to the page's settings. */
 @Composable
-internal fun PageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, bottom: @Composable () -> Unit = {}, page: @Composable (PaddingValues) -> Unit) {
+internal fun PageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, gear: MenuAction? = null, bottom: @Composable () -> Unit = {}, page: @Composable (PaddingValues) -> Unit) {
     val c = Aregoland.colors
     Scaffold(
         containerColor = c.background,
@@ -396,7 +397,10 @@ internal fun PageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) ->
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
-                actions = { AvatarMenu(onMenu) },
+                actions = {
+                    if (gear != null) IconButton(onClick = gear.run) { Glyph(gear.glyph, label(gear.label)) }
+                    AvatarMenu(onMenu)
+                },
             )
         },
         bottomBar = bottom,

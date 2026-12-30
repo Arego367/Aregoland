@@ -40,7 +40,7 @@ export default function NoticeBoxCore({ tone = "info", children, className, word
       className={`flex items-start gap-2 rounded-lg border p-3 ${NOTICE_TONE[tone]} ${className ?? ""}`}
     >
       <Glyph size={16} aria-hidden="true" className="shrink-0 mt-0.5" />
-      <div className="text-xs leading-relaxed min-w-0">
+      <div className="text-xs leading-relaxed min-w-0 flex-1">
         <span className="font-bold">{word}</span> {children}
       </div>
     </div>

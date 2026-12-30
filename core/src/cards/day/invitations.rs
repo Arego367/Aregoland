@@ -143,9 +143,22 @@ pub fn add(cx: &Context, inv: Option<&Jv>, tombstoned: bool) -> R<Jv> {
             rec.set("myStatus", keep("myStatus"));
             rec.set("revoked", keep("revoked"));
             rec.set("organizerDeviceId", keep("organizerDeviceId"));
+            // 7048: first received when, and from which day a series stands.
+            let first = get(Some(&old), "enteredAt")?.or(get(Some(&old), "receivedAt")?).cloned();
+            rec.set("enteredAt", or_undef(first));
+            match super::past::cut_of(Some(&old)) {
+                Some(cut) => rec.set("pastCut", cut),
+                None => {
+                    rec.remove("pastCut");
+                }
+            }
             list[i] = Jv::Obj(rec.clone());
         }
-        None => list.push(Jv::Obj(rec.clone())),
+        None => {
+            rec.set("enteredAt", now_iso(cx));
+            rec.remove("pastCut");
+            list.push(Jv::Obj(rec.clone()));
+        }
     }
     save(cx, &Jv::Arr(list))?;
     Ok(obj(vec![("record", Jv::Obj(rec)), ("saved", Jv::Bool(true))]))
@@ -392,7 +405,7 @@ pub fn to_events(a: &Jv) -> R<Jv> {
         if has_length(g("skipDays")?.as_ref()) {
             e.set("skipDays", g("skipDays")?.unwrap());
         }
-        for key in ["endDate", "spanMode", "customDurationMinutes"] {
+        for key in ["endDate", "spanMode", "customDurationMinutes", "pastCut"] {
             if truthy(g(key)?.as_ref()) {
                 e.set(key, g(key)?.unwrap());
             }

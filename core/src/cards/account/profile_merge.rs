@@ -198,6 +198,7 @@ const SHARED_KEYS: &[&str] = &[
     "aregoland_tasks",
     "aregoland_task_lists",
     "aregoland_reward_config",
+    "aregoland_past",
     "aregoland_points_systems",
     "aregoland_points_entries",
     "aregoland_points_redemptions",

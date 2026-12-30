@@ -158,6 +158,10 @@ export interface EventReminder {
 }
 
 export interface CalendarEvent {
+  /** ISO moment it was entered or imported here; the deletion by age (5.89) counts from it at the earliest. */
+  enteredAt?: string;
+  /** The first day a repeated one still stands from: earlier times were deleted by age (5.89, only here). */
+  pastCut?: string;
   id: string;
   title: string;
   date: string;        // ISO date string YYYY-MM-DD — erster Tag
@@ -589,6 +593,8 @@ export interface TaskPhoto {
 }
 
 export interface Task {
+  /** The first day a repeated one still stands from: earlier times were deleted by age (5.89, only here). */
+  pastCut?: string;
   id: string;
   title: string;
   /** ISO date YYYY-MM-DD. Optional — Tasks ohne Datum rollen automatisch mit. */

@@ -470,6 +470,13 @@ impl<'a> Session<'a> {
         } else {
             merged.remove("arrivedAs");
         }
+        // 7048: from which day a series stands is each person's own.
+        match super::past::cut_of(ex) {
+            Some(cut) => merged.set("pastCut", cut),
+            None => {
+                merged.remove("pastCut");
+            }
+        }
         merged.remove("viewer");
         if looks {
             merged.set("viewer", Jv::Bool(true));

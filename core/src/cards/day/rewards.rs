@@ -550,7 +550,7 @@ impl<'a> Session<'a> {
 impl Session<'_> {
     /// Which tasks of a group I finished, one by one, and which stand here
     /// (6791f): `{ finished: [{task, occurrence?, day, note, people}],
-    /// standing: [{task, at}] }`, as the points' `settle` takes them. Of a task
+    /// standing: [{task, at, from?}] }`, as the points' `settle` takes them. Of a task
     /// several people have, my own mark counts; a series gives once a day.
     fn finished_in(&mut self, tasks: Option<&Jv>, group: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Jv> {
         let (mut finished, mut standing) = (Vec::new(), Vec::new());
@@ -582,7 +582,10 @@ impl Session<'_> {
                     later(get(Some(&mark), "updatedAt")?);
                 }
             }
-            standing.push(obj(vec![("task", or_undef(id.clone())), ("at", or_undef(at))]));
+            let mut here = vec![("task", or_undef(id.clone())), ("at", or_undef(at))];
+            // 7048: of the days before it the task says nothing any more.
+            here.extend(super::past::cut_of(Some(&t)).map(|cut| ("from", cut)));
+            standing.push(obj(here));
             let title = get(Some(&t), "title")?.filter(|x| matches!(x, Jv::Str(_))).cloned();
             let mut add = |occurrence: Option<Jv>, day: Option<Jv>| {
                 if let Some(day) = day.filter(|d| truthy(Some(d))) {
@@ -990,6 +993,13 @@ impl<'a> Session<'a> {
         if !matches!(opt(Some(&cfg), "enabled"), Some(Jv::Bool(true))) {
             return Ok(());
         }
+        self.settle_weeks_always(activity, today)
+    }
+
+    /// The same while the reward is off: tasks are about to be deleted, and
+    /// what they gave must be there when it is switched on (7048).
+    pub(super) fn settle_weeks_always(&mut self, activity: Option<&Jv>, today: Option<&Jv>) -> R<()> {
+        let cfg = self.reward_config()?;
         let next = settle_ledger(activity, opt(Some(&cfg), "scheme").as_ref(), today, opt(Some(&cfg), "ledger").as_ref())?;
         if truthy(Some(&next)) {
             let mut o = cfg.spread();

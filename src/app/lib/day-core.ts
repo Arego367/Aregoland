@@ -67,7 +67,7 @@ export function dayValue(x: unknown): unknown {
 }
 
 /** The members of an appointment the span and recurrence rules read. */
-const SPAN_FIELDS = ['date', 'startTime', 'duration', 'endDate', 'customDurationMinutes', 'spanMode', 'rrule', 'exdates', 'skipDays'] as const;
+const SPAN_FIELDS = ['date', 'startTime', 'duration', 'endDate', 'customDurationMinutes', 'spanMode', 'rrule', 'exdates', 'skipDays', 'pastCut'] as const;
 
 /**
  * Only what the rules read of an appointment (the rest — invitees, notes —

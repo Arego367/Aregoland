@@ -68,7 +68,7 @@ pub const SOURCES: [Source; 16] = [
     s("profile", &["aregoland_profile"]),
     s("people", &["aregoland_contacts", "aregoland_contact_categories", "aregoland_contact_categories_at", "aregoland_contact_status", "aregoland_blocked", "aregoland_blocked_labels"]),
     s("calendar", &["aregoland_calendar_events", "aregoland_calendar_time_blocks", "aregoland_calendar_labels", "aregoland_calendar_birthdays", "aregoland_calendar_days_config", "aregoland_calendar_layers", "aregoland_calendar_event_defaults"]),
-    s("tasks", &["aregoland_tasks", "aregoland_task_lists", "aregoland_reward_config", "aregoland_points_systems", "aregoland_points_entries", "aregoland_points_redemptions"]),
+    s("tasks", &["aregoland_tasks", "aregoland_task_lists", "aregoland_reward_config", "aregoland_past", "aregoland_points_systems", "aregoland_points_entries", "aregoland_points_redemptions"]),
     s("spaces", &["aregoland_spaces", "aregoland_spaces_order", "aregoland_space_appearance", "aregoland_space_custom_emojis", "aregoland_space_image_refs", "aregoland_deleted_spaces", "aregoland_space_deaths", "aregoland_space_versions", "aregoland_pending_join_requests"]),
     s("world", &["aregoland_world_filters", "aregoland_world_lists", "aregoland_world_seen", "aregoland_world_settings"]),
     s("settings", &["aregoland_language", "aregoland_dark_mode", "aregoland_start_screen", "aregoland_tabs", "aregoland_notifications", "aregoland_privacy_visibility", "aregoland_child_profiles", "aregoland_child_settings", "aregoland_child_alias_memory"]),

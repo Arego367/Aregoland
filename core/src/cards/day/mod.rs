@@ -127,6 +127,7 @@ pub mod frame;
 pub mod ics;
 pub mod invitations;
 pub mod layout;
+pub mod past;
 pub mod places;
 pub mod members;
 pub mod received;
@@ -3026,7 +3027,19 @@ pub mod span {
         if !truthy(rule) {
             return Ok(if ge(date, Some(&padded)) && le(date, range_end) { vec![or_undef(date.cloned())] } else { Vec::new() });
         }
-        rrule::expand(date, rule, Some(&padded), range_end, get(ev, "exdates")?)
+        let starts = rrule::expand(date, rule, Some(&padded), range_end, get(ev, "exdates")?)?;
+        if super::past::cut_of(ev).is_none() {
+            return Ok(starts);
+        }
+        // 7048: the times that were deleted by age — the rule itself keeps
+        // them, so a count and the exceptions stay right.
+        let mut standing = Vec::with_capacity(starts.len());
+        for d in starts {
+            if super::past::stands(ev, Some(&Jv::Str(shift_by(Some(&d), look_back)?))) {
+                standing.push(d);
+            }
+        }
+        Ok(standing)
     }
 
     /// `eventDatesInRange(ev, rangeStart, rangeEnd)`: the calendar days the

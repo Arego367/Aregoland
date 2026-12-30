@@ -93,6 +93,9 @@ function notifyChange() {
 }
 
 export interface ReceivedInvitation {
+  /** As on an own appointment (5.89). */
+  enteredAt?: string;
+  pastCut?: string;
   eventId: string;
   title: string;
   date: string;

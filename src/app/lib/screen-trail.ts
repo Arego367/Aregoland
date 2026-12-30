@@ -79,6 +79,8 @@ export interface SettingsPageSpot {
   submenu: string;
   moduleId: string | null;
   direct: boolean;
+  /** The open page of Einstellungen › Alltag (7048). */
+  page?: string;
 }
 
 /** At most this many stops are kept; the oldest fall away. */
