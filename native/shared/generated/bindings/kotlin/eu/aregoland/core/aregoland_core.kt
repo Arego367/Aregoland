@@ -718,6 +718,10 @@ external fun uniffi_aregoland_core_checksum_method_appcore_subscribe(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_follow(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_run(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
@@ -968,6 +972,10 @@ external fun uniffi_aregoland_core_fn_method_appcore_subscribe(`ptr`: Long,`list
 ): Long
 external fun uniffi_aregoland_core_fn_method_appcore_unsubscribe(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_house_follow(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`outcome`: RustBuffer.ByValue,`clock`: RustBuffer.ByValue,`answers`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_run(`ptr`: Long,`part`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`act`: Byte,`answers`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1422,6 +1430,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_follow() != 37339.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -2276,6 +2290,27 @@ public interface AppCoreInterface {
     fun `unsubscribe`(`id`: kotlin.ULong)
     
     /**
+     * What the applied state `outcome` (`applyHouseSync`'s answer) names for
+     * other cards, stored: the read marks of channels that arrived for the
+     * first time, the sender's own AL-ID at the contact, the timetable, the
+     * holidays, the children's times. The answer names the lessons that newly
+     * fell out or got a substitute, as places in `outcome.timetable`. Each
+     * part can be stored twice without a difference, so the app calls again
+     * with the platform's answers; the timetable goes only once all are there.
+     */
+    fun `houseFollow`(`spaceId`: kotlin.String, `sender`: kotlin.String, `outcome`: kotlin.String, `clock`: kotlin.String, `answers`: kotlin.String): kotlin.String
+    
+    /**
+     * One rule of card 6's part `part` with everything it asks of the other
+     * cards. `args`: its arguments, JSON texts as on the web (an object as
+     * JSON; `roles` and a received state take their `clock` here, the same
+     * over all calls of one question). `act`: an action — it writes in the
+     * round in which nothing is missing any more. `answers`: `{}`, or the
+     * `answers` of the call before with the platform's added.
+     */
+    fun `houseRun`(`part`: kotlin.String, `op`: kotlin.String, `args`: kotlin.String, `act`: kotlin.Boolean, `answers`: kotlin.String, `olm`: PeerOlm?): kotlin.String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean
@@ -2527,6 +2562,51 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 }
     }
     
+    
+
+    
+    /**
+     * What the applied state `outcome` (`applyHouseSync`'s answer) names for
+     * other cards, stored: the read marks of channels that arrived for the
+     * first time, the sender's own AL-ID at the contact, the timetable, the
+     * holidays, the children's times. The answer names the lessons that newly
+     * fell out or got a substitute, as places in `outcome.timetable`. Each
+     * part can be stored twice without a difference, so the app calls again
+     * with the platform's answers; the timetable goes only once all are there.
+     */
+    @Throws(CoreFault::class)override fun `houseFollow`(`spaceId`: kotlin.String, `sender`: kotlin.String, `outcome`: kotlin.String, `clock`: kotlin.String, `answers`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_follow(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`outcome`),FfiConverterString.lower(`clock`),FfiConverterString.lower(`answers`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One rule of card 6's part `part` with everything it asks of the other
+     * cards. `args`: its arguments, JSON texts as on the web (an object as
+     * JSON; `roles` and a received state take their `clock` here, the same
+     * over all calls of one question). `act`: an action — it writes in the
+     * round in which nothing is missing any more. `answers`: `{}`, or the
+     * `answers` of the call before with the platform's added.
+     */
+    @Throws(CoreFault::class)override fun `houseRun`(`part`: kotlin.String, `op`: kotlin.String, `args`: kotlin.String, `act`: kotlin.Boolean, `answers`: kotlin.String, `olm`: PeerOlm?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_run(
+        it,
+        FfiConverterString.lower(`part`),FfiConverterString.lower(`op`),FfiConverterString.lower(`args`),FfiConverterBoolean.lower(`act`),FfiConverterString.lower(`answers`),FfiConverterOptionalTypePeerOlm.lower(`olm`),_status)
+}
+    }
+    )
+    }
     
 
     

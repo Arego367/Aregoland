@@ -624,6 +624,27 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func unsubscribe(id: UInt64) 
     
     /**
+     * What the applied state `outcome` (`applyHouseSync`'s answer) names for
+     * other cards, stored: the read marks of channels that arrived for the
+     * first time, the sender's own AL-ID at the contact, the timetable, the
+     * holidays, the children's times. The answer names the lessons that newly
+     * fell out or got a substitute, as places in `outcome.timetable`. Each
+     * part can be stored twice without a difference, so the app calls again
+     * with the platform's answers; the timetable goes only once all are there.
+     */
+    func houseFollow(spaceId: String, sender: String, outcome: String, clock: String, answers: String) throws  -> String
+    
+    /**
+     * One rule of card 6's part `part` with everything it asks of the other
+     * cards. `args`: its arguments, JSON texts as on the web (an object as
+     * JSON; `roles` and a received state take their `clock` here, the same
+     * over all calls of one question). `act`: an action — it writes in the
+     * round in which nothing is missing any more. `answers`: `{}`, or the
+     * `answers` of the call before with the platform's added.
+     */
+    func houseRun(part: String, op: String, args: String, act: Bool, answers: String, olm: PeerOlm?) throws  -> String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     func mediaDrop(mediaId: String) throws  -> Bool
@@ -819,6 +840,50 @@ open func unsubscribe(id: UInt64)  {try! rustCall() {
         FfiConverterUInt64.lower(id),$0
     )
 }
+}
+    
+    /**
+     * What the applied state `outcome` (`applyHouseSync`'s answer) names for
+     * other cards, stored: the read marks of channels that arrived for the
+     * first time, the sender's own AL-ID at the contact, the timetable, the
+     * holidays, the children's times. The answer names the lessons that newly
+     * fell out or got a substitute, as places in `outcome.timetable`. Each
+     * part can be stored twice without a difference, so the app calls again
+     * with the platform's answers; the timetable goes only once all are there.
+     */
+open func houseFollow(spaceId: String, sender: String, outcome: String, clock: String, answers: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_follow(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(sender),
+        FfiConverterString.lower(outcome),
+        FfiConverterString.lower(clock),
+        FfiConverterString.lower(answers),$0
+    )
+})
+}
+    
+    /**
+     * One rule of card 6's part `part` with everything it asks of the other
+     * cards. `args`: its arguments, JSON texts as on the web (an object as
+     * JSON; `roles` and a received state take their `clock` here, the same
+     * over all calls of one question). `act`: an action — it writes in the
+     * round in which nothing is missing any more. `answers`: `{}`, or the
+     * `answers` of the call before with the platform's added.
+     */
+open func houseRun(part: String, op: String, args: String, act: Bool, answers: String, olm: PeerOlm?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_run(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(part),
+        FfiConverterString.lower(op),
+        FfiConverterString.lower(args),
+        FfiConverterBool.lower(act),
+        FfiConverterString.lower(answers),
+        FfiConverterOptionTypePeerOlm.lower(olm),$0
+    )
+})
 }
     
     /**
@@ -7510,6 +7575,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_follow() != 37339) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

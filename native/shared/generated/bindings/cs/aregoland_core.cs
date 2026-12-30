@@ -1093,6 +1093,10 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1199,6 +1203,28 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_appcore_unsubscribe(ulong @ptr,ulong @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_follow(ulong @ptr,RustBuffer @spaceId,RustBuffer @sender,RustBuffer @outcome,RustBuffer @clock,RustBuffer @answers,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_run(ulong @ptr,RustBuffer @part,RustBuffer @op,RustBuffer @args,sbyte @act,RustBuffer @answers,RustBuffer @olm,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -3530,6 +3556,28 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_follow(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_run(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_appcore_media_drop(
     );
 
@@ -4823,6 +4871,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_follow();
+            if (checksum != 37339) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_follow` checksum `37339`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_run();
+            if (checksum != 62561) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_run` checksum `62561`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_drop();
             if (checksum != 58383) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_drop` checksum `58383`, library returned `{checksum}`");
@@ -5732,6 +5792,27 @@ internal interface IAppCore {
     ulong Subscribe(ChangeListener @listener);
     void Unsubscribe(ulong @id);
     /// <summary>
+    /// What the applied state `outcome` (`applyHouseSync`'s answer) names for
+    /// other cards, stored: the read marks of channels that arrived for the
+    /// first time, the sender's own AL-ID at the contact, the timetable, the
+    /// holidays, the children's times. The answer names the lessons that newly
+    /// fell out or got a substitute, as places in `outcome.timetable`. Each
+    /// part can be stored twice without a difference, so the app calls again
+    /// with the platform's answers; the timetable goes only once all are there.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseFollow(string @spaceId, string @sender, string @outcome, string @clock, string @answers);
+    /// <summary>
+    /// One rule of card 6's part `part` with everything it asks of the other
+    /// cards. `args`: its arguments, JSON texts as on the web (an object as
+    /// JSON; `roles` and a received state take their `clock` here, the same
+    /// over all calls of one question). `act`: an action — it writes in the
+    /// round in which nothing is missing any more. `answers`: `{}`, or the
+    /// `answers` of the call before with the platform's added.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseRun(string @part, string @op, string @args, bool @act, string @answers, PeerOlm? @olm);
+    /// <summary>
     /// Removes the medium; true when there was one.
     /// </summary>
     /// <exception cref="CoreFault"></exception>
@@ -5944,6 +6025,41 @@ internal class AppCore : IAppCore, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// What the applied state `outcome` (`applyHouseSync`'s answer) names for
+    /// other cards, stored: the read marks of channels that arrived for the
+    /// first time, the sender's own AL-ID at the contact, the timetable, the
+    /// holidays, the children's times. The answer names the lessons that newly
+    /// fell out or got a substitute, as places in `outcome.timetable`. Each
+    /// part can be stored twice without a difference, so the app calls again
+    /// with the platform's answers; the timetable goes only once all are there.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseFollow(string @spaceId, string @sender, string @outcome, string @clock, string @answers) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_follow(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@sender), FfiConverterString.INSTANCE.Lower(@outcome), FfiConverterString.INSTANCE.Lower(@clock), FfiConverterString.INSTANCE.Lower(@answers), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// One rule of card 6's part `part` with everything it asks of the other
+    /// cards. `args`: its arguments, JSON texts as on the web (an object as
+    /// JSON; `roles` and a received state take their `clock` here, the same
+    /// over all calls of one question). `act`: an action — it writes in the
+    /// round in which nothing is missing any more. `answers`: `{}`, or the
+    /// `answers` of the call before with the platform's added.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseRun(string @part, string @op, string @args, bool @act, string @answers, PeerOlm? @olm) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_run(thisPtr, FfiConverterString.INSTANCE.Lower(@part), FfiConverterString.INSTANCE.Lower(@op), FfiConverterString.INSTANCE.Lower(@args), FfiConverterBoolean.INSTANCE.Lower(@act), FfiConverterString.INSTANCE.Lower(@answers), FfiConverterOptionalTypePeerOlm.INSTANCE.Lower(@olm), ref _status)
+)));
+    }
     
     
     /// <summary>

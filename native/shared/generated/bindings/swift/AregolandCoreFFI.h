@@ -320,6 +320,16 @@ uint64_t uniffi_aregoland_core_fn_method_appcore_subscribe(uint64_t ptr, uint64_
 void uniffi_aregoland_core_fn_method_appcore_unsubscribe(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_FOLLOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_FOLLOW
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_follow(uint64_t ptr, RustBuffer space_id, RustBuffer sender, RustBuffer outcome, RustBuffer clock, RustBuffer answers, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_RUN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_RUN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_run(uint64_t ptr, RustBuffer part, RustBuffer op, RustBuffer args, int8_t act, RustBuffer answers, RustBuffer olm, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 int8_t uniffi_aregoland_core_fn_method_appcore_media_drop(uint64_t ptr, RustBuffer media_id, RustCallStatus *_Nonnull out_status
@@ -1395,6 +1405,18 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_subscribe(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_UNSUBSCRIBE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_UNSUBSCRIBE
 uint16_t uniffi_aregoland_core_checksum_method_appcore_unsubscribe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_FOLLOW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_FOLLOW
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_follow(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_RUN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_RUN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_run(void
     
 );
 #endif
