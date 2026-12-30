@@ -30,6 +30,7 @@ import {
   generateCodeVerifier, deriveCodeChallenge, generateState, buildGoogleAuthorizeUrl, leaveForGoogleAuthorize,
   rememberPendingPkce,
 } from '@/app/lib/cloud-oauth-pkce';
+import { desktopDownloadUrl } from '@/app/lib/desktop-download';
 import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 
 const FIRST_SETUP_KEY_PREFIX = 'aregoland.cloud.firstSetup.done.v1.';
@@ -47,19 +48,6 @@ export function markFirstSetupDone(deviceId: string): void {
   if (!deviceId) return;
   writeLocal(getFirstSetupKey(deviceId), '1');
 }
-
-// Plattform-Download-Pfade. Hinter den `aregoland.eu/release/<plattform>/latest`-URLs
-// steht ein nginx-Rewrite, der auf das jeweils neueste Forgejo-Release-Artefakt
-// umleitet. Solange der Rewrite noch nicht live ist, fällt der Aufruf in den
-// SPA-Fallback — der pcFooter verweist deshalb auf den Hilfe-Chat als Fallback.
-// Sobald der Apps-Ordner (Card 10.13 / 6.10) existiert, kann der pcFooter wieder
-// dorthin zeigen.
-const DESKTOP_DOWNLOAD_URLS = {
-  windows: 'https://aregoland.eu/release/desktop-windows/latest',
-  linux: 'https://aregoland.eu/release/desktop-linux/latest',
-} as const;
-
-const OWN_SERVER_GUIDE_URL = 'https://aregoland.eu/anleitung/eigener-server';
 
 interface CloudFirstSetupWizardProps {
   open: boolean;
@@ -229,11 +217,11 @@ export function CloudFirstSetupWizard({
               <div className="flex flex-col gap-2" role="group" aria-label={t('cloud.firstSetup.pcPlatformAria')}>
                 <PlatformButton
                   title={t('cloud.firstSetup.pcWindows')}
-                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.windows)}
+                  onClick={() => handlePcPlatform(desktopDownloadUrl('windows'))}
                 />
                 <PlatformButton
                   title={t('cloud.firstSetup.pcLinux')}
-                  onClick={() => handlePcPlatform(DESKTOP_DOWNLOAD_URLS.linux)}
+                  onClick={() => handlePcPlatform(desktopDownloadUrl('linux'))}
                 />
               </div>
 
@@ -303,5 +291,3 @@ function PlatformButton({ title, onClick }: {
     </button>
   );
 }
-
-export { OWN_SERVER_GUIDE_URL };

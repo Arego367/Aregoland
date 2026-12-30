@@ -19837,6 +19837,33 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
   }
 
+  // ── GET /release/desktop-<windows|linux>/latest — the newest PC app (7208) ──
+  //
+  // The storage wizard of the Cloud opens these addresses on aregoland.eu, and
+  // installed apps carry them: they have to stay. A redirect to the file of the
+  // newest released version, from the same entries (and the same cache) as the
+  // updater above. Public read, nothing stored.
+  {
+    const pcAppMatch = req.method === 'GET' || req.method === 'HEAD'
+      ? String(req.url).split('?')[0].match(/^\/release\/desktop-(windows|linux)\/latest$/)
+      : null;
+    if (pcAppMatch) {
+      if (!_desktopUpdateCache.fetched || (Date.now() - _desktopUpdateCache.at) >= RELEASES_CACHE_TTL_MS) {
+        try {
+          _desktopUpdateCache = { at: Date.now(), fetched: true, data: await buildDesktopUpdateEntries() };
+        } catch (err) {
+          // The last known version still downloads.
+          console.error('[PcApp-7208] releases not read:', err.message);
+        }
+      }
+      const file = _desktopUpdateCache.data?.[`${pcAppMatch[1]}-x86_64`]?.url;
+      if (file) res.writeHead(302, { Location: file, 'Cache-Control': 'no-store' });
+      else res.writeHead(_desktopUpdateCache.fetched ? 404 : 503);
+      res.end();
+      return;
+    }
+  }
+
   // ── GET /spaces/tags — Alle einzigartigen Tags ──────────────────────────────
   //
   // 2945ag: The directory exists only inside the app (Aras 2945ab/af: "public"
