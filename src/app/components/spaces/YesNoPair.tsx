@@ -14,7 +14,8 @@
  * left out. The bar is `role="img"` with every count in its label.
  *
  * When the person may not vote (a lock), the buttons are LEFT OUT — never shown
- * disabled — the bar stays, and an earlier own vote is named under it.
+ * disabled — the bar stays, each piece with its sign before the count, a line
+ * under it names the three signs, and an earlier own vote is named below.
  *
  * The form lives in `YesNoPairCore.tsx` (without words, for the public page);
  * this is the app's shell with the words translated.

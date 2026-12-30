@@ -73,6 +73,8 @@ import eu.aregoland.app.help.PublicWishes.Word
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.day.SwitchLine
@@ -735,10 +737,7 @@ private fun WritePage(model: PublicWishes, list: Listing, onBack: () -> Unit, on
             }
             Box(Modifier.refusalInView(unread).semantics { liveRegion = LiveRegionMode.Assertive }) { if (unread != null) ErrorLine(label(R.string.publicWishes__pictureUnreadable)) }
         }
-        Row(Modifier.fillMaxWidth().background(c.dangerSoft, RoundedCornerShape(12.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Glyph(R.drawable.ic_info, contentDescription = null, tint = c.danger, size = 16.dp)
-            Text(label(R.string.publicWishes__becomesPublic), style = MaterialTheme.typography.bodyMedium)
-        }
+        NoticeBox(NoticeKind.DANGER, label(R.string.publicWishes__becomesPublic), style = MaterialTheme.typography.bodyMedium)
         SendingError(sending)
         Button(
             onClick = {

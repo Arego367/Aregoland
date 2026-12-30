@@ -174,19 +174,21 @@ internal fun VotePair(votes: Votes, mine: String?, about: String, onVote: (Strin
             for (k in kinds) {
                 val chosen = mine == k.key
                 val shape = RoundedCornerShape(12.dp)
+                val word = label(k.word)
                 Row(
                     Modifier.heightIn(min = 48.dp).clip(shape)
                         .background(if (chosen) k.soft else Color.Transparent, shape)
                         .border(if (chosen) 2.dp else 1.dp, if (chosen) k.ink else c.lineStrong, shape)
-                        .semantics { selected = chosen }
-                        .clickable(onClickLabel = action, role = Role.Button) { onVote(if (chosen) null else k.key) }
+                        .clickable(role = Role.Button) { onVote(if (chosen) null else k.key) }
+                        // What it is about belongs to the name: a click label is only a usage hint, which TalkBack can leave out (7240j).
+                        .semantics { selected = chosen; contentDescription = "$word, $action" }
                         .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(k.sign, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.bodyMedium, color = k.ink)
                     Text(
-                        label(k.word),
+                        word,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
                         color = if (chosen) k.ink else c.text,

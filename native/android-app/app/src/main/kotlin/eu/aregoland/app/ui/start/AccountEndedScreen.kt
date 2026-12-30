@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.account.AccountEnd
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +135,7 @@ private fun EndedCard(recheck: () -> AccountEnd.Truth, onEmergency: () -> Unit) 
             )
             Spacer(Modifier.size(16.dp))
             // The one sentence this surface exists for: nothing of yours is gone (S15).
-            NoticeBox(c.surface2, c.textMuted, R.drawable.ic_info, R.string.common__noticeKindInfo, stringResource(R.string.settings__accountEndedDataKept))
+            NoticeBox(NoticeKind.INFO, stringResource(R.string.settings__accountEndedDataKept))
             Spacer(Modifier.size(20.dp))
             OutlinedButton(
                 onClick = {
@@ -158,11 +159,11 @@ private fun EndedCard(recheck: () -> AccountEnd.Truth, onEmergency: () -> Unit) 
                 when (result) {
                     "deleted" -> Column {
                         Spacer(Modifier.size(8.dp))
-                        NoticeBox(c.warningSoft, c.warning, R.drawable.ic_triangle_alert, R.string.common__noticeKindWarning, stringResource(R.string.settings__accountEndedRecheckDeleted))
+                        NoticeBox(NoticeKind.WARNING, stringResource(R.string.settings__accountEndedRecheckDeleted))
                     }
                     "unknown" -> Column {
                         Spacer(Modifier.size(8.dp))
-                        NoticeBox(c.surface2, c.textMuted, R.drawable.ic_info, R.string.common__noticeKindInfo, stringResource(R.string.settings__accountEndedRecheckUnknown))
+                        NoticeBox(NoticeKind.INFO, stringResource(R.string.settings__accountEndedRecheckUnknown))
                     }
                 }
             }
@@ -177,18 +178,5 @@ private fun EndedCard(recheck: () -> AccountEnd.Truth, onEmergency: () -> Unit) 
                 Text(stringResource(R.string.settings__accountLockedEmergencyBtn))
             }
         }
-    }
-}
-
-/** A 0.1.12 notice: the kind's glyph (named for a screen reader by its kind word) and the text. */
-@Composable
-private fun NoticeBox(ground: Color, ink: Color, glyph: Int, kindWord: Int, text: String) {
-    Row(
-        Modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Glyph(glyph, contentDescription = stringResource(kindWord), tint = ink, size = 16.dp)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.text)
     }
 }

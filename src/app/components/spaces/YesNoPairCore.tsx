@@ -59,6 +59,7 @@ export default function YesNoPairCore({ ja, egal, nein, mine, onVote, klein = fa
       {shown.map((v) => (
         <span key={v} aria-hidden="true" style={{ flex: `${counts[v]} 0 auto` }}
           className={`${TONE[v].solid} flex min-w-[28px] items-center justify-center px-1 text-xs font-bold tabular-nums text-white`}>
+          {!onVote && <span className="me-1">{VOTE_GLYPH[v]}</span>}
           {counts[v]}
         </span>
       ))}
@@ -69,6 +70,12 @@ export default function YesNoPairCore({ ja, egal, nein, mine, onVote, klein = fa
     return (
       <div>
         {bar}
+        {/* Without the buttons nothing else says which piece is which (7240l); the bar's label already does for a screen reader. */}
+        {shown.length > 0 && (
+          <p aria-hidden="true" className="mt-1 flex flex-wrap gap-x-3 text-xs text-fg-muted">
+            {VOTES.map((v) => <span key={v} className="whitespace-nowrap">{VOTE_GLYPH[v]} {word(VOTE_LABEL[v])}</span>)}
+          </p>
+        )}
         {mine && (
           <p className={`mt-1 ${klein ? "text-xs" : "text-sm"} text-fg-muted`}>
             {word("yourVote", { vote: word(VOTE_LABEL[mine]) })}
