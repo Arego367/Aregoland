@@ -68,6 +68,11 @@
 //!   credits, the own writers, the owner and stored-row rules of a received
 //!   item, a group's clean-up and move — on the credit schedule (`credit`),
 //!   written so that pocket money can use it later.
+//! * `points` — the points (Vision#124, 6791): one set of rules for my own
+//!   system, one per group and one per house, never mixed — the systems with
+//!   their manager, settings and rewards, the entries everybody holds, the
+//!   redemptions only the person and the manager know, the balance with its
+//!   expiry, the ranking and who may write what.
 //! * `attachments` — the group attachments' records (4006): the queue of
 //!   every line and the orphan run's record; the bytes stay in IndexedDB on
 //!   the web. Their head on the line and its sender binding,
@@ -161,6 +166,8 @@ pub mod group_budget;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod pinboard;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+pub mod points;
+#[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod poll;
 #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
 pub mod food;
@@ -222,6 +229,8 @@ pub enum CircleAction {
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Points(points::PointsAction),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     PocketMoney(pocket_money::PocketAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Attachments(attachments::AttachmentsAction),
@@ -271,6 +280,8 @@ pub enum CircleQuery {
     CostSplit(cost_split::CostQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     GroupBudget(group_budget::BudgetQuery),
+    #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+    Points(points::PointsQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Credit(credit_face::CreditQuery),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -334,6 +345,8 @@ impl<'de> Deserialize<'de> for CircleAction {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetAction::parse(body).map(CircleAction::GroupBudget),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "points" => points::PointsAction::parse(body).map(CircleAction::Points),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "pocketMoney" => pocket_money::PocketAction::parse(body).map(CircleAction::PocketMoney),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "attachments" => attachments::AttachmentsAction::parse(body).map(CircleAction::Attachments),
@@ -389,6 +402,8 @@ impl<'de> Deserialize<'de> for CircleQuery {
             "costSplit" => cost_split::CostQuery::parse(body).map(CircleQuery::CostSplit),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "groupBudget" => group_budget::BudgetQuery::parse(body).map(CircleQuery::GroupBudget),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            "points" => points::PointsQuery::parse(body).map(CircleQuery::Points),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             "credit" => credit_face::CreditQuery::parse(body).map(CircleQuery::Credit),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
@@ -465,6 +480,8 @@ impl ViewModel for Circle {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::GroupBudget(q) => group_budget::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleQuery::Points(q) => points::query(cx, q),
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::Credit(q) => credit_face::query(cx, q),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleQuery::PocketMoney(q) => pocket_money::query(cx, q),
@@ -515,6 +532,8 @@ impl ViewModel for Circle {
             CircleAction::CostSplit(a) => cost_split::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::GroupBudget(a) => group_budget::act(cx, a)?,
+            #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
+            CircleAction::Points(a) => points::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::PocketMoney(a) => pocket_money::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

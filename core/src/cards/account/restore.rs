@@ -84,7 +84,7 @@ pub const GROUPS: &[Group] = &[
             "child_request_answer", "cloud_access", "allow_links", "link_safety", "blocked", "nest_placement",
             // 4237t: the Nest's addresses.
             "nest_endpoints", "cloud_folder_secret", "space_folder_secret", "space_room_rights",
-            "reward_config", "pocket_money_config", "group_areas", "world_settings", "world_filter", "diary_settings",
+            "reward_config", "points_system", "points_entry", "points_redemption", "pocket_money_config", "group_areas", "world_settings", "world_filter", "diary_settings",
             // The account's security trail (S6).
             "unlock_secret",
             // 2941cq: the account's proof fingerprint.

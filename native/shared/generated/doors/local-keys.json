@@ -3378,6 +3378,33 @@
       "declaredIn": "src/app/lib/pocket-money.ts"
     },
     {
+      "name": "aregoland_points_entries",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "points_entry"
+      },
+      "declaredIn": "src/app/lib/points.ts"
+    },
+    {
+      "name": "aregoland_points_redemptions",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "points_redemption"
+      },
+      "declaredIn": "src/app/lib/points.ts"
+    },
+    {
+      "name": "aregoland_points_systems",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "points_system"
+      },
+      "declaredIn": "src/app/lib/points.ts"
+    },
+    {
       "name": "aregoland_poll_pending_",
       "family": true,
       "reach": {
