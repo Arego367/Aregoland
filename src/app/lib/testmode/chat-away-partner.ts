@@ -84,13 +84,13 @@ export function chatAwayDescTail(nonce: string): string {
 }
 
 /** The roster as the members' devices get it: the house to `to` first, then to everyone else. */
-function showHouse(sp: Space, me: string, to: readonly string[]): void {
+export function showHouse(sp: Space, me: string, to: readonly string[]): void {
   for (const id of to) void sendSpaceSyncTo(id, sp);
   sendRosterChangeToRoster(sp, me, to);
 }
 
 /** „Rolle zuweisen" on the founder's device: the role list, a fresh founder-signed grant, stored on the house. */
-async function assignRoles(spaceId: string, me: string, deviceId: string, roles: readonly string[]): Promise<Space | null> {
+export async function assignRoles(spaceId: string, me: string, deviceId: string, roles: readonly string[]): Promise<Space | null> {
   const fresh = loadSpaces().find((s) => s.id === spaceId);
   const row = fresh?.members.find((m) => m.deviceId === deviceId);
   if (!fresh || !row) return null;

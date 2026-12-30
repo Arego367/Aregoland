@@ -122,7 +122,7 @@ async function groupLeaves(spaceId: string): Promise<{ registrationId: number; l
 }
 
 /** The founder's own reconcile of the house group against its roster (leaves out, members in). */
-async function reconcileGroup(spaceId: string): Promise<void> {
+export async function reconcileGroup(spaceId: string): Promise<void> {
   const sp = loadSpaces().find((s) => s.id === spaceId);
   if (!sp) return;
   const { identity } = getTestBridge();

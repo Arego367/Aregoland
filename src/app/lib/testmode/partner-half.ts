@@ -41,6 +41,7 @@ import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_THIRD_SCENARIO, nodeCallJoin, nodeCallLeave, nodeCallMic, nodeCallPicture } from '@/app/lib/testmode/node-call-partner';
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
+import { JOIN_AWAY_ADMIN_SCENARIO, JOIN_AWAY_LOOK_SCENARIO, JOIN_AWAY_SCENARIO, joinAwayAdmin, joinAwayFounder, joinAwayMember } from '@/app/lib/testmode/join-away-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
 import { FOLDER_TICKS_SCENARIO, folderTicksFounder } from '@/app/lib/testmode/folder-ticks-partner';
@@ -1111,6 +1112,16 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === MEMBER_JOIN_WELCOME_SCENARIO) {
         const nonce = t.nonce;
         void memberJoinWelcome(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6526e: J asks the founder for a code and to step off, an admin and a plain
+      // member to answer and watch the newcomers (P182–P184). Not awaited.
+      const joinAwayHalf = t.scenario === JOIN_AWAY_SCENARIO ? joinAwayFounder
+        : t.scenario === JOIN_AWAY_ADMIN_SCENARIO ? joinAwayAdmin
+          : t.scenario === JOIN_AWAY_LOOK_SCENARIO ? joinAwayMember : null;
+      if (joinAwayHalf) {
+        const nonce = t.nonce;
+        void joinAwayHalf(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 6525bp: the blocked member asks the founder to set, lift and set

@@ -1,0 +1,2 @@
+// 6526e/f/g: P182, P183 (second half), P184 — while the founder is off the server J (freund) joins the Testhaus with his code, with an admin's code, and without a code on the admin's yes; a declined and an open request stay out.
+row("house.join-founder-away", "house", &["partner"], &["6.73", "6.14"], &["line", "order", "leave", "founder-code", "admin-code", "admin-sees", "admin-lets-in", "admin-declines", "stays-open", "back"], Some(DAY))
