@@ -1,6 +1,7 @@
 package eu.aregoland.app.ui.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -8,10 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -28,11 +33,21 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -60,10 +75,12 @@ import eu.aregoland.app.ui.people.WhiteTile
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -88,6 +105,7 @@ internal fun JoinScreen(door: JoinDoor, onBack: () -> Unit, onDone: () -> Unit) 
     var codeError by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var joining by remember { mutableStateOf(false) }
+    var arrived by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val join = door.join
     val generalError = label(R.string.onboarding__deviceAddError)
@@ -165,21 +183,17 @@ internal fun JoinScreen(door: JoinDoor, onBack: () -> Unit, onDone: () -> Unit) 
         }
         if (!joining) {
             if (seen?.coded == true) {
-                CodeField(
+                CodeEntry(
                     typed,
-                    name = label(R.string.onboarding__deviceCodeLabel),
-                    hint = label(R.string.onboarding__deviceCodeHint),
-                    enabled = true,
                     refusal = codeError,
+                    arrived = arrived,
+                    onArrived = { arrived = true },
                     onChange = {
                         typed = join.normalize(it)
                         codeError = null
                     },
-                    onDone = submit,
+                    onSubmit = submit,
                 )
-                Button(onClick = submit, enabled = typed.length == PAIR_CODE_LENGTH, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(label(R.string.onboarding__deviceCodeButton))
-                }
             }
             val shown = code
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -195,6 +209,81 @@ internal fun JoinScreen(door: JoinDoor, onBack: () -> Unit, onDone: () -> Unit) 
                 Readout(shown.text, label(R.string.onboarding__deviceCodeTextLabel))
                 Text(label(R.string.onboarding__deviceCodeTextHint), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
+        }
+    }
+}
+
+/** Where the parts of [CodeEntry] stand, in px from its top; read only after layout. */
+private class EntryPlaces {
+    var boxesTop = 0
+    var boxesBottom = 0
+    var lineBottom = 0
+    var bottom = 0
+}
+
+/**
+ * The short code field with its button, kept in sight (4476cn). Each time by the
+ * smallest scroll, and none when it is in view already:
+ *  - it comes for the first time: label and boxes, once ([arrived]), without focus;
+ *  - it comes back with a refusal (it is gone while the phone joins): the reason;
+ *  - while somebody writes: boxes, line and button together above the keyboard.
+ *    Where that is too tall, the boxes, and with the last character the button.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CodeEntry(typed: String, refusal: String?, arrived: Boolean, onArrived: () -> Unit, onChange: (String) -> Unit, onSubmit: () -> Unit) {
+    val requester = remember { BringIntoViewRequester() }
+    val places = remember { EntryPlaces() }
+    var writing by remember { mutableStateOf(false) }
+    val length by rememberUpdatedState(typed.length)
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val insets = WindowInsets.safeDrawing
+    // What [FirstRunPage] leaves to its scrolling page: the window without bars and keyboard.
+    fun room(): Int = view.height - insets.getTop(density) - insets.getBottom(density)
+    suspend fun show(top: Int, bottom: Int) = requester.bringIntoView(Rect(0f, top.toFloat(), 1f, bottom.toFloat()))
+
+    LaunchedEffect(Unit) {
+        if (refusal == null && arrived) return@LaunchedEffect
+        onArrived()
+        // The next frame: only then are the places known.
+        withFrameNanos {}
+        if (refusal == null) show(0, places.boxesBottom) else show(maxOf(0, places.lineBottom - room()), places.lineBottom)
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { if (writing) room() to length else null }.collectLatest { now ->
+            if (now == null) return@collectLatest
+            withFrameNanos {}
+            val (room, count) = now
+            val end = places.bottom + with(density) { 8.dp.roundToPx() }
+            when {
+                end - places.boxesTop <= room -> show(places.boxesTop, end)
+                count == PAIR_CODE_LENGTH -> show(end - room, end)
+                else -> show(places.boxesTop, places.boxesTop + room)
+            }
+        }
+    }
+    Column(
+        Modifier.bringIntoViewRequester(requester).onSizeChanged { places.bottom = it.height }.onFocusChanged { writing = it.hasFocus },
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.onSizeChanged { places.lineBottom = it.height }) {
+            CodeField(
+                typed,
+                name = label(R.string.onboarding__deviceCodeLabel),
+                hint = label(R.string.onboarding__deviceCodeHint),
+                enabled = true,
+                refusal = refusal,
+                onChange = onChange,
+                onDone = onSubmit,
+                fieldModifier = Modifier.onPlaced {
+                    places.boxesTop = it.positionInParent().y.roundToInt()
+                    places.boxesBottom = places.boxesTop + it.size.height
+                },
+            )
+        }
+        Button(onClick = onSubmit, enabled = typed.length == PAIR_CODE_LENGTH, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(label(R.string.onboarding__deviceCodeButton))
         }
     }
 }

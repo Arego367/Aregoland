@@ -307,10 +307,11 @@ private fun AddView(redeem: ShortCodeRedeem, inPersonOnly: Boolean, onScan: () -
  * pasted code fills them all and the back key crosses the box edge. The caller
  * keeps what its code can hold ([onChange] gets the text as typed). The label
  * is the field's name, the hint hangs under it, a refusal stands in the hint's
- * place in danger.
+ * place in danger. [fieldModifier] sits on the boxes, for a caller that has to
+ * know where they stand.
  */
 @Composable
-internal fun CodeField(value: String, name: String, hint: String, enabled: Boolean, refusal: String?, onChange: (String) -> Unit, onDone: () -> Unit) {
+internal fun CodeField(value: String, name: String, hint: String, enabled: Boolean, refusal: String?, onChange: (String) -> Unit, onDone: () -> Unit, fieldModifier: Modifier = Modifier) {
     val c = Aregoland.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(name, style = MaterialTheme.typography.labelLarge, color = c.text)
@@ -321,7 +322,7 @@ internal fun CodeField(value: String, name: String, hint: String, enabled: Boole
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
-            modifier = Modifier.fillMaxWidth().semantics {
+            modifier = fieldModifier.fillMaxWidth().semantics {
                 contentDescription = name
                 if (refusal != null) error(refusal)
             },
