@@ -35,6 +35,12 @@ interface BreadcrumbProps {
 const KEEP_TAIL = 2;
 
 const STEP_BASE = "inline-flex items-center min-h-[44px] px-2 rounded-lg text-sm whitespace-nowrap";
+/**
+ * The weight of a step, said once for the drawn one and for the hidden copy that
+ * is measured. A `button` gets 500 from theme.css and a `span` 400: measured
+ * lighter than drawn, the row came out too long on Windows and was squeezed (6879m).
+ */
+const STEP_WEIGHT = { parent: "font-medium", current: "font-semibold" } as const;
 
 /**
  * 6879: the widest a step may be so that all shown ones fit `room`. Short names
@@ -124,7 +130,7 @@ export default function Breadcrumb({
       <Current
         aria-current="page"
         style={capStyle}
-        className={cn(STEP_BASE, "min-w-0 max-w-full font-semibold text-fg")}
+        className={cn(STEP_BASE, STEP_WEIGHT.current, "min-w-0 max-w-full text-fg")}
       >
         {/* 5201cy: cut inside its own element — on the flex box itself the „…" never showed. */}
         <span className="truncate">{item.label}</span>
@@ -136,6 +142,7 @@ export default function Breadcrumb({
         style={capStyle}
         className={cn(
           STEP_BASE,
+          STEP_WEIGHT.parent,
           "min-w-0 text-fg-muted hover:text-fg hover:bg-surface-2 transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         )}
@@ -208,7 +215,7 @@ export default function Breadcrumb({
             {/* Der aktuelle Ort steht fett — die Zweitschrift muss dieselbe
                 Schrift tragen, sonst misst sie ein paar Pixel zu schmal und die
                 Leiste kürzt im Grenzfall nicht. */}
-            <span data-step className={cn(STEP_BASE, i === items.length - 1 && "font-semibold")}>
+            <span data-step className={cn(STEP_BASE, i === items.length - 1 ? STEP_WEIGHT.current : STEP_WEIGHT.parent)}>
               {item.label}
             </span>
           </div>
