@@ -16,7 +16,7 @@ import {
   addNestAnswerPending, addNestInvitePending, removeNestAnswerPending, removeNestInvitePending,
   NEST_INVITE_ANSWER_SEND_EVENT, NEST_INVITE_SEND_EVENT, type NestInvite, type NestInviteAnswer,
 } from '@/app/lib/nest/nest-invite';
-import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage, NestInviteMessage, NestInviteAnswerMessage } from '@/app/lib/p2p-manager';
+import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRoundMessage, NestInviteMessage, NestInviteAnswerMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
 import { idWithoutLine } from "@/app/lib/line-ready";
@@ -244,10 +244,10 @@ export function useCalendarSyncOutbox(opts: {
       receiptIdToward(kind, ackId, manager.peerSupportsPlanAck(roomId)) !== null;
 
     /**
-     * 3642au item 2: the FIRST send of the ten kinds whose transport stays at
+     * 3642au item 2: the FIRST send of the nine kinds whose transport stays at
      * the feature (1874) — `calendar-rsvp`, `-proposal`, `-proposal-response`,
      * `-counter`, `task-status`, `-decline`, `-approval-report`,
-     * `-approval-decision`, `-list-item-status`, `family-reward`. They do not
+     * `-approval-decision`, `-list-item-status`. They do not
      * pass the door, so nothing noted their send, and the flush's spacing
      * (15 s, doubling, `resend-spacing.ts`) found no record and resent at the
      * next wave. A send the line took is noted here under the receipt id the
@@ -1243,29 +1243,6 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
-    // Familien-Belohnung (11.24): Verwalter prägt einen Punkt → an Kind + Mit-
-    // Verwalter fanout; offline über die geteilte Task-Outbox nachreichen.
-    const onSendFamilyReward = async (e: Event) => {
-      const detail = (e as CustomEvent<{ award: FamilyRewardMessage['award']; targetDeviceIds: string[] }>).detail;
-      if (!detail?.award || !Array.isArray(detail.targetDeviceIds)) return;
-      for (const target of othersOnly(detail.targetDeviceIds, myDeviceId)) {
-        const roomId = deriveRoomId(myDeviceId, target);
-        manager.connect(roomId);
-        // 1975: mit Quittungs-Kennung, und JE ZIEL einer eigenen — der Punkt geht
-        // an das Kind und an jeden Mit-Verwalter, und eine Quittung räumt immer
-        // nur den Eintrag der Leitung, auf der sie ankam.
-        const ackId = makeAckId();
-        const msg: FamilyRewardMessage = { _t: 'family_reward', senderDeviceId: myDeviceId, award: detail.award, _ob: ackId };
-        // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
-        addTaskPending(roomId, { kind: 'family_reward', msg, ackId });
-        const sent = await sendFirst('family-reward', roomId, ackId, () => manager.sendFamilyReward(roomId, msg));
-        if (sent && !wartetAufQuittung('family-reward', roomId, ackId)) {
-          removeTaskPending(roomId, 'family_reward', msg.award.id);
-        }
-        if (!sent) wakePeer(target, 'moment');
-      }
-    };
-
     // Familien-Runde (11.15): Verwalter → Kind-Geräte, offline in die Outbox.
     const onSendFamilyRound = async (e: Event) => {
       const detail = (e as CustomEvent<{ round: FamilyRound; targetDeviceIds: string[]; silent?: boolean }>).detail;
@@ -1560,7 +1537,6 @@ export function useCalendarSyncOutbox(opts: {
     listenEarly(window, 'aregoland-send-family-round', onSendFamilyRound, 'use-calendar-sync-outbox');
     listenEarly(window, NEST_INVITE_SEND_EVENT, onSendNestInvite, 'use-calendar-sync-outbox');
     listenEarly(window, NEST_INVITE_ANSWER_SEND_EVENT, onSendNestInviteAnswer, 'use-calendar-sync-outbox');
-    listenEarly(window, 'aregoland-send-family-reward', onSendFamilyReward, 'use-calendar-sync-outbox');
     listenEarly(window, 'aregoland-send-group-areas', onSendGroupAreas, 'use-calendar-sync-outbox');
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendAttachment = async (e: Event) => {
@@ -1704,7 +1680,6 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-family-round', onSendFamilyRound);
       window.removeEventListener(NEST_INVITE_SEND_EVENT, onSendNestInvite);
       window.removeEventListener(NEST_INVITE_ANSWER_SEND_EVENT, onSendNestInviteAnswer);
-      window.removeEventListener('aregoland-send-family-reward', onSendFamilyReward);
       window.removeEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
       window.removeEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
       window.removeEventListener('aregoland-send-moment', onSendMoment);

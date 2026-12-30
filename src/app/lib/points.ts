@@ -100,19 +100,23 @@ export type PointsDone =
   | { ok: true; items: PointsItem[]; gone?: { kind: PointsKind; id: string }[] }
   | { ok: false; why: PointsRefusal; missing?: number };
 
-/** What I earned in my own system (card 5 derives it from my done tasks). */
+/** What I earned in my own system: card 5 derives it (`rewardEarned`, `own-points.ts`). */
 export interface PointsEarned {
   day: string;
   points: number;
-  kind: "task" | "week";
+  /** `older`: what is left of a finished week as a sum, on its Sunday. */
+  kind: "task" | "week" | "older";
   note?: string;
+  /** How many tasks an `older` line stands for. */
+  count?: number;
 }
 
 export interface PointsLine {
   day: string;
   points: number;
-  kind: PointsEntry["kind"] | "redeemed" | "expired";
+  kind: PointsEntry["kind"] | "older" | "redeemed" | "expired";
   note: string | null;
+  count: number | null;
 }
 
 export interface PointsPage {
@@ -169,6 +173,7 @@ function act(action: Record<string, unknown>): PointsDone {
 
 // ── The manager ─────────────────────────────────────────────────────────────
 
+/** For a group or a house; my own system stands by itself. */
 export const createPoints = (scope: PointsScope, me: string, settings: PointsSettings): PointsDone =>
   act({ op: "create", scope, me, settings, today: today() });
 export const setPointsSettings = (scope: PointsScope, me: string, settings: PointsSettings): PointsDone =>

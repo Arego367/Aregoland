@@ -35,7 +35,8 @@
 //!
 //! The web hands in: today (the LOCAL day), my member id, who follows a
 //! manager who left (`heir`), and for my own system what I earned (`earned` —
-//! card 5 derives it from my done tasks). `Ask` asks whether two device ids
+//! card 5 derives it from my done tasks and holds how they count; of my own
+//! system only the expiry and the rewards lie here). `Ask` asks whether two device ids
 //! are one account and draws the ids.
 
 use serde::{Deserialize, Serialize};
@@ -174,10 +175,29 @@ pub struct Redemption {
 pub struct Earned {
     pub day: String,
     pub points: i64,
-    /// `task` or `week`.
+    /// `task`, `week` or `older` (what is left of a finished week as a sum).
     pub kind: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// How many tasks an `older` line stands for.
+    #[serde(default)]
+    pub count: Option<i64>,
+}
+
+/// One line of the history: the day, what it did to the sum, why.
+#[derive(Debug, Clone)]
+struct Line {
+    day: i64,
+    points: i64,
+    kind: String,
+    note: Option<String>,
+    count: Option<i64>,
+}
+
+impl Line {
+    fn new(day: i64, points: i64, kind: &str, note: Option<String>) -> Line {
+        Line { day, points, kind: kind.into(), note, count: None }
+    }
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -487,6 +507,9 @@ fn version(set: &Settings, from: String, today: &str) -> Version {
 
 /// Set the points of a scope up; whoever does is their manager.
 fn create(cx: &Context, ask: &mut Ask, scope: &str, me: &str, set: &Settings, today: &str, now: f64) -> Run<Value> {
+    if scope == OWN {
+        return Ok(no("exists"));
+    }
     let mut all = systems(cx);
     let old = all.all.iter().position(|s| s.scope == scope);
     if old.is_some_and(|i| !all.all[i].deleted) {
@@ -520,11 +543,38 @@ fn create(cx: &Context, ask: &mut Ask, scope: &str, me: &str, set: &Settings, to
     Ok(done(vec![item("system", &s)?]))
 }
 
+/// My own system before anything was set: nothing expires, no reward. It is
+/// the same one on all my devices (fixed id), so two of them never contest it.
+fn own_default(me: &str, now: f64) -> System {
+    let at = iso(now as i64);
+    System {
+        scope: OWN.into(),
+        id: OWN.into(),
+        manager: me.into(),
+        created_by: me.into(),
+        created_at: at.clone(),
+        updated_at: at.clone(),
+        versions: vec![Version { from: at.clone(), from_day: at.chars().take(10).collect(), task: 1, goal: 6, bonus: 0, expire: "never".into() }],
+        rewards: Vec::new(),
+        deleted: false,
+        relayed: false,
+    }
+}
+
+/// The running system of a scope; my own always runs.
+fn live_or_own(cx: &Context, scope: &str, me: &str, now: f64) -> Option<System> {
+    live(cx, scope).or_else(|| (scope == OWN).then(|| own_default(me, now)))
+}
+
 /// The manager changes the system: `f` answers why not, or `None`.
 fn change(cx: &Context, ask: &mut Ask, scope: &str, me: &str, now: f64, f: &mut dyn FnMut(&mut System, &mut Ask) -> Run<Option<&'static str>>) -> Run<Value> {
     let mut all = systems(cx);
+    if scope == OWN && !all.all.iter().any(|s| s.scope == OWN && !s.deleted) {
+        all.all.retain(|s| s.scope != OWN);
+        all.all.push(own_default(me, now));
+    }
     let Some(s) = all.all.iter_mut().find(|s| s.scope == scope && !s.deleted) else { return Ok(no("none")) };
-    if !same(ask, me, &s.manager) {
+    if scope != OWN && !same(ask, me, &s.manager) {
         return Ok(no("manager"));
     }
     if let Some(why) = f(s, ask)? {
@@ -801,42 +851,42 @@ fn undo(cx: &Context, ask: &mut Ask, scope: &str, me: &str, task: &str, occurren
 /// Everything about MY points in one system.
 struct Mine {
     balance: Balance,
-    /// (day, points, kind, note)
-    lines: Vec<(i64, i64, String, Option<String>)>,
+    lines: Vec<Line>,
     redemptions: Vec<Redemption>,
 }
 
 fn mine(cx: &Context, s: &System, me: &str, earned: &[Earned], today: i64) -> Mine {
-    let mut lines: Vec<(i64, i64, String, Option<String>)> = Vec::new();
+    let mut lines: Vec<Line> = Vec::new();
     let mut items: Vec<(i64, i64)> = Vec::new();
     if s.scope == OWN {
         for e in earned {
             if let Some(d) = day_no(&e.day) {
                 items.push((d, e.points));
-                lines.push((d, e.points, e.kind.clone(), e.note.clone()));
+                lines.push(Line { count: e.count, ..Line::new(d, e.points, &e.kind, e.note.clone()) });
             }
         }
     } else {
         for e in entries(cx).all.iter().filter(|e| e.system == s.id && e.member == me && !e.undone) {
             if let (Some(d), Some(from)) = (day_no(&e.day), day_no(e.counts_from())) {
                 items.push((from, e.signed()));
-                lines.push((d, e.signed(), e.kind.clone(), e.note.clone()));
+                lines.push(Line::new(d, e.signed(), &e.kind, e.note.clone()));
             }
         }
     }
-    let own: Vec<Redemption> = redemptions(cx).all.into_iter().filter(|r| r.system == s.id && r.member == me).collect();
+    // My own system belongs to no member: any device of mine redeemed.
+    let own: Vec<Redemption> = redemptions(cx).all.into_iter().filter(|r| r.system == s.id && (s.scope == OWN || r.member == me)).collect();
     let b = balance(&s.versions, &items, &own.iter().collect::<Vec<_>>(), today);
     for r in own.iter().filter(|r| r.status == "confirmed") {
         if let Some(d) = r.decided_day.as_deref().and_then(day_no) {
-            lines.push((d, -r.price.unwrap_or(0), "redeemed".into(), r.name.clone()));
+            lines.push(Line::new(d, -r.price.unwrap_or(0), "redeemed", r.name.clone()));
         }
     }
     for (d, p) in &b.expired {
-        lines.push((*d, -p, "expired".into(), None));
+        lines.push(Line::new(*d, -p, "expired", None));
     }
     // The newest first; on one day in the order they were booked, turned round.
     lines.reverse();
-    lines.sort_by_key(|l| std::cmp::Reverse(l.0));
+    lines.sort_by_key(|l| std::cmp::Reverse(l.day));
     Mine { balance: b, lines, redemptions: own }
 }
 
@@ -845,7 +895,7 @@ fn mine(cx: &Context, s: &System, me: &str, earned: &[Earned], today: i64) -> Mi
 /// redemption, and every one in my own system, holds at once.
 #[allow(clippy::too_many_arguments)]
 fn redeem(cx: &Context, ask: &mut Ask, scope: &str, me: &str, reward: &str, earned: &[Earned], today: &str, now: f64) -> Run<Value> {
-    let Some(s) = live(cx, scope) else { return Ok(no("none")) };
+    let Some(s) = live_or_own(cx, scope, me, now) else { return Ok(no("none")) };
     let Some(t) = day_no(today) else { return Ok(no("shape")) };
     let Some(r) = s.rewards.iter().find(|r| r.id == reward) else { return Ok(no("none")) };
     let my = mine(cx, &s, me, earned, t);
@@ -949,7 +999,6 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
     let all = systems(cx);
     let at = all.all.iter().position(|o| o.scope == s.scope);
     match at.map(|k| all.all[k].clone()) {
-        None if s.deleted => {}
         None if !i.may_create => return Ok(no("manager")),
         None => {}
         Some(old) if old.id == s.id => {
@@ -1302,14 +1351,14 @@ fn move_scope(cx: &Context, ask: &mut Ask, from: &str, to: &str) -> Run<Value> {
 
 // ── Reading ─────────────────────────────────────────────────────────────────
 
-fn line_values(lines: &[(i64, i64, String, Option<String>)]) -> Vec<Value> {
-    lines.iter().map(|(d, p, k, n)| json!({ "day": day_text(*d), "points": p, "kind": k, "note": n })).collect()
+fn line_values(lines: &[Line]) -> Vec<Value> {
+    lines.iter().map(|l| json!({ "day": day_text(l.day), "points": l.points, "kind": l.kind, "note": l.note, "count": l.count })).collect()
 }
 
 /// Everything the points page shows. `members` = the members in the order of
 /// their list (my own system has none).
 fn page(cx: &Context, ask: &mut Ask, scope: &str, me: &str, members: &[String], earned: &[Earned], today: &str) -> Run<Value> {
-    let Some(s) = live(cx, scope) else { return Ok(Value::Null) };
+    let Some(s) = live_or_own(cx, scope, me, cx.clock.now() as f64) else { return Ok(Value::Null) };
     let Some(t) = day_no(today) else { return Err(Halt::Err(CoreError::Format("points: today is no day".into()))) };
     let set = s.now().clone();
     let manages = scope == OWN || same(ask, me, &s.manager);
@@ -1369,10 +1418,10 @@ fn person(cx: &Context, ask: &mut Ask, scope: &str, me: &str, member: &str) -> R
         return Ok(Value::Null);
     }
     let all = entries(cx);
-    let mut lines: Vec<(i64, i64, String, Option<String>)> =
-        all.all.iter().filter(|e| e.system == s.id && e.member == member && !e.undone).filter_map(|e| Some((day_no(&e.day)?, e.signed(), e.kind.clone(), e.note.clone()))).collect();
+    let mut lines: Vec<Line> =
+        all.all.iter().filter(|e| e.system == s.id && e.member == member && !e.undone).filter_map(|e| Some(Line::new(day_no(&e.day)?, e.signed(), &e.kind, e.note.clone()))).collect();
     lines.reverse();
-    lines.sort_by_key(|l| std::cmp::Reverse(l.0));
+    lines.sort_by_key(|l| std::cmp::Reverse(l.day));
     ask.check()?;
     Ok(json!({ "collected": collected(&all.all, &s, member).max(0), "lines": line_values(&lines) }))
 }
@@ -1580,6 +1629,9 @@ pub fn act(cx: &Context, a: PointsAction) -> Result<Value, CoreError> {
         PointsAction::TakeOver { scope, me, heir, answers } => run(answers, |ask| take_over(cx, ask, &scope, &me, &heir, now)),
         PointsAction::End { scope, me, answers } => run(answers, |ask| {
             change(cx, ask, &scope, &me, now, &mut |s, _| {
+                if s.scope == OWN {
+                    return Ok(Some("shape"));
+                }
                 s.deleted = true;
                 (s.versions, s.rewards) = (Vec::new(), Vec::new());
                 Ok(None)

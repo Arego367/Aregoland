@@ -86,7 +86,7 @@ export interface DemoPerson {
    */
   geraete: DemoGeraet[];
   /**
-   * Taschengeld und Belohnungs-Punkte (Datenblatt) — `null` für Erwachsene.
+   * Taschengeld (Datenblatt) — `null` für Erwachsene.
    *
    * Der STAND liegt nirgends als Zahl, er wird aus dem Kassenbuch gerechnet.
    * Darum stehen hier die Stücke, aus denen er entsteht: Wochenbetrag, Zahl der
@@ -99,8 +99,6 @@ export interface DemoPerson {
    * auf dem Schirm sieht das völlig richtig aus.
    */
   taschengeld: { wochenCent: number; gutschriften: number; ausgabeCent: number } | null;
-  /** Belohnungs-Punkte (Datenblatt) — `null` für Erwachsene. */
-  belohnung: number | null;
 }
 
 /** Ein Mensch aus Familie Mustermann — die vier Sichten des Datenblatts. */
@@ -132,7 +130,6 @@ export const MENSCHEN: DemoMensch[] = [
     ],
     gruppen: ["familie", "klasse", "harz"],
     taschengeld: null,
-    belohnung: null,
   },
   {
     id: "maria",
@@ -150,7 +147,6 @@ export const MENSCHEN: DemoMensch[] = [
     ],
     gruppen: ["familie", "harz"],
     taschengeld: null,
-    belohnung: null,
   },
   {
     id: "lea",
@@ -168,7 +164,6 @@ export const MENSCHEN: DemoMensch[] = [
     ],
     gruppen: ["familie"],
     taschengeld: { wochenCent: 500, gutschriften: 4, ausgabeCent: 150 },
-    belohnung: 12,
   },
   {
     id: "lina",
@@ -187,7 +182,6 @@ export const MENSCHEN: DemoMensch[] = [
     ],
     gruppen: ["familie"],
     taschengeld: { wochenCent: 250, gutschriften: 3, ausgabeCent: 50 },
-    belohnung: 15,
   },
 ];
 

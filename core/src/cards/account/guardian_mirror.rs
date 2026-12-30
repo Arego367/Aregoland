@@ -24,7 +24,7 @@
 //!
 //! What stays on the web: the sync engine (the pots, `syncUpsert`, the event),
 //! the child's ids and its group (`childDeviceAliases`, card 2 part 3, 3900c),
-//! the linked children, the strict reading of a reward (card 5), the FSK
+//! the linked children, the FSK
 //! catalogue, the call grants, the guardian devices and the house list.
 
 use serde_json::{json, Value};
@@ -37,8 +37,8 @@ use crate::transport::sync::json::JsObject;
 use crate::viewmodel::{Context, CoreError};
 
 /// TS `MIRROR_SETTING_KEYS` — `calls` lies with the server, `visible_spaces` has its own store.
-pub const MIRROR_SETTING_KEYS: [&str; 12] = [
-    "language", "start_screen", "notifications", "quiet_hours", "room_likes", "call_votes", "world", "allow_links", "space_search", "strangers", "fsk", "rewards",
+pub const MIRROR_SETTING_KEYS: [&str; 11] = [
+    "language", "start_screen", "notifications", "quiet_hours", "room_likes", "call_votes", "world", "allow_links", "space_search", "strangers", "fsk",
 ];
 const AT_FIELD: &str = "_at";
 const SPACES_AT: &str = "visible_spaces";
@@ -99,8 +99,8 @@ pub enum Action {
     WriteSpaces { who: Who, ids: Value, at: String },
     /// TS `adoptVisibleSpaces`.
     AdoptSpaces { who: Who, ids: Value, at: String },
-    /// TS `adoptReportedSetting`; `reward` is the web's strict reading of a reward payload.
-    Reported { who: Who, kind: String, payload: String, at: String, reward: Option<String>, levels: Vec<f64> },
+    /// TS `adoptReportedSetting`.
+    Reported { who: Who, kind: String, payload: String, at: String, levels: Vec<f64> },
     /// TS `dropMirrorsOfUnlinkedChildren` past its guard: everything not under `keep` goes.
     Drop { keep: Vec<String> },
 }
@@ -173,7 +173,6 @@ impl Action {
                 kind: m.string("kind")?,
                 payload: m.string("payload")?,
                 at: m.string("at")?,
-                reward: m.opt_string("reward")?,
                 levels: m.list("levels")?.iter().map(|l| l.as_f64().ok_or("guardian mirror: a level is no number")).collect::<Result<_, _>>()?,
             },
             "drop" => Action::Drop { keep: m.strings("keep")? },
@@ -332,8 +331,8 @@ fn list_or_null(v: &Value) -> Result<Option<Vec<Jv>>, ()> {
     }
 }
 
-/// TS `parseReportedValue` (the reward read by the web, card 5).
-fn parse_reported(key: &str, payload: &str, reward: Option<&str>, levels: &[f64]) -> Option<Jv> {
+/// TS `parseReportedValue`.
+fn parse_reported(key: &str, payload: &str, levels: &[f64]) -> Option<Jv> {
     match key {
         "language" | "start_screen" => (!payload.is_empty()).then(|| Jv::s(payload)),
         "world" => matches!(payload, "on" | "limited" | "off").then(|| Jv::s(payload)),
@@ -359,7 +358,6 @@ fn parse_reported(key: &str, payload: &str, reward: Option<&str>, levels: &[f64]
             o.set("ts", Jv::s(&ts));
             Some(Jv::Obj(o))
         }
-        "rewards" => reward.and_then(Jv::parse).filter(|r| !matches!(r, Jv::Null)),
         _ => None,
     }
 }
@@ -690,7 +688,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             let Ok(ids) = list_or_null(&ids) else { return Ok((json!(false), false)) };
             json!(adopt_spaces(cx, &who, ids, &at))
         }
-        Action::Reported { who, kind, payload, at, reward, levels } => {
+        Action::Reported { who, kind, payload, at, levels } => {
             if kind == SPACES_AT {
                 let ids = match Jv::parse(&payload) {
                     Some(Jv::Null) => None,
@@ -705,7 +703,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                 if !is_mirror_key(&kind) {
                     return Ok((Value::Null, false));
                 }
-                let Some(value) = parse_reported(&kind, &payload, reward.as_deref(), &levels) else { return Ok((Value::Null, false)) };
+                let Some(value) = parse_reported(&kind, &payload, &levels) else { return Ok((Value::Null, false)) };
                 if !adopt(cx, &who, &kind, Some(value.clone()), &at) {
                     return Ok((Value::Null, false));
                 }

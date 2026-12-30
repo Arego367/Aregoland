@@ -1446,7 +1446,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // — die Quittung ist der Empfangsbeleg, kein Ja zum Wert. Und sie verrät
         // nichts (**P18**): dieselbe Quittung schickt der gewöhnliche Weg ab 12
         // auch, sie trägt keinen Grund.
-        // Aras 2944z: `rewards` is kept from 12 too — the guardian sets it.
         if (isGuardianCategorySelfDetermined(kategorie)) {
           logGuardianAnswerIn(SORTE, 'ignored', 'self-determined');
           if (identity && guardianId) {

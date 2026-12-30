@@ -150,7 +150,8 @@ import {
   REWARD_EVENT,
   type RewardConfig,
 } from "@/app/lib/task-rewards";
-import { mintFamilyRewardOnConfirm, announceFamilyReward } from "@/app/lib/family-rewards";
+import { ownPoints } from "@/app/lib/own-points";
+import { POINTS_EVENT } from "@/app/lib/points";
 import type {
   TaskInviteMessage,
   TaskStatusUpdateMessage,
@@ -205,7 +206,6 @@ import {
   loadRoomMemberIds,
   fanOutRoomTaskUpsert,
   completeRoomTaskOccurrence,
-  aggregateRewardBalanceForChild,
   awardRoomTaskCompletion,
   getRoomTask,
   loadRoomTasks,
@@ -415,6 +415,8 @@ interface DayViewProps {
   onOpenProfile?: () => void;
   onOpenQRCode?: () => void;
   onOpenSettings?: () => void;
+  /** The card of my points: opens the page „Punkte · Privat" (6791). */
+  onOpenPoints: () => void;
   onOpenHelp?: () => void;
   onDialogOpenChange?: (open: boolean) => void;
   /** Settings → Alltag → Tagesansicht — the way back when every card is off (3300e). */
@@ -459,6 +461,7 @@ export default function DayView({
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
+  onOpenPoints,
   onOpenHelp,
   onOpenDaySettings,
   layerEvents,
@@ -488,6 +491,7 @@ export default function DayView({
   // Belohnung (5.60): die Einstellung (welches Beispiel) reagiert auf lokale
   // Änderungen UND Sync-Empfang anderer Geräte (beide feuern REWARD_EVENT).
   const [rewardConfig, setRewardConfig] = useState<RewardConfig>(loadRewardConfig);
+  const [pointsTick, setPointsTick] = useState(0);
   const [contactsVersion, setContactsVersion] = useState(0);
   // Zeitblock-Zuordnung (5.58): Blöcke + Typ-Katalog read-only für die
   // Block-Pille an Aufgaben und den Picker im Editor.
@@ -668,6 +672,7 @@ export default function DayView({
     // Wochenplan-Hilfe (5.63): der „behandelt"-Merker wechselte → Banner neu bewerten.
     const refreshWeekPlan = () => setWeekPlanTick((n) => n + 1);
     const refreshReward = () => setRewardConfig(loadRewardConfig());
+    const refreshPoints = () => setPointsTick((n) => n + 1);
     const refreshInvitations = () => setInvitations(loadInvitations());
     window.addEventListener("storage", refresh);
     window.addEventListener("storage", refreshInvitations);
@@ -675,6 +680,7 @@ export default function DayView({
     // own listener) — `storage` only fires for OTHER tabs.
     window.addEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
     window.addEventListener(REWARD_EVENT, refreshReward);
+    window.addEventListener(POINTS_EVENT, refreshPoints);
     window.addEventListener("storage", refreshFromSpaces);
     window.addEventListener("storage", refreshBlocks);
     window.addEventListener("storage", refreshMeals);
@@ -704,6 +710,7 @@ export default function DayView({
       window.removeEventListener("storage", refreshInvitations);
       window.removeEventListener("aregoland-calendar-invitations-changed", refreshInvitations);
       window.removeEventListener(REWARD_EVENT, refreshReward);
+      window.removeEventListener(POINTS_EVENT, refreshPoints);
       window.removeEventListener("storage", refreshFromSpaces);
       window.removeEventListener("storage", refreshBlocks);
       window.removeEventListener("storage", refreshMeals);
@@ -832,6 +839,12 @@ export default function DayView({
   useEffect(() => {
     settleRewardWeeks(rewardActivity, todayIsoStr);
   }, [rewardActivity, todayIsoStr]);
+  // 6791: what the card counts is what is left to redeem, as on the page „Punkte · Privat".
+  const pointsLeft = useMemo(
+    () => (rewardConfig.enabled ? ownPoints(tasks)?.points ?? 0 : 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tasks, rewardConfig, todayIsoStr, pointsTick],
+  );
   const rewardDescription = rewardSaid(rewardStats, rewardConfig.scheme).map((x) => {
     switch (x.say) {
       case "weekProgress": return t("reward.weekProgress", { active: x.active, goal: x.goal });
@@ -1233,15 +1246,16 @@ export default function DayView({
         )}
         {/* „Mahlzeiten teilen" (0.1.106): someone's meals as a suggestion for my blocks. */}
         <MealSuggestionCards />
-        {/* Belohnung (5.60): laufender Gesamtstand (Punkte + Wochen-Serie) —
-            nur heute, denn es ist kein Tages-Wert. Abgeleitet aus den erledigten
-            Aufgaben, keine Popup-Effekte (ruhige Status-Karte, amber = Belohnung). */}
+        {/* My points (5.60, 5.64): what is left to redeem and the week — today
+            only, it is a running total, not a day's value. A press opens the
+            page „Punkte · Privat". */}
         {isToday && rewardConfig.enabled && (
           <StatusCard
             tone="warning"
             icon={<Award size={20} />}
-            title={t("reward.points", { count: rewardStats.totalPoints })}
+            title={t("reward.points", { count: pointsLeft })}
             description={rewardDescription || undefined}
+            onOpen={onOpenPoints}
           />
         )}
         {/* Anlege-Muster (0 App Modul 0.4): Neu anlegen läuft über einen
@@ -2153,10 +2167,6 @@ export function ChildFromSpacesSection({
   const { t, i18n } = useTranslation();
   const [expanded, toggleExpanded] = useCardOpen(defaultOpen);
   if (bundle.items.length === 0) return null;
-  // 1172c: Bilanz pro Kind über alle Räume, in denen das Kind Aufgaben hat.
-  const spaceIds = Array.from(new Set(bundle.items.map((it) => it.space.id)));
-  const childBalance = aggregateRewardBalanceForChild(bundle.child.childId, spaceIds);
-  const hasRewardActivity = childBalance.points > 0 || childBalance.streak > 0;
   return (
     <CollapsibleSection
       variant="card"
@@ -2166,22 +2176,7 @@ export function ChildFromSpacesSection({
       onToggle={toggleExpanded}
     >
       <div className="px-2 py-2">
-      {hasRewardActivity && (
-        <div className="flex items-center gap-3 px-4 py-2 bg-warning-soft border border-warning/30 rounded-2xl text-xs">
-          <span className="text-warning font-semibold flex items-center gap-1" aria-hidden="true">
-            ⭐ {childBalance.stars}
-          </span>
-          <span className="text-warning">
-            {t("day.fromSpacesChildPoints", { points: childBalance.points })}
-          </span>
-          {childBalance.streak > 0 && (
-            <span className="text-warning font-semibold flex items-center gap-1 ms-auto" aria-hidden="true">
-              🔥 {t("day.fromSpacesChildStreak", { count: childBalance.streak })}
-            </span>
-          )}
-        </div>
-      )}
-      <div className={`${hasRewardActivity ? "mt-2 " : ""}space-y-2`}>
+      <div className="space-y-2">
         {bundle.items.map((entry) => {
           const { task, space } = entry;
           return (
@@ -3157,13 +3152,6 @@ export function useTaskApprovalActions({
     );
     const updated = said.task;
     if (said.state !== decision || !updated) { refreshTasksAndLists(); return; }
-    // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
-    // VERKNÜPFTEN Kindes, fällt EIN Punkt — pro VORKOMMEN bei wiederkehrenden
-    // Aufgaben (occDate im Schlüssel + als Serien-Tag). Kein Punkt für ein Nicht-Kind.
-    if (decision === 'approved') {
-      const award = mintFamilyRewardOnConfirm(memberDeviceId, task, occDate ?? todayIsoStr, occDate);
-      if (award) announceFamilyReward(award);
-    }
     const packet = said.send.find((p) => p.way === 'decision');
     if (packet) {
       const msg: TaskApprovalDecisionMessage = {

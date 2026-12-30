@@ -97,7 +97,7 @@ export const PRIVACY_PAGE: LegalPage = {
     {
       id: 's6', icon: 'Cookie', tone: 'warning', titleKey: s('officialPrivacyS6Title'),
       blocks: [
-        ...ps('officialPrivacyS6P1', 'officialPrivacyS6P2', 'officialPrivacyS6P2b', 'officialPrivacyS6P3'),
+        ...ps('officialPrivacyS6P1', 'officialPrivacyS6P2', 'officialPrivacyS6P3'),
         { kind: 'sub', key: s('officialPrivacyS6ExtTitle') },
         ...ps('officialPrivacyS6ExtP1', 'officialPrivacyS6ExtP2', 'officialPrivacyS6ExtP3'),
       ],

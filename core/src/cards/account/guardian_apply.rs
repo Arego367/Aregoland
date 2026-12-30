@@ -489,8 +489,9 @@ fn apply(io: &Io, kategorie: &str, payload: &str, f: &Facts) -> Outcome {
             io.put(&keys::AREGOLAND_CHILD_STRANGERS, &raw);
             applied(false)
         }
-        // Card 5's reader and record: the web reads and applies it.
-        "rewards" => applied(false).effect(json!({ "rewards": true })),
+        // Vision#124 (Regel 330): a child runs its own points, so what an older
+        // guardian app still sends is acknowledged and dropped, like `calls`.
+        "rewards" => acked_only(),
         _ => not_understood(),
     }
 }

@@ -74,7 +74,7 @@ export function keepUnreadableGuardianSetting(
   // 987/P17: From 12 on NO guardian setting has any effect — so there is
   // nothing to keep for an update to apply later, and „Sobald du die App
   // aktualisierst, wird es übernommen." would be a promise we cannot keep.
-  // The core refuses it there (Aras 2944z: except `rewards`).
+  // The core refuses it there.
   act({
     op: "keep", kategorie: String(kategorie ?? ""), guardianId: String(guardianId ?? ""),
     timestamp: String(timestamp ?? ""), frame: JSON.stringify(frame ?? {}), self: isChildSelfDetermined(),

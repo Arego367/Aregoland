@@ -518,18 +518,6 @@ export function getRewardBalance(spaceId: string, memberId: string): RewardBalan
 }
 
 /**
- * Aggregierte Bilanz eines Kindes über mehrere Räume — für die Eltern-Sicht
- * im Alltag-Tab (6.34d). Punkte werden summiert, Sterne aus der Gesamt-Summe
- * neu berechnet, Streak ist das Maximum über alle Räume.
- */
-export function aggregateRewardBalanceForChild(
-  childId: string,
-  spaceIds: string[],
-): RewardBalance {
-  return houseRoles<RewardBalance>('aggregateRewardBalanceForChild', wire({ childId, spaceIds, today: todayDayString() }), REWARD_RULES);
-}
-
-/**
  * Schreibt einen `RoomTaskAward` auf den `SpaceMember`-Eintrag in
  * `aregoland_spaces` — einen je Kind und Vorkommen. Nur Mitglieder, die dieses
  * Gerät als Kind kennt (das eigene Kind-Konto oder ein eigenes verknüpftes

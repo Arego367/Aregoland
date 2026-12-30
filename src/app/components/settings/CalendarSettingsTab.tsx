@@ -15,7 +15,7 @@
  * 4947f (Fassung 2, card 0.1.5 Structure A): no accordion, seven groups —
  * each a group head and ONE card whose rows are split by divide-y, no
  * explanation sentences:
- *   Aufgaben (Aufgaben auf einmal, Belohnung), Termine (eigene Dauer-
+ *   Aufgaben (Aufgaben auf einmal, Punkte sammeln), Termine (eigene Dauer-
  *   Vorschläge, gespeicherte Labels, Haus-Termine im Alltag, .ics importieren
  *   und exportieren), Tagesansicht, Wochenansicht (mit den Zeitblöcken und
  *   „Wochenplanung vorschlagen"), Geburtstage, Kochen, Homescreen-Widget.
@@ -32,7 +32,7 @@ import { AnimatePresence } from "@/app/components/ui/motion";
 import { Upload, Download, Trash2, Timer, Check, Calendar1, CalendarRange, CalendarDays, CalendarPlus, AppWindow } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
-import ChoicePills from "../ChoicePills";
+import { OwnPointsPage } from "../PointsPage";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import ListRow from "../ListRow";
@@ -40,8 +40,6 @@ import { moduleColor } from "@/app/lib/module-colors";
 import { Group, Row, SwitchRow } from "./SettingsGroup";
 import NoticeBox from "../NoticeBox";
 import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
-import GuardianLockNotice from "../GuardianLockNotice";
-import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import NumberField from "../NumberField";
 import EventColorField from "../EventColorField";
 import { eventColorSurface, toEventColor } from "@/app/lib/event-colors";
@@ -210,9 +208,8 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
   const [widgetFilter, setWidgetFilter] = useState<DayWidgetFilter>(() => loadDayWidgetFilter());
   // Belohnung (5.60): Einstellung je Konto, sync über die eigenen Geräte.
   const [reward, setRewardSettings] = useState<RewardSettings>(loadRewardSettings);
-  // Aras 2944q/2944z: auf einem Kind-Konto stellt die Belohnung der Verwalter
-  // ein (Kategorie `rewards`, auch ab FSK 12) — das Kind sieht sie nur.
-  const { locked: rewardLocked } = useGuardianLock('rewards');
+  /** The page „Punkte · Privat" (6791): goal, bonus and everything else of the points stand there. */
+  const [pointsOpen, setPointsOpen] = useState(false);
 
   // Eigene Dauer-Vorschläge (0.1.32 „Selbst verwaltete Möglichkeiten"): das
   // Auswahl-Feld im Termin WÄHLT nur, angelegt und gelöscht wird hier.
@@ -240,11 +237,7 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
   // appointment's label field offers them as suggestions, removed is here.
   const [eventLabels, setEventLabels] = useState<CalendarLabel[]>(() => loadLabels());
 
-  // Aras Q858 (4947): the named kinds Sanft · Ansporn · Nur Punkte · Eigene
-  // are gone from this page — goal and bonus stand open. What they show and
-  // what a change makes of them is the core's (`rwSettings`, `rwSet`, 4477ahg).
   const setReward = (set: Parameters<typeof changeReward>[0]) => {
-    if (rewardLocked) return;
     changeReward(set);
     setRewardSettings(loadRewardSettings());
   };
@@ -316,6 +309,10 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
     return true;
   }, []);
 
+  if (pointsOpen) {
+    return <OwnPointsPage onBack={() => setPointsOpen(false)} onOpenProfile={onOpenProfile} onOpenQRCode={onOpenQRCode} onOpenSettings={onOpenSettings} onOpenHelp={onOpenHelp} />;
+  }
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -331,7 +328,8 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
         <div className="space-y-6 max-w-lg mx-auto">
 
           {/* AUFGABEN (4698, 5.60): how many tasks the card „Aufgaben" shows
-              at once, and the reward — points for done tasks + the week streak. */}
+              at once, and whether they give points; the points have a page of
+              their own (6791). */}
           {page === "day" && (
           <Group id="calendar-settings-ownTasks" title={t('calendarSettings.groupTasks')}>
             <OwnTasksRow />
@@ -339,33 +337,9 @@ function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQ
               label={t('calendarSettings.rewardEnable')}
               checked={reward.enabled}
               onChange={(enabled) => setReward({ enabled })}
-              disabled={rewardLocked}
-            >
-              {/* Aras 2944q: auf einem Kind-Konto zeigt der Kasten, dass der
-                  Verwalter die Belohnung einstellt (und wer). */}
-              <GuardianLockNotice kategorie="rewards" />
-            </SwitchRow>
+            />
             {reward.enabled && (
-              <>
-                <Row label={t('calendarSettings.rewardGoalLabel')}>
-                  <ChoicePills<string>
-                    ariaLabel={t('calendarSettings.rewardGoalLabel')}
-                    value={String(reward.goal)}
-                    onChange={(v) => setReward({ goal: Number(v) })}
-                    disabled={rewardLocked}
-                    options={reward.goals.map((n) => ({ value: String(n), label: t('calendarSettings.rewardGoalDays', { count: n }) }))}
-                  />
-                </Row>
-                <Row label={t('calendarSettings.rewardBonusLabel')}>
-                  <ChoicePills<string>
-                    ariaLabel={t('calendarSettings.rewardBonusLabel')}
-                    value={String(reward.bonus)}
-                    onChange={(v) => setReward({ bonus: Number(v) })}
-                    disabled={rewardLocked}
-                    options={reward.bonuses.map((n) => ({ value: String(n), label: String(n) }))}
-                  />
-                </Row>
-              </>
+              <ListRow divider={false} className="p-3 min-h-[44px] text-sm" label={t('calendarSettings.pointsSetUp')} onClick={() => setPointsOpen(true)} />
             )}
           </Group>
           )}

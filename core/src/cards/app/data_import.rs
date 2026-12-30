@@ -35,7 +35,7 @@ pub const KEY_MAP: &[(&str, &[&str])] = &[
     ("profil", &["aregoland_profile", "aregoland_child_profiles", "aregoland_child_alias_memory"]),
     ("kontakte", &["aregoland_contacts", "aregoland_contact_status", "aregoland_blocked", "aregoland_blocked_labels", "aregoland_contact_categories", "aregoland_contact_categories_at"]),
     ("kalender", &["aregoland_calendar_events", "aregoland_calendar_time_blocks", "aregoland_calendar_labels", "aregoland_calendar_birthdays", "aregoland_calendar_days_config", "aregoland_calendar_layers", "aregoland_calendar_event_defaults"]),
-    ("aufgaben", &["aregoland_tasks", "aregoland_task_lists"]),
+    ("aufgaben", &["aregoland_tasks", "aregoland_task_lists", "aregoland_reward_config", "aregoland_points_systems", "aregoland_points_entries", "aregoland_points_redemptions"]),
     ("tagebuch", &["aregoland_diary_entries", "aregoland_diary_settings"]),
     ("tresor", &["aregoland_passwords", "aregoland_vault_cards", "aregoland_vault_filters", "aregoland_vault_filter_menu", "aregoland_vault_passkeys"]),
     ("kochen", &["aregoland_recipes", "aregoland_cooking_settings"]),

@@ -42,15 +42,15 @@ use crate::viewmodel::{Context, CoreError};
 pub const UNREADABLE_KEEP_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// The categories a guardian can set on the child (`GuardianLockCategory`).
-pub const CATEGORIES: [&str; 13] = [
+pub const CATEGORIES: [&str; 12] = [
     "language", "start_screen", "notifications", "quiet_hours", "visible_spaces", "fsk", "room_likes", "call_votes",
-    "world", "allow_links", "space_search", "strangers", "rewards",
+    "world", "allow_links", "space_search", "strangers",
 ];
 
 /// The categories with a hint box at their screen (`GUARDIAN_LOCK_NOTICE_CATEGORIES`).
-pub const NOTICE_CATEGORIES: [&str; 11] = [
+pub const NOTICE_CATEGORIES: [&str; 10] = [
     "language", "start_screen", "notifications", "quiet_hours", "visible_spaces", "fsk", "room_likes", "call_votes",
-    "world", "allow_links", "rewards",
+    "world", "allow_links",
 ];
 
 /// Always the guardian's for a locked child, delivered or not (`STRUCTURAL`).
@@ -58,9 +58,6 @@ const STRUCTURAL: [&str; 2] = ["allow_links", "room_likes"];
 
 /// Only the stored value counts, the memo is not enough (`VALUE_ONLY`).
 const VALUE_ONLY: [&str; 5] = ["quiet_hours", "space_search", "strangers", "call_votes", "visible_spaces"];
-
-/// The one exception to „from 12 no guardian setting" (Aras 2944z).
-pub const PAST_SELF_DETERMINATION: [&str; 1] = ["rewards"];
 
 /// From this level the account decides itself (987); below it strangers are screened.
 const SELF_DETERMINATION_LEVEL: f64 = 12.0;
@@ -374,8 +371,8 @@ fn lock_store(io: &Io) -> Jv {
 }
 
 /// TS `isGuardianCategorySelfDetermined`.
-pub fn category_self_determined(kategorie: &str, self_determined: bool) -> bool {
-    self_determined && !PAST_SELF_DETERMINATION.contains(&kategorie)
+pub fn category_self_determined(_kategorie: &str, self_determined: bool) -> bool {
+    self_determined
 }
 
 /// TS `hasGuardianValue`.
@@ -396,9 +393,6 @@ fn has_value(io: &Io, kategorie: &str, f: &Facts) -> bool {
 fn locked(io: &Io, kategorie: &str, f: &Facts) -> bool {
     if !is_category(kategorie) || !f.child {
         return false;
-    }
-    if kategorie == "rewards" {
-        return true;
     }
     if category_self_determined(kategorie, f.self_determined) {
         return false;
@@ -510,7 +504,7 @@ fn keep(io: &Io, kategorie: &str, guardian_id: &str, timestamp: &str, frame: Jv,
     if kategorie.is_empty() || guardian_id.is_empty() {
         return;
     }
-    // 987/P17: from 12 there is nothing to keep — except `rewards`.
+    // 987/P17: from 12 there is nothing to keep.
     if category_self_determined(kategorie, self_determined) {
         return;
     }

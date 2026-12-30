@@ -44,14 +44,3 @@ class DayReward internal constructor(private val core: AppCore, private val stor
         )
     }
 }
-
-/**
- * A guardian's reward setting taken over on the child's device
- * (`applyGuardianRewardSetting`, Aras 2944q): whether the value changed, null
- * for one the core does not read (strictly: an unknown field, a bound).
- */
-internal fun AppCore.applyGuardianReward(payload: String): Boolean? {
-    val store = TaskStore(this)
-    val setting = store.ask("rwParseGuardian", JSONObject().put("raw", payload)) ?: return null
-    return store.act("rwApplyGuardian", JSONObject().put("s", setting)) == true
-}

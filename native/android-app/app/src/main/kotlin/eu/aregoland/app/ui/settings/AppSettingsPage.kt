@@ -188,7 +188,6 @@ private fun SelectField(
 private val LOCKED = mapOf(
     "language" to R.string.settings__guardianLock__language,
     "start_screen" to R.string.settings__guardianLock__start_screen,
-    "rewards" to R.string.settings__guardianLock__rewards,
 )
 
 /**

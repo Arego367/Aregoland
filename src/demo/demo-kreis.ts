@@ -1,6 +1,6 @@
 /**
  * Die Kreis-Inhalte der Demo — Gruppen, Termine, Aufgaben, Listen, Taschengeld,
- * Belohnung, Pinnwand, Abstimmung, Kosten teilen (Deckblatt 1703).
+ * Pinnwand, Abstimmung, Kosten teilen (Deckblatt 1703).
  *
  * Quelle ist wie überall das Datenblatt der Demo-Familie (früher `Doku/Designer`, 6247 gelöscht),
  * Abschnitt für Abschnitt. Was dort steht, steht hier; was dort nicht steht,
@@ -29,8 +29,8 @@
  *
  * **Taschengeld ist kein Gruppen-Bereich.** Das Datenblatt führt es bei
  * „Familie Mustermann" unter den aktiven Bereichen; im Code gibt es diesen Bereich
- * nicht (`GROUP_AREA_KEYS`). Taschengeld und Belohnung hängen am Kinder-Bereich
- * des Kreises, nicht an einer Gruppe — sie sind darum gesetzt, aber nicht als
+ * nicht (`GROUP_AREA_KEYS`). Taschengeld hängt am Kinder-Bereich
+ * des Kreises, nicht an einer Gruppe — es ist darum gesetzt, aber nicht als
  * Bereich der Gruppe.
  *
  * ── ZWEI WELTEN, EINE WERKBANK (2736an) ────────────────────────────────────
@@ -54,7 +54,6 @@ import { BRING_KEY as BRING_LISTS_KEY } from "@/app/lib/bring-list";
 import { PINBOARD_KEY } from "@/app/lib/pinboard";
 import { POLL_KEY as POLLS_KEY } from "@/app/lib/poll";
 import { CONFIG_KEY as POCKET_MONEY_CONFIG_KEY, LEDGER_KEY as POCKET_MONEY_LEDGER_KEY } from "@/app/lib/pocket-money";
-import { KEY as FAMILY_REWARDS_KEY } from "@/app/lib/family-rewards";
 import { EXPENSE_KEY as COST_EXPENSES_KEY } from "@/app/lib/cost-split";
 import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
 
@@ -588,9 +587,9 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     expense("Benzin", 4500, max, 8),
   ] : []);
 
-  // ── Taschengeld und Belohnung ─────────────────────────────────────────────
+  // ── Taschengeld ─────────────────────────────────────────────
   //
-  // Sie hängen am KIND, nicht an einer Gruppe. Wer welche sieht, folgt daraus:
+  // Es hängt am KIND, nicht an einer Gruppe. Wer welches sieht, folgt daraus:
   // der Verwalter die seiner Kinder, das Kind sein eigenes (read-only, 11.10),
   // und Maria gar keine — sie verwaltet niemanden. Eine Sicht, in der beide
   // Kinder-Kassen bei einer Nicht-Verwalterin stünden, wäre eine erfundene
@@ -603,10 +602,6 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   );
   seedPocketMoney(
     kassen.map((m) => ({ childId: kennung[m.id], ...m.taschengeld! })),
-    max.deviceId,
-  );
-  seedRewards(
-    kassen.map((m) => ({ childId: kennung[m.id], punkte: m.belohnung ?? 0 })),
     max.deviceId,
   );
 }
@@ -666,36 +661,4 @@ export function seedPocketMoney(
 
   writeLocal(POCKET_MONEY_CONFIG_KEY, JSON.stringify(configs));
   writeLocalList(POCKET_MONEY_LEDGER_KEY, ledger);
-}
-
-/**
- * Belohnungs-Punkte (Datenblatt): Lea 12, Lina 15.
- *
- * Ein Punkt ist ein Eintrag — `points` wird beim Lesen ohnehin hart auf 1
- * gesetzt. Wofür der Punkt vergeben wurde, sagt das Datenblatt nicht, also
- * bleibt `taskTitle` leer statt erfunden.
- */
-export function seedRewards(plan: { childId: string; punkte: number }[], guardian: string): void {
-  const awards: Record<string, unknown>[] = [];
-  // Die Tage liegen mit Lücken, nicht am Stück — und das ist Absicht. Die
-  // App rechnet daraus eine TAGES-Serie („lückenlose Kette bis heute oder
-  // gestern", `deriveRewardStreak`), beschriftet sie aber als „{{count}} Wochen
-  // in Folge". Fünfzehn Punkte an fünfzehn Tagen ergäben damit den Satz
-  // „15 Wochen in Folge" — eine falsche Aussage, mitten im Bild eines Videos.
-  // Der Fehler gehört der App und ist gemeldet; die Demo führt ihn nicht vor.
-  const add = (childDeviceId: string, count: number) => {
-    for (let i = 0; i < count; i++) {
-      const d = day(todayStart() - (3 + i * 2) * DAY_MS);
-      awards.push({
-        id: `reward-${childDeviceId}-${i}`,
-        childDeviceId,
-        points: 1,
-        day: d,
-        awardedBy: guardian,
-        updatedAt: `${d}T18:00:00.000Z`,
-      });
-    }
-  };
-  for (const p of plan) add(p.childId, p.punkte);
-  writeLocalList(FAMILY_REWARDS_KEY, awards);
 }

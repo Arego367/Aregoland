@@ -532,7 +532,6 @@ class MainActivity : ComponentActivity() {
             "allow_links" to R.string.guardianNotice__setting__allowLinks,
             "space_search" to R.string.guardianNotice__setting__spaceSearch,
             "strangers" to R.string.guardianNotice__setting__strangers,
-            "rewards" to R.string.guardianNotice__setting__rewards,
         )
 
         /** The web's „retry on next start": once, 15 s after boot (identity and network settle). */

@@ -26,9 +26,6 @@
  * das Kind dürfe etwas nicht. Der Merker bleibt liegen (fällt das Konto je
  * wieder unter 12, greift er erneut) — gleiches Muster wie beim gespeicherten
  * Verwalter-Wert selbst.
- *
- * Die eine Ausnahme ist `rewards` (Aras 2944z, `GUARDIAN_PAST_SELF_DETERMINATION` (the core's)):
- * die Wochen-Belohnung eines Kind-Kontos stellt immer der Verwalter ein, auch ab 12.
  */
 
 import { isChildAccount, isChildLocked, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -108,8 +105,7 @@ export type GuardianLockCategory =
   | "world"
   | "allow_links"
   | "space_search"
-  | "strangers"
-  | "rewards";
+  | "strangers";
 
 // 4456bs: the categories with a hint box are the core's (`guardianLock` q `noticeCategories`).
 
@@ -142,12 +138,9 @@ export function clearGuardianLocks(): void {
   notify(lockAct({ op: "clearLocks" }));
 }
 
-// 4456bs: the categories a guardian keeps past 12 are the core's (`PAST_SELF_DETERMINATION`).
-
 /**
  * Does the child decide this category itself (987) — so a guardian value of it
- * has no effect here? `true` from FSK 12 for every category except
- * `GUARDIAN_PAST_SELF_DETERMINATION` (the core's).
+ * has no effect here? `true` from FSK 12 for every category.
  */
 export function isGuardianCategorySelfDetermined(kategorie: string): boolean {
   return lockAsk<boolean>({ q: "selfDetermined", kategorie: String(kategorie), self: isChildSelfDetermined() });

@@ -213,8 +213,8 @@ export function AlltagStagePills({ value, onChange, label }: { value: AlltagStag
   );
 }
 
-/** A part of the group-tasks page: a plain card under a small head (4871). */
-function PagePart({ label, head, children }: { label: string; head: ReactNode; children: ReactNode }) {
+/** A part of the group-tasks page and of the points page: a plain card under a small head (4871). */
+export function PagePart({ label, head, children }: { label: string; head: ReactNode; children: ReactNode }) {
   return (
     <section className="bg-surface rounded-2xl border border-line overflow-hidden" aria-label={label}>
       <div className="px-3 pt-2.5">{head}</div>

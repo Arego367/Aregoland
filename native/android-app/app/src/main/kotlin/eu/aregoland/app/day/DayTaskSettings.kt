@@ -1,6 +1,5 @@
 package eu.aregoland.app.day
 
-import eu.aregoland.app.settings.SettingLock
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -8,8 +7,8 @@ import org.json.JSONObject
 /** A number and what stands to choose, the stored one always among them. */
 data class NumberChoice(val value: Int, val choices: List<Int>)
 
-/** The reward for done tasks; [lock] = a guardian sets it, the child sees it. */
-data class RewardSettings(val enabled: Boolean, val goal: NumberChoice, val bonus: NumberChoice, val lock: SettingLock.State)
+/** The points for done tasks; a child sets its own too (Regel 330). */
+data class RewardSettings(val enabled: Boolean, val goal: NumberChoice, val bonus: NumberChoice)
 
 /** The group „Aufgaben" of the page „Tagesansicht". */
 data class TaskSettings(val atOnce: NumberChoice, val reward: RewardSettings)
@@ -24,13 +23,11 @@ data class TaskSettings(val atOnce: NumberChoice, val reward: RewardSettings)
  * Blocking (core store): off the main thread.
  */
 class DayTaskSettings internal constructor(private val core: AppCore, private val store: TaskStore) {
-    private val locks = SettingLock(core)
-
     fun read(): TaskSettings? {
         val r = store.ask("rwSettings") as? JSONObject ?: return null
         return TaskSettings(
             atOnce(core) ?: return null,
-            RewardSettings(r.optBoolean("enabled"), choice(r, "goal", "goals"), choice(r, "bonus", "bonuses"), locks.of("rewards")),
+            RewardSettings(r.optBoolean("enabled"), choice(r, "goal", "goals"), choice(r, "bonus", "bonuses")),
         )
     }
 

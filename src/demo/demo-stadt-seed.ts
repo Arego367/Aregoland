@@ -32,7 +32,7 @@ import { createKeys, seedIch, seedKontakte } from "./demo-data";
 import { planDemoHaus } from "./demo-haus";
 import { voll } from "./demo-menschen";
 import {
-  DAY_MS, daysAgo, event, lastWeekday, makeGroup, nextWeekday, nurEchte, seedPocketMoney, seedRewards, task,
+  DAY_MS, daysAgo, event, lastWeekday, makeGroup, nextWeekday, nurEchte, seedPocketMoney, task,
   type Member,
 } from "./demo-kreis";
 import {
@@ -205,7 +205,7 @@ export async function seedStadt(id: string): Promise<void> {
   }
   writeLocalList(COST_EXPENSES_KEY, ausgaben);
 
-  // ── Taschengeld und Belohnung ─────────────────────────────────────────────
+  // ── Taschengeld ─────────────────────────────────────────────
   //
   // Wie bei den Mustermanns am KIND: der Verwalter sieht die seiner Kinder, das Kind
   // sein eigenes, alle anderen keine.
@@ -216,7 +216,4 @@ export async function seedStadt(id: string): Promise<void> {
   const plan = [];
   for (const m of kassen) plan.push({ childId: (await mitglied(m.id)).deviceId, ...m.taschengeld! });
   seedPocketMoney(plan, verwalter);
-  const punkte = [];
-  for (const m of kassen) punkte.push({ childId: (await mitglied(m.id)).deviceId, punkte: m.belohnung ?? 0 });
-  seedRewards(punkte, verwalter);
 }

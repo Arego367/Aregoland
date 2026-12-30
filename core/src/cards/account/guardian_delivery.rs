@@ -20,8 +20,8 @@
 //! What stays on the web: sealing (card 10's, with the certified seal key),
 //! signing, the server request itself, the held-package outbox (part 2), the
 //! audit note (part 4), the run's order and its one-at-a-time latch; and
-//! what other parts answer — the child's aliases (part 3), the mirror's
-//! categories (part 2), the weekly reward read strictly (card 5). The linked
+//! what other parts answer — the child's aliases (part 3) and the mirror's
+//! categories (part 2). The linked
 //! children are card 4's, read here.
 
 use serde_json::{json, Value};
@@ -57,8 +57,7 @@ pub enum Query {
     Awaiting { devices: Vec<String> },
     DevicesOf { group: String },
     GroupOf { device: String },
-    HeldRewards { group: String },
-    Payloads { group: String, aliases: Vec<String>, mirror_keys: Vec<String>, rewards: Option<String> },
+    Payloads { group: String, aliases: Vec<String>, mirror_keys: Vec<String> },
     /// 4456aq — the rules the web kept. 1601: the mark for ONE device (`dev:<device>`).
     DeviceMark { id: String },
     /// 4351c: what of a sister's mark is taken — `{entry, at}` (`at` `null` = none) or `null`.
@@ -82,7 +81,7 @@ pub enum Query {
     /// 1979e: whether the profile is still on its way.
     ProfileWaiting { group: String, devices: Vec<String>, now: f64 },
     /// 1979e: the categories a marked device still has to receive — built or not.
-    HeldCategories { group: String, aliases: Vec<String>, mirror_keys: Vec<String>, rewards: Option<String> },
+    HeldCategories { group: String, aliases: Vec<String>, mirror_keys: Vec<String> },
 }
 
 #[derive(Debug, Clone)]
@@ -114,13 +113,11 @@ impl Query {
             "awaiting" => Query::Awaiting { devices: m.strings("devices")? },
             "devicesOf" => Query::DevicesOf { group: m.string("group")? },
             "groupOf" => Query::GroupOf { device: m.string("device")? },
-            "heldRewards" => Query::HeldRewards { group: m.string("group")? },
             "payloads" => Query::Payloads {
                 group: m.string("group")?,
                 aliases: m.strings("aliases")?,
                 // 4456bp: the mirror's categories are the core's own (no longer handed in).
                 mirror_keys: super::guardian_mirror::MIRROR_SETTING_KEYS.iter().map(|k| (*k).to_string()).collect(),
-                rewards: m.opt_string("rewards")?,
             },
             "deviceMark" => Query::DeviceMark { id: m.string("id")? },
             "adoptable" => Query::Adoptable { item: m.opt_value("item")?.unwrap_or(Value::Null) },
@@ -138,7 +135,6 @@ impl Query {
                 aliases: m.strings("aliases")?,
                 // 4456bp: the mirror's categories are the core's own (no longer handed in).
                 mirror_keys: super::guardian_mirror::MIRROR_SETTING_KEYS.iter().map(|k| (*k).to_string()).collect(),
-                rewards: m.opt_string("rewards")?,
             },
             other => return Err(format!("guardian delivery question: unknown variant `{other}`")),
         };
@@ -276,7 +272,7 @@ impl Built {
 }
 
 /// TS `buildSettingPayloads` (1979d/e).
-fn payloads(cx: &Context, group: &str, aliases: &[String], mirror_keys: &[String], rewards: Option<String>) -> Value {
+fn payloads(cx: &Context, group: &str, aliases: &[String], mirror_keys: &[String]) -> Value {
     let held = held(cx, group);
     let set_at = held.get("_at").filter(|a| a.is_obj() || matches!(a, Jv::Arr(_)));
     let mut b = Built { payloads: Vec::new(), built: Vec::new() };
@@ -299,10 +295,6 @@ fn payloads(cx: &Context, group: &str, aliases: &[String], mirror_keys: &[String
     if let Some(v) = boolean("allow_links") { b.push(set_at, "allow_links", v, None) }
     if let Some(v) = boolean("space_search") { b.push(set_at, "space_search", v, None) }
     if let Some(v) = boolean("strangers") { b.push(set_at, "strangers", v, None) }
-    // 2944q: read by card 5 as strictly as the child reads it — on the web.
-    if let Some(p) = rewards {
-        b.push(set_at, "rewards", p, None);
-    }
     // 1601/2990: the level with its set time; an old 12 counts as done.
     if let Some(fsk @ (Jv::Obj(_) | Jv::Arr(_))) = held.get("fsk").filter(|f| f.truthy()) {
         let level = fsk.get("level");
@@ -405,8 +397,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::Awaiting { devices } => json!(awaiting(cx, &devices)),
         Query::DevicesOf { group } => json!(devices_of(cx, &group)),
         Query::GroupOf { device } => json!(group_of(cx, &device)),
-        Query::HeldRewards { group } => held(cx, &group).get("rewards").map_or(Value::Null, Jv::to_value),
-        Query::Payloads { group, aliases, mirror_keys, rewards } => payloads(cx, &group, &aliases, &mirror_keys, rewards),
+        Query::Payloads { group, aliases, mirror_keys } => payloads(cx, &group, &aliases, &mirror_keys),
         Query::DeviceMark { id } => json!(format!("{DEVICE_PREFIX}{id}")),
         Query::Adoptable { item } => {
             let entry = item.get("entry").and_then(Value::as_str).unwrap_or_default();
@@ -488,8 +479,8 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
                 json!(profile_source(cx, &group, &devices).is_some_and(|s| profiles.get(&s).is_some_and(Jv::truthy)))
             }
         }
-        Query::HeldCategories { group, aliases, mirror_keys, rewards } => {
-            let built = payloads(cx, &group, &aliases, &mirror_keys, rewards);
+        Query::HeldCategories { group, aliases, mirror_keys } => {
+            let built = payloads(cx, &group, &aliases, &mirror_keys);
             let mut out: Vec<String> = Vec::new();
             let names = built["payloads"].as_array().into_iter().flatten().filter_map(|p| p["kategorie"].as_str()).chain(built["unbuilt"].as_array().into_iter().flatten().filter_map(Value::as_str));
             for k in names {

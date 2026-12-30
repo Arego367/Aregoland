@@ -4,7 +4,7 @@
  * Wozu: ein Verwalter kennt seine Kinder (`linked_children`), aber nicht den
  * zweiten Verwalter desselben Kindes. Den braucht er fürs Taschengeld
  * (`pocketMoneySenderRole`, `KreisScreen.pocketTargetsFor`) und für die
- * Familien-Belohnungen (`familyRewardTargets`). Das weiß nur das Kind selbst
+ * Familien-Punkte (11.24). Das weiß nur das Kind selbst
  * (`getVerwalter`) — also sendet das KIND seine Verwalter-Liste an seine
  * Verwalter, über die 1:1-Leitung als `family_round`-Paket: bei jedem App-Start
  * und bei Verknüpfungs-Änderungen, idempotent, LWW über den Sende-Stempel,

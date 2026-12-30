@@ -97,7 +97,7 @@ function erwachsen(
 ): DemoPerson {
   return {
     id, firstName, lastName, birthday, alId, mobile, landline: null, email,
-    fskLevel: 18, verwalter: [], geraete, taschengeld: null, belohnung: null,
+    fskLevel: 18, verwalter: [], geraete, taschengeld: null,
   };
 }
 
@@ -139,11 +139,10 @@ function kind(
   mobile: string | null,
   geraet: DemoPerson["geraete"][number],
   taschengeld: DemoPerson["taschengeld"],
-  belohnung: number | null,
 ): DemoPerson {
   return {
     id, firstName, lastName, birthday, alId, mobile, landline: null, email: null,
-    fskLevel: stufeAus(birthday), verwalter, geraete: [geraet], taschengeld, belohnung,
+    fskLevel: stufeAus(birthday), verwalter, geraete: [geraet], taschengeld,
   };
 }
 
@@ -154,16 +153,16 @@ export const STADT_MENSCHEN: DemoPerson[] = [
   erwachsen("leonie", "Leonie", "Brandt", geboren(39, "09-03"), "AL-185PX", "0171 3920012",
     [handy("Leonies Handy")]),
   kind("paul", "Paul", "Brandt", geboren(14, "02-11"), "AL-1Q8R1", ["jonas", "leonie"], "0171 3920013",
-    handy("Pauls Handy"), { wochenCent: 1000, gutschriften: 5, ausgabeCent: 1250 }, 9),
+    handy("Pauls Handy"), { wochenCent: 1000, gutschriften: 5, ausgabeCent: 1250 }),
   kind("ella", "Ella", "Brandt", geboren(9, "07-29"), "AL-15X1C", ["jonas", "leonie"], null,
-    handy("Ellas Tablet"), { wochenCent: 300, gutschriften: 4, ausgabeCent: 150 }, 11),
+    handy("Ellas Tablet"), { wochenCent: 300, gutschriften: 4, ausgabeCent: 150 }),
   // Familie Yılmaz
   erwachsen("elif", "Elif", "Yılmaz", geboren(36, "01-23"), "AL-1B70G", "0171 3920021",
     [handy("Elifs Handy")], "elif.yilmaz@example.com"),
   erwachsen("kerem", "Kerem", "Yılmaz", geboren(38, "05-30"), "AL-119K6", "0171 3920022",
     [handy("Kerems Handy"), zweit("Kerems Tablet", 5)], "kerem.yilmaz@example.com"),
   kind("defne", "Defne", "Yılmaz", geboren(16, "03-14"), "AL-107VF", ["elif", "kerem"], "0171 3920023",
-    handy("Defnes Handy"), null, null),
+    handy("Defnes Handy"), null),
   // WG Lindenstraße
   erwachsen("marie", "Marie", "Schubert", geboren(24, "08-08"), "AL-1C272", "0171 3920031", [handy("Maries Handy")]),
   erwachsen("ben", "Ben", "Hartmann", geboren(25, "11-19"), "AL-1QV09", "0171 3920032", [handy("Bens Handy", 1)]),
@@ -180,7 +179,7 @@ export const STADT_MENSCHEN: DemoPerson[] = [
   erwachsen("werner", "Werner", "Lorenz", geboren(74, "01-15"), "AL-1A3D1", "0176 04069022", [handy("Werners Handy", 2)]),
   erwachsen("sabrina", "Sabrina", "Kaiser", geboren(44, "06-24"), "AL-141CM", "0176 04069023", [handy("Sabrinas Handy")]),
   kind("finn", "Finn", "Kaiser", geboren(11, "09-12"), "AL-1NZ87", ["sabrina"], null,
-    handy("Finns Tablet"), { wochenCent: 200, gutschriften: 6, ausgabeCent: 300 }, 7),
+    handy("Finns Tablet"), { wochenCent: 200, gutschriften: 6, ausgabeCent: 300 }),
   // Chor, Kleingärten, Hausgemeinschaft
   erwachsen("petra", "Petra", "Schulz", geboren(58, "07-21"), "AL-105KH", "0176 04069031", [handy("Petras Handy")]),
   erwachsen("ingrid", "Ingrid", "Albers", geboren(66, "09-30"), "AL-1ZP04", "0176 04069032", [handy("Ingrids Handy", 1)]),

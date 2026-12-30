@@ -1,40 +1,21 @@
 /**
- * Familien-Belohnung (11.24) — der Verwalter prägt einen Punkt, wenn er eine dem
- * Kind ZUGEWIESENE Freigabe-Aufgabe (5.60, `requiresApproval`) BESTÄTIGT.
+ * Family points (11.24) — a guardian's app minted one point when it confirmed a
+ * child's task (809h).
  *
- * Aras' Modell (809h): „ich gebe die Aufgaben, das Kind erledigt, ich bestätige,
- * dann sehen wir die Tabelle gemeinsam auf allen Geräten." Die Bestätigung klärt
- * die Zuordnung sauber: kein Kind-Selbst-Punkt, ein Verwalter-Klick zählt nicht
- * als Kind-Punkt. Selbst gebaute Kind-Aufgaben werden nie bestätigt → landen nie
- * im Familien-Ledger → bleiben privat.
- *
- * Der Punkt ist ein append-only Ledger-Eintrag (`{id, childDeviceId, points, day,
- * awardedBy}`) — genau das verlustfreie Muster des reparierten Haus-Ledgers
- * (6.34f) und des Taschengeld-Kassenbuchs: Union-Merge per `id`, reihenfolge-
- * unabhängig, idempotent, „Punkte reisen beim Abgleich mit" (kein 796-Fehler).
- *
- * Transport (kein Server): der Verwalter verteilt jeden Award verschlüsselt an
- * das Kind + die Mit-Verwalter (`family_reward`-Paket, Taschengeld-Weg) und über
- * den Geräte-Verteiler an die eigenen Geräte (`registerJsonArrayPot`). Alle im
- * Kreis sehen dieselbe Tabelle.
+ * 6791e (Vision#124, Regel 330): a child runs its own points itself, so the web
+ * neither mints nor shows these any more. What stays: an app that still sends
+ * them gets its receipt, and what is stored keeps travelling between the own
+ * devices. The rules are the core's (`core/src/cards/circle/family.rs`), and
+ * who may send for a child ({@link familySenderRole}) serves pocket money too.
  */
 
-import type { Task } from "@/app/types";
 import { definePot, registerJsonArrayPot } from "@/app/lib/sync-engine";
-import { deliveryFanOut } from "@/app/lib/delivery-targets";
-import { getFamilyRound } from "@/app/lib/family-round";
-import { getVerwalter, loadIdentity } from "@/app/auth/identity";
-import { isChildAccount } from "@/app/lib/child-lock";
-import { isMyChild } from "@/app/lib/guardian-children";
-import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-core";
 
 export const KEY = localKey("aregoland_family_rewards", { travels: "pot", pot: "family_reward" });
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
 export const FAMILY_REWARD_EVENT = "aregoland-family-rewards-changed";
-/** Sende-Event fürs Fanout an Kind + Mit-Verwalter (Outbox-Hook). */
-export const FAMILY_REWARD_SEND_EVENT = "aregoland-send-family-reward";
 // 4456bs: one confirmed task is one point — the core's (`rewards` q `points`).
 
 export interface FamilyRewardAward {
@@ -124,50 +105,6 @@ export function loadFamilyAwards(): FamilyRewardAward[] {
   return JSON.parse(rewardsAsk<string>({ q: "load" })) as FamilyRewardAward[];
 }
 
-// ── Prägen (Verwalter, beim Bestätigen) ──────────────────────────────────────
-
-/**
- * Prägt einen Familien-Punkt, wenn der Verwalter die Freigabe eines KINDES
- * bestätigt. Gate: `childDeviceId` ist ein verknüpftes Kind von mir. Idempotent
- * über die Kennung `<Aufgabe>[:<Vorkommen>]:<Kind>` — ein Reopen→Neu-Bestätigen
- * gibt keinen zweiten Punkt; bei einer wiederkehrenden Aufgabe (11.24) gibt JEDES
- * bestätigte Vorkommen einen eigenen Punkt, und der Tag der Serie ist der
- * Vorkommens-Tag. Liefert den Award (neu ODER bestehend) fürs Rundsenden zurück,
- * sonst `null` (auch bei einem Schreibfehler — dann wird nichts rundgesendet).
- */
-export function mintFamilyRewardOnConfirm(
-  childDeviceId: string,
-  task: Task,
-  todayDay: string,
-  occDate?: string,
-): FamilyRewardAward | null {
-  const me = loadIdentity()?.deviceId ?? "";
-  const mine = rewardMine(me, childDeviceId ?? "", !!childDeviceId && isMyChild(childDeviceId));
-  const r = rewardsAct<{ award: string | null; told: boolean }>({
-    op: "mint", child: childDeviceId ?? "", task: JSON.stringify(task ?? null) ?? "null", today: todayDay, occ: occDate ?? null, me, mine,
-  });
-  if (r.told) told();
-  return r.award === null ? null : (JSON.parse(r.award) as FamilyRewardAward);
-}
-
-// ── Ableitung (Tabelle) ──────────────────────────────────────────────────────
-
-export interface FamilyRewardBalance {
-  points: number;
-  count: number;
-  /** Aufeinanderfolgende Tage mit mindestens einem bestätigten Punkt (bis heute/gestern). */
-  streak: number;
-  lastDay?: string;
-  /** Awards des Kindes, neueste zuerst. */
-  awards: FamilyRewardAward[];
-}
-
-export function familyRewardBalance(childDeviceId: string, today: string): FamilyRewardBalance {
-  // 1347a: ein Kind, mehrere Geräte-Kennungen.
-  const aliases = [...childAliasSet(childDeviceId)];
-  return JSON.parse(rewardsAsk<string>({ q: "balance", today, aliases })) as FamilyRewardBalance;
-}
-
 export function todayLocalDay(): string {
   const d = new Date();
   return localDayText(d.getFullYear(), d.getMonth() + 1, d.getDate());
@@ -227,35 +164,7 @@ export function initFamilyRewardSync(): void {
   });
 }
 
-/**
- * Sende-Ziele: die Geräte des Kindes + die der Mit-Verwalter, ohne mich.
- *
- * 1561: über die Empfänger-Tür ({@link delivery-targets}) statt über den vollen
- * Personen-Index. Das war die Stelle, an der der Tester den Befund GEMESSEN hat
- * (1561, Vorlauf 1501d): ein Kontakt des Kindes, der die echte Verwalter-Liste
- * bloß weiterreicht, stand danach in den Zielen der Taschengeld-Runde — es war
- * kein Können nötig, nur die Bytes weiterschicken, die er ohnehin bekommen
- * hatte. Kind und Verwalter selbst bleiben Anker und fallen nie weg.
- */
-export function familyRewardTargets(childDeviceId: string): string[] {
-  const me = loadIdentity()?.deviceId ?? "";
-  const round = getFamilyRound(childDeviceId)?.guardianIds ?? null;
-  const list = rewardTargetList(childDeviceId, round, round === null && isChildAccount(), round === null ? getVerwalter() : []);
-  return deliveryFanOut(list, { exclude: me });
-}
-
 /** Whom a reward goes to: the child, and the family round's guardians — or, without a round, a child account's own guardians. */
 export function rewardTargetList(child: string, round: readonly string[] | null, isChild: boolean, guardians: readonly string[]): string[] {
   return rewardsAsk<string[]>({ q: "targets", child: String(child ?? ""), ...(round === null ? {} : { round: [...round] }), isChild: !!isChild, guardians: [...guardians] });
-}
-
-/** Award an Kind + Mit-Verwalter rundsenden (Outbox-Hook fächert auf). */
-export function announceFamilyReward(award: FamilyRewardAward): void {
-  const targetDeviceIds = familyRewardTargets(award.childDeviceId);
-  if (targetDeviceIds.length === 0) return;
-  try {
-    window.dispatchEvent(new CustomEvent(FAMILY_REWARD_SEND_EVENT, { detail: { award, targetDeviceIds } }));
-  } catch {
-    /* kein window */
-  }
 }

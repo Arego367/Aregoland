@@ -3690,9 +3690,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // `false` heisst hier: schon da und nicht neuer (der Punkt LIEGT, also
       // quittiert) oder unbrauchbar geformt. Das Ledger ist append-only per
       // `id`, ein Doppel ist damit dasselbe wie ein Treffer.
-      if (storesChangedBy(['aregoland_family_rewards'], () => applyReceivedFamilyReward(msg.award)).changed) {
-        void noteAndAnnounceKreisNews(KREIS_NEWS_KIDS, 'rewards');
-      }
+      // 6791e: no screen shows these points any more, so no „Neu" either; an
+      // older app still sends them and gets its receipt.
+      applyReceivedFamilyReward(msg.award);
       return loadFamilyAwards().some((a) => a.id === msg.award.id)
         ? FILED
         : neverFiled(REWARD_MALFORMED_WHY);

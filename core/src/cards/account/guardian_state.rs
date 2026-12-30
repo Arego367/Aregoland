@@ -75,8 +75,8 @@ pub enum Query {
     ReportBody { stored: String },
     /// 4456ar — the rules the web kept. The legacy value of one category on this
     /// child device, as it is delivered: `{value}` (`null` = none) or `{ask}` for
-    /// what other parts hold (`rewards`, `quiet`, `visible`, each as the web reads it).
-    LegacyPayload { kategorie: String, at: String, rewards: Option<String>, quiet: Option<String>, visible: Option<Value> },
+    /// what other parts hold (`quiet`, `visible`, each as the web reads it).
+    LegacyPayload { kategorie: String, at: String, quiet: Option<String>, visible: Option<Value> },
     /// The approvals that move: only those whose contact is still there (text).
     LegacyContacts { approved: Vec<String>, contacts: String, subjects: Value },
     /// When a report goes: `{ignore, wait}`.
@@ -131,7 +131,7 @@ impl Query {
             "admit" => Query::Admit { child: m.string("child")?, outer: m.string("outer")?, known: m.opt_string("known")? },
             "adoptPlan" => Query::AdoptPlan { child: m.string("child")?, state: m.string("state")? },
             "reportBody" => Query::ReportBody { stored: m.string("stored")? },
-            "legacyPayload" => Query::LegacyPayload { kategorie: m.string("kategorie")?, at: m.string("at")?, rewards: m.opt_string("rewards")?, quiet: m.opt_string("quiet")?, visible: m.opt_value("visible")? },
+            "legacyPayload" => Query::LegacyPayload { kategorie: m.string("kategorie")?, at: m.string("at")?, quiet: m.opt_string("quiet")?, visible: m.opt_value("visible")? },
             "legacyContacts" => Query::LegacyContacts { approved: m.strings("approved")?, contacts: m.string("contacts")?, subjects: m.required("subjects")? },
             "schedule" => Query::Schedule { reason: m.string("reason")?, armed: m.bool("armed")?, last: m.number("last")?, now: m.number("now")? },
             "open" => Query::Open { child: m.string("child")?, is_child: m.bool("isChild")?, guardians: m.number("guardians")? },
@@ -633,7 +633,7 @@ const MIN_GAP_MS: f64 = 30_000.0;
 /// The questions of 4456ar answered here; every other one goes back to `query`.
 fn kept_rules(cx: &Context, q: Query) -> Result<Result<Value, Query>, CoreError> {
     Ok(Ok(match q {
-        Query::LegacyPayload { kategorie, at, rewards, quiet, visible } => legacy_payload(cx, &kategorie, &at, rewards, quiet, visible),
+        Query::LegacyPayload { kategorie, at, quiet, visible } => legacy_payload(cx, &kategorie, &at, quiet, visible),
         Query::LegacyContacts { approved, contacts, subjects } => {
             let Some(Jv::Arr(known)) = Jv::parse(&contacts) else { return Err(CoreError::Format("guardian state: the contacts are no list".into())) };
             let mut out: Vec<Jv> = Vec::new();
@@ -717,7 +717,7 @@ fn kept_rules(cx: &Context, q: Query) -> Result<Result<Value, Query>, CoreError>
 /// (`room_likes`, `allow_links` off unless "true"; `call_votes`, `space_search`,
 /// `strangers` on unless "false" — 556); the notifications their four flags;
 /// the level only as 0, 6 or 12 with the lock's time.
-fn legacy_payload(cx: &Context, kategorie: &str, at: &str, rewards: Option<String>, quiet: Option<String>, visible: Option<Value>) -> Value {
+fn legacy_payload(cx: &Context, kategorie: &str, at: &str, quiet: Option<String>, visible: Option<Value>) -> Value {
     let text = |key: &LocalKey| raw(cx, key).filter(|v| !v.is_empty());
     let on_unless_false = |key: &LocalKey| if raw(cx, key).as_deref() == Some("false") { "false" } else { "true" };
     let off_unless_true = |key: &LocalKey| if raw(cx, key).as_deref() == Some("true") { "true" } else { "false" };
@@ -732,11 +732,6 @@ fn legacy_payload(cx: &Context, kategorie: &str, at: &str, rewards: Option<Strin
         "allow_links" => value(Some(off_unless_true(&keys::AREGOLAND_CHILD_ALLOW_LINKS).into())),
         "space_search" => value(Some(on_unless_false(&keys::AREGOLAND_CHILD_SPACE_SEARCH).into())),
         "strangers" => value(Some(on_unless_false(&keys::AREGOLAND_CHILD_STRANGERS).into())),
-        // 2944q: card 5's value, read strictly there.
-        "rewards" => match rewards {
-            Some(r) => value(Some(r)),
-            None => ask("rewards"),
-        },
         "quiet_hours" => match quiet {
             Some(q) => value(Some(q)),
             None => ask("quiet"),

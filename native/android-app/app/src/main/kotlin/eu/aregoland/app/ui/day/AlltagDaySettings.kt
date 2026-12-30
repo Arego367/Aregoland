@@ -3,7 +3,6 @@ package eu.aregoland.app.ui.day
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,7 +20,6 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.HelpPageFrame
 import eu.aregoland.app.ui.help.MenuGroup
-import eu.aregoland.app.ui.settings.LockNotice
 
 /*
  * „Tagesansicht" (card 5 5.71, 4477ahg; the web's page `day` of
@@ -72,25 +70,22 @@ private fun TasksGroup(day: DayView, settings: StoredSettings<TaskSettings>) {
             }
             RefusalLine(atOnceRefusal)
         }
-        CompositionLocalProvider(LocalLookOnly provides (LocalLookOnly.current || s.reward.lock.locked)) {
+        SettingPart {
+            SwitchLine(label(R.string.calendarSettings__rewardEnable), null, s.reward.enabled) { on -> settings.write(rewardRefusal) { day.taskSettings.reward(on) } }
+            RefusalLine(rewardRefusal)
+        }
+        if (s.reward.enabled) {
             SettingPart {
-                SwitchLine(label(R.string.calendarSettings__rewardEnable), null, s.reward.enabled) { on -> settings.write(rewardRefusal) { day.taskSettings.reward(on) } }
-                LockNotice("rewards", s.reward.lock)
-                RefusalLine(rewardRefusal)
+                BlockField(label(R.string.calendarSettings__rewardGoalLabel)) {
+                    NumberSegments(s.reward.goal, { pluralStringResource(R.plurals.calendarSettings__rewardGoalDays, it, it) }) { n -> settings.write(goalRefusal) { day.taskSettings.goal(n) } }
+                }
+                RefusalLine(goalRefusal)
             }
-            if (s.reward.enabled) {
-                SettingPart {
-                    BlockField(label(R.string.calendarSettings__rewardGoalLabel)) {
-                        NumberSegments(s.reward.goal, { pluralStringResource(R.plurals.calendarSettings__rewardGoalDays, it, it) }) { n -> settings.write(goalRefusal) { day.taskSettings.goal(n) } }
-                    }
-                    RefusalLine(goalRefusal)
+            SettingPart {
+                BlockField(label(R.string.calendarSettings__rewardBonusLabel)) {
+                    NumberSegments(s.reward.bonus, { "$it" }) { n -> settings.write(bonusRefusal) { day.taskSettings.bonus(n) } }
                 }
-                SettingPart {
-                    BlockField(label(R.string.calendarSettings__rewardBonusLabel)) {
-                        NumberSegments(s.reward.bonus, { "$it" }) { n -> settings.write(bonusRefusal) { day.taskSettings.bonus(n) } }
-                    }
-                    RefusalLine(bonusRefusal)
-                }
+                RefusalLine(bonusRefusal)
             }
         }
     }

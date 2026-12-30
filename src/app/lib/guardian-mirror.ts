@@ -35,7 +35,6 @@ import { initCallGrantSync, initContactRevokeSync, dropCallGrantsForChildren, CA
 import { forgetCoGuardianConsents } from "@/app/lib/co-guardian-consents";
 import { initChildRequestAnswerSync } from "@/app/lib/parent-inbox";
 import { ACCOUNT_FSK_LEVELS } from "@/app/auth/fsk";
-import { parseGuardianRewardSetting } from "@/app/lib/task-rewards";
 
 /** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte (+ `_at`). */
 export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_settings", {
@@ -64,13 +63,13 @@ export const GUARDIAN_MIRROR_UPDATED_EVENT = "aregoland-guardian-mirror-updated"
 // 4456bp: the list is the core's (`guardianMirror` q `keys`); the type stays here.
 export type MirrorSettingKey =
   | "language" | "start_screen" | "notifications" | "quiet_hours" | "room_likes" | "call_votes"
-  | "world" | "allow_links" | "space_search" | "strangers" | "fsk" | "rewards";
+  | "world" | "allow_links" | "space_search" | "strangers" | "fsk";
 
 // 3900s: the two stores, their stamps (`_at`, the layers under
 // `visible_spaces`), the later-stamp rule with its future guard, the child's
 // report read back, the merge of a selection, what the pots carry and the drop
 // run in the core (card 2, part `guardianMirror`, start module). The sync
-// engine, the child's ids, the linked children, the reward reading (card 5)
+// engine, the child's ids, the linked children
 // and the FSK catalogue stay here.
 function mirrorAsk<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { guardianMirror: question });
@@ -229,15 +228,12 @@ export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: st
  */
 export function adoptReportedSetting(childId: string, kategorie: string, payload: string, at: string): boolean {
   if (!mirrorAdmits("reported", { payload })) return false;
-  // The reward is read as strictly as on the child (card 5, `applyGuardianSetting`).
-  const reward = kategorie === "rewards" ? parseGuardianRewardSetting(payload) : undefined;
   const out = mirrorAct<{ pot: "spaces"; item: SpacesItem } | { pot: "setting"; item: SettingItem } | null>({
     op: "reported",
     who: whoOf(childId),
     kind: String(kategorie),
     payload,
     at: String(at ?? ""),
-    ...(reward !== undefined && reward !== null ? { reward: JSON.stringify(reward) } : {}),
     levels: [...ACCOUNT_FSK_LEVELS],
   });
   if (!out) return false;
@@ -246,7 +242,7 @@ export function adoptReportedSetting(childId: string, kategorie: string, payload
   return true;
 }
 
-// (`parseReportedValue` runs in the core; the reward is read above.)
+// (`parseReportedValue` runs in the core.)
 
 // ── Widerruf: was zu keinem eigenen Kind mehr gehört ─────────────────────────
 

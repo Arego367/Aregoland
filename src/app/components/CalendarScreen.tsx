@@ -158,6 +158,7 @@ import {
 // Die Schlüssel beim Eigentümer holen, nicht über `calendar-sync` (1685q).
 import { LAYERS_KEY } from "@/app/lib/calendar-keys";
 import DayView from "./DayView";
+import { OwnPointsPage } from "./PointsPage";
 import {
   loadAlternativeProposals,
   resolveAlternativeProposal,
@@ -1385,6 +1386,8 @@ export default function CalendarScreen({
   // öffnet den Abschnitt der gerade gezeigten Ansicht, und „Zurück" führt
   // genau hierher zurück — die Ansicht bleibt dahinter stehen.
   const [settingsOpen, setSettingsOpen] = useState<null | { page: AlltagSettingsPage }>(null);
+  /** The page „Punkte · Privat" (6791), opened from the card of today. */
+  const [pointsOpen, setPointsOpen] = useState(false);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
@@ -2475,7 +2478,7 @@ export default function CalendarScreen({
   const swipeBlockedByDialog =
     showForm || showNewTask || showNewList || !!detailEvent || !!withdrawnDetail ||
     !!blockEditor ||
-    showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null ||
+    showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null || pointsOpen ||
     showConflictModal;
   // The task and list pages DayView opens for an existing entry (3694, 3695)
   // hang at the document like the ones opened here; this screen goes inert
@@ -2664,6 +2667,18 @@ export default function CalendarScreen({
     );
   }
 
+
+  if (pointsOpen) {
+    return (
+      <OwnPointsPage
+        onBack={() => setPointsOpen(false)}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
+    );
+  }
 
   // 4873n/4873ag (0.1.120): Alltag on the column frame — „whatever you open
   // goes into the next column". Level 1 the day view; level 2 what is opened
@@ -3129,6 +3144,7 @@ export default function CalendarScreen({
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
           onOpenDaySettings={() => setSettingsOpen({ page: "day" })}
+          onOpenPoints={() => setPointsOpen(true)}
           layerEvents={dayLayerEvents}
         />
         </SwipeArea>

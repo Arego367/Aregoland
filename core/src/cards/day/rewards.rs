@@ -8,8 +8,11 @@
 //! * The frozen weeks: only Mondays, counts bounded, the same week from two
 //!   devices merged (the larger state, the first scheme), past 520 weeks folded
 //!   into one sum.
-//! * A guardian's value, read strictly (no unknown field, no `ledger`, nothing
-//!   clamped, at most 512 characters); applying it keeps the child's weeks.
+//! * Points per task (Vision#124, 6791e): `taskPoints` of the scheme, `points`
+//!   of a frozen week, `taskPoints` of the folded sum; absent = 1, as every
+//!   record before it. A child sets its own like everybody (Regel 330).
+//! * What was earned, line by line (`rwEarned`), for the points' history,
+//!   expiry and balance (`circle/points.rs`); its sum is the total here.
 //! * The activity per day from my own done tasks (my entry account-wide; a
 //!   sub-task, a shared series and a called-off task give none), the week maths
 //!   over plain dates (`Date.UTC`, two-digit years included), the points, the
@@ -17,10 +20,7 @@
 //!
 //! What only the web holds comes in with the call: the own devices (`own`),
 //! today; the local day of a stamp is asked with `{need}`. The change event is
-//! answered as `rewardChanged`. The strict guardian reader and its payload stay
-//! on the web as well, as a twin (the guardian mirror, the resend and the
-//! migration read them synchronously, before this module may stand):
-//! change both together.
+//! answered as `rewardChanged`.
 
 use crate::doors::keys;
 use crate::js::JsObject;
@@ -32,13 +32,15 @@ use super::tasks::{entries, js_add, obj, set, Session};
 
 type R<T> = Result<T, CoreError>;
 
-pub const POINTS_PER_TASK: f64 = 1.0;
+/// The most points one task gives (four digits, as every entry of the points).
+const MAX_TASK_POINTS: f64 = 9_999.0;
 pub const LEDGER_MAX_WEEKS: usize = 520;
 pub const MAX_WEEKLY_BONUS: f64 = 500.0;
-pub const GUARDIAN_PAYLOAD_MAX: usize = 512;
 const DAY_MS: f64 = 86_400_000.0;
 /// What the settings offer (Aras Q858, 4947): active days a week, bonus points.
 const GOALS: [f64; 4] = [4.0, 5.0, 6.0, 7.0];
+/// Points per task (Vision#124, 6791e).
+const TASKS: [f64; 5] = [1.0, 2.0, 3.0, 5.0, 10.0];
 const BONUSES: [f64; 5] = [0.0, 5.0, 10.0, 20.0, 40.0];
 
 /// `base` with `now` in its place where it is none of them, so a value from
@@ -73,6 +75,20 @@ fn preset_of(v: Option<&Jv>) -> Option<&'static str> {
 
 fn scheme(bonus: f64, goal: f64) -> Jv {
     obj(vec![("weeklyBonus", Jv::Num(bonus)), ("weeklyGoalDays", Jv::Num(goal))])
+}
+
+/// The points one task gives under `s`: absent = 1, as before 6791e.
+fn task_points(s: Option<&Jv>) -> f64 {
+    clamp_int(opt(s, "taskPoints").as_ref(), 1.0, MAX_TASK_POINTS, 1.0)
+}
+
+/// `s` with its points per task; 1 is not written.
+fn with_task_points(s: Jv, points: f64) -> Jv {
+    let mut o = s.spread();
+    if points != 1.0 {
+        o.set("taskPoints", Jv::Num(points));
+    }
+    Jv::Obj(o)
 }
 
 /// `REWARD_PRESETS[p]`, a fresh object.
@@ -114,10 +130,12 @@ fn clamp_int(n: Option<&Jv>, lo: f64, hi: f64, fallback: f64) -> f64 {
 }
 
 fn clamp_scheme(s: Option<&Jv>) -> Jv {
-    let s = s.cloned();
-    scheme(
-        clamp_int(opt(s.as_ref(), "weeklyBonus").as_ref(), 0.0, MAX_WEEKLY_BONUS, 5.0),
-        clamp_int(opt(s.as_ref(), "weeklyGoalDays").as_ref(), 1.0, 7.0, 6.0),
+    with_task_points(
+        scheme(
+            clamp_int(opt(s, "weeklyBonus").as_ref(), 0.0, MAX_WEEKLY_BONUS, 5.0),
+            clamp_int(opt(s, "weeklyGoalDays").as_ref(), 1.0, 7.0, 6.0),
+        ),
+        task_points(s),
     )
 }
 
@@ -168,29 +186,41 @@ struct Week {
     days: f64,
     bonus: f64,
     goal: f64,
+    /// Points per task when it was frozen (`points`, absent = 1).
+    per: f64,
 }
 
 #[derive(Clone)]
 struct Carry {
     until: U16,
     tasks: f64,
+    /// What those tasks gave (`taskPoints`, absent = one each).
+    task_points: f64,
     bonus_points: f64,
     weeks_met: f64,
 }
 
 fn week_jv(e: &Week) -> Jv {
-    obj(vec![("w", Jv::Str(e.w.clone())), ("tasks", Jv::Num(e.tasks)), ("days", Jv::Num(e.days)), ("bonus", Jv::Num(e.bonus)), ("goal", Jv::Num(e.goal))])
+    let mut o = vec![("w", Jv::Str(e.w.clone())), ("tasks", Jv::Num(e.tasks)), ("days", Jv::Num(e.days)), ("bonus", Jv::Num(e.bonus)), ("goal", Jv::Num(e.goal))];
+    if e.per != 1.0 {
+        o.push(("points", Jv::Num(e.per)));
+    }
+    obj(o)
 }
 
 fn carry_jv(c: &Carry) -> Jv {
-    obj(vec![("until", Jv::Str(c.until.clone())), ("tasks", Jv::Num(c.tasks)), ("bonusPoints", Jv::Num(c.bonus_points)), ("weeksMet", Jv::Num(c.weeks_met))])
+    let mut o = vec![("until", Jv::Str(c.until.clone())), ("tasks", Jv::Num(c.tasks)), ("bonusPoints", Jv::Num(c.bonus_points)), ("weeksMet", Jv::Num(c.weeks_met))];
+    if c.task_points != c.tasks {
+        o.push(("taskPoints", Jv::Num(c.task_points)));
+    }
+    obj(o)
 }
 
 /// `mergeWeek(a, b)`: the larger state, the scheme first frozen (on a tie the
-/// smaller bonus).
+/// smaller bonus, then the fewer points per task).
 fn merge_week(a: &Week, b: &Week) -> Week {
-    let from = if a.bonus < b.bonus || (a.bonus == b.bonus && a.goal >= b.goal) { a } else { b };
-    Week { w: a.w.clone(), tasks: a.tasks.max(b.tasks), days: a.days.max(b.days), bonus: from.bonus, goal: from.goal }
+    let from = if a.bonus < b.bonus || (a.bonus == b.bonus && (a.goal > b.goal || (a.goal == b.goal && a.per <= b.per))) { a } else { b };
+    Week { w: a.w.clone(), tasks: a.tasks.max(b.tasks), days: a.days.max(b.days), bonus: from.bonus, goal: from.goal, per: from.per }
 }
 
 fn week_met(e: &Week) -> bool {
@@ -208,9 +238,10 @@ fn fold(weeks: Vec<Week>, carry: Option<Carry>) -> Jv {
         return obj(o);
     }
     let (folded, rest) = weeks.split_at(extra as usize);
-    let mut c = carry.unwrap_or(Carry { until: folded[0].w.clone(), tasks: 0.0, bonus_points: 0.0, weeks_met: 0.0 });
+    let mut c = carry.unwrap_or(Carry { until: folded[0].w.clone(), tasks: 0.0, task_points: 0.0, bonus_points: 0.0, weeks_met: 0.0 });
     for e in folded {
         c.tasks += e.tasks;
+        c.task_points += e.tasks * e.per;
         if week_met(e) {
             c.bonus_points += e.bonus;
             c.weeks_met += 1.0;
@@ -220,6 +251,19 @@ fn fold(weeks: Vec<Week>, carry: Option<Carry>) -> Jv {
         }
     }
     obj(vec![("weeks", Jv::Arr(rest.iter().map(week_jv).collect())), ("carry", carry_jv(&c))])
+}
+
+/// The points per task a frozen week was closed with.
+fn week_per(e: Option<&Jv>) -> f64 {
+    count(opt(e, "points").as_ref(), MAX_TASK_POINTS).max(1.0)
+}
+
+/// What the tasks of the folded weeks gave.
+fn carry_points(c: Option<&Jv>) -> f64 {
+    match finite(opt(c, "taskPoints").as_ref()) {
+        Some(_) => count(opt(c, "taskPoints").as_ref(), 1e11),
+        None => count(opt(c, "tasks").as_ref(), 10_000_000.0),
+    }
 }
 
 /// `normalizeLedger(raw)`: the frozen weeks put to their form.
@@ -247,6 +291,7 @@ pub fn normalize_ledger(raw: Option<&Jv>) -> R<Option<Jv>> {
                 days: count(opt(Some(e), "days").as_ref(), 7.0),
                 bonus: count(opt(Some(e), "bonus").as_ref(), MAX_WEEKLY_BONUS),
                 goal: count(opt(Some(e), "goal").as_ref(), 7.0).max(1.0),
+                per: week_per(Some(e)),
             };
             match by_week.iter_mut().find(|x| x.w == week.w) {
                 Some(prev) => *prev = merge_week(prev, &week),
@@ -259,6 +304,7 @@ pub fn normalize_ledger(raw: Option<&Jv>) -> R<Option<Jv>> {
         Some(Jv::Obj(_)) if is_day(opt(c.as_ref(), "until").as_ref()) => Some(Carry {
             until: monday_of(&to_str(opt(c.as_ref(), "until").as_ref())),
             tasks: count(opt(c.as_ref(), "tasks").as_ref(), 10_000_000.0),
+            task_points: carry_points(c.as_ref()),
             bonus_points: count(opt(c.as_ref(), "bonusPoints").as_ref(), 10_000_000.0),
             weeks_met: count(opt(c.as_ref(), "weeksMet").as_ref(), 100_000.0),
         }),
@@ -367,54 +413,6 @@ fn monday_jv(day: Option<&Jv>) -> R<U16> {
 
 // ── the parts that only read ────────────────────────────────────────────────
 
-/// `parseGuardianRewardSetting(raw)`: strict, `null` = not understood.
-pub fn parse_guardian(raw: Option<&Jv>) -> Jv {
-    let v = match def(raw) {
-        Some(Jv::Str(s)) => {
-            if s.len() > GUARDIAN_PAYLOAD_MAX {
-                return Jv::Null;
-            }
-            match Jv::parse(&String::from_utf16_lossy(s)) {
-                Some(v) => v,
-                None => return Jv::Null,
-            }
-        }
-        Some(x) => x.clone(),
-        None => return Jv::Null,
-    };
-    let Jv::Obj(o) = &v else { return Jv::Null };
-    if o.keys().any(|k| !["enabled", "preset", "scheme"].contains(&k)) {
-        return Jv::Null;
-    }
-    let Some(Jv::Bool(enabled)) = def(o.get("enabled")).cloned() else { return Jv::Null };
-    let Some(preset) = preset_of(o.get("preset")) else { return Jv::Null };
-    let sch = def(o.get("scheme")).cloned();
-    if preset != "custom" {
-        if sch.is_some() && !matches!(sch, Some(Jv::Obj(_)) | Some(Jv::Arr(_))) {
-            return Jv::Null;
-        }
-        return obj(vec![("enabled", Jv::Bool(enabled)), ("preset", Jv::s(preset)), ("scheme", preset_scheme(preset))]);
-    }
-    let Some(Jv::Obj(s)) = sch else { return Jv::Null };
-    let whole = |v: Option<&Jv>, lo: f64, hi: f64| match def(v) {
-        Some(Jv::Num(n)) if n.is_finite() && n.trunc() == *n && *n >= lo && *n <= hi => Some(*n),
-        _ => None,
-    };
-    let (Some(b), Some(g)) = (whole(s.get("weeklyBonus"), 0.0, MAX_WEEKLY_BONUS), whole(s.get("weeklyGoalDays"), 1.0, 7.0)) else { return Jv::Null };
-    obj(vec![("enabled", Jv::Bool(enabled)), ("preset", Jv::s("custom")), ("scheme", scheme(b, g))])
-}
-
-/// `guardianRewardPayload(s)`.
-pub fn guardian_payload(s: Option<&Jv>) -> R<Jv> {
-    let sch = get(s, "scheme")?.cloned();
-    let o = obj(vec![
-        ("enabled", or_undef(get(s, "enabled")?.cloned())),
-        ("preset", or_undef(get(s, "preset")?.cloned())),
-        ("scheme", obj(vec![("weeklyBonus", or_undef(get(sch.as_ref(), "weeklyBonus")?.cloned())), ("weeklyGoalDays", or_undef(get(sch.as_ref(), "weeklyGoalDays")?.cloned()))])),
-    ]);
-    Ok(Jv::s(&super::store::stringify(&o).unwrap_or_default()))
-}
-
 /// `members.length > 0` as JavaScript reads it.
 fn has_entries(v: Option<&Jv>) -> R<bool> {
     Ok(match def(v) {
@@ -457,6 +455,7 @@ fn live_weeks(activity: Option<&Jv>, today: Option<&Jv>, carry_until: Option<&Jv
 
 struct WeekState {
     tasks: Jv,
+    per: f64,
     met: bool,
     bonus: Jv,
 }
@@ -477,18 +476,27 @@ impl<'a> Session<'a> {
     /// `rewardActivityByDay(tasks, myDeviceId, own)`: my own done tasks per day.
     pub fn reward_activity(&mut self, tasks: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Jv> {
         let mut by_day = JsObject::new();
-        let add = |by_day: &mut JsObject<Jv>, day: Option<Jv>, n: Jv| {
+        for (k, n, _) in self.reward_done(tasks, me, own)? {
+            let prev = def(by_day.get(&k)).filter(|v| !matches!(v, Jv::Null)).cloned().unwrap_or(Jv::Num(0.0));
+            by_day.set(&k, js_add(Some(&prev), Some(&n)));
+        }
+        Ok(Jv::Obj(by_day))
+    }
+
+    /// My own done tasks one by one: the day, how often, the title.
+    fn reward_done(&mut self, tasks: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Vec<(String, Jv, Option<Jv>)>> {
+        let mut out: Vec<(String, Jv, Option<Jv>)> = Vec::new();
+        let add = |out: &mut Vec<(String, Jv, Option<Jv>)>, day: Option<Jv>, n: Jv, title: &Option<Jv>| {
             if !truthy(day.as_ref()) || super::js::le(Some(&n), Some(&Jv::Num(0.0))) {
                 return;
             }
-            let k = String::from_utf16_lossy(&to_str(day.as_ref()));
-            let prev = def(by_day.get(&k)).filter(|v| !matches!(v, Jv::Null)).cloned().unwrap_or(Jv::Num(0.0));
-            by_day.set(&k, js_add(Some(&prev), Some(&n)));
+            out.push((String::from_utf16_lossy(&to_str(day.as_ref())), n, title.clone()));
         };
         for t in iterate(tasks)? {
             if truthy(get(Some(&t), "parentTaskId")?) {
                 continue;
             }
+            let title = get(Some(&t), "title")?.filter(|x| matches!(x, Jv::Str(_))).cloned();
             if truthy(get(Some(&t), "recurrence")?) {
                 let members = get(Some(&t), "invitedMembers")?.cloned();
                 if truthy(members.as_ref()) && has_entries(members.as_ref())? {
@@ -497,7 +505,7 @@ impl<'a> Session<'a> {
                 let cd = get(Some(&t), "completedDates")?.cloned();
                 if truthy(cd.as_ref()) {
                     for (day, n) in entries_owned(cd.as_ref()) {
-                        add(&mut by_day, Some(Jv::s(&day)), n);
+                        add(&mut out, Some(Jv::s(&day)), n, &title);
                     }
                 }
                 continue;
@@ -533,9 +541,9 @@ impl<'a> Session<'a> {
                 Some(d) => Some(d),
                 None => get(Some(&t), "dueDate")?.cloned(),
             };
-            add(&mut by_day, day, Jv::Num(1.0));
+            add(&mut out, day, Jv::Num(1.0), &title);
         }
-        Ok(Jv::Obj(by_day))
+        Ok(out)
     }
 }
 
@@ -558,6 +566,7 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
     }
     let goal = get(sch, "weeklyGoalDays")?.cloned();
     let sbonus = get(sch, "weeklyBonus")?.cloned();
+    let sper = task_points(sch);
     let week_of = |wk: &Jv| -> R<WeekState> {
         let wk16 = to_str(Some(wk));
         let (lt_, ld) = match live.iter().find(|(k, _)| *k == wk16 && matches!(wk, Jv::Str(_))) {
@@ -568,10 +577,10 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
             let days = js_max(get(Some(f), "days")?, Some(&Jv::Num(ld)));
             let fb = get(Some(f), "bonus")?.cloned();
             let met = gt(fb.as_ref(), Some(&Jv::Num(0.0))) && ge(Some(&Jv::Num(days)), get(Some(f), "goal")?);
-            return Ok(WeekState { tasks: Jv::Num(js_max(get(Some(f), "tasks")?, Some(&lt_))), met, bonus: or_undef(fb) });
+            return Ok(WeekState { tasks: Jv::Num(js_max(get(Some(f), "tasks")?, Some(&lt_))), per: week_per(Some(f)), met, bonus: or_undef(fb) });
         }
         let met = gt(sbonus.as_ref(), Some(&Jv::Num(0.0))) && ge(Some(&Jv::Num(ld)), goal.as_ref());
-        Ok(WeekState { tasks: lt_, met, bonus: or_undef(sbonus.clone()) })
+        Ok(WeekState { tasks: lt_, per: sper, met, bonus: or_undef(sbonus.clone()) })
     };
     let pick = |k: &str| -> R<Jv> {
         Ok(match &carry {
@@ -583,6 +592,7 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
         })
     };
     let mut total = pick("tasks")?;
+    let mut task_points = carry_points(carry.as_ref());
     let mut bonus_points = pick("bonusPoints")?;
     let mut weeks_met = pick("weeksMet")?;
     let mut keys: Vec<Jv> = live.iter().map(|(k, _)| Jv::Str(k.clone())).collect();
@@ -594,6 +604,7 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
     for wk in &keys {
         let w = week_of(wk)?;
         total = js_add(Some(&total), Some(&w.tasks));
+        task_points += to_num(Some(&w.tasks)) * w.per;
         if w.met {
             weeks_met = js_add(Some(&weeks_met), Some(&Jv::Num(1.0)));
             bonus_points = js_add(Some(&bonus_points), Some(&w.bonus));
@@ -608,7 +619,6 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
         cursor = Jv::Str(add_weeks(&to_str(Some(&cursor)), -1));
         i += 1;
     }
-    let task_points = to_num(Some(&total)) * POINTS_PER_TASK;
     let this_days = live.iter().find(|(k, _)| Jv::Str(k.clone()).strict_eq(&this_week)).map(|(_, l)| l.days).unwrap_or(0.0);
     let today_count = match def(activity) {
         Some(Jv::Obj(o)) => match def(o.get(&String::from_utf16_lossy(&to_str(today)))) {
@@ -629,6 +639,90 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
         ("thisWeekMet", Jv::Bool(current.met)),
         ("todayCount", today_count),
     ]))
+}
+
+/// What I earned, line by line: `{day, points, kind, note?, count?}`, the
+/// oldest first. `task` = a done task with its title, `week` = a bonus on the
+/// day the goal was reached, `older` = what of a finished week (or of the
+/// folded ones) is only left as a number, on its last day. The sum is always
+/// [`compute`]'s total.
+fn earned(done: &[(String, Jv, Option<Jv>)], sch: Option<&Jv>, today: Option<&Jv>, ledger: Option<&Jv>) -> R<Jv> {
+    let this_week = monday_jv(today)?;
+    let now = to_str(today);
+    let ledger = normalize_ledger(ledger)?;
+    let carry = opt(ledger.as_ref(), "carry").filter(|c| to_str(opt(Some(c), "until").as_ref()) < this_week);
+    let until = carry.as_ref().map(|c| to_str(opt(Some(c), "until").as_ref()));
+    let mut weeks: Vec<(U16, Option<Jv>, Vec<(String, f64, Option<Jv>)>)> = Vec::new();
+    for f in array_or_empty(opt(ledger.as_ref(), "weeks").as_ref(), "weeks.map")?.iter() {
+        let w = to_str(opt(Some(f), "w").as_ref());
+        if w < this_week {
+            weeks.push((w, Some(f.clone()), Vec::new()));
+        }
+    }
+    for (day, n, title) in done {
+        let d: U16 = day.encode_utf16().collect();
+        let n = to_num(Some(n));
+        if !is_day(Some(&Jv::Str(d.clone()))) || d > now || !n.is_finite() {
+            continue;
+        }
+        let w = monday_of(&d);
+        if until.as_ref().is_some_and(|u| w <= *u) {
+            continue;
+        }
+        let at = weeks.iter().position(|x| x.0 == w).unwrap_or_else(|| {
+            weeks.push((w, None, Vec::new()));
+            weeks.len() - 1
+        });
+        weeks[at].2.push((day.clone(), n, title.clone()));
+    }
+    weeks.sort_by(|a, b| a.0.cmp(&b.0));
+    let sunday = |w: &[u16]| String::from_utf16_lossy(&iso_from_days(parse_day(w).map(|d| d + 6)));
+    let line = |day: &str, points: f64, kind: &str, note: Option<Jv>, count: Option<f64>| {
+        let mut o = vec![("day", Jv::s(day)), ("points", Jv::Num(points)), ("kind", Jv::s(kind))];
+        if let Some(t) = note {
+            o.push(("note", t));
+        }
+        if let Some(c) = count {
+            o.push(("count", Jv::Num(c)));
+        }
+        obj(o)
+    };
+    let mut out = Vec::new();
+    if let Some(c) = &carry {
+        let day = sunday(&to_str(opt(Some(c), "until").as_ref()));
+        let (tasks, points) = (count(opt(Some(c), "tasks").as_ref(), 10_000_000.0), carry_points(Some(c)));
+        if points > 0.0 {
+            out.push(line(&day, points, "older", None, Some(tasks)));
+        }
+        let bonus = count(opt(Some(c), "bonusPoints").as_ref(), 10_000_000.0);
+        if bonus > 0.0 {
+            out.push(line(&day, bonus, "week", None, None));
+        }
+    }
+    for (w, frozen, mut items) in weeks {
+        items.sort_by(|a, b| a.0.cmp(&b.0));
+        let f = frozen.as_ref();
+        let per = f.map_or_else(|| task_points(sch), |f| week_per(Some(f)));
+        let held = |k: &str| f.map_or(0.0, |f| finite(opt(Some(f), k).as_ref()).unwrap_or(0.0));
+        let of = |k: &str, live: &str| f.map_or_else(|| finite(opt(sch, live).as_ref()).unwrap_or(0.0), |_| held(k));
+        let (bonus, goal) = (of("bonus", "weeklyBonus"), of("goal", "weeklyGoalDays"));
+        let mut days: Vec<&str> = items.iter().map(|i| i.0.as_str()).collect();
+        days.dedup();
+        let live: f64 = items.iter().map(|i| i.1).sum();
+        let last = sunday(&w);
+        for (day, n, title) in &items {
+            out.push(line(day, n * per, "task", title.clone(), None));
+        }
+        let left = held("tasks") - live;
+        if left > 0.0 {
+            out.push(line(&last, left * per, "older", None, Some(left)));
+        }
+        if bonus > 0.0 && held("days").max(days.len() as f64) >= goal {
+            let day = days.get((goal as usize).max(1) - 1).copied().unwrap_or(&last);
+            out.push(line(day, bonus, "week", None, None));
+        }
+    }
+    Ok(Jv::Arr(out))
 }
 
 /// What the reward card says under the points (4477wy), in its order: each
@@ -678,13 +772,17 @@ pub fn settle_ledger(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>
         let slot = by_week.iter().position(|(k, _)| same_value_zero(k, &wkj));
         match slot {
             None => {
-                by_week.push((wkj.clone(), obj(vec![
+                let mut week = vec![
                     ("w", wkj.clone()),
                     ("tasks", l.tasks.clone()),
                     ("days", Jv::Num(l.days)),
                     ("bonus", or_undef(get(sch, "weeklyBonus")?.cloned())),
                     ("goal", or_undef(get(sch, "weeklyGoalDays")?.cloned())),
-                ])));
+                ];
+                if task_points(sch) != 1.0 {
+                    week.push(("points", Jv::Num(task_points(sch))));
+                }
+                by_week.push((wkj.clone(), obj(week)));
                 changed = true;
             }
             Some(i) => {
@@ -751,23 +849,26 @@ impl<'a> Session<'a> {
     }
 
     /// What the settings show (4477ahg): `{ enabled, goal, goals, bonus,
-    /// bonuses }`. A named example shows as its values („Nur Punkte" = bonus 0).
+    /// bonuses, task, tasks }`. A named example shows as its values („Nur Punkte" = bonus 0).
     pub fn reward_settings(&mut self) -> R<Jv> {
         let c = self.reward_config()?;
         let sch = opt(Some(&c), "scheme");
         let goal = to_num(opt(sch.as_ref(), "weeklyGoalDays").as_ref());
         let bonus = to_num(opt(sch.as_ref(), "weeklyBonus").as_ref());
+        let task = task_points(sch.as_ref());
         Ok(obj(vec![
             ("enabled", or_undef(opt(Some(&c), "enabled"))),
             ("goal", Jv::Num(goal)),
             ("goals", choices(&GOALS, goal)),
             ("bonus", Jv::Num(bonus)),
             ("bonuses", choices(&BONUSES, bonus)),
+            ("task", Jv::Num(task)),
+            ("tasks", choices(&TASKS, task)),
         ]))
     }
 
     /// One change of the settings (4477ahg), only what changed: `enabled`,
-    /// `goal`, `bonus`. A goal or a bonus makes the values the person's own
+    /// `goal`, `bonus`, `task`. A goal, a bonus or points per task make the values the person's own
     /// („custom"); the frozen weeks stay.
     pub fn set_reward(&mut self, change: Option<&Jv>) -> R<()> {
         let c = self.reward_config()?;
@@ -776,13 +877,17 @@ impl<'a> Session<'a> {
             next.set("enabled", Jv::Bool(on));
         }
         let (goal, bonus) = (finite(opt(change, "goal").as_ref()), finite(opt(change, "bonus").as_ref()));
-        if goal.is_some() || bonus.is_some() {
+        let task = finite(opt(change, "task").as_ref());
+        if goal.is_some() || bonus.is_some() || task.is_some() {
             let mut sch = opt(Some(&c), "scheme").map(|s| s.spread()).unwrap_or_default();
             if let Some(n) = goal {
                 sch.set("weeklyGoalDays", Jv::Num(n));
             }
             if let Some(n) = bonus {
                 sch.set("weeklyBonus", Jv::Num(n));
+            }
+            if let Some(n) = task {
+                sch.set("taskPoints", Jv::Num(n));
             }
             next.set("preset", Jv::s("custom"));
             next.set("scheme", Jv::Obj(sch));
@@ -813,34 +918,6 @@ impl<'a> Session<'a> {
         }
         Ok(())
     }
-
-    /// `currentGuardianRewardSetting()`.
-    pub fn current_guardian(&mut self) -> R<Jv> {
-        let c = self.reward_config()?;
-        Ok(obj(vec![
-            ("enabled", or_undef(opt(Some(&c), "enabled"))),
-            ("preset", or_undef(opt(Some(&c), "preset"))),
-            ("scheme", Jv::Obj(opt(Some(&c), "scheme").map(|s| s.spread()).unwrap_or_default())),
-        ]))
-    }
-
-    /// `applyGuardianRewardSetting(s)`: the child's weeks stay; whether the value changed.
-    pub fn apply_guardian(&mut self, s: Option<&Jv>) -> R<bool> {
-        let prev = self.current_guardian()?;
-        let sch = get(s, "scheme")?.cloned();
-        let ps = opt(Some(&prev), "scheme");
-        let changed = !same(opt(Some(&prev), "enabled").as_ref(), get(s, "enabled")?)
-            || !same(opt(Some(&prev), "preset").as_ref(), get(s, "preset")?)
-            || !same(opt(ps.as_ref(), "weeklyBonus").as_ref(), get(sch.as_ref(), "weeklyBonus")?)
-            || !same(opt(ps.as_ref(), "weeklyGoalDays").as_ref(), get(sch.as_ref(), "weeklyGoalDays")?);
-        let config = obj(vec![
-            ("enabled", or_undef(get(s, "enabled")?.cloned())),
-            ("preset", or_undef(get(s, "preset")?.cloned())),
-            ("scheme", Jv::Obj(match def(sch.as_ref()) { None | Some(Jv::Null) => JsObject::new(), Some(x) => x.spread() })),
-        ]);
-        self.save_reward_config(Some(&config))?;
-        Ok(changed)
-    }
 }
 
 /// The question names of this piece, for the part's dispatch.
@@ -850,15 +927,17 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
         "rwNormalizeLedger" => normalize_ledger(g("raw").as_ref())?,
         "rwMerge" => merge_ledgers(g("a").as_ref(), g("b").as_ref())?,
         "rwLoad" => Some(s.reward_config()?),
-        "rwCurrentGuardian" => Some(s.current_guardian()?),
         "rwSettings" => Some(s.reward_settings()?),
         // `REWARD_PRESETS` (4456g): the named examples, fresh objects.
         "rwPresets" => Some(obj(vec![("gentle", preset_scheme("gentle")), ("push", preset_scheme("push")), ("pointsOnly", preset_scheme("pointsOnly"))])),
-        "rwParseGuardian" => Some(parse_guardian(g("raw").as_ref())),
-        "rwGuardianPayload" => Some(guardian_payload(g("s").as_ref())?),
         "rwActivity" => {
             let own = super::members::own_of(g("own").as_ref());
             Some(s.reward_activity(g("tasks").as_ref(), g("myDeviceId").as_ref(), &own)?)
+        }
+        "rwEarned" => {
+            let own = super::members::own_of(g("own").as_ref());
+            let done = s.reward_done(g("tasks").as_ref(), g("myDeviceId").as_ref(), &own)?;
+            Some(earned(&done, g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?)
         }
         "rwMonday" => Some(Jv::Str(monday_jv(g("day").as_ref())?)),
         "rwCompute" => Some(compute(g("activity").as_ref(), g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?),
@@ -887,7 +966,6 @@ pub fn act(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Option
             s.settle_reward_weeks(g("activity").as_ref(), g("today").as_ref())?;
             None
         }
-        "rwApplyGuardian" => Some(Jv::Bool(s.apply_guardian(g("s").as_ref())?)),
         _ => return Ok(None),
     }))
 }

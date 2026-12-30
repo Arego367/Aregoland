@@ -19,9 +19,8 @@ import {
 } from "@/app/lib/quiet-hours";
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
 import { recordGuardianLock } from "@/app/lib/guardian-locks";
-import { parseGuardianRewardSetting, applyGuardianRewardSetting } from "@/app/lib/task-rewards";
 import { lastLocalWriteRejection, localWriteRejections, localKey, type LocalWriteFailure } from "@/app/lib/local-store";
-import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { isScreenFskBlocked } from "@/app/lib/fsk-catalog";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
@@ -183,8 +182,7 @@ interface ApplyPlan {
     | { language: string }
     | { notifications: ChildNotifSettings }
     | { quietHours: string }
-    | { fsk: GuardianFskLevel }
-    | { rewards: true };
+    | { fsk: GuardianFskLevel };
   events: string[];
 }
 
@@ -197,7 +195,7 @@ interface ApplyPlan {
  * that are this module's. What other cards hold is written here with the
  * value it decided: the language load, card 0's notification record (the
  * guardian's four switches merged in, the rest kept) and the guardian's quiet
- * hours, card 0's age level, card 5's weekly reward. The notices go out in
+ * hours, card 0's age level. The notices go out in
  * the order the core gives.
  */
 function applyGuardianSettingValue(kategorie: string, payload: string): GuardianApplyResult {
@@ -205,7 +203,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
     const plan = actCard<ApplyPlan>(CoreCard.Account, {
       guardianApply: { op: "apply", kategorie: String(kategorie), payload: String(payload ?? ""), facts: applyFacts(kategorie) },
     });
-    let result = plan.result;
+    const result = plan.result;
     const effect = plan.effect;
     if (effect && "language" in effect) {
       // Card 0.30: lädt die Sprache nach; schlägt es fehl (kein Netz), bleibt
@@ -218,11 +216,6 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       saveGuardianQuietHours(JSON.parse(effect.quietHours) as QuietHoursSettings);
     } else if (effect && "fsk" in effect) {
       applyGuardianFsk(effect.fsk);
-    } else if (effect && "rewards" in effect) {
-      // Aras 2944q: card 5 reads it strictly — unknown fields or bounds are „not understood".
-      const setting = parseGuardianRewardSetting(payload ?? "");
-      if (!setting) return NOT_UNDERSTOOD;
-      result = { applied: true, changed: applyGuardianRewardSetting(setting) };
     }
     if (typeof window !== "undefined") {
       for (const name of plan.events) window.dispatchEvent(new Event(name));
@@ -286,8 +279,6 @@ export async function applyGuardianSettingEncrypted(
     // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
     return NOT_OPENED;
   }
-  // 3897ad: the reward settings are card 5's, in the core's cards module.
-  if (kategorie === "rewards" && !cardsReady()) await whenCards();
   return applyGuardianSetting(kategorie, plaintext, guardianId);
 }
 
@@ -339,8 +330,6 @@ export function childSettingToastText(kategorie: string, who: string): string {
     // category of its own keeps its own sentence for whoever asks.
     case "strangers":
       return i18n.t("guardianNotice.setting.strangers", { who });
-    case "rewards":
-      return i18n.t("guardianNotice.setting.rewards", { who });
     default:
       return i18n.t("guardianNotice.setting.other", { who });
   }

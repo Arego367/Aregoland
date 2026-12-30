@@ -16,8 +16,8 @@
  * Punkte für SEINE EIGENEN erledigten Aufgaben, sichtbar im eigenen Alltag.
  *
  * Zwei Bausteine:
- *  - Mini-Punkte: jede erledigte Aufgabe gibt fest einen Punkt, damit
- *    die Basis beim Umstellen eines Beispiels nie schrumpft.
+ *  - Mini-Punkte: jede erledigte Aufgabe gibt die eingestellten
+ *    Punkte (Vorgabe 1); abgeschlossene Wochen behalten ihren Wert.
  *  - Wochen-Bonus (Durchhalten): war man in einer Woche an mindestens
  *    `weeklyGoalDays` von 7 Tagen aktiv (≥ 1 Aufgabe), gibt es `weeklyBonus`
  *    Punkte obendrauf. Bewusst NICHT alles-oder-nichts — 6 von 7 reicht.
@@ -34,10 +34,12 @@
  * 3897ad: the settings store, the frozen weeks, the activity per day and the
  * week maths run in the core (card 5, `core/src/cards/day/rewards.rs`); the
  * functions here are adapters. The own devices and today come in; the local
- * day of a stamp is answered when the core asks. The strict guardian reader
- * and its payload stay here as a twin — the guardian mirror, the resend and
- * the legacy migration read them synchronously, before the cards module may
- * stand: change both together.
+ * day of a stamp is answered when the core asks.
+ *
+ * 6791: these are the points somebody collects for themselves (Vision#124). A
+ * child runs its own like everybody else, no guardian sets them (Regel 330).
+ * What they are redeemed for, and when they expire, lies in `points.ts`;
+ * `own-points.ts` puts both together.
  */
 
 import type { Task } from "@/app/types";
@@ -46,6 +48,7 @@ import { localKey } from "@/app/lib/local-store";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import { actDay, askDay } from "@/app/lib/day-core";
 import { toDateStr } from "@/app/lib/calendar-grid";
+import type { PointsEarned } from "@/app/lib/points";
 
 export const REWARD_CONFIG_KEY = localKey("aregoland_reward_config", { travels: "pot", pot: "reward_config" });
 /** UI-Aktualisierung UND (lokale) Änderung fürs Sync-Broadcast. */
@@ -89,6 +92,8 @@ export interface RewardScheme {
   weeklyBonus: number;
   /** Aktive Tage pro Woche fürs Ziel (1..7), z. B. 6 von 7. */
   weeklyGoalDays: number;
+  /** Points per finished task; missing = 1 (6791). */
+  taskPoints?: number;
 }
 
 export interface RewardConfig {
@@ -112,6 +117,8 @@ export interface RewardWeek {
   bonus: number;
   /** Wochenziel (aktive Tage) des Schemas beim Abschluss. */
   goal: number;
+  /** Points per task when the week was closed; missing = 1. */
+  points?: number;
 }
 
 /**
@@ -124,6 +131,8 @@ export interface RewardCarry {
   tasks: number;
   bonusPoints: number;
   weeksMet: number;
+  /** The points of its tasks where one was not worth 1; missing = `tasks`. */
+  taskPoints?: number;
 }
 
 export interface RewardLedger {
@@ -152,6 +161,9 @@ export function loadRewardConfig(): RewardConfig {
 /** What the settings show: the values and what stands to choose, the stored one always among it (4477ahg). */
 export interface RewardSettings {
   enabled: boolean;
+  /** Points per finished task. */
+  task: number;
+  tasks: number[];
   goal: number;
   goals: number[];
   bonus: number;
@@ -163,7 +175,7 @@ export function loadRewardSettings(): RewardSettings {
 }
 
 /** One change of the settings; a goal or a bonus makes the values the person's own. */
-export function changeReward(set: Partial<Pick<RewardSettings, "enabled" | "goal" | "bonus">>): void {
+export function changeReward(set: Partial<Pick<RewardSettings, "enabled" | "task" | "goal" | "bonus">>): void {
   rewardsCall(true, "rwSet", { set });
 }
 
@@ -196,40 +208,6 @@ export function initRewardSync(): void {
     apply: (value) => applyIncomingRewardConfig(value),
     changeEvents: [REWARD_EVENT],
   });
-}
-
-// ── Verwalter-Vorgabe fürs Kind-Konto (Aras 2944q/2944z) ─────────────────────
-
-/**
- * What a guardian sets for a child account: the switch and the scheme — never
- * the frozen weeks. The `ledger` is the child's own history (its own devices
- * settle it); a guardian value replaces only `enabled`/`preset`/`scheme`.
- */
-export type GuardianRewardSetting = Pick<RewardConfig, "enabled" | "preset" | "scheme">;
-
-export function parseGuardianRewardSetting(raw: unknown): GuardianRewardSetting | null {
-  // 4456g: strict, the core's (fields, presets, whole numbers in range, 512 characters).
-  return rewardsCall<GuardianRewardSetting | null>(false, "rwParseGuardian", { raw });
-}
-
-/** The payload form of a guardian reward value (what `applyGuardianSetting('rewards')` reads). */
-export function guardianRewardPayload(s: GuardianRewardSetting): string {
-  return rewardsCall<string>(false, "rwGuardianPayload", { s });
-}
-
-/** The guardian-relevant part of this account's current reward config. */
-export function currentGuardianRewardSetting(): GuardianRewardSetting {
-  return rewardsCall(false, "rwCurrentGuardian", {});
-}
-
-/**
- * Takes a guardian's value on the child device. Goes through
- * {@link saveRewardConfig}: the child's frozen weeks stay as they are, and the
- * change travels to the child's other devices like any own change. Returns
- * whether the effective value changed (only then the child is told).
- */
-export function applyGuardianRewardSetting(s: GuardianRewardSetting): boolean {
-  return rewardsCall(true, "rwApplyGuardian", { s });
 }
 
 // ── Reine Ableitung (testbar, ohne Datum/Identität) ──────────────────────────
@@ -292,6 +270,13 @@ export function computeReward(
   ledger?: RewardLedger,
 ): RewardStats {
   return rewardsCall(false, "rwCompute", { activity: activityByDay, scheme, today, ledger });
+}
+
+/** What I collected, line by line (6791): the days' tasks, the reached weeks, the rest of old weeks as a sum. */
+export function rewardEarned(tasks: Task[], myDeviceId: string, today: string, config: RewardConfig): PointsEarned[] {
+  return rewardsCall(false, "rwEarned", {
+    tasks, myDeviceId, own: [...ownDeviceIds()], today, scheme: config.scheme, ledger: config.ledger,
+  });
 }
 
 /** One part of what the reward card says under the points: a text of `reward.*` with its numbers. */

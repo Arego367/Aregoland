@@ -36,7 +36,7 @@ pub const TABLE: &[(&str, &[&str], Option<&str>)] = &[
     ("beitritte", &["aregoland_pending_join_requests", "aregoland_child_space_join_wish", "aregoland_held_join_responses"], None),
     ("verwalter_verlauf", &["aregoland_child_guardian_audit", "aregoland_guardian_audit_detail"], None),
     ("einstellungen", &["aregoland_tabs", "aregoland_language", "aregoland_dark_mode", "aregoland_start_screen", "aregoland_notifications", "aregoland_privacy_visibility", "aregoland_fsk", "aregoland_child_settings"], None),
-    ("aufgaben", &["aregoland_tasks", "aregoland_task_lists"], None),
+    ("aufgaben", &["aregoland_tasks", "aregoland_task_lists", "aregoland_reward_config", "aregoland_points_systems", "aregoland_points_entries", "aregoland_points_redemptions"], None),
     ("tagebuch", &["aregoland_diary_entries", "aregoland_diary_settings"], None),
     ("tresor", &["aregoland_passwords", "aregoland_vault_cards", "aregoland_vault_filters", "aregoland_vault_filter_menu", "aregoland_vault_passkeys"], None),
     ("kochen", &["aregoland_recipes", "aregoland_cooking_settings"], None),

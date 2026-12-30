@@ -50,7 +50,6 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { sendChildProfileDelivery, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/guardian-mirror";
 import { childDeviceAliases } from "@/app/lib/child-device-aliases";
-import { parseGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -309,14 +308,7 @@ function buildSettingPayloads(
   /** 1979e: held categories that produced no payload — still on their way. */
   unbuilt: string[];
 } {
-  // 2944q: the weekly reward is read as strictly as the child reads it (card 5);
-  // a held value it would refuse is not sent and stays `unbuilt` (1979d).
-  const heldRewards = deliveryAsk<unknown>({ q: "heldRewards", group: childGroupId });
-  const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
-  return deliveryAsk({
-    q: "payloads", group: childGroupId, aliases: childDeviceAliases(childGroupId),
-    ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
-  });
+  return deliveryAsk({ q: "payloads", group: childGroupId, aliases: childDeviceAliases(childGroupId) });
 }
 
 /**
@@ -329,13 +321,8 @@ function buildSettingPayloads(
  * not off the marker.
  */
 function heldSettingCategories(childGroupId: string): string[] {
-  // 4456aq: the union of built and unbuilt is the core's; the reward is read strictly here (card 5).
-  const heldRewards = deliveryAsk<unknown>({ q: "heldRewards", group: childGroupId });
-  const reward = heldRewards !== null && heldRewards !== undefined ? parseGuardianRewardSetting(heldRewards) : null;
-  return deliveryAsk<string[]>({
-    q: "heldCategories", group: childGroupId, aliases: childDeviceAliases(childGroupId),
-    ...(reward ? { rewards: guardianRewardPayload(reward) } : {}),
-  });
+  // 4456aq: the union of built and unbuilt is the core's.
+  return deliveryAsk<string[]>({ q: "heldCategories", group: childGroupId, aliases: childDeviceAliases(childGroupId) });
 }
 
 // (4456aq: a child's devices and a device's child person are read inside the core's `plan`.)

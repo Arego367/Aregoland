@@ -10,7 +10,6 @@ import { useTranslation } from "@/i18n/react";
 import {
   Archive,
   AudioLines,
-  Award,
   BookImage,
   Camera,
   Mic,
@@ -208,7 +207,7 @@ import { groupOwnership } from "@/app/lib/group-ownership";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { primeOwnFounderActor } from "@/app/lib/group-actor-proof";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { familyRewardBalance, todayLocalDay as familyRewardToday, FAMILY_REWARD_EVENT } from "@/app/lib/family-rewards";
+import { todayLocalDay as familyRewardToday } from "@/app/lib/family-rewards";
 import { isLegacyFamilyGroupId } from "@/app/lib/room-id";
 import {
   GROUP_AREAS_EVENT,
@@ -3386,7 +3385,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     onResolveRequest={handleResolveRequest}
                     onConfirmReceived={handleConfirmReceived}
                   />
-                  <FamilyRewardBlock childId={identity.deviceId} childName={ownDisplayName()} />
                 </div>
               )}
               {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
@@ -3415,7 +3413,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         onConfirmReceived={handleConfirmReceived}
                       />
                     }
-                    reward={<FamilyRewardBlock childId={child.childId} childName={child.displayName} />}
                   />
                 ))}
               </div>
@@ -6370,7 +6367,7 @@ function GroupAreaRow({ area, label, desc, enabled, hidden, onToggle, onUnhide }
 }
 
 /** Verknüpftes Kind (echt): Name; Direkt-Chat (normaler 1:1-Chat) + Verwalten. */
-function RealChildCard({ child, onManage, money, reward }: { child: CachedLinkedChild; onManage: () => void; money?: ReactNode; reward?: ReactNode }) {
+function RealChildCard({ child, onManage, money }: { child: CachedLinkedChild; onManage: () => void; money?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -6391,52 +6388,6 @@ function RealChildCard({ child, onManage, money, reward }: { child: CachedLinked
         </button>
       </div>
       {money}
-      {reward}
-    </div>
-  );
-}
-
-/**
- * Familien-Belohnung (11.24) — die gemeinsame Punkte-Tabelle eines Kindes:
- * Punkte + Serie + jüngste bestätigte Aufgaben. Read-only, gleicher Stand beim
- * Verwalter wie beim Kind (der Ledger reist P2P). Erscheint erst, wenn der erste
- * Punkt gefallen ist. Der Verwalter prägt die Punkte selbst (beim Bestätigen) —
- * daher kein „beruht auf Angaben"-Hinweis nötig.
- */
-function FamilyRewardBlock({ childId, childName }: { childId: string; childName: string }) {
-  const { t, i18n } = useTranslation();
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    const refresh = () => setTick((n) => n + 1);
-    window.addEventListener(FAMILY_REWARD_EVENT, refresh);
-    return () => window.removeEventListener(FAMILY_REWARD_EVENT, refresh);
-  }, []);
-  const bal = useMemo(() => familyRewardBalance(childId, familyRewardToday()), [childId, tick]);
-  if (bal.count === 0) return null;
-  const dayLabel = (day: string): string => {
-    const d = new Date(`${day}T12:00:00`);
-    if (Number.isNaN(d.getTime())) return day;
-    return d.toLocaleDateString(i18n.language, { day: "numeric", month: "short" });
-  };
-  return (
-    <div className="border-t border-line px-3 py-3 space-y-2">
-      <div className="flex items-center gap-2">
-        <Award size={16} className="text-warning shrink-0" aria-hidden="true" />
-        <span className="text-xs font-semibold text-fg">{t("kreis.rewardHeading")}</span>
-        <span className="ms-auto text-sm font-bold text-warning">{t("reward.points", { count: bal.points })}</span>
-      </div>
-      {bal.streak > 0 && (
-        <p className="text-xs text-warning">{t("reward.streak", { count: bal.streak })}</p>
-      )}
-      <ul className="space-y-1" aria-label={t("kreis.rewardTableAria", { name: childName })}>
-        {bal.awards.slice(0, 5).map((a) => (
-          <li key={a.id} className="flex items-center gap-2 text-xs">
-            <span className="flex-1 min-w-0 truncate text-fg">{a.taskTitle || t("kreis.rewardTaskFallback")}</span>
-            <span className="shrink-0 text-warning font-medium">+{a.points}</span>
-            <span className="shrink-0 text-fg-muted tabular-nums">{dayLabel(a.day)}</span>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

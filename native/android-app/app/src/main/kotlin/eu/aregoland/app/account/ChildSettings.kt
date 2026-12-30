@@ -5,7 +5,6 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
-import eu.aregoland.app.day.applyGuardianReward
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -215,13 +214,9 @@ class ChildSettings(
             "guardianApply",
             JSONObject().put("op", "apply").put("kategorie", kategorie).put("payload", plain).put("facts", facts),
         ) as? JSONObject ?: return null
-        var result = plan.get("result").toString()
+        val result = plan.get("result").toString()
         val effect = plan.opt("effect").orNull() as? JSONObject
-        if (effect?.has("rewards") == true) {
-            // Card 5 reads it strictly: an unknown field or a value out of bounds is not understood.
-            val changed = core.applyGuardianReward(plain)
-            result = JSONObject().put("applied", changed != null).put("changed", changed == true).apply { if (changed == null) put("unknown", true) }.toString()
-        } else if (effect != null && !write(effect)) {
+        if (effect != null && !write(effect)) {
             Log.i(TAG, "setting held: $kategorie writes ${effect.keys().asSequence().firstOrNull()}")
             return null
         }

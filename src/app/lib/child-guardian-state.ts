@@ -64,9 +64,8 @@ import { isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/
 import { contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
-import { currentGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
 import type { ReleaseAnswer } from "@/app/lib/release-answer";
-import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 /** Was dieses Kind-Gerät von seinen Verwaltern übernommen hat. */
 export const CHILD_GUARDIAN_STATE_KEY = localKey("aregoland_child_guardian_state", {
@@ -215,9 +214,7 @@ export function legacySettingPayload(kategorie: string, at: string): string | nu
   for (;;) {
     const out = stateAsk<{ value?: string | null; ask?: string }>({ q: "legacyPayload", kategorie: String(kategorie), at: String(at), ...facts });
     if (!out.ask) return out.value ?? null;
-    // 2944q: only with a lock record, i.e. a guardian really set it here.
-    if (out.ask === "rewards") facts.rewards = guardianRewardPayload(currentGuardianRewardSetting());
-    else if (out.ask === "quiet") facts.quiet = JSON.stringify(loadGuardianQuietHours());
+    if (out.ask === "quiet") facts.quiet = JSON.stringify(loadGuardianQuietHours());
     else if (out.ask === "visible") facts.visible = loadVisibleSpaceIds() ?? null;
     else return null;
   }
@@ -315,8 +312,6 @@ export function stateSendEmptyStop(child: string, answerEmpty: boolean): boolean
 export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {}): Promise<number> {
   const identity = loadIdentity();
   if (!identity?.deviceId || !stateSendOpen(identity.deviceId, isChildAccount(), getVerwalter().length)) return 0;
-  // 3897ad: the legacy reward value is read from card 5's settings, in the cards module.
-  if (!cardsReady()) await whenCards();
   migrateLegacyGuardianState();
   if (stateSendEmptyStop(identity.deviceId, opts.answerEmpty === true)) return 0;
   const recipients = await childGuardianStateRecipients();
