@@ -531,9 +531,9 @@ export const ROOT_SITE = 'https://aregoland.eu';
 export const ROOT_SITE_ASK_MS = 6_000;
 
 /**
- * 5680 (2nd case after 5221): the root's house pages come from kz-node on KZ
- * through nginx (kz-node-page-proxy.conf). CC restarts that node after every
- * live delivery (knoten-update, 3818); in the seconds it is away nginx answers
+ * 5680 (2nd case after 5221): the root's house pages come from its node on the
+ * server Haus through nginx (kz-node-page-proxy.conf). That node restarts by
+ * itself after every live delivery (aregoland-haus-update, 5529); in the seconds it is away nginx answers
  * 502 — a planned gap, not a fault of the page. So a read of the live root
  * asks again on a gateway answer too; one that stays hands its last answer on.
  */

@@ -4,7 +4,7 @@ import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
 import { fetchRootSite } from '@/app/lib/testmode/scenario-shared';
 
 /**
- * 3400 (cards 6.73, 0.1.104): the root house comes from its node on KZ —
+ * 3400 (cards 6.73, 0.1.104): the root house comes from its node on the server Haus —
  * nginx passes its data and its report door there (3400br). The page data must
  * carry the node's signature and it must hold (`verifyNodeProof`, the check a
  * kept report and the check page make), and `POST /report` must reach the

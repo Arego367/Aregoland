@@ -87,7 +87,7 @@ let log = baseLog;
 async function main() {
   const cfg = loadConfig();
   // 3895: the Aregoland house counts what its node does (daemon/diag.js) —
-  // only where NODE_DIAG=1 (kz-node); every module logs through the counter.
+  // only where NODE_DIAG=1 (its node on the server Haus); every module logs through the counter.
   let store = null;
   const diag = process.env.NODE_DIAG === '1'
     ? createDiag({

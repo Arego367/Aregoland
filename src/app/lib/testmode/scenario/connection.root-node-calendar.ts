@@ -6,7 +6,7 @@ import { fetchRootSite, fetchUntilAnswered } from '@/app/lib/testmode/scenario-s
  * 3791 (card 6.54): subscribing to a house's calendar — the subscriber's half.
  * The founder copies `<page address>/calendar.ics` from „Kalender-Abo"; a
  * calendar app fetches it from the house's NODE, never from us. Read on the
- * root house „Aregoland", whose page comes from its node on KZ: the address
+ * root house „Aregoland", whose page comes from its node on the server Haus: the address
  * must answer from the node — the calendar itself (BEGIN:VCALENDAR), or, while
  * its „Termine" block is off, the node's own `not_found`. And our server's old
  * address is gone — 404 since 3791q (410 before it, while a server of the

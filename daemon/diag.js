@@ -1,17 +1,16 @@
 // 3895 — THE AREGOLAND HOUSE REPORTS ITSELF (card 6.73 „House counts").
 //
 // There is no test node rig (Aras, 3299at): the points of card 6.73 that need
-// a node are judged from the real Aregoland house's node on KZ instead. Its
+// a node are judged from the real Aregoland house's node instead. Its
 // log already writes one line for every event those points check — but the
 // lines carry short device ids, and they sit in a journal no seat may read.
 //
 // So the node counts them. Every checked line becomes a counter (how often,
 // how many, the time of the last one), a few things are states (line up,
 // the house group's epoch, where posts are kept). Only when `NODE_DIAG=1` —
-// set on kz-node alone, by its button (`knoten-update`) — the node writes
-// them every minute to `diag.json` in its own data folder; CC on the same
-// machine reads that file (`GET /cc/api/house-diag`). Nothing new leaves the
-// node, and every other house is unchanged.
+// set on that node alone (KZ's deploy/hosts/nesthaus/nesthaus-haus) — it writes
+// them every minute to `diag.json` in its own data folder; CC reads that file
+// through a narrow door (`GET /cc/api/house-diag`). Every other house is unchanged.
 //
 // What stands in the file: names from the lists below, numbers, ISO times,
 // and reasons only from a fixed list of words (else `andere`). Never an id,
