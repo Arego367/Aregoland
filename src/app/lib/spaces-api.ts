@@ -1218,7 +1218,9 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     // 5530w: a house already cleared here still hears of its death or a leave —
     // as the identity it knew, never as the page's (its binding is gone).
     const myId = houseLineDevice(payload.space_id) ?? '';
-    const token = sessionTokenOfOwnDevice(myId) ?? hausSessionToken(payload.space_id);
+    // Only that identity's token, or none (5530an): the page's under an envelope
+    // of a separate profile would show our server that the two are one person.
+    const token = sessionTokenOfOwnDevice(myId);
     const rules = serverRules();
     // 5643a: every envelope also over the house's node line (house-sync-line.ts),
     // the addressed device's and each further device's — but only when our

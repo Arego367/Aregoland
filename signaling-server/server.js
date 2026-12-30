@@ -5434,6 +5434,69 @@ function sendSoftBlocksToNodes(spaceId, { only = null } = {}) {
   return n;
 }
 
+// 5530x — THE HOUSE'S BANS TO ITS NODE (card 6.73, 6.71). A banned person stays
+// in the house's roster, which is all the node asks; so it needs the bans too.
+// They hang on the person's anchor here (`findActiveSpaceBan`), and that never
+// leaves: the node gets a fingerprint of each device a live ban catches —
+// it finds the devices it knows from the roster, and learns nothing of the
+// person's other profiles (daemon/house-bans.js). The whole list at its login,
+// after every ban or lift, and when a device joins a banned anchor.
+const NODE_HOUSE_BANS_MAX = 20000;
+function houseBanPrint(spaceId, deviceId) {
+  const hex = String(deviceId).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+  return nodeCreateHash('sha256').update(`house-ban|${spaceId}|${hex}`).digest('hex');
+}
+function bannedDevicesOfHouse(spaceId) {
+  if (!db || !spaceId) return [];
+  const out = new Map();
+  const bans = db.exec(
+    `SELECT eudi_hash, banned_until FROM space_bans WHERE space_id = ? AND ${SPACE_BAN_LIVE}`,
+    [String(spaceId), new Date().toISOString()]
+  );
+  for (const [hash, until] of bans[0]?.values ?? []) {
+    const devices = db.exec(
+      `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?
+       UNION SELECT device_id FROM user_auth WHERE eudi_hash = ?
+       UNION SELECT device_id FROM device_ban_anchor_carry WHERE eudi_hash = ?`,
+      [hash, hash, hash]
+    );
+    for (const [deviceId] of devices[0]?.values ?? []) {
+      // The same answer as at our own doors (`findActiveSpaceBan`).
+      if (!banAnchorsForDevice(String(deviceId)).includes(hash)) continue;
+      const print = houseBanPrint(spaceId, deviceId);
+      const had = out.get(print);
+      // Caught twice (two anchors): the longer ban counts, no end is the longest.
+      if (had === undefined || (had !== null && (until === null || until > had))) out.set(print, until);
+    }
+    if (out.size >= NODE_HOUSE_BANS_MAX) break;
+  }
+  return [...out].map(([print, until]) => ({ print, until: until ?? null }));
+}
+function sendHouseBansToNodes(spaceId, { only = null } = {}) {
+  if (!spaceId) return 0;
+  let frame = null;
+  let n = 0;
+  for (const ws of only ? [only] : (nodeSocketsBySpaceId.get(String(spaceId)) ?? [])) {
+    const session = wsNodeSessions.get(ws);
+    if (!session || ws.readyState !== 1 || session.kind === 'traffic' || (session.scoped_rooms?.length ?? 0) > 0) continue;
+    if (String(session.space_id) !== String(spaceId)) continue;
+    try {
+      // A list that cannot be read is not sent: an empty one would lift every ban.
+      frame ??= JSON.stringify({ type: 'node_house_bans', space_id: String(spaceId), bans: bannedDevicesOfHouse(spaceId) });
+      ws.send(frame); n++;
+    } catch (err) { console.error('[Haus-Bann] Liste nicht an den Knoten:', err.message); }
+  }
+  return n;
+}
+/** A device joined this anchor: the nodes of every house with a live ban on it hear of it. */
+function sendHouseBansOfAnchor(hash) {
+  if (!db || !hash) return;
+  try {
+    const res = db.exec(`SELECT DISTINCT space_id FROM space_bans WHERE eudi_hash = ? AND ${SPACE_BAN_LIVE}`, [hash, new Date().toISOString()]);
+    for (const [spaceId] of res[0]?.values ?? []) sendHouseBansToNodes(String(spaceId));
+  } catch {}
+}
+
 // Counter pro Aregoland-ID innerhalb eines Zeitfensters — für die 3-Stufen-
 // Eskalation. Zählt alle gesetzten (nicht widerrufenen) Blocks unabhängig vom
 // Status, da auch abgelaufene Blocks für die Eskalation zählen.
@@ -6707,6 +6770,7 @@ function mirrorAnchorIntoActiveBans(deviceId, hash) {
     );
   } catch {}
   sperreGeaendert(); // 1377f: ein nachgetragener Anker lenkt Sperren um
+  sendHouseBansOfAnchor(hash); // 5530x: this device falls under the anchor's house bans now
 }
 
 // ── Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate ─────────────────────────────
@@ -21624,6 +21688,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           [id, String(space_id), eudiHash, since, banEnd, contact]
         );
       }
+      sendHouseBansToNodes(String(space_id)); // 5530x: the house's node ends their line now
       // 1197: no push to the banned person at the moment of banning. What he
       // learns, he learns where he looks for the house (3299: invite lookup,
       // directory, join request — `spaceBanRefusal`).
@@ -21815,6 +21880,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
       // 3299: lifting deletes the row — the list keeps no lifted bans.
       db.run(`DELETE FROM space_bans WHERE id = ? AND space_id = ?`, [id, spaceId]);
+      sendHouseBansToNodes(String(spaceId)); // 5530x
       const now = new Date().toISOString();
       // 1197: the lift is not announced to the banned person either.
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -30254,6 +30320,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
            VALUES (?, ?, 1, ?, ?, 1, ?, ?)`,
           [normalized, newId, now, now, newId, device_id]
         );
+        sendHouseBansOfAnchor(normalized); // 5530x: a ban catches the new profile too
         // 3274 (D2): the new profile is the same person — it carries the
         // account's guardians, level and child switches from its first second
         // (before, it started at FSK 0 with no guardian, outside every child
@@ -33572,6 +33639,8 @@ const NODE_LINE_SERVER_TYPES = new Set([
   'node_olm', 'node_wishes', 'node_site',
   // 5686a: the house's blocks, from the server only.
   'node_soft_blocks',
+  // 5530x: … and its bans.
+  'node_house_bans',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -35594,6 +35663,8 @@ wss.on('connection', (ws, req) => {
         handInviteJoinsToNode(String(node.space_id), { only: ws });
         // 5686a: the house's posting and call blocks, for the node's own gates.
         sendSoftBlocksToNodes(String(node.space_id), { only: ws });
+        // 5530x: … and whom the house has banned.
+        sendHouseBansToNodes(String(node.space_id), { only: ws });
         // 379a: kein Puffer-Replay beim Knoten-Connect mehr — der Server hält
         // keine Raum-Pakete vor. Der Knoten bekommt ab jetzt nur den live
         // laufenden Verkehr; offline verpasste Pakete holt er über den

@@ -102,6 +102,9 @@ export async function verifyLineProof(msg, nonce, { now = Date.now() } = {}) {
     `aregoland/ws-bind/v1|${deviceId}|${nonce}|auth|${frameKey}`);
 }
 
+/** 5530x: the answer to a member the house has banned (house-bans.js). */
+const BANNED = Object.freeze({ type: 'auth_error', error: 'banned' });
+
 /**
  * Is `deviceId` let onto this house's line? A device of a member in the
  * node's checked house state; before the first state, the founder the server
@@ -131,7 +134,7 @@ export function isHouseDevice(state, anchor, deviceId) {
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId,
   houseState = () => null, anchor = () => null,
-  waiting = () => null, onFrame = () => {}, onClose = () => {}, onLines = () => {},
+  isBanned = () => false, waiting = () => null, onFrame = () => {}, onClose = () => {}, onLines = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
 }) {
@@ -251,12 +254,15 @@ export function startHouseLineServer({
         let state = null;
         try { state = await houseState(); } catch { state = null; }
         if (ws.readyState !== OPEN) return;
-        if (!isHouseDevice(state, anchor(), deviceId)) {
+        const inRoster = isHouseDevice(state, anchor(), deviceId);
+        if (!inRoster || isBanned(deviceId)) {
           await handOver(deviceId, false); // 5530v: `_checking` stays, so nothing else starts here
           if (ws.readyState !== OPEN) return;
           // 5530w: `house_known` — said by a node that holds the house; without it
           // (no state yet, the house closed) the refusal proves nothing.
-          send({ type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
+          // 5530x: somebody banned still stands in the roster — a word of its own,
+          // since `not_member` would end a leave of theirs as if it had been applied.
+          send(inRoster ? BANNED : { type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
           ws.close(CLOSE_NOT_MEMBER, 'not a member');
           return;
         }
@@ -326,6 +332,17 @@ export function startHouseLineServer({
         if (isHouseDevice(state, anchor(), id)) continue;
         for (const ws of [...set]) {
           try { ws.send(JSON.stringify({ type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) })); } catch { /* gone */ }
+          forget(ws);
+          try { ws.close(CLOSE_NOT_MEMBER, 'not a member'); } catch { /* gone */ }
+        }
+      }
+    },
+    /** 5530x: a new ban list — whoever it names loses their line now. */
+    dropBanned() {
+      for (const [id, set] of [...lines]) {
+        if (!isBanned(id)) continue;
+        for (const ws of [...set]) {
+          try { ws.send(JSON.stringify(BANNED)); } catch { /* gone */ }
           forget(ws);
           try { ws.close(CLOSE_NOT_MEMBER, 'not a member'); } catch { /* gone */ }
         }

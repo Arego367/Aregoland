@@ -59,8 +59,8 @@
 // the server's (server.js `space_call_join`) as far as they can stand here:
 //   * only a member's proven line is here at all — the server's
 //     `ownership_required` and the house list gate (`__call__` lists every
-//     member device, the node's login asks the same house state); a banned or
-//     removed member is no member and has no line;
+//     member device, the node's login asks the same house state); a removed
+//     member is no member, a banned one is refused (5530x), neither has a line;
 //   * `already_joined` — the same line joins twice; another line of a seated
 //     device takes the seat over (a reconnect) and nobody hears a new join;
 //   * `call_full` — the mesh holds MESH_CAP, a node with its own SFU SFU_CAP;

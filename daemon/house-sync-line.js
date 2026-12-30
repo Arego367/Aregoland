@@ -22,8 +22,9 @@
 // THE GATES — the server's (`POST /space-sync`, signaling-server/server.js),
 // as far as the node can ask them, plus one the line makes possible:
 //   * only a member's proven line sends here at all (the login,
-//     house-line-server) — a banned person is no member any more (the house
-//     state drops them), so the ban bar (1208) holds by itself;
+//     house-line-server) — a banned person stays in the roster, but the
+//     node refuses their line (5530x, house-bans.js), so the ban bar (1208,
+//     1294) holds for sender and target alike;
 //   * the frame names THIS house, a target and an envelope object;
 //   * the envelope names the sending line's device as its sender
 //     (`enc.sender_device_id`) — the receiver checks that against the Olm

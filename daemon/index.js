@@ -63,6 +63,7 @@ import { keepClosedNotices, serveClosedNotices } from './house-closed.js';
 import { createHouseHeld } from './house-held.js';
 import { createHouseWake } from './house-wake.js';
 import { createNodeWebPush, loadOrCreateNodeVapid } from './node-web-push.js';
+import { createHouseBans } from './house-bans.js';
 import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
@@ -237,6 +238,10 @@ async function main() {
   const reportPruneTimer = setInterval(pruneReports, REPORT_PRUNE_EVERY_MS);
   reportPruneTimer.unref?.();
 
+  // 5530x: a device of the house — in its roster and not banned (house-bans.js).
+  // Asked only once the house state below stands.
+  const inHouse = (id) => isHouseDevice(heldHouseState, houseAnchor, id) && !houseBans?.has(id);
+
   // 5526b: a node with a house line wakes its members' browsers itself (Web
   // Push under its own VAPID key); its table is made before the house tables
   // are read back (houseDb.restore below).
@@ -244,7 +249,7 @@ async function main() {
     ? createNodeWebPush({
         db: houseDb.db, keys: loadOrCreateNodeVapid(store.db, log), spaceId: pairing.space_id,
         subject: cfg.houseLine.url || 'mailto:support@aregoland.de',
-        isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), log,
+        isMember: inHouse, log,
       })
     : null;
 
@@ -273,6 +278,7 @@ async function main() {
   let houseNodeLine = null;
   let handlersRef = null;
   let heldHouseState = null;
+  let houseBans = null;
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
   const nodeMls = nodeOlm
@@ -351,6 +357,11 @@ async function main() {
   admissionRef = admission;
   // 5686a: … and the house's posting and call blocks, as our server hands them (house-blocks.js).
   const houseBlocks = nodeOlm ? createHouseBlocks({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
+  // 5530x: … and whom it has banned: their open lines end with the list, and their push address goes.
+  houseBans = nodeOlm ? createHouseBans({
+    db: houseDb.db, spaceId: pairing.space_id, log,
+    onTaken: () => { houseLine?.dropBanned(); nodeWebPush?.prune(); },
+  }) : null;
   // 5530v: … and the notices and reports that found no line of their person.
   const houseHeld = nodeOlm ? createHouseHeld({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
   const blockOf = (id, scope) => houseBlocks?.find(id, scope) ?? null;
@@ -404,7 +415,7 @@ async function main() {
   if (cfg.houseLine && houseState) {
     houseRooms = createHouseRooms({
       spaceId: pairing.space_id, computeRestrictedChannelAcls,
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), blockOf, log,
+      isMember: inHouse, blockOf, log,
     });
     houseRooms.setHouseState(heldHouseState);
     // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
@@ -423,6 +434,7 @@ async function main() {
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
+      isBanned: (id) => houseBans?.has(id) ?? false, // 5530x
       waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v
       onFrame: (deviceId, msg, line, text) => {
         // 5528c: a member's app tells what went wrong on its way here (house monitoring).
@@ -451,7 +463,7 @@ async function main() {
     // 5526a: … and a target its line did not reach is woken through our server.
     const houseWake = createHouseWake({
       spaceId: pairing.space_id, log,
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      isMember: inHouse,
       send: (f) => wsClientRef?.send(f) ?? false,
       webPush: nodeWebPush ? (id) => nodeWebPush.wake(id) : null,
     });
@@ -459,7 +471,7 @@ async function main() {
     // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).
     houseKeysLine = createHouseKeysLine({
       spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      isMember: inHouse,
       mayRead: (channelId, id) => {
         const list = restrictedReaders(heldHouseState, computeRestrictedChannelAcls).get(channelId);
         return !list || list.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
@@ -477,7 +489,7 @@ async function main() {
       callRoster: (id) => handlersRef?.callRoster(id) ?? null,
       // What it handed on goes into the node's own roster and SFU, as the server's copy would.
       note: (frame) => handlersRef?.dispatch(frame, () => {}),
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      isMember: inHouse,
       mayModerate: (id) => {
         if (!heldHouseState) return null;
         if (modListOf !== heldHouseState) {
@@ -497,7 +509,7 @@ async function main() {
       spaceId: pairing.space_id, nodeId: pairing.node_id, log,
       linesOf: (id) => houseLine.linesOf(id),
       roomLines: (room) => houseRooms.linesIn(room),
-      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      isMember: inHouse,
       founderSide: () => founderSideOf(heldHouseState),
       grantActive: () => !!(heldHouseState?.nodeGrants ?? []).find((g) => g?.node_id === pairing.node_id && g.active),
       mayRead: (channelId, id) => {
@@ -542,6 +554,7 @@ async function main() {
     admission,
     mlsCommitter,
     houseBlocks,
+    houseBans,
   });
   handlersRef = handlers;
   // 6643: the deleted chats of the state held from before the start.

@@ -270,6 +270,11 @@ function dial(line: Line): void {
           setState(line, 'refused', 'not_member');
           // Three in a row: a newcomer's first knock may come before the node has them.
           if (line.leftAs && msg.house_known === true && line.refusals >= 3) tellLeft(line.spaceId, 'refused');
+        } else if (msg.error === 'banned') {
+          // 5530x: the house has banned this person. Said nowhere (1197); a lift is met at a later try.
+          line.refusals += 1;
+          plan(line, houseLineRefusedWait(line.refusals));
+          setState(line, 'refused', 'banned');
         }
         return;
       case 'pong': return;

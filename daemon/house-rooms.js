@@ -40,8 +40,8 @@
 // (everything but the reader's asks READER_FRAMES, the server's
 // SOFT_BLOCK_READER_FRAMES) and every MLS frame are dropped, and the sender
 // hears `soft_block_blocked` as from the server. The meta room carries no
-// post and stays open (2957de). The ban needs no table here: a banned person
-// is no member any more (the house state drops them).
+// post and stays open (2957de). The ban is asked with `isMember`
+// (5530x: a banned device has no line, house-bans.js).
 //
 // What it keeps: which line sits in which room, in memory; nothing on disk.
 
