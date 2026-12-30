@@ -30,23 +30,27 @@ export default scenarioOf({
       trash: 'Im Papierkorb gilt dasselbe',
     },
   },
-  timeoutMs: 60_000,
+  timeoutMs: 300_000,
   async run(ctx) {
     await whenCards();
     const me = loadIdentity();
     if (!me) throw new Error('keine Identität auf diesem Gerät');
     const check = await import('@/app/lib/testmode/house-delete-offers-check');
-    const p = await check.offersOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
-    try {
-      await ctx.step('admin', () => check.adminMayNotDecide(p));
-      await ctx.step('authorised', () => check.authorisedDecides(p));
-      await ctx.step('founder', async () => check.founderDecides(p));
-      await ctx.step('founder-second', async () => check.founderSecondDevice(p));
-      await ctx.step('second', () => check.authorisedSecondDevice(p));
-      await ctx.step('room', () => check.roomNeedsTick(p));
-      await ctx.step('trash', () => check.trashNeedsTick(p));
-    } finally {
-      p.done();
-    }
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn windows out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      const p = await check.offersOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
+      try {
+        await ctx.step('admin', () => check.adminMayNotDecide(p));
+        await ctx.step('authorised', () => check.authorisedDecides(p));
+        await ctx.step('founder', async () => check.founderDecides(p));
+        await ctx.step('founder-second', async () => check.founderSecondDevice(p));
+        await ctx.step('second', () => check.authorisedSecondDevice(p));
+        await ctx.step('room', () => check.roomNeedsTick(p));
+        await ctx.step('trash', () => check.trashNeedsTick(p));
+      } finally {
+        p.done();
+      }
+    });
   },
 });

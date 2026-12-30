@@ -18,19 +18,23 @@ export default scenarioOf({
       menu: '„Für alle löschen“ steht nur an meiner eigenen Nachricht',
     },
   },
-  timeoutMs: 45_000,
+  timeoutMs: 285_000,
   async run(ctx) {
     await whenCards();
     const { groupSignalsRun } = await import('@/app/lib/testmode/group-signals-check');
-    const run = await groupSignalsRun(ctx.signal);
-    try {
-      await ctx.step('author', () => run.author());
-      await ctx.step('foreign', () => run.foreign());
-      await ctx.step('early', () => run.early());
-      await ctx.step('queue', () => run.queue());
-      await ctx.step('menu', () => run.menu());
-    } finally {
-      run.end();
-    }
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn windows out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      const run = await groupSignalsRun(ctx.signal);
+      try {
+        await ctx.step('author', () => run.author());
+        await ctx.step('foreign', () => run.foreign());
+        await ctx.step('early', () => run.early());
+        await ctx.step('queue', () => run.queue());
+        await ctx.step('menu', () => run.menu());
+      } finally {
+        run.end();
+      }
+    });
   },
 });

@@ -35,37 +35,41 @@ export default scenarioOf({
       quiet: 'Schalter für Häuser aus: keine Meldung, die Antwort steht trotzdem da',
     },
   },
-  timeoutMs: 60_000,
+  timeoutMs: 300_000,
   async run(ctx) {
     await whenCards();
     const me = loadIdentity();
     if (!me) throw new Error('keine Identität auf diesem Gerät');
     const check = await import('@/app/lib/testmode/delete-answer-check');
-    const own = check.deleteAnswerOpen(me.deviceId);
-    try {
-      const wolke = await check.deleteAnswerScreen(ctx.signal, own);
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn windows out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      const own = check.deleteAnswerOpen(me.deviceId);
       try {
-        await ctx.step('open', async () => {
-          await wolke.ask('eins');
-          await check.mustSay(ctx.signal, wolke, 'eins', 'pending', 'nach der Anfrage');
-        });
-        await ctx.step('declined', () => check.declinedWithReason(ctx.signal, own, wolke));
-        await ctx.step('tap', () => check.tapOpensFolder(ctx.signal, own));
-        await ctx.step('again', () => check.askedAgain(ctx.signal, wolke));
-        await ctx.step('accepted', () => check.acceptedStays(ctx.signal, own, wolke));
-        await ctx.step('final', () => check.acceptedIsFinal(ctx.signal, own, wolke));
-        await ctx.step('trash', () => check.trashIsNoAnswer(ctx.signal, own, wolke));
-        await ctx.step('gone', () => check.goneAnswers(ctx.signal, own, wolke));
-        await ctx.step('missing', () => check.missingIsUnknown(ctx.signal, own, wolke));
-        await ctx.step('unasked', () => check.goneUnasked(ctx.signal, own, wolke));
-        await ctx.step('bare', () => check.declinedBare(ctx.signal, own, wolke));
-        await ctx.step('others', () => check.othersStaySilent(ctx.signal, own, wolke));
-        await ctx.step('quiet', () => check.housesOff(ctx.signal, own, wolke));
+        const wolke = await check.deleteAnswerScreen(ctx.signal, own);
+        try {
+          await ctx.step('open', async () => {
+            await wolke.ask('eins');
+            await check.mustSay(ctx.signal, wolke, 'eins', 'pending', 'nach der Anfrage');
+          });
+          await ctx.step('declined', () => check.declinedWithReason(ctx.signal, own, wolke));
+          await ctx.step('tap', () => check.tapOpensFolder(ctx.signal, own));
+          await ctx.step('again', () => check.askedAgain(ctx.signal, wolke));
+          await ctx.step('accepted', () => check.acceptedStays(ctx.signal, own, wolke));
+          await ctx.step('final', () => check.acceptedIsFinal(ctx.signal, own, wolke));
+          await ctx.step('trash', () => check.trashIsNoAnswer(ctx.signal, own, wolke));
+          await ctx.step('gone', () => check.goneAnswers(ctx.signal, own, wolke));
+          await ctx.step('missing', () => check.missingIsUnknown(ctx.signal, own, wolke));
+          await ctx.step('unasked', () => check.goneUnasked(ctx.signal, own, wolke));
+          await ctx.step('bare', () => check.declinedBare(ctx.signal, own, wolke));
+          await ctx.step('others', () => check.othersStaySilent(ctx.signal, own, wolke));
+          await ctx.step('quiet', () => check.housesOff(ctx.signal, own, wolke));
+        } finally {
+          wolke.done();
+        }
       } finally {
-        wolke.done();
+        own.done();
       }
-    } finally {
-      own.done();
-    }
+    });
   },
 });

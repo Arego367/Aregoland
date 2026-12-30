@@ -16,17 +16,21 @@ export default scenarioOf({
       close: 'Das Kreuz schließt die Suche',
     },
   },
-  timeoutMs: 45_000,
+  timeoutMs: 285_000,
   async run(ctx) {
     const { weatherSearchRun } = await import('@/app/lib/testmode/weather-search-check');
-    const search = weatherSearchRun(ctx.signal);
-    try {
-      await ctx.step('open', () => search.open());
-      await ctx.step('hits', () => search.hits());
-      await ctx.step('view', () => search.view());
-      await ctx.step('close', () => search.close());
-    } finally {
-      search.done();
-    }
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn windows out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      const search = weatherSearchRun(ctx.signal);
+      try {
+        await ctx.step('open', () => search.open());
+        await ctx.step('hits', () => search.hits());
+        await ctx.step('view', () => search.view());
+        await ctx.step('close', () => search.close());
+      } finally {
+        search.done();
+      }
+    });
   },
 });
