@@ -295,7 +295,9 @@ private fun InviteResult(found: ScanClassify.Scan.SpaceInvite, onInvite: (String
                 Glyph(R.drawable.ic_house, contentDescription = null, size = 18.dp)
                 Text(label(R.string.qrScreen__spaceInviteJoin), modifier = Modifier.padding(start = 8.dp))
             }
-            OutlinedIconButton(onClick = again, modifier = Modifier.size(48.dp)) { Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp) }
+            RoundButton(onClick = again) {
+                Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+            }
         }
     }
 }
