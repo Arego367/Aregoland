@@ -29,11 +29,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
-import { Upload, Download, Trash2, Timer, Check, Calendar1, CalendarRange, CalendarDays, CalendarPlus, AppWindow, History } from "lucide-react";
+import { Upload, Download, Trash2, Timer, Check, Calendar1, CalendarRange, CalendarDays, CalendarPlus, AppWindow } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import { OwnPointsPage } from "../PointsPage";
-import { PastSettingsGroup } from "../PastPage";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import ListRow from "../ListRow";
@@ -102,10 +101,10 @@ function loadLayersLocal(): CalendarLayer[] {
  * The settings pages of Alltag (5812): one per Alltag page that has settings
  * of its own. A gear and the row under Einstellungen › Alltag open the same one.
  */
-export type AlltagSettingsPage = "day" | "week" | "month" | "newEvent" | "widget" | "past";
+export type AlltagSettingsPage = "day" | "week" | "month" | "newEvent" | "widget";
 
 /** The rows of Einstellungen › Alltag, in this order (sheet Fassung 4, 5812). */
-const ALLTAG_SETTINGS_PAGES: AlltagSettingsPage[] = ["day", "week", "month", "newEvent", "widget", "past"];
+const ALLTAG_SETTINGS_PAGES: AlltagSettingsPage[] = ["day", "week", "month", "newEvent", "widget"];
 
 const PAGE_TITLE_KEY: Record<AlltagSettingsPage, string> = {
   day: "calendarSettings.pageDay",
@@ -113,7 +112,6 @@ const PAGE_TITLE_KEY: Record<AlltagSettingsPage, string> = {
   month: "calendarSettings.pageMonth",
   newEvent: "calendarSettings.pageNewEvent",
   widget: "calendarSettings.pageWidget",
-  past: "past.title",
 };
 
 const PAGE_ICON: Record<AlltagSettingsPage, typeof Calendar1> = {
@@ -122,7 +120,6 @@ const PAGE_ICON: Record<AlltagSettingsPage, typeof Calendar1> = {
   month: CalendarDays,
   newEvent: CalendarPlus,
   widget: AppWindow,
-  past: History,
 };
 
 interface Props {
@@ -140,19 +137,13 @@ interface Props {
   page?: AlltagSettingsPage | null;
   /** Cooking's signpost (0.1.62): the day page stands scrolled to its group „Kochen". */
   scrollTo?: "cooking";
-  /** The list's page to start on, and which one stands open: back from „Vergangenes" lands on it again (7048). */
-  startPage?: AlltagSettingsPage | null;
-  onListPageChange?: (page: AlltagSettingsPage | null) => void;
-  /** „Vergangenes ansehen" on the page opened from the list; the page's own gear has none. */
-  onOpenPast?: () => void;
 }
 
-export default function CalendarSettingsTab({ page = null, scrollTo, startPage = null, onListPageChange, onOpenPast, onBack, ...header }: Props) {
+export default function CalendarSettingsTab({ page = null, scrollTo, onBack, ...header }: Props) {
   const { t } = useTranslation();
-  const [listPage, setListPage] = useState<AlltagSettingsPage | null>(startPage);
-  useEffect(() => { onListPageChange?.(listPage); }, [listPage, onListPageChange]);
+  const [listPage, setListPage] = useState<AlltagSettingsPage | null>(null);
   if (page) return <AlltagSettingsPageView page={page} scrollTo={scrollTo} onBack={onBack} {...header} />;
-  if (listPage) return <AlltagSettingsPageView page={listPage} onOpenPast={onOpenPast} onBack={() => setListPage(null)} {...header} />;
+  if (listPage) return <AlltagSettingsPageView page={listPage} onBack={() => setListPage(null)} {...header} />;
   // The list (5812): the row building block of the Einstellungen list, one card, no group head.
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -186,7 +177,7 @@ export default function CalendarSettingsTab({ page = null, scrollTo, startPage =
 }
 
 /** One settings page of Alltag: only its own groups, titled after its page (5812). */
-function AlltagSettingsPageView({ page, scrollTo, onOpenPast, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: Omit<Props, "page" | "startPage" | "onListPageChange"> & { page: AlltagSettingsPage }) {
+function AlltagSettingsPageView({ page, scrollTo, onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp }: Omit<Props, "page"> & { page: AlltagSettingsPage }) {
   const { t } = useTranslation();
   // Cooking's signpost: its group into view.
   useEffect(() => {
@@ -335,21 +326,6 @@ function AlltagSettingsPageView({ page, scrollTo, onOpenPast, onBack, onOpenProf
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-6 max-w-lg mx-auto">
-
-          {/* VERGANGENES (5.89, 7048): deletion by age; the way to the page
-              itself only where the person did not come from it. */}
-          {page === "past" && (<>
-            <PastSettingsGroup />
-            {onOpenPast && (
-              <SettingsCard padding="none">
-                <ListRow
-                  onClick={onOpenPast}
-                  icon={<div className={`${moduleColor('calendar').bgSoft} p-2 rounded-lg ${moduleColor('calendar').text}`}><History size={20} aria-hidden="true" /></div>}
-                  label={t("past.view")}
-                />
-              </SettingsCard>
-            )}
-          </>)}
 
           {/* AUFGABEN (4698, 5.60): how many tasks the card „Aufgaben" shows
               at once, and whether they give points; the points have a page of

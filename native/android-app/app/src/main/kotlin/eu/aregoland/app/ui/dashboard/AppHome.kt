@@ -48,7 +48,6 @@ import eu.aregoland.app.ui.people.PersonDetailHost
 import eu.aregoland.app.ui.people.QrHost
 import eu.aregoland.app.ui.settings.SettingsHost
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /*
@@ -156,10 +155,6 @@ class PlaceStack(keys: List<String> = emptyList()) {
     fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { (it is Place.Module && !shown(it.id)) || (it is Place.Comment && !shown("calendar")) || ((it is Place.House || it is Place.Invite) && !shown("community")) }
 }
 
-/** How long after the start „Vergangenes" deletes first, and how often it looks for a new day. */
-private const val SWEEP_AFTER_MS = 60_000L
-private const val SWEEP_LOOK_MS = 10 * 60_000L
-
 @Composable
 fun AppHome(
     model: DashboardTiles,
@@ -212,23 +207,6 @@ fun AppHome(
             keep()
         }
         booted = true
-    }
-
-    // „Vergangenes" (5.89): deletes what is older than the person's period, once a
-    // minute after the start and then with each new day.
-    if (day != null) {
-        LaunchedEffect(day) {
-            var done = ""
-            delay(SWEEP_AFTER_MS)
-            while (true) {
-                val today = DayView.today()
-                if (today != done) {
-                    done = today
-                    withContext(Dispatchers.Default) { runCatching { day.past.sweep() } }
-                }
-                delay(SWEEP_LOOK_MS)
-            }
-        }
     }
 
     // The speed probe (6097ay): the start line once the first screen stands,

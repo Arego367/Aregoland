@@ -62,7 +62,6 @@ import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
-import eu.aregoland.app.ui.help.MenuCard
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
@@ -129,8 +128,6 @@ internal fun DayTab(
     onSettings: () -> Unit,
     /** From the reward card to „Punkte · Privat". */
     onPoints: () -> Unit,
-    /** The card at the bottom: to „Vergangenes". */
-    onPast: () -> Unit,
 ) {
     // Before the scroll: an empty page measured with it would pull the kept position up to the top (4477vq, back from the chat).
     if (read == null) return
@@ -174,8 +171,6 @@ internal fun DayTab(
                 if (card.key == CARD_LISTS) ListsCard(read.lists, read.shopping, read.houses.inLists, read.withdrawn, open, folds, onFold, paint, acts)
             }
         }
-        // 7048: below every other card.
-        MenuCard { PastRow(label(R.string.past__title), onPast) }
     }
 }
 

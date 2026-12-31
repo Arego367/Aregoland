@@ -63,9 +63,7 @@ import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
 import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.day.AlltagDaySettings
 import eu.aregoland.app.ui.day.AlltagEventSettings
-import eu.aregoland.app.ui.day.AlltagHost
 import eu.aregoland.app.ui.day.AlltagMonthSettings
-import eu.aregoland.app.ui.day.AlltagPastSettings
 import eu.aregoland.app.ui.day.AlltagWeekSettings
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -147,7 +145,6 @@ private enum class AlltagPage(@StringRes val label: Int, @DrawableRes val glyph:
     WEEK(R.string.calendarSettings__pageWeek, R.drawable.ic_calendar_range),
     MONTH(R.string.calendarSettings__pageMonth, R.drawable.ic_calendar_days),
     NEW_EVENT(R.string.calendarSettings__pageNewEvent, R.drawable.ic_calendar_plus),
-    PAST(R.string.past__title, R.drawable.ic_history),
 }
 
 /** What the settings list knows when it opens (read off the main thread); [requestsRow] as [SettingsFacts.requestsRow]. */
@@ -155,7 +152,7 @@ private class ListFacts(val modules: Set<SettingsRow>, val levelLine: SettingsFa
 
 /**
  * Einstellungen with its pages. The open pages are a saveable stack of keys:
- * `row:<row>`, `menschen`, `menschen:<page>`, `alltag`, `alltag:<page>`, `past`, `add`.
+ * `row:<row>`, `menschen`, `menschen:<page>`, `alltag`, `alltag:<page>`, `add`.
  */
 @Composable
 fun SettingsHost(
@@ -203,9 +200,6 @@ fun SettingsHost(
         top == "alltag:${AlltagPage.WEEK.name}" && day != null && paint != null -> AlltagWeekSettings(day, paint, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.MONTH.name}" && day != null -> AlltagMonthSettings(day, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.NEW_EVENT.name}" && day != null && paint != null -> AlltagEventSettings(day, paint, onBack = back, onMenu = menu)
-        top == "alltag:${AlltagPage.PAST.name}" && day != null -> AlltagPastSettings(day, onBack = back, onMenu = menu, onOpen = { open("past") })
-        // 7048: the page in Alltag, where its entries open; its back leads here again.
-        top == "past" && day != null && paint != null -> AlltagHost(day, paint, onBack = back, onMenu = menu, onChat = {}, onContact = {}, pastOnly = true)
         top == "add" -> addContact(back)
         // 6422f: „App Einstellungen" — the language and the start screen.
         top == "row:${SettingsRow.APP.name}" && app != null -> AppSettingsPage(app, back, menu)
@@ -317,7 +311,7 @@ private fun ListRowOf(row: SettingsRow, @StringRes sub: Int?, open: (SettingsRow
 
 /** One row: the glyph on its soft tile, the name, an optional grey line, the chevron (ListRow). */
 @Composable
-internal fun ToneRow(name: String, @DrawableRes glyph: Int, tone: AccentTone?, @StringRes sub: Int?, onClick: () -> Unit) {
+private fun ToneRow(name: String, @DrawableRes glyph: Int, tone: AccentTone?, @StringRes sub: Int?, onClick: () -> Unit) {
     val c = Aregoland.colors
     val (ink, ground) = tone?.let { c.tone(it) } ?: (c.accent to c.accentSoft)
     ListItem(

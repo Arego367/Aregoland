@@ -494,7 +494,7 @@ export default function App() {
   const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string; circle?: true; edit?: true; birthdayId?: string; blockId?: string } | null>(null);
   // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte: den Eintrag im Alltag
   // aufschlagen. Termine laufen über `calendarDeepLink` (Tag + Detail).
-  const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string; circle?: true } | { kind: "past" } | null>(null);
+  const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string; circle?: true } | null>(null);
   // Tap auf die TEST-Benachrichtigung: zurück in die Benachrichtigungs-
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
@@ -5763,7 +5763,6 @@ export default function App() {
             reopenPage={settingsReopen}
             onReopenPageConsumed={() => setSettingsReopen(null)}
             onOpenPageChange={noteSettingsOpen}
-            onOpenPast={() => { setCalendarEntryLink({ kind: "past" }); setCurrentScreen("calendar"); }}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenHelp={openHelp}

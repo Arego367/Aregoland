@@ -123,13 +123,12 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTask, saveTaskList, parseTaskOccurrenceId } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTask, saveTaskList } from "@/app/lib/tasks";
 import {
   altApplyState, conflictTarget, declineConflictEvent, dismissConflictKey, loadConflictDismissals, takenOver, type AltApplyState,
 } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
-import { PastPage, type PastEntry, type PastPlace } from "./PastPage";
 import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
 import { PageBar, PageBarRow, PageDeleteQuestion } from "./PageBar";
 import { shownBirthdays, subscribeBirthdaySources, isContactBirthday } from "@/app/lib/calendar-birthday-sources";
@@ -178,6 +177,11 @@ import {
   parseRoomTaskEventId,
   parseRoomTaskChildEventId,
 } from "@/app/lib/calendar-room-tasks-bridge";
+import {
+  buildDoneTaskCalendarEvents,
+  isDoneTaskEventId,
+  parseDoneTaskEventId,
+} from "@/app/lib/calendar-done-tasks-bridge";
 import { getChildDisplayName } from "@/app/lib/guardian-children";
 import {
   loadOutbox as loadProposalOutbox,
@@ -1131,7 +1135,7 @@ interface CalendarScreenProps {
    * Termine laufen über `notificationDeepLink` — dort steckt der Weg zum
    * Termin-Detail schon.
    */
-  entryDeepLink?: { kind: "task" | "list"; id: string; date?: string; circle?: true } | { kind: "past" } | null;
+  entryDeepLink?: { kind: "task" | "list"; id: string; date?: string; circle?: true } | null;
   onEntryDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerDeviceId: string) => void;
@@ -1232,6 +1236,11 @@ export default function CalendarScreen({
   const [childRoomTaskEvents, setChildRoomTaskEvents] = useState<CalendarEvent[]>(() =>
     buildChildRoomTaskCalendarEvents(loadIdentity()?.deviceId ?? ""),
   );
+  // Forgejo #63 — erledigte Aufgaben am Erledigungstag im Kalender. Kein eigener
+  // Event-State: die virtuellen Events werden im eventsMap-Memo bereichsgenau
+  // gebaut (calendar-done-tasks-bridge); dieser Zähler zieht das Memo bei jeder
+  // Aufgaben-Änderung nach.
+  const [tasksVersion, setTasksVersion] = useState(0);
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Tag" (bis 4111 „Alltag") — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Woche sind Detail-Ansichten.
   const [view, setView] = useState<View>("day");
@@ -1379,12 +1388,6 @@ export default function CalendarScreen({
   const [settingsOpen, setSettingsOpen] = useState<null | { page: AlltagSettingsPage }>(null);
   /** The page „Punkte · Privat" (6791), opened from the card of today. */
   const [pointsOpen, setPointsOpen] = useState(false);
-  /** The page „Vergangenes" (5.89); where the person stood on it, and whether back leaves Alltag. */
-  const [pastOpen, setPastOpen] = useState(false);
-  const pastPlace = useRef<PastPlace>({ tab: "events", top: 0 });
-  const pastFromOutside = useRef(false);
-  /** An entry opened from that page: its closing leads back onto it (as `circleEdit`). */
-  const pastEntry = useRef<{ kind: "page" | "event"; opened: boolean } | null>(null);
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
   const WEEKDAYS_FULL = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
@@ -1533,16 +1536,22 @@ export default function CalendarScreen({
       setRoomTaskEvents(buildRoomTaskCalendarEvents(myId));
       setChildRoomTaskEvents(buildChildRoomTaskCalendarEvents(myId));
     };
+    // Forgejo #63 — erledigte Aufgaben im Kalender: Aufgaben-Änderung zieht das
+    // eventsMap-Memo nach (die Done-Task-Bridge liest localStorage direkt).
+    const bumpTasks = () => setTasksVersion((v) => v + 1);
     window.addEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
     window.addEventListener('aregoland-calendar-events-changed', refreshEvents);
     window.addEventListener('aregoland:room-tasks-changed', refreshRoomTasks);
     window.addEventListener('aregoland:spaces-changed', refreshRoomTasks);
     window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
     window.addEventListener('storage', refreshRoomTasks);
+    window.addEventListener('aregoland-tasks-changed', bumpTasks);
     // Auch auf Listen hören: die Neu-Anlegen-Maske liest ihre Listen beim
     // Rendern frisch aus dem Speicher (`loadTaskLists()`), und ohne einen
     // Anlass zum Neuzeichnen bliebe eine gerade angelegte Liste unsichtbar —
     // sichtbar geworden am Anlege-Knopf im Aufgaben-Editor (Support #103).
+    window.addEventListener('aregoland-task-lists-changed', bumpTasks);
+    window.addEventListener('storage', bumpTasks);
     return () => {
       window.removeEventListener('aregoland-calendar-invitations-changed', refreshInvitations);
       window.removeEventListener('aregoland-calendar-events-changed', refreshEvents);
@@ -1550,6 +1559,9 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland:spaces-changed', refreshRoomTasks);
       window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
       window.removeEventListener('storage', refreshRoomTasks);
+      window.removeEventListener('aregoland-tasks-changed', bumpTasks);
+      window.removeEventListener('aregoland-task-lists-changed', bumpTasks);
+      window.removeEventListener('storage', bumpTasks);
     };
   }, [reloadEvents]);
 
@@ -1603,18 +1615,21 @@ export default function CalendarScreen({
     // appointments (only those shown in Alltag, 5.66/3336/4699), the house
     // layers (2944c #10) and the not-declined invitations (2944c #9, 3190);
     // then at their day the room tasks (1158d), a child's room tasks (1158f),
-    // and the cancelled appointments' Nachklang (2076). Done tasks stand in
-    // „Vergangenes" (7048), not here.
+    // the done tasks — deliberately last but one, behind the real appointments
+    // (Forgejo #63) — and the cancelled appointments' Nachklang (2076).
     const m = buildDayMap([
       { expand: true, list: events.filter((ev) => eventShownInAlltag(ev, eventPlaces, currentGroupId)) },
       { expand: true, list: buildSpaceEvents(spaceEvents, shownLayers) },
       { expand: true, list: invitationsToEvents(invitations, (id) => keepDeclined.has(id)) },
       { expand: false, list: roomTaskEvents },
       { expand: false, list: childRoomTaskEvents },
+      { expand: false, list: buildDoneTaskCalendarEvents(expansionRange.start, expansionRange.end) },
       { expand: false, list: withdrawnCalendarEntries(echoes) },
     ], expansionRange.start, expansionRange.end);
     return m;
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, keepDeclinedKey, echoes, eventPlaces]);
+    // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes, eventPlaces]);
 
   // 3382as: house layers for the Alltag day — the same builder as eventsMap,
   // so the day lists what „Monat" and „Woche" show.
@@ -1710,6 +1725,15 @@ export default function CalendarScreen({
       onOpenSpaceTasks?.(parsedChild.spaceId);
       return;
     }
+    // Forgejo #63 — Erledigt-Bridge-Events haben kein Master-Event. Tap springt
+    // in den Tag-Reiter des Erledigungstags; dort steht die Aufgabe abgehakt in
+    // ihrer Bubble (inkl. Wieder-Öffnen/Editor).
+    const parsedDone = parseDoneTaskEventId(displayEv.id);
+    if (parsedDone) {
+      setDayViewDate(parsedDone.date);
+      setView("day");
+      return;
+    }
     // 2076 — a cancelled appointment on its way opens its Nachklang card.
     const withdrawnId = parseWithdrawnEventId(displayEv.id);
     if (withdrawnId) {
@@ -1782,15 +1806,6 @@ export default function CalendarScreen({
     if (!entryDeepLink) return;
     if (consumedEntryLinkRef.current === entryDeepLink) return;
     consumedEntryLinkRef.current = entryDeepLink;
-    if (entryDeepLink.kind === "past") {
-      // 7048: „Vergangenes ansehen" in the settings — back leads there again.
-      pastPlace.current = { tab: "events", top: 0 };
-      pastFromOutside.current = true;
-      setView("day");
-      setPastOpen(true);
-      onEntryDeepLinkConsumed?.();
-      return;
-    }
     if (entryDeepLink.date) {
       setDayViewDate(entryDeepLink.date);
       setSelectedDate(parseDate(entryDeepLink.date));
@@ -2463,7 +2478,7 @@ export default function CalendarScreen({
   const swipeBlockedByDialog =
     showForm || showNewTask || showNewList || !!detailEvent || !!withdrawnDetail ||
     !!blockEditor ||
-    showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null || pointsOpen || pastOpen ||
+    showProposalForm || showProposalInbox || showDatePicker || settingsOpen !== null || pointsOpen ||
     showConflictModal;
   // The task and list pages DayView opens for an existing entry (3694, 3695)
   // hang at the document like the ones opened here; this screen goes inert
@@ -2541,16 +2556,6 @@ export default function CalendarScreen({
     circleEdit.current = null;
     onCircleCreateDone?.();
   }, [dayTaskPageOpen, detailEvent, showForm, onCircleCreateDone]);
-  // 7048: the entry opened from „Vergangenes" closed — back onto that page.
-  useEffect(() => {
-    const pending = pastEntry.current;
-    if (!pending) return;
-    const stillOpen = pending.kind === "page" ? dayTaskPageOpen : (!!detailEvent || showForm);
-    if (stillOpen) { pending.opened = true; return; }
-    if (!pending.opened) return;
-    pastEntry.current = null;
-    setPastOpen(true);
-  }, [dayTaskPageOpen, detailEvent, showForm]);
   // 5812: the appointment is a page too (0.1.124) — the screen under it goes inert.
   const pageOver = showForm || showNewTask || showNewList || dayTaskPageOpen || !!detailEvent || dayWeekPlanOpen || showDatePicker;
   // Die Dialoge der Tagesansicht meldet DayView selbst (2944b #14).
@@ -2644,22 +2649,6 @@ export default function CalendarScreen({
     setPendingDragMove(null);
   };
 
-  /** A row of „Vergangenes": the page makes way and the entry opens as from the day. */
-  const openPastEntry = (entry: PastEntry) => {
-    setPastOpen(false);
-    if (entry.kind === "event") {
-      const ev = events.find((e) => e.id === entry.id) ?? invitationsToEvents(invitations, () => true).find((e) => e.id === entry.id);
-      if (!ev) return;
-      pastEntry.current = { kind: "event", opened: false };
-      openDetail({ ...ev, date: entry.date });
-      return;
-    }
-    pastEntry.current = { kind: "page", opened: false };
-    setView("day");
-    if (entry.kind === "task") setPendingOpenTaskId(parseTaskOccurrenceId(entry.id)?.masterId ?? entry.id);
-    else setPendingOpenListId(entry.id);
-  };
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   // Einstellungen → Alltag über das Zahnrad der Leiste (0.1.61): dieselbe Seite
@@ -2683,25 +2672,6 @@ export default function CalendarScreen({
     return (
       <OwnPointsPage
         onBack={() => setPointsOpen(false)}
-        onOpenProfile={onOpenProfile}
-        onOpenQRCode={onOpenQRCode}
-        onOpenSettings={onOpenSettings}
-        onOpenHelp={onOpenHelp}
-      />
-    );
-  }
-
-  if (pastOpen) {
-    return (
-      <PastPage
-        place={pastPlace.current}
-        onPlace={(place) => { pastPlace.current = place; }}
-        onBack={() => {
-          setPastOpen(false);
-          if (pastFromOutside.current) { pastFromOutside.current = false; onBack(); }
-        }}
-        onOpen={openPastEntry}
-        onSettings={() => setSettingsOpen({ page: "past" })}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
         onOpenSettings={onOpenSettings}
@@ -3175,7 +3145,6 @@ export default function CalendarScreen({
           onOpenListConsumed={() => setPendingOpenListId(null)}
           onOpenDaySettings={() => setSettingsOpen({ page: "day" })}
           onOpenPoints={() => setPointsOpen(true)}
-          onOpenPast={() => { pastPlace.current = { tab: "events", top: 0 }; pastFromOutside.current = false; setPastOpen(true); }}
           layerEvents={dayLayerEvents}
         />
         </SwipeArea>
@@ -3870,6 +3839,7 @@ function MonthView({
                       );
                     }
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     if (shape && (shape.lines > 1 || shape.time !== "none")) {
@@ -3901,7 +3871,7 @@ function MonthView({
                     return (
                       <div
                         key={displayKey(ev)}
-                        className={`${eventColorPaint(ev.color).className} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold flex items-center gap-1 min-w-0`}
+                        className={`${eventColorPaint(ev.color).className} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                         style={eventColorPaint(ev.color).style}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                       >
@@ -3912,11 +3882,18 @@ function MonthView({
                             aria-hidden="true"
                           />
                         )}
+                        {/* Forgejo #63 — erledigte Aufgabe am Erledigungstag: Haken + Durchstreichung, gedämpft */}
+                        {isDoneTask && (
+                          <Check size={10} className="shrink-0" aria-hidden="true" />
+                        )}
                         {/* 1101a: nie die rohe Kind-ID als Name — Platzhalter statt Kennung. */}
                         {childParsed && (
                           <ChildAvatarPill name={childName ?? t("menschen.unknownLabel")} />
                         )}
-                        <span className="truncate">{ev.title}</span>
+                        <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>
+                          {isDoneTask && <span className="sr-only">{t('calendar.doneTaskSr')} </span>}
+                          {ev.title}
+                        </span>
                       </div>
                     );
                   })}
@@ -4099,6 +4076,7 @@ function WeekView({
                       );
                     }
                     const isRoomTask = isRoomTaskEventId(ev.id);
+                    const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
@@ -4109,9 +4087,10 @@ function WeekView({
                         // die Spanne durch — nur an ihrem echten Anfang und Ende
                         // ist die Kante rund, dazwischen stößt sie an die
                         // Nachbarspalte an.
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold truncate ${eventColorPaint(ev.color).className} mb-0.5 flex items-center gap-1 min-w-0 ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold truncate ${eventColorPaint(ev.color).className} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
                         style={eventColorPaint(ev.color).style}
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
+                        aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : ev.title }) : undefined}
                       >
                         {(isRoomTask || childParsed) && (
                           <ClipboardCheck
@@ -4120,11 +4099,15 @@ function WeekView({
                             aria-hidden="true"
                           />
                         )}
+                        {/* Forgejo #63 — erledigte Aufgabe am Erledigungstag: Haken + Durchstreichung, gedämpft */}
+                        {isDoneTask && (
+                          <Check size={11} className="shrink-0" aria-hidden="true" />
+                        )}
                         {/* 1101a: nie die rohe Kind-ID als Name — Platzhalter statt Kennung. */}
                         {childParsed && (
                           <ChildAvatarPill name={childName ?? t("menschen.unknownLabel")} />
                         )}
-                        <span className="truncate">{ev.title}</span>
+                        <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>{ev.title}</span>
                       </button>
                     );
                   })}

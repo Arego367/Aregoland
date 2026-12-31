@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,7 +27,6 @@ import eu.aregoland.app.ui.theme.Aregoland
 /** The kinds of a notice (card 0, 0.1.12): one fixed sign and one kind word each. */
 internal enum class NoticeKind(@DrawableRes val sign: Int, @StringRes val word: Int) {
     INFO(R.drawable.ic_info, R.string.common__noticeKindInfo),
-    HINT(R.drawable.ic_lightbulb, R.string.common__noticeKindHint),
     WARNING(R.drawable.ic_triangle_alert, R.string.common__noticeKindWarning),
     DANGER(R.drawable.ic_octagon_alert, R.string.common__noticeKindDanger),
     SAFE(R.drawable.ic_circle_check, R.string.common__noticeKindConfirmed),
@@ -38,14 +36,12 @@ internal enum class NoticeKind(@DrawableRes val sign: Int, @StringRes val word: 
  * The notice box (card 0, 0.1.12; the web's `NoticeBoxCore`): the sign of its
  * kind, the kind word in bold („Danger:"), the text. The word stands there to
  * be read, so the kind never rests on colour or on the sign alone (7240j).
- * [below] = its buttons.
  */
 @Composable
-internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodySmall, below: (@Composable () -> Unit)? = null) {
+internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodySmall) {
     val c = Aregoland.colors
     val (ground, ink) = when (kind) {
         NoticeKind.INFO -> c.surface2 to c.textMuted
-        NoticeKind.HINT -> c.accentSoft to c.accent
         NoticeKind.WARNING -> c.warningSoft to c.warning
         NoticeKind.DANGER -> c.dangerSoft to c.danger
         NoticeKind.SAFE -> c.safeSoft to c.safe
@@ -53,17 +49,14 @@ internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modi
     val word = label(kind.word)
     Row(modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LineGlyph(kind.sign, 16.sp, style, ink)
-        Column(Modifier.weight(1f)) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ink)) { append(word) }
-                    append(" ")
-                    append(text)
-                },
-                style = style,
-                color = c.text,
-            )
-            below?.invoke()
-        }
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ink)) { append(word) }
+                append(" ")
+                append(text)
+            },
+            style = style,
+            color = c.text,
+        )
     }
 }

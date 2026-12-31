@@ -1,6 +1,6 @@
 //! The personal tasks and lists (card 5 5.34–5.59, 1086a, 1108c, 1155a, 805,
-//! 803, 3300c, 3300n), moved from `src/app/lib/tasks.ts` and
-//! `day-task-cap.ts` (3897b).
+//! 803, 3300c, 3300n), moved from `src/app/lib/tasks.ts`, `day-task-cap.ts`
+//! and `calendar-done-tasks-bridge.ts` (3897b).
 //!
 //! **The store.** `aregoland_tasks` is a flat list of every task (a task with
 //! `listId` belongs to that list); `aregoland_task_lists` holds the lists'
@@ -58,6 +58,7 @@ pub const PRIORITY_MIN: f64 = 1.0;
 pub const PRIORITY_MAX: f64 = 10.0;
 pub const PRIORITY_DEFAULT: f64 = 5.0;
 pub const OCC_SEP: u16 = b'@' as u16;
+pub const DONE_TASK_PREFIX: &str = "done-task:";
 pub const CANCEL_MARK_ONE_OFF: &str = "*";
 pub(crate) const DAY_MS: f64 = 86_400_000.0;
 
@@ -1702,6 +1703,34 @@ impl<'a> Session<'a> {
         }
         Ok(latest)
     }
+
+    /// `buildDoneTaskCalendarEvents(rangeStart, rangeEnd)`.
+    pub fn done_events(&mut self, from: Option<&Jv>, to: Option<&Jv>) -> R<Vec<Jv>> {
+        let mut out = Vec::new();
+        for t in self.load()? {
+            if truthy(get(Some(&t), "parentTaskId")?) || truthy(get(Some(&t), "listId")?) {
+                continue;
+            }
+            if truthy(get(Some(&t), "recurrence")?) {
+                for (date, count) in entries(get(Some(&t), "completedDates")?.filter(|v| !matches!(v, Jv::Null))) {
+                    let d = Jv::s(&date);
+                    if day_done(Some(&t), Some(&count))? && js::ge(Some(&d), from) && js::le(Some(&d), to) {
+                        out.push(virtual_event(&t, &d)?);
+                    }
+                }
+                continue;
+            }
+            if !get(Some(&t), "status")?.is_some_and(|s| s.is_str("done")) {
+                continue;
+            }
+            let Some(stamp) = stamp_of(Some(&t))?.filter(|s| truthy(Some(s))) else { continue };
+            let Some(day) = self.clock.day(&to_str(Some(&stamp))) else { continue };
+            if truthy(Some(&day)) && js::ge(Some(&day), from) && js::le(Some(&day), to) {
+                out.push(virtual_event(&t, &day)?);
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// `taskDependencyBecameVisibleDate(dep, source)`.
@@ -1744,6 +1773,27 @@ pub(crate) fn dep_visible_date(dep: &Jv, source: &Jv) -> R<Option<Jv>> {
         }
     }
     Ok(None)
+}
+
+/// `toVirtualEvent(task, date)`.
+fn virtual_event(task: &Jv, date: &Jv) -> R<Jv> {
+    let mut id = u16s(DONE_TASK_PREFIX);
+    id.extend(to_str(Some(date)));
+    id.push(b':' as u16);
+    id.extend(to_str(get(Some(task), "id")?));
+    let color = match get(Some(task), "color")? {
+        None | Some(Jv::Null) => Jv::s("green"),
+        Some(c) => c.clone(),
+    };
+    Ok(obj(vec![
+        ("id", Jv::Str(id)),
+        ("title", or_undef(get(Some(task), "title")?.cloned())),
+        ("date", date.clone()),
+        ("startTime", Jv::s("00:00")),
+        ("duration", Jv::s("allday")),
+        ("reminder", Jv::s("none")),
+        ("color", color),
+    ]))
 }
 
 // ── the „Aufgaben" card's cap ───────────────────────────────────────────────
@@ -1968,6 +2018,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "turn" => super::members::turn(g("task"), g("date"))?,
         "locked" => Some(Jv::Bool(super::members::locked(g("item"), g("myDeviceId"), &super::members::own_of(g("own")))?)),
         "includes" => Some(Jv::Bool(includes(g("items"), g("taskId"))?)),
+        "doneEvents" => Some(list(s.done_events(g("rangeStart"), g("rangeEnd"))?)),
         "sanitizeMarks" => super::received::sanitize_marks(g("raw"))?,
         "establishedOwner" => s.established_owner(g("taskId"), g("claimedOwner"), g("myDeviceId"))?,
         "listOwner" => s.list_owner(g("listId"))?,
