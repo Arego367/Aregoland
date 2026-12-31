@@ -26,6 +26,7 @@ import { MediaLabel } from "./MediaOverlay";
 /** Order is precedence: the first one that applies is the one shown. */
 export type SpaceTileStateKind =
   | "dead"
+  | "refused"
   | "founderGone"
   | "awaitingFounder"
   | "anchorForeign"
@@ -42,6 +43,8 @@ interface SpaceTileStateView {
 
 export const SPACE_TILE_STATES: Record<SpaceTileStateKind, SpaceTileStateView> = {
   dead: { form: "line", icon: Lock, text: t => t("spaces.deadListLabel") },
+  // 5530ip: the house's own server refuses this person (`house-refused.ts`).
+  refused: { form: "line", icon: Lock, text: t => t("spaces.refusedListLabel") },
   founderGone: { form: "line", icon: Hourglass, text: t => t("spaces.founderGoneListLabel") },
   // 1291k: the house arrived as a stub and is waiting for its founder. CHIP,
   // not line: what stands there is broken NOW and needs somebody — the tile

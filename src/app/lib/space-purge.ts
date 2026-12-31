@@ -40,6 +40,7 @@ import { leaveHausBinding } from '@/app/lib/identities/haus-identity';
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
+import { forgetHouseRefusal } from "@/app/lib/house-refused";
 import { clearSpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
@@ -236,7 +237,7 @@ export async function purgeSpaceData(
   const PURGE_AFTER: Record<PurgeAfterStep, (spaceId: string) => void | Promise<void>> = {
     customEmojis: (spaceId) => { replaceCustomEmojis(spaceId, []); },
     imageRefs: (spaceId) => { clearSpaceImageRefs(spaceId); },
-    forcedAlIdNotice: (spaceId) => { forgetForcedSpaceAlIdNotice(spaceId); },
+    forcedAlIdNotice: (spaceId) => { forgetForcedSpaceAlIdNotice(spaceId); forgetHouseRefusal(spaceId); },
     // Der offene Anker-Fehlschlag. MUSS hier mit weg, und zwar gerade weil der
     // Hinweis sich bewusst nicht wegtippen lässt: er geht nur, wenn der Anker
     // durchgeht — und für ein geräumtes Haus geht er nie mehr durch. Bliebe er

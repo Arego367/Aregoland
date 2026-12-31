@@ -48,6 +48,7 @@
 import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
 import { canProveSilently, getGuestLineProof, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
+import { noteHouseLetIn, noteHouseRefused } from '@/app/lib/house-refused';
 import { housesWithoutServer } from '@/app/lib/house-without-server';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
@@ -183,6 +184,12 @@ function tellLeft(spaceId: string, event: 'open' | 'refused'): void {
   }
 }
 
+/** 5530ip: refused this often in a row it is no newcomer's first knock any more — the house says so to the person. */
+function refusedForGood(line: Line, why: 'not_member' | 'banned', until?: unknown): void {
+  if (line.leftAs || line.guestAs || line.refusals < HOUSE_LINE_MOVED_AFTER) return;
+  noteHouseRefused(line.spaceId, why, until);
+}
+
 function drop(ws: WebSocket | null): void {
   if (!ws) return;
   ws.onopen = null;
@@ -292,6 +299,7 @@ function connect(line: Line, identity: UserIdentity): void {
         line.refusals = 0;
         if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
+        if (!line.leftAs && !line.guestAs) noteHouseLetIn(line.spaceId);
         // 5528c: what went wrong since the last open goes to the node (house monitoring).
         {
           const told = lineTroubleFrame(line.trouble);
@@ -321,13 +329,16 @@ function connect(line: Line, identity: UserIdentity): void {
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'not_member');
           askForMovedNode(line);
+          // 5530ip: only a server that holds the house can say so.
+          if (msg.house_known === true) refusedForGood(line, 'not_member');
           // Three in a row: a newcomer's first knock may come before the node has them.
           if (line.leftAs && msg.house_known === true && line.refusals >= 3) tellLeft(line.spaceId, 'refused');
         } else if (msg.error === 'banned') {
-          // 5530x: the house has banned this person. Said nowhere (1197); a lift is met at a later try.
+          // 5530x: the house has banned this person; the card in the house says so (5530ip). A lift is met at a later try.
           line.refusals += 1;
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'banned');
+          refusedForGood(line, 'banned', msg.until);
         }
         return;
       case 'pong': return;
@@ -466,6 +477,12 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     lines.set(spaceId, fresh);
     dial(fresh);
   }
+}
+
+/** 5530ip: the house took this person in (again) — a refused line knocks now and starts its waits anew. */
+export function knockAgain(spaceId: string): void {
+  const line = lines.get(spaceId);
+  if (line?.state === 'refused') { line.attempts = 0; line.refusals = 0; plan(line, 0); }
 }
 
 /** Starts the house lines once; they follow the houses, the network and the foreground. */

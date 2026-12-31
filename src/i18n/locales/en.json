@@ -4719,6 +4719,8 @@
     "leaveTitle": "Leave “{{name}}”?",
     "leaveDesc": "The Space is then gone at once – on this and your other devices, with chats, events, files and keys. A device that's switched off clears it the next time it starts. The founder or a manager is told and removes you from the member list as soon as one of them can be reached; then the others no longer see you. You can only come back with a new invitation.",
     "leaveFinal": "“{{name}}” will then be gone from all your devices, with everything that was in it.",
+    "leaveRefusedDesc": "The Space is then gone at once – on this and your other devices, with chats, events, files and keys. A device that's switched off clears it the next time it starts.",
+    "leaveRefusedBack": "You can only come back with a new invitation.",
     "leaveFailed": "Leaving couldn't be signed on this device. Nothing has happened – try again.",
     "leaveNotMember": "You're no longer a member of this Space.",
     "leaveFounder": "As the founder, you can't leave the Space. First hand the founder role to one of your admins: in the Space under Settings → “Request founder transfer”."
@@ -7496,6 +7498,9 @@
     "deadKeepHint": "You can still read what's already on your device. It stays until you delete it yourself.",
     "deadRemoveLocal": "Remove from my list",
     "deadListLabel": "Space closed",
+    "refusedTitle": "You don't have access to this Space",
+    "refusedDesc": "The Space's server doesn't list you as a member. Nothing new arrives, and you can't write or call here. If that's wrong, contact the founder. You can join again with a new invitation.",
+    "refusedListLabel": "No access",
     "closingInDelivery": "Closure being delivered",
     "closingTeardownTouch": "Your Space still exists on the server. To clear it away, you need to confirm once.",
     "closingTeardownButton": "Clear away",

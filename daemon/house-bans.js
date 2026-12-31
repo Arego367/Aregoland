@@ -68,6 +68,10 @@ export function createHouseBans({ db, spaceId, now = Date.now, log = () => {}, o
       const row = getOne.get(houseBanPrint(spaceId, deviceId));
       return !!row && (row.until === null || Date.parse(row.until) > now());
     },
+    /** 5530ip: when that ban ends (ISO), or null for one without an end. */
+    until(deviceId) {
+      return (deviceId && getOne.get(houseBanPrint(spaceId, deviceId))?.until) || null;
+    },
     /** For the diagnosis: how many devices the list names. */
     size: () => count.get().n,
   };

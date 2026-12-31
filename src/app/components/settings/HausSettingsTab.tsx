@@ -14,7 +14,7 @@
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Home, LogOut, ChevronRight } from "lucide-react";
+import { Home, ChevronRight } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { areChildCallVotesBlocked, areChildRoomLikesBlocked, isChildAccount } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -46,13 +46,10 @@ import {
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { getRewardBalance } from "@/app/lib/room-tasks";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
-import { startSpaceLeave } from "@/app/lib/space-leave-sync";
-import { purgeSpaceData } from "@/app/lib/space-purge";
-import Button from "../Button";
-import { ConfirmDialog } from "../ui/AppDialog";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import SpaceDeviceCertBanner from "./SpaceDeviceCertBanner";
 import SettingsCard from "../SettingsCard";
+import LeaveHouse from "../spaces/LeaveHouse";
 import NoticeBox from "../NoticeBox";
 import SettingRow from "../SettingRow";
 import InlineError from "../InlineError";
@@ -427,74 +424,9 @@ function HouseEditor({
 
       {/* Haus verlassen (3386) — ganz unten */}
       <div className="p-3">
-        <LeaveHouse space={space} me={me} />
+        <LeaveHouse space={space} founder={me?.role === "founder" || (!!me && space.founderId === me.deviceId)} />
       </div>
     </SettingsCard>
-  );
-}
-
-// ── Haus verlassen (3386) ───────────────────────────────────────────────────
-
-/**
- * The member leaves: the signed leave request goes to the founder and the
- * admins (`space-leave-sync.ts`, it waits until one of them is reachable), and
- * the house is cleared on this device at once — exactly as on a received
- * removal (card 6.99: house data, keys, channels, calendar; the Haus binding
- * goes, a profile card says it left). The founder sees the reason instead of
- * the button: a Haus does not lose its founder by leaving.
- */
-function LeaveHouse({ space, me }: { space: MinimalSpace; me: MinimalSpaceMember | undefined }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const isFounder = me?.role === "founder" || (!!me && space.founderId === me.deviceId);
-
-  if (isFounder) {
-    return <p className="text-xs text-fg-muted leading-relaxed">{t('hausSettings.leaveFounder')}</p>;
-  }
-
-  const leave = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await startSpaceLeave(space.id);
-      if (result !== "parked") {
-        setError(t(result === "not-member" ? 'hausSettings.leaveNotMember' : 'hausSettings.leaveFailed'));
-        return;
-      }
-      // The request is parked and on its way; the house goes here at once.
-      await purgeSpaceData(space.id);
-      setOpen(false);
-    } catch {
-      setError(t('hausSettings.leaveFailed'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <Button variant="soft" tone="danger" block onClick={() => { setError(null); setOpen(true); }}>
-        <LogOut size={16} aria-hidden="true" />
-        {t('hausSettings.leave')}
-      </Button>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={(o) => { if (!busy) setOpen(o); }}
-        size="md"
-        title={t('hausSettings.leaveTitle', { name: space.name })}
-        description={t('hausSettings.leaveDesc')}
-        confirmLabel={t('hausSettings.leave')}
-        cancelLabel={t('common.cancel')}
-        variant="delete"
-        finalDescription={t('hausSettings.leaveFinal', { name: space.name })}
-        busy={busy}
-        closeOnConfirm={false}
-        error={error}
-        onConfirm={() => { void leave(); }}
-      />
-    </>
   );
 }
 

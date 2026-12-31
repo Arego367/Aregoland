@@ -1357,6 +1357,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         removePendingRequest(msg.space_id);
         ackThisResponse();
         const approvedSpaceId = msg.space_id;
+        // 5530ip: a house that lay here while its server refused me — its line may wait half an hour.
+        void import('@/app/lib/house-line').then((m) => m.knockAgain(approvedSpaceId)).catch(() => {});
         // 3510do: the name and AL-ID sealed for the founder, to the node that let me in.
         if (nodeGrants3510do.length && identity && typeof msg.node_id === 'string') {
           void sendJoinNameToNode({

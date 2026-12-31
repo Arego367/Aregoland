@@ -110,6 +110,8 @@ import { purgeSpaceOnServer } from "@/app/lib/spaces-api";
 import HouseServerFlow from "./spaces/HouseServerFlow";
 import PendingHouseRow from "./spaces/PendingHouseRow";
 import { ServerlessHouseRow, ServerlessHouseWindow } from "./spaces/ServerlessHouse";
+import RefusedHouseCard from "./spaces/RefusedHouseCard";
+import { HOUSE_REFUSED_EVENT, isHouseRefused, refusedHouses } from "@/app/lib/house-refused";
 import { HOUSE_SERVER_EVENT, housesWithoutServer, isHouseMainNode } from "@/app/lib/house-without-server";
 import { nodeListFor } from "@/app/lib/node-sender-keys";
 import NodeStoragePage from "./spaces/NodeStoragePage";
@@ -1093,6 +1095,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener(HOUSE_SERVER_EVENT, refresh);
     const off = subscribeSpacesChanged(refresh);
     return () => { window.removeEventListener(HOUSE_SERVER_EVENT, refresh); off(); };
+  }, []);
+  // 5530ip: houses whose own server refuses this person — one card in the house, „Kein Zugang“ on the row.
+  const [refusals, setRefusals] = useState(() => refusedHouses());
+  useEffect(() => {
+    const refresh = () => setRefusals(refusedHouses());
+    refresh();
+    window.addEventListener(HOUSE_REFUSED_EVENT, refresh);
+    const off = subscribeSpacesChanged(refresh);
+    return () => { window.removeEventListener(HOUSE_REFUSED_EVENT, refresh); off(); };
   }, []);
   const [serverlessWindow, setServerlessWindow] = useState<{ spaceId: string; deleting?: boolean } | null>(null);
   const openServerlessWindow = (spaceId: string) => {
@@ -3419,7 +3430,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
     if (!selectedSpace || !identity) return;
     // 1097: In einem toten Haus wird nicht mehr telefoniert.
-    if (isSpaceDead(selectedSpace.id)) return;
+    if (isSpaceDead(selectedSpace.id) || isHouseRefused(selectedSpace.id)) return;
     // 1966z: Empfang bekannt ausgefallen — sofort mit dem Grund des Hinweises
     // scheitern, statt einen Beitritt aufzubauen, der nicht trägt.
     const latchReason = listenLatchReasonKeys();
@@ -3904,7 +3915,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // überleben das Schließen, dieser Riegel muss also hier stehen.
       if (isSpaceDead(payload.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
       const existing = spaces.find(s => s.id === payload.spaceId);
-      if (existing) {
+      // 5530ip: a house whose server no longer takes me is asked like a new one.
+      if (existing && !isHouseRefused(existing.id)) {
         setSelectedSpace(existing);
         setView("detail");
         return true;
@@ -3952,8 +3964,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * guardian would show him the profile (CEO 3301ab: a 12–17 profile is never
    * his to see). The setting „immer mit dem Hauptprofil" leaves only its note.
    */
-  const joinChoiceShown = (pj: { needsGuardian?: boolean } | null): boolean =>
-    !!pj && hasFskFor("account:identity-create") && !pj.needsGuardian && joinGate === 'free'
+  // 5530ip: into a house that still lies here only as the identity it knows me as.
+  const joinChoiceShown = (pj: { spaceId: string; needsGuardian?: boolean } | null): boolean =>
+    !!pj && !spaces.some((s) => s.id === pj.spaceId) && hasFskFor("account:identity-create") && !pj.needsGuardian && joinGate === 'free'
     && (loadJoinAlwaysMain() || joinChoiceExists(!!getEudiHash() && getDeviceTrust()));
 
   const openJoinDialog = useCallback((info: {
@@ -4205,7 +4218,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (isSpaceDead(data.spaceId)) { refuseInvite(t('spaces.deadTitle')); return false; }
     // Bereits Mitglied?
     const existing = spaces.find(s => s.id === data.spaceId);
-    if (existing) {
+    // 5530ip: a house whose server no longer takes me is asked like a new one;
+    // a banned person got the notice from the lookup above.
+    if (existing && !isHouseRefused(existing.id)) {
       // Kein Toast: die App springt ins Haus, und dort zu stehen sagt
       // deutlicher als ein Satz, dass man längst Mitglied ist.
       setSelectedSpace(existing);
@@ -8164,7 +8179,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleOpenChannel = (channel: SpaceChannel) => {
     // 1097: Der Kanal eines toten Hauses geht gar nicht mehr auf — auch nicht
     // über einen Deep-Link, der an der gesperrten Kanal-Liste vorbeiführt.
-    if (isSpaceDead(channel.spaceId)) return;
+    if (isSpaceDead(channel.spaceId) || isHouseRefused(channel.spaceId)) return;
     setOpenChannel(channel);
     const opened = loadSpaceChatMessages(channel.id);
     setChatMessages(opened);
@@ -8233,7 +8248,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const myRole = space.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
     const payMemberBlocked = myRole !== "founder"
       && (payStatus === "suspended" || payStatus === "deleted_pending");
-    return payMemberBlocked || isSpaceDead(space.id);
+    return payMemberBlocked || isSpaceDead(space.id) || refusals.has(space.id); // 5530ip
   }
   const channelOnScreen = !!openChannel
     && view === "detail"
@@ -8314,7 +8329,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setRecordingLost(false);
     // 1097: Zweiter Riegel neben dem nie geöffneten Chat-Raum — ein toter Raum
     // schickt nichts, auch nicht aus einem noch offenen Fenster heraus.
-    if (selectedSpace && isSpaceDead(selectedSpace.id)) return false;
+    if (selectedSpace && (isSpaceDead(selectedSpace.id) || isHouseRefused(selectedSpace.id))) return false;
     // 1175a: vor dem Senden signieren — WebAuthn-Identitäten und Identitäten
     // ohne Public-Key passieren die Helper-Funktion unverändert (legacy-Pfad).
     let signed = msg;
@@ -9362,6 +9377,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // (1617 AJ, no date on the tile, P13), waiting for its founder (1291k),
     // the founder's anchor that did not go through (1273, only to the founder).
     const own = houseTileState(space, identity?.deviceId, isFounderDevice(space, identity)); // 3510ab
+    if (own === "dead") return own;
+    if (refusals.has(space.id)) return "refused"; // 5530ip
     if (own) return own;
     const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
     if (ps === "suspended" || ps === "deleted_pending") return "suspended";
@@ -9429,7 +9446,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </h3>
             {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass}`}>{space.description}</p>}
             <SpaceTileStateLabel kind={tileState} inkMutedClass={inkMutedClass} />
-            {(() => {
+            {tileState !== "refused" && (() => {
               const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
               // 873u: Steht keine echte Zahl zur Verfügung (Kanal nie offen gehabt →
               // die Nachrichten liegen noch nicht auf dem Gerät), zeigt der mit-
@@ -10115,7 +10132,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ) : (
               <div className="space-y-2">
                 {discoverSpaces.map(ps => {
-                  const alreadyJoined = spaces.some(s => s.id === ps.space_id);
+                  const alreadyJoined = spaces.some(s => s.id === ps.space_id) && !refusals.has(ps.space_id);
                   // 1220: Die eigene Anfrage-Marke und ihr Stand. `joinRequestSent`
                   // ist „gerade eben in dieser Sitzung gestellt" und schlägt darum
                   // eine ältere, geschlossene Marke. `requestClosed` heißt: der
@@ -10906,6 +10923,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // kein Anruf, keine Beiträge, keine Mitglieder-Verwaltung. Stehen bleibt nur
     // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
     const spaceDead = isSpaceDead(selectedSpace.id);
+    // 5530ip: its server refuses this person — like the closed house, one card and nothing else.
+    const refusal = spaceDead ? undefined : refusals.get(selectedSpace.id);
+    const spaceShut = spaceDead || !!refusal;
     const spaceContentBlocked = spaceContentBlockedFor(selectedSpace);
     const pointsOf = activeTab === "points" && !spaceContentBlocked && housePointsShown(selectedSpace.id)
       ? housePointsMembers(selectedSpace.id) : null;
@@ -10983,7 +11003,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                    nicht, steht als stehender Hinweis im Haus (P14: der Grund
                    steht dort, wo es nicht ging, nicht erst nach einem
                    gescheiterten Versuch). */
-                callActions={!spaceDead && !myCallBlock && spaceCallState === "idle"
+                callActions={!spaceShut && !myCallBlock && spaceCallState === "idle"
                   ? {
                       onAudio: () => handleJoinSpaceCall("audio"),
                       onVideo: () => handleJoinSpaceCall("video"),
@@ -11024,7 +11044,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             : () => {
                 // 6050q: back on the page a deep link opened leaves the house screen.
                 const entered = enteredHouse;
-                if (entered && entered.spaceId === selectedSpace.id && (spaceDead || tab === entered.tab || tab === "overview")) {
+                if (entered && entered.spaceId === selectedSpace.id && (spaceShut || tab === entered.tab || tab === "overview")) {
                   if (openChannel) handleCloseChannel();
                   setOpenRoom(null);
                   setEnteredHouse(null);
@@ -11033,7 +11053,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 }
                 // 5530fj: a closed house shows one screen on every tab — back leaves it
                 // at once instead of changing the tab underneath.
-                if (tab !== "overview" && !spaceDead) { setActiveTab("overview"); return; }
+                if (tab !== "overview" && !spaceShut) { setActiveTab("overview"); return; }
                 if (openChannel) handleCloseChannel();
                 setOpenRoom(null);
                 setView("list");
@@ -11066,7 +11086,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   : []),
                 // 1097: In einem toten Haus entsteht kein Raum mehr.
                 // 2956am: nor with the „Räume" feature off — its content is hidden.
-                ...(tab === "overview" && !spaceDead && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
+                ...(tab === "overview" && !spaceShut && (selectedSpace.features ?? ALL_FEATURES_ON).rooms
                   ? [{
                       id: "createRoom",
                       label: t('spaces.createRoomInHouse'),
@@ -11131,14 +11151,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 Dann steht hier der Haus-Kasten, auch im offenen Kanal, denn dann
                 ist er der einzige und sagt etwas, das sonst niemand sagt. */}
             <LiveRegion tone="polite">
-              {metaLineDown && !channelLineDown && (
+              {metaLineDown && !channelLineDown && !refusal && (
                 <NoticeBox tone="warning">
                   {t('spaces.metaSyncDown')}
                 </NoticeBox>
               )}
               {/* 2107b: in an open channel the channel box says it — one box
                   per screen, the rule at the meta box above. */}
-              {mlsLineFull && !chOpen && (
+              {mlsLineFull && !chOpen && !refusal && (
                 <NoticeBox tone="warning">
                   {t('spaces.mlsLineFull')}
                 </NoticeBox>
@@ -11153,7 +11173,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 angekommen sind. Verschwindet mit dem ersten Hausstand.
                 4478do: under a closed house neither line stands — nothing
                 they promise comes any more. */}
-            {!spaceDead && spaceAwaitsFounder(selectedSpace, identity?.deviceId) && (
+            {!spaceShut && spaceAwaitsFounder(selectedSpace, identity?.deviceId) && (
               <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
                 <CloudDownload size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-fg-muted leading-snug">{t('spaces.awaitingFounderBanner')}</p>
@@ -11163,7 +11183,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* 1171a: Vorraum-Banner für Gäste */}
             {(() => {
               const myRoleForBanner = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
-              if (spaceDead || myRoleForBanner !== "guest") return null;
+              if (spaceShut || myRoleForBanner !== "guest") return null;
               return (
                 <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
                   <UserPlus size={14} className="text-fg-muted shrink-0 mt-0.5"  aria-hidden="true" />
@@ -11271,7 +11291,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 etwas erklärt — gleiche Rangfolge wie beim Anker darüber.
                 live-region-ok: ob das Haus tot ist, steht beim Öffnen fest; der
                 Ansage-Bereich kommt mit der Ansicht, die Frist erscheint darin. */}
-            {!spaceDead && (
+            {!spaceShut && (
               <SpaceFounderGoneNotice spaceId={selectedSpace.id} className="mb-2" />
             )}
 
@@ -11283,7 +11303,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
             <InlineError className="mb-2">{spaceCallError}</InlineError>
 
-            {myCallBlock && !spaceDead && (
+            {myCallBlock && !spaceShut && (
               <NoticeBox tone="warning">
                 <span className="font-semibold">
                   {t('spaces.callBlockedUntil', { date: formatBlockExpiry(myCallBlock.expires_at) })}
@@ -11298,6 +11318,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 Tod ist der endgültigere Zustand und die einzige Auskunft, die
                 hier noch etwas erklärt. Der Knopf nimmt das Haus aus der eigenen
                 Liste; bis dahin bleibt alles lesbar (P11). */}
+            {refusal && <RefusedHouseCard space={selectedSpace} refusal={refusal} />}
             {spaceDead && (
               <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
                 <Lock size={40} className="mx-auto text-fg-muted" aria-hidden="true" />
@@ -11324,7 +11345,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 1097: Ist das Haus tot, steht die Todes-Anzeige schon darüber —
               // ein zweites Overlay über den Abo-Stand eines geschlossenen
               // Hauses erklärt nichts mehr.
-              if (spaceDead) return null;
+              if (spaceShut) return null;
               const payState = ensureSpacePayState(selectedSpace);
               const payStatusEff = effectiveSpacePayStatus(payState);
               const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
@@ -14214,7 +14235,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 weder Rollen noch Kanäle noch Erbfolge. Der einzige Knopf, der
                 noch Sinn ergibt (aus meiner Liste nehmen), steht in der
                 Todes-Anzeige oben. */}
-            {tab === "settings" && !spaceDead && (() => {
+            {tab === "settings" && !spaceShut && (() => {
               const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               // 187j: alle Custom-Rollen des Mitglieds (multi-role).

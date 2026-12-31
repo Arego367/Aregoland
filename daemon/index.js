@@ -474,6 +474,7 @@ async function main() {
       spaceId: pairing.space_id, nodeId: pairing.node_id, url: cfg.houseLine.url,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
       isBanned: (id) => houseBans?.has(id) ?? false, // 5530x
+      banEnd: (id) => houseBans?.until(id) ?? null, // 5530ip
       waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v
       onFrame: (deviceId, msg, line, text) => {
         // 5528c: a member's app tells what went wrong on its way here (house monitoring).

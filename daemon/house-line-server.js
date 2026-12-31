@@ -130,7 +130,8 @@ async function verifyBoundProof(msg, nonce, now, text) {
 }
 
 /** 5530x: the answer to a member the house has banned (house-bans.js). */
-const BANNED = Object.freeze({ type: 'auth_error', error: 'banned' });
+/** 5530ip: `until` = the ban's end; without it the ban has none. */
+const banned = (until) => ({ type: 'auth_error', error: 'banned', ...(until ? { until } : {}) });
 
 /**
  * Is `deviceId` let onto this house's line? A device of a member in the
@@ -162,7 +163,7 @@ export function isHouseDevice(state, anchor, deviceId) {
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId, url = null,
   houseState = () => null, anchor = () => null,
-  isBanned = () => false, waiting = () => null, onFrame = () => {},
+  isBanned = () => false, banEnd = () => null, waiting = () => null, onFrame = () => {},
   guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onLines = () => {},
   peerNode = () => null, onPeer = () => {}, onPeerFrame = () => {}, onPeerClose = () => {},
   now = () => Date.now(), log = () => {},
@@ -342,7 +343,7 @@ export function startHouseLineServer({
           // (no state yet, the house closed) the refusal proves nothing.
           // 5530x: somebody banned still stands in the roster — a word of its own,
           // since `not_member` would end a leave of theirs as if it had been applied.
-          send(inRoster ? BANNED : { type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
+          send(inRoster ? banned(banEnd(deviceId)) : { type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
           ws.close(CLOSE_NOT_MEMBER, 'not a member');
           return;
         }
@@ -439,7 +440,7 @@ export function startHouseLineServer({
       for (const [id, set] of [...lines]) {
         if (!isBanned(id)) continue;
         for (const ws of [...set]) {
-          try { ws.send(JSON.stringify(BANNED)); } catch { /* gone */ }
+          try { ws.send(JSON.stringify(banned(banEnd(id)))); } catch { /* gone */ }
           forget(ws);
           try { ws.close(CLOSE_NOT_MEMBER, 'not a member'); } catch { /* gone */ }
         }

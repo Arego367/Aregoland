@@ -8,6 +8,7 @@
 
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { countUnseenChannels } from "@/app/lib/space-chat-unread";
+import { refusedHouses } from "@/app/lib/house-refused";
 import {
   loadSpaceTextColor,
   mayWake,
@@ -175,12 +176,13 @@ export function loadFloatingRoomEntries(): MenschenEntry[] {
   const myId = loadIdentity()?.deviceId;
   const myLevel = ownFskLevel();
   const isHouse = (s: unknown): s is MinimalSpace => !!s && typeof (s as MinimalSpace).id === "string";
+  const refused = refusedHouses(); // 5530ip: nothing new comes from there
   return JSON.parse(peopleAsk<string>("houseRows", {
     q: "rows",
     spaces,
     chats: readLocal(SPACE_CHATS_KEY),
     fails: houses.map((s) => (isHouse(s) ? storedSpaceFailsOwnFsk(s, myId, myLevel) : null)),
-    unseen: houses.map((s) => (isHouse(s) ? countUnseenChannels(houseChannels(s)) : null)),
+    unseen: houses.map((s) => (isHouse(s) && !refused.has(s.id) ? countUnseenChannels(houseChannels(s)) : null)),
     textColor: houses.map((s) => (isHouse(s) ? loadSpaceTextColor(s.id) ?? null : null)),
     // 2943: the words come from the language files, not hard-coded German.
     words: { image: i18n.t("chat.messageText.image"), voice: i18n.t("chat.messageText.voice"), file: i18n.t("chat.file.fallbackName") },
