@@ -147,6 +147,8 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   nest_invite_answer: {},
   // 6791g: a house's points, in the pot too.
   house_points: {},
+  // 7197: a post of a house chat, in the pot too.
+  house_chat: {},
   // ── Nothing waits ───────────────────────────────────────────────────────
   msg_ack: {
     why: "A receipt. Lost, the sender's entry stays and its queue asks before it resends (`ask`), so the answer comes again.",

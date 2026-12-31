@@ -63,7 +63,9 @@ export type HousePotQueue = "booking" | "absence" | "room-task" | "shopping" | "
   // 5737: the Nest invitation and its answer.
   | "nest-invite" | "nest-invite-answer"
   // 6791g: a house's points.
-  | "house-points";
+  | "house-points"
+  // 7197: a post of a house chat.
+  | "house-chat";
 
 /** The family a queue's orders lie under. */
 /*

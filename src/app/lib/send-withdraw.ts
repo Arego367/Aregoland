@@ -41,6 +41,9 @@ import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { awaitingReceipt, isTakenBack, markTakenBack } from "@/app/lib/taken-back";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 
+/** 7197: where a post of a house chat belongs. The right to it can end while its copy waits (Vision#314). */
+export interface HousePost { spaceId: string; channelId: string; author: string }
+
 /** One sealed copy of a chat message of mine, outside this device. */
 export interface SentCopy {
   way: "relay" | "nest";
@@ -51,6 +54,7 @@ export interface SentCopy {
   /** The device it is for, as the queue names it. */
   target: string;
   msgIds: string[];
+  house?: HousePost;
   at: number;
   /** Its message was deleted. */
   gone?: true;
@@ -88,7 +92,10 @@ function read(): Stored {
 
 function write(s: Stored): void {
   // A full store: the copy is then not known here and simply stays with its holder.
-  try { writeLocal(COPIES_KEY, JSON.stringify({ copies: s.copies.slice(-COPIES_MAX), open: s.open })); } catch { /* see above */ }
+  // One post of a house is a copy per reader: those give way first, a receiver asks for the right again anyway.
+  let over = s.copies.length - COPIES_MAX;
+  const copies = over > 0 ? s.copies.filter((c) => !(c.house && !c.gone && over-- > 0)).slice(-COPIES_MAX) : s.copies;
+  try { writeLocal(COPIES_KEY, JSON.stringify({ copies, open: s.open })); } catch { /* see above */ }
 }
 
 const same = (a: Pick<SentCopy, "way" | "key">, b: Pick<SentCopy, "way" | "key">) => a.way === b.way && a.key === b.key;
@@ -99,7 +106,7 @@ export function noteCopy(c: Omit<SentCopy, "at" | "gone" | "tries" | "nextAt">):
   const s = read();
   const had = s.copies.find((x) => same(x, c));
   const gone = had?.gone || c.msgIds.some(isTakenBack);
-  s.copies = [...s.copies.filter((x) => !same(x, c)), { ...c, at: Date.now(), ...(gone ? { gone: true as const } : {}) }];
+  s.copies = [...s.copies.filter((x) => !same(x, c)), { ...(had?.house ? { house: had.house } : {}), ...c, at: Date.now(), ...(gone ? { gone: true as const } : {}) }];
   write(s);
   if (gone) schedule(0);
 }
@@ -199,6 +206,20 @@ export function markGone(msgIds: readonly string[]): void {
   let hit = false;
   const copies = s.copies.map((c) => {
     if (c.gone || !c.msgIds.some((id) => ids.has(id))) return c;
+    hit = true;
+    return { ...c, gone: true as const };
+  });
+  if (!hit) return;
+  write({ ...s, copies });
+  schedule(0);
+}
+
+/** 7197: copies of house posts whose right ended go back; `ended` is asked per post and target. */
+export function takeBackHousePosts(ended: (post: HousePost, target: string) => boolean): void {
+  const s = read();
+  let hit = false;
+  const copies = s.copies.map((c) => {
+    if (c.gone || !c.house || !ended(c.house, c.target)) return c;
     hit = true;
     return { ...c, gone: true as const };
   });

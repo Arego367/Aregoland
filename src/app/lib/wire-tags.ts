@@ -78,6 +78,7 @@ export type WireTag =
   | "nest_invite"
   | "nest_invite_answer"
   | "house_points"
+  | "house_chat"
   | "group_areas"
   | "pinboard_post"
   | "bring_list_post"

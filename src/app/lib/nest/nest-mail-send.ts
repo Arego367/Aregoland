@@ -47,6 +47,7 @@ import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData } from "@/app/auth/crypto";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { encryptForRecipient } from "@/app/lib/cross-owner-crypto";
+import { ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { contactNests, sameDeviceId, type ContactNest } from "@/app/lib/nest/nest-card";
 import type { MuxRoomHandlers } from "@/app/lib/signaling-mux";
@@ -55,6 +56,8 @@ import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { readNestHeld, writeNestHeld, type NestHeldMail } from "@/app/lib/nest/nest-mail-held";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { withdrawKeyOf } from "@/app/lib/nest/nest-mail-withdraw";
+import type { HouseChatPacket } from "@/app/lib/house-chat-post";
+import type { HousePost } from "@/app/lib/send-withdraw";
 import { isTakenBack } from "@/app/lib/taken-back";
 
 // 4459f (N2): the signed strings, which Nest a peer goes to, what a receipt
@@ -166,6 +169,13 @@ function b64ToBytes(text: string): Uint8Array<ArrayBuffer> {
 export function receiptIdsOf(tag: string, payload: string): { msgIds: string[]; packetIds: string[] } | null {
   const ids = mail<string | null>("receiptIds", { tag, payload });
   return ids === null ? null : JSON.parse(ids);
+}
+
+/** 7197: a post of a house chat is taken back like a chat message, when its right ends (`send-withdraw.ts`). */
+function housePostOf(tag: string, payload: string): { msgIds: string[]; house: HousePost } | null {
+  if (tag !== "house_chat") return null;
+  const { spaceId, post } = JSON.parse(payload) as HouseChatPacket;
+  return { msgIds: [post.id], house: { spaceId, channelId: post.channelId, author: post.authorId } };
 }
 
 /**
@@ -311,7 +321,7 @@ export function createNestMailRoute(deps: {
     }
     pending.delete(id);
     if (held.delete(id)) saveHeld();
-    if (p.msgIds.length) void copies().then((c) => c.forgetCopy("nest", `${p.nestId}|${id}`));
+    void copies().then((c) => c.forgetCopy("nest", `${p.nestId}|${id}`));
     if (kind === "ack") await deps.sink.nestReceipt(p.roomId, p.msgIds, p.packetIds);
     else await deps.sink.nestUndeliverable(p.roomId, p.msgIds, p.packetIds);
   }
@@ -319,9 +329,9 @@ export function createNestMailRoute(deps: {
   // 7218: the order's side knows which copies of a chat message lie outside (loaded late: it reads the queue).
   const copies = () => import("@/app/lib/send-withdraw");
   /** Noted before the mail leaves, so that a deletion at any moment finds it. */
-  const noteHanded = async (nestId: string, id: string, inner: string, peerId: string, msgIds: string[]) => {
+  const noteHanded = async (nestId: string, id: string, inner: string, peerId: string, { msgIds, house }: { msgIds: string[]; house?: HousePost }) => {
     if (!msgIds.length) return;
-    try { (await copies()).noteCopy({ way: "nest", key: `${nestId}|${id}`, secret: await withdrawKeyOf(inner), target: peerId, msgIds }); } catch { /* the mail goes all the same */ }
+    try { (await copies()).noteCopy({ way: "nest", key: `${nestId}|${id}`, secret: await withdrawKeyOf(inner), target: peerId, msgIds, ...(house ? { house } : {}) }); } catch { /* the mail goes all the same */ }
   };
 
   const listen = (me: string) => {
@@ -383,7 +393,8 @@ export function createNestMailRoute(deps: {
       const identity = loadIdentity();
       if (!identity) return false;
       const me = identity.deviceId;
-      // Only a line of my own identity — a further identity (a house) signs as itself, not here.
+      // Only a line of my own identity goes to a Nest — a profile in a house signs as itself, and lays it on the relay (7197).
+      if (ownIdentityForRoom(args.roomId)?.deviceId !== me) { void toRelayMailbox(args); return false; }
       if (!mail<boolean>("offerMay", { me: jt(me), touch: requiresTouchToSign(identity), nestId: nest.nestId, roomId: args.roomId })) return false;
       const t = now();
       const stale = JSON.parse(mail<string>("pendingSweep", { now: t, pending: JSON.stringify([...pending].map(([id, p]) => ({ id, at: p.at, running: !!p.running }))) })) as string[];
@@ -414,7 +425,7 @@ export function createNestMailRoute(deps: {
       } catch {
         return false;
       }
-      await noteHanded(nest.nestId, id, inner, args.peerId, ids.msgIds);
+      await noteHanded(nest.nestId, id, inner, args.peerId, housePostOf(args.tag, args.payload) ?? ids);
       if (ids.msgIds.some(isTakenBack)) return false;
       const { kty, crv, x, y } = identity.publicKeyJwk;
       const jwk = { kty, crv, x, y };
@@ -466,8 +477,8 @@ export type NestMailRoute = ReturnType<typeof createNestMailRoute>;
  * item as a Nest mail, signed with the recipient device in the Nest's place,
  * so the pickup checks it the way it checks a Nest mail. Only what the Nest
  * would have taken: a packet with a receipt to clear, never a body (a file
- * above 8 MiB stays with the sender), and only a line of my own identity
- * without a touch to sign. Never throws; the queue goes on whatever happens.
+ * above 8 MiB stays with the sender), and only for an identity that signs
+ * without a touch. Never throws; the queue goes on whatever happens.
  */
 async function toRelayMailbox(args: { roomId: string; peerId: string; tag: string; payload: string; receipt?: { msgIds: string[]; packetIds: string[] }; body?: LineBody | null }): Promise<void> {
   try {
@@ -476,7 +487,8 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
     if (idsText === null) return;
     const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
     if (ids.msgIds.some(isTakenBack)) return;
-    const identity = loadIdentity();
+    // 7197: as the identity of this line — in a house most members stand under a profile of their own.
+    const identity = ownIdentityForRoom(args.roomId);
     if (!identity) return;
     const me = identity.deviceId;
     if (!mail<boolean>("offerMay", { me: jt(me), touch: requiresTouchToSign(identity), nestId: args.peerId, roomId: args.roomId })) return;
@@ -493,7 +505,7 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
       peerJwk,
       mailId: id,
       receipts: [...ids.msgIds, ...ids.packetIds],
-      msgIds: ids.msgIds,
+      ...(housePostOf(args.tag, args.payload) ?? { msgIds: ids.msgIds }),
       secret: await withdrawKeyOf(inner),
       item: { id, from: me, jwk: { kty, crv, x, y }, inner, sig, to: args.peerId, kind: args.tag, at: new Date().toISOString() },
     });

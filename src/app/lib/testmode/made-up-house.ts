@@ -27,6 +27,8 @@ export interface MadeUpHouse {
   others?: (string | MadeUpMember)[];
   /** One room and the folder it owns. */
   room?: { id: string; folder: string };
+  /** The house's chats (7197). */
+  channels?: { id: string; readRoles: string[]; writeRoles: string[] }[];
 }
 
 export function layMadeUpHouse(h: MadeUpHouse): void {
@@ -54,6 +56,7 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
       ...others.filter((o) => o.deviceId !== founder).map((o) => member(o.deviceId, o.role ?? 'member')),
     ],
     rooms: h.room ? [{ id: h.room.id, spaceId: h.id, name: 'Testlauf Raum', memberIds: [h.me], channels: [], createdAt: joinedAt, cloudFolderId: h.room.folder }] : [],
+    ...(h.channels ? { channels: h.channels.map((c) => ({ ...c, spaceId: h.id, name: 'Testlauf Chat', isGlobal: false, createdAt: joinedAt, unreadCount: 0 })) } : {}),
     roleDelegations: [
       ...(h.authorised ? [delegation(mine, h.authorised === 'ended')] : []),
       ...others.filter((o) => o.authorised).map((o) => delegation(o.deviceId, false)),

@@ -274,6 +274,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::call_ring::run(&mut r, op, m)
         } else if super::space_chats::OPS.contains(&op) {
             super::space_chats::run(&mut r, op, m)
+        } else if super::chat_post::OPS.contains(&op) {
+            super::chat_post::run(&mut r, op, m)
         } else if super::chat_unread::OPS.contains(&op) {
             super::chat_unread::run(&mut r, op, m)
         } else if super::house_list::OPS.contains(&op) {

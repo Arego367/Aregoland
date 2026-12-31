@@ -199,6 +199,7 @@ const KIND_LABEL: Record<DeliveryKind, string> = {
   "nest-invite": "Nest-Einladung",
   "nest-invite-answer": "Antwort auf eine Nest-Einladung",
   "house-points": "Haus-Punkte",
+  "house-chat": "Haus-Chat-Beitrag",
   "space-file-copy": "Haus-Datei an ein Mitglied",
   "profile-share": "Profil an einen Kontakt",
   "device-roster": "Geräte-Liste an einen Kontakt",

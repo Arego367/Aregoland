@@ -236,6 +236,7 @@ import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import type { HouseEntry, HousePlace } from "@/app/lib/screen-trail";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { houseChatPosted, houseChatRefused } from "@/app/lib/house-chat-post";
 import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
 import { sendSpaceReport } from "@/app/lib/space-report-send";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -7055,6 +7056,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // dauerhaft ausgesperrt ist, sieht das Haus nicht mehr, statt es
             // gesperrt zu sehen.
             if (data.type === "soft_block_blocked") {
+              houseChatRefused(channel.id); // 7197: nor through the send box
               void refreshMySoftBlocks();
               return;
             }
@@ -8322,6 +8324,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Nachricht bereits per Verlauf-Reload in den State gebracht.
     setChatMessages(prev => prev.some(m => m.id === signed.id) ? prev : [...prev, signed]);
     line.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
+    // 7197: and through the send box to every reader's device, whoever sits in the channel.
+    houseChatPosted(openChannel?.spaceId || selectedSpace?.id || "", signed);
     // 873i/880: Wecken bei geschlossener App — inhaltsfrei, in EINEM Aufruf,
     // damit der Deckel für beide Klassen zusammen gilt.
     //  • @Erwähnte sind persönlich angesprochen → `important` (weckt jeden, der

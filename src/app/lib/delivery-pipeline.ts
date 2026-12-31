@@ -338,7 +338,8 @@ export type DeliveryKind =
   | "nest-invite"
   | "nest-invite-answer"
   // 6791g: one record of a house's points to the members' devices.
-  | "house-points";
+  | "house-points"
+  | "house-chat";
 
 /**
  * 2912x — RESERVED VOCABULARY. Some values of the column types below are used
@@ -1030,6 +1031,16 @@ const HOUSE_POINTS_ACK_WHY =
 const HOUSE_POINTS_WAKE_WHY =
   "Only what is about the recipient wakes: a request to the manager, the answer to it, points given or taken by hand. A finished task and everything handed to a new member goes silent (`silent` in `SendHousePoints`).";
 
+/** 7197: a post of a house chat — whom it goes to, what clears it, why it wakes nobody itself. */
+const HOUSE_CHAT_ANCHOR_WHY =
+  "Every device of every member who may read the channel, the author's own other devices among them, as the roster names them (`chatPostTargets`, `house/chat_post.rs`). Beyond 200 devices a house has a node, and the post goes only the way of the row `space`.";
+const HOUSE_CHAT_ACK_WHY =
+  "Cleared only by the receipt (`clearedBy: \"ack\"`), from every target: the receiver acknowledges a post that stands in its history, whichever way brought it first. A device whose house does not allow the post yet gives none. The order names the post and carries nothing of it; the content is read from the author's history when it goes out, and the right to write and to read is asked again before each send (Vision#314).";
+const HOUSE_CHAT_WAKE_WHY =
+  "The house wakes for its chat itself (`wakeSpaceMembers`, row `space`): by each member's own choice, and within the house's wake budget. A second wake from here would go past both.";
+const HOUSE_CHAT_MIRROR_WHY =
+  "Only the waiting order travels to my own devices (pot `delivery_order`); one that holds the post may deliver it. The post itself comes to each of my devices as to any reader.";
+
 /** Warum eine Sorte ohne eigenen Spiegel nie stoppt. */
 const NO_MIRROR_SPREAD_WHY =
   "Diese Sorte hat gar keinen eigenen Spiegel (`mirror.via: \"none\"`) — es gibt keinen Abgleich, an den der Absender die übrigen Geräte abgeben könnte.";
@@ -1601,7 +1612,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
       why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v). 5642a (card 6.73): where the house has a node with an address, the same room frame goes a second time over the house's line to its node, which fans it out to the members joined to the room (`house-rooms.ts`, `daemon/house-rooms.js`); the server room stays beside it until the cut, and a receiver takes each frame once, whichever way brought it first. 5643a (card 6.73): where the house has a node with an address, every sealed envelope of `/space-sync` (the house state, keys, rights, notices, reports, leaves) also goes over the house's line to its node, which hands it to the lines of the device it is sealed for (`house-sync-line.ts`, `daemon/house-sync-line.js`) — only when our server did not refuse it; `/space-sync` stays beside it until the cut, and the receiver opens each envelope once. 5644a (card 6.73): a channel's sender key (`/space-sender-key-share`, Olm-sealed to one reader) and a member's ask for the house state (`/space-sync-request`) go the same second way — the node hands the key to the reader's lines and the ask to the founder's (or answers it itself when no founder line is open; `daemon/house-keys-line.js`); the server doors stay beside it until the cut, and each is taken once. 5645a (card 6.73): what a member and the house's node send each other — a sealed Wünsche or page packet (`/space-node-send`) and an Olm message to the node (`/space-node/olm`), and back the node's Wünsche packets, Olm messages, page reports to the founder and the posts a channel missed (backfill) — go the same second way, straight between the member's line and the node (`house-node-line.ts`, `daemon/house-node-line.js`); the server's ways stay beside it until the cut, and each end opens each frame once. 5657a (card 6.73): a house call's sealed SDP and ICE candidates, a leave, and a moderator's mute and removal go the same second way — the app sends each on the house line too, and the node hands it to the participant it is for under the server's gates, asked of the call roster the server gives every node (`house-call-line.ts`, `daemon/house-call-line.js`); who joins, guests' seats and a moderator's hand-over stay with our server for now (5658a), the server's call line stays beside it until the cut, and the call takes each frame once. 5526a/b/i (card 6.73): when the node's line misses an envelope for a member, the node wakes that member itself — the native wake through our server (`node_wake`, content-free, as `/space-sync` did), a browser straight with Web Push under the node's own key; the browser's subscription for that key goes over the house line to the node only (`push_subscribe`, `house-push.ts`), never to our server.",
     },
     durability: {
-      why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
+      why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und auf diesem Weg wird beim Absender nichts vorgemerkt (ein Chat-Beitrag geht zusätzlich durch die Zeile `house-chat`, 7197): steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
     },
     // 3505: until then `via: "none"` — no house module stood at the device sync,
     // and a change reached my other device only while both were online at once.
@@ -1610,13 +1621,13 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     // that was off. Full: the same state a sibling gets over `/space-sync`.
     // (`mirror`: the core's row, `transport::delivery::rule`)
     offline: {
-      why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646). 4350a, why the Haus post needs no order in the travelling pot (Aras 4220cr: the send box for every kind but calls): it already reaches every device of a member by design. Every device of the member is its own entry in the Haus roster and joins the relay room itself; a device that was off asks the members for what it missed past its own high-water mark when it comes back (catch-up, `computeBackfill`), and with no member online the Haus's own node answers it (6.73). The Nest is no member of a Haus (it joins a personal account, never a house — `daemon/nest/index.js`) and gets no Haus post: the house's members and its node hold them. A queued copy at the author would add nothing a member's device cannot fetch itself.",
+      why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646). A post of a house chat therefore also goes through the send box, one order per reader's device (7197, row `house-chat`): the catch-up needs a member in the channel at that moment or the house's own node (6.73), and a house may have neither. The Nest is no member of a Haus (it joins a personal account, never a house — `daemon/nest/index.js`).",
     },
     ask: {
       why: "Das Haus geht nicht durch diese Tür (`server-relay`, 1646) und hält beim Absender nichts vor (**S2**) — es gibt keine Warteschlange, die vor einem Nachsenden fragen könnte.",
     },
     expiry: {
-      why: "Das Haus wartet beim Absender nicht (`parkAt: \"none\"`): Der Beitrag geht einmal in den Relay-Raum, der Server puffert nicht (**S2**), und was verpasst wurde, holen die Mitglieder über ihre Hochwasser-Marke. Es gibt nichts, dessen Versuchen enden könnte — und darum auch nichts, was als „nicht zugestellt\" liegen bliebe. Der Haus-Transport ist als Ganzes offen (1646); eine Frist hier zu erfinden hieße, etwas zuzusagen, was diese Zeile nicht ausführt.",
+      why: "Auf DIESEM Weg wartet beim Absender nichts (`parkAt: \"none\"`): Der Beitrag geht einmal in den Relay-Raum, der Server puffert nicht (**S2**), und was verpasst wurde, holen die Mitglieder über ihre Hochwasser-Marke. Es gibt nichts, dessen Versuchen enden könnte — und darum auch nichts, was als „nicht zugestellt\" liegen bliebe. Der Haus-Transport ist als Ganzes offen (1646); eine Frist hier zu erfinden hieße, etwas zuzusagen, was diese Zeile nicht ausführt.",
     },
     spread: {
       why: `${NO_MIRROR_SPREAD_WHY} Und diese Sorte fächert beim Absender gar nicht auf (\`server-relay\`) — es gibt kein zweites Ziel, das ein Halt auslassen könnte.`,
@@ -2257,6 +2268,30 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     },
     mirror: {
       why: HOUSE_RELAY_MIRROR_WHY,
+    },
+    expiry: DEADLINE_WITH_CAP_WHY,
+    spread: {
+      why: NO_MIRROR_SPREAD_WHY,
+    },
+  },
+  /**
+   * 7197: a post of a house chat (Vision#133, `house_chat`,
+   * `house-chat-post.ts`) to every device that may read it, beside the live
+   * way through the channel's room (row `space`), which reaches only who sits
+   * in the channel.
+   */
+  "house-chat": {
+    targets: {
+      why: HOUSE_CHAT_ANCHOR_WHY,
+    },
+    wake: {
+      why: HOUSE_CHAT_WAKE_WHY,
+    },
+    durability: {
+      why: HOUSE_CHAT_ACK_WHY,
+    },
+    mirror: {
+      why: HOUSE_CHAT_MIRROR_WHY,
     },
     expiry: DEADLINE_WITH_CAP_WHY,
     spread: {

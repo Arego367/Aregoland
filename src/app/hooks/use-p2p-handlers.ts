@@ -168,7 +168,7 @@ import {
 import { mirrorTakenRoomTask, roomTaskCommentIds } from '@/app/lib/room-task-devices';
 import { FAMILY_ROUND_MALFORMED_WHY, FAMILY_ROUND_NOT_CHILD_WHY, FAMILY_ROUND_NOT_MY_CHILD_WHY } from "@/app/lib/receipt-verdict";
 import { POCKET_MONEY_CHILD_NOT_MINE_WHY, POCKET_MONEY_LINE_UNBOUND_WHY, POCKET_MONEY_MALFORMED_WHY, POCKET_MONEY_NO_GUARDIANS_WHY, POCKET_MONEY_NO_IDENTITY_WHY, POCKET_MONEY_NOT_GUARDIAN_WHY, POCKET_MONEY_NOT_IN_ROUND_WHY } from "@/app/lib/receipt-verdict";
-import { ROOM_TASK_REFUSED_WHY, HOUSE_POINTS_NOT_YET_WHY, HOUSE_POINTS_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
+import { ROOM_TASK_REFUSED_WHY, HOUSE_CHAT_NOT_YET_WHY, HOUSE_CHAT_REFUSED_WHY, HOUSE_POINTS_NOT_YET_WHY, HOUSE_POINTS_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
 import { sendAllOfOne } from "@/app/lib/line-ready";
@@ -237,6 +237,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { flushHouseChat, receiveHouseChat, removeHouseChatByAckIds } from "@/app/lib/house-chat-post";
 import { flushHousePoints, receiveHousePoints, removeHousePointsByAckIds } from "@/app/lib/house-points";
 import { POINTS_PACKET_KINDS } from "@/app/lib/shared-points";
 import { loadPointsPending, receiveGroupPoints, removePointsPending, groupPoints, type PendingPointsItem } from "@/app/lib/group-points";
@@ -2502,6 +2503,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushPendingCalendar(roomId);
       void flushPendingRoomTasks(roomId).catch((err) => console.warn('[p2p] room-task flush failed', err));
       void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[p2p] house points flush failed', err));
+      void flushHouseChat((room, msg) => manager.sendHouseChat(room, msg), roomId).catch((err) => console.warn('[p2p] house chat flush failed', err));
       void flushPendingBooking(roomId).catch((err) => console.warn('[p2p] booking flush failed', err));
       void flushPendingAbsence(roomId).catch((err) => console.warn('[p2p] absence flush failed', err));
       void flushPendingWelcome(roomId).catch((err) => console.warn('[p2p] welcome flush failed', err));
@@ -4342,6 +4344,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (done.ok || done.why === 'known') return FILED;
       return ['shape', 'full', 'none', 'decided'].includes(done.why) ? neverFiled(HOUSE_POINTS_REFUSED_WHY) : notYetFiled(HOUSE_POINTS_NOT_YET_WHY);
     });
+    // 7197: a post of a house chat (6.24) through the send box. The sender is
+    // the line's device; whether it may bring the post is the core's.
+    manager.onHouseChat(async (roomId, msg) => {
+      await whenCards();
+      const peer = roomTaskSender(roomId);
+      if (!peer) return notYetFiled(NO_IDENTITY_WHY);
+      const got = await receiveHouseChat(msg ?? {}, peer);
+      if (got === 'filed') return FILED;
+      return got === 'never' ? neverFiled(HOUSE_CHAT_REFUSED_WHY) : notYetFiled(HOUSE_CHAT_NOT_YET_WHY);
+    });
     manager.onRoomTaskComment((roomId, msg) => {
       // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.
       if (!handleRoomTaskComment(msg, roomTaskSender(roomId))) return neverFiled(ROOM_TASK_REFUSED_WHY);
@@ -5822,6 +5834,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       removePocketMoneyByAckIds(roomId, ackIds); // 4350d: Taschengeld
       removeFamilyRoundByAckIds(roomId, ackIds); // 4350e: Familien-Runde
       removeHousePointsByAckIds(roomId, ackIds); // 6791g: Haus-Punkte
+      removeHouseChatByAckIds(roomId, ackIds); // 7197: a post of a house chat
       removeNestInvitesByAckIds(roomId, ackIds); // 5737c: Nest-Einladung und Absage
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als

@@ -18,6 +18,7 @@ import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { FoodOffer } from "@/app/lib/food-offers";
 import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import type { NestInvite, NestInviteAnswer } from "@/app/lib/nest/nest-invite";
+import type { HouseChatPacket } from "@/app/lib/house-chat-post";
 import type { PendingHousePoints } from "@/app/lib/house-points";
 import type { PointsPacket } from "@/app/lib/shared-points";
 import {
@@ -2748,6 +2749,7 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private nestInviteCb: ((roomId: string, msg: NestInviteMessage) => ReceiptResult) | null = null;
   private housePointsCb: ((roomId: string, msg: HousePointsMessage) => ReceiptResult) | null = null;
+  private houseChatCb: ((roomId: string, msg: HouseChatPacket) => ReceiptResult) | null = null;
   private nestInviteAnswerCb: ((roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
@@ -3247,6 +3249,7 @@ export class P2PManager {
   /** 5737c: the handler says what became of the invitation / the decline — the sender's receipt hangs on it. */
   onNestInvite(cb: (roomId: string, msg: NestInviteMessage) => ReceiptResult) { this.nestInviteCb = cb; }
   onHousePoints(cb: (roomId: string, msg: HousePointsMessage) => ReceiptResult) { this.housePointsCb = cb; }
+  onHouseChat(cb: (roomId: string, msg: HouseChatPacket) => ReceiptResult) { this.houseChatCb = cb; }
   onNestInviteAnswer(cb: (roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) { this.nestInviteAnswerCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
@@ -5137,6 +5140,13 @@ export class P2PManager {
     const roomId = this.ausweis(room, 'sendHousePoints');
     if (roomId === null) return false;
     return this.sendPlain('sendHousePoints', roomId, () => JSON.stringify(msg));
+  }
+
+  /** 7197: a post of a house chat to one device of a reader. */
+  async sendHouseChat(room: SendRoom, msg: HouseChatPacket & { _ob?: string }): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendHouseChat');
+    if (roomId === null) return false;
+    return this.sendPlain('sendHouseChat', roomId, () => JSON.stringify(msg));
   }
 
   /** 5737c: the contact's decline to one device of the owner. */

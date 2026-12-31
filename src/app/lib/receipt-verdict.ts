@@ -458,6 +458,13 @@ export const HOUSE_POINTS_REFUSED_WHY =
 export const HOUSE_POINTS_NOT_YET_WHY =
   "Zu diesem Punkte-Paket fehlt hier noch etwas: die Mitgliederliste, die Einrichtung der Punkte, ein Wechsel des Verwalters oder die Aufgabe. Es kommt noch einmal.";
 
+/** 7197: a post of a house chat no later try can take. */
+export const HOUSE_CHAT_REFUSED_WHY =
+  "Der Beitrag bricht eine feste Regel: er ist nicht vom Absender, nicht gültig unterschrieben, zu groß, oder das Haus ist hier beendet. Derselbe Beitrag noch einmal fiele genauso aus.";
+/** 7197: what it hangs on has not come yet. */
+export const HOUSE_CHAT_NOT_YET_WHY =
+  "Zu diesem Beitrag fehlt hier noch etwas: das Haus, der Chat, das Recht zu lesen oder zu schreiben, oder Platz im Speicher. Er kommt noch einmal.";
+
 /** 4350c: a shopping list without its list. */
 export const SHOPPING_MALFORMED_WHY =
   "Das Einkaufslisten-Paket trägt keine Liste. Dasselbe Paket noch einmal bliebe leer.";

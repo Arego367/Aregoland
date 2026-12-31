@@ -48,7 +48,7 @@ pub const AREA_FRAMES: &[&str] = &[
 /// `family_reward` (gone, 6791bb) passes so that an older app gets its receipt.
 /// Who may write what is the receiver's own check (`pocketMoneySenderRole`).
 pub const FAMILY_FRAMES: &[&str] = &["pocket_money_config", "pocket_money_entry", "pocket_money_request", "family_reward"];
-const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment", "house_points"];
+const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment", "house_points", "house_chat"];
 
 fn is_one_of(t: Option<&Jv>, set: &[&str]) -> bool {
     set.iter().any(|k| t.is_some_and(|t| t.is_str(k)))

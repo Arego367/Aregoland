@@ -62,6 +62,7 @@
  * relay with HEAD before it uploads).
  */
 
+import type { HousePost } from "@/app/lib/send-withdraw";
 import { loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { encryptForRecipient, decryptFromSender } from "@/app/lib/cross-owner-crypto";
@@ -118,11 +119,12 @@ export type RelayDeposit = { result: RelayDepositResult; why: string };
 /**
  * `receipts`: what the message's receipt clears in the queue; without them it is not kept across a restart.
  * `msgIds` + `secret`: a chat message, and what takes its parcel back when it is deleted (7218, `send-withdraw.ts`).
+ * `house`: it is a post of a house chat, taken back when the right to it ends (7197).
  * `stillWaits`: for a send of another queue (a contact request, 6682bj) — asked before it is laid again this run.
  */
-type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; msgIds?: string[]; secret?: string; stillWaits?: () => boolean; item: Omit<NestMailItem, "seq"> };
+type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; msgIds?: string[]; house?: HousePost; secret?: string; stillWaits?: () => boolean; item: Omit<NestMailItem, "seq"> };
 /** One sealed parcel on its way to the relay. */
-type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed" | "msgIds" | "secret"> & { stillWaits?: () => boolean };
+type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed" | "msgIds" | "secret"> & { house?: HousePost; stillWaits?: () => boolean };
 
 /**
  * Lays one sealed send for `peerId` on the relay. `item` is the Nest mail's
@@ -142,7 +144,7 @@ export async function depositRelayMail(args: DepositArgs): Promise<RelayDeposit>
     const plain = enc.encode(JSON.stringify(args.item));
     const sealed = waiting?.sealed
       ?? new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
-    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed, ...(args.msgIds?.length && args.secret ? { msgIds: args.msgIds, secret: args.secret } : {}), ...(args.stillWaits ? { stillWaits: args.stillWaits } : {}) };
+    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed, ...(args.msgIds?.length && args.secret ? { msgIds: args.msgIds, secret: args.secret, ...(args.house ? { house: args.house } : {}) } : {}), ...(args.stillWaits ? { stillWaits: args.stillWaits } : {}) };
     const lim = await limits();
     if (sealed.length > lim.parcelMax) return note(args.peerId, "too-large", `bytes=${sealed.length}`);
   } catch (err) {
@@ -304,7 +306,7 @@ async function layOne(p: Parcel): Promise<RelayDeposit> {
     const lim = await limits();
     // 7218: deleted meanwhile — not laid; and noted before it is, so that a deletion during the request finds it.
     if (p.msgIds?.some(isTakenBack)) return note(p.peerId, "refused", "taken back");
-    if (p.msgIds && p.secret) (await import("@/app/lib/send-withdraw")).noteCopy({ way: "relay", key: p.key, secret: p.secret, target: p.peerId, msgIds: p.msgIds });
+    if (p.msgIds && p.secret) (await import("@/app/lib/send-withdraw")).noteCopy({ way: "relay", key: p.key, secret: p.secret, target: p.peerId, msgIds: p.msgIds, ...(p.house ? { house: p.house } : {}) });
     const url = `${lim.url}/box/${p.key.replace("|", "/")}`;
     const head = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
     if (head?.status === 200) { laid.add(p.key); return note(p.peerId, "again"); }
@@ -397,8 +399,8 @@ async function takeRound(source: string): Promise<number> {
   const sink = getNestMailSink();
   if (!identity?.deviceId || !sink || !crypto?.subtle) return 0;
   let filed = await takeBox(source, identity, sink);
-  // A profile in a house has a box of its own; only contact requests and their answers wait there.
-  for (const own of mailedRequestProfiles()) filed += await takeBox(source, own, async () => false);
+  // A profile in a house has a box of its own: what the house's members send it waits there (7197).
+  for (const own of mailedRequestProfiles()) filed += await takeBox(source, own, sink);
   return filed;
 }
 
