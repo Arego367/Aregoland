@@ -32,7 +32,8 @@ import { logDiag, shortId } from '@/app/lib/diagnostics';
 export async function adoptListedGrants(spaceId: string, fresh: boolean): Promise<'unread' | 'none' | 'adopted'> {
   const before = loadSpaces().find((s) => s.id === spaceId);
   const me = hausIdentity(spaceId)?.deviceId;
-  if (!before?.founderId || !me || isSpaceDead(spaceId)) return 'none';
+  if (!before?.founderId || isSpaceDead(spaceId)) return 'none';
+  if (!me) return 'unread'; // 5530iz: its identity is not there yet — nothing was asked
   // The founder's own devices sign the grants (node-grant-duty.ts), they adopt
   // none; the list is read all the same: it says whether the house has a server (5530dz).
   if (before.founderId === me) return (await nodeListFor(spaceId, me, fresh)) ? 'none' : 'unread';

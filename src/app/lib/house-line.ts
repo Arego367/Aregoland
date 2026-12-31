@@ -73,6 +73,8 @@ export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
 /** 5530y: a house that names no node at all asks the node list this often; an unread list is asked again after {@link HOUSE_LINE_UNREAD_AGAIN_MS}. */
 export const HOUSE_LINE_NODELESS_ASK_MS = 30 * 60_000;
 export const HOUSE_LINE_UNREAD_AGAIN_MS = 30_000;
+/** 5530iz: a house that waits for its server asks this often while the app is on screen — nobody can tell its members that one is there. */
+export const HOUSE_LINE_CLOSED_ASK_MS = 2 * 60_000;
 /** 5530y: after this many failed dials in a row the node list is asked for a newer node. */
 export const HOUSE_LINE_MOVED_AFTER = 4;
 
@@ -166,7 +168,10 @@ const guestDoors = new Map<string, { nodeId: string; url: string; guestAs: strin
 /** What a guest line may bring: the call, and its relay. */
 const GUEST_FRAMES = /^(space_call_[a-z_]+|house_relay)$/;
 const leftHandlers = new Set<LeftLineHandler>();
-const asked = new Map<string, number>();
+/** When a house last asked the node list, and which nodes read it then: other nodes since, and it asks at once (5530iz). */
+const asked = new Map<string, { at: number; readers: string }>();
+/** When a line that does not get through last asked for a newer node; forgotten once it is open. */
+const askedMoved = new Map<string, number>();
 let started = false;
 
 function clearTimers(line: Line): void {
@@ -292,11 +297,14 @@ function connect(line: Line, identity: UserIdentity): void {
           // Another house's node behind this address: never talk to it.
           plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
           setState(line, 'refused', 'wrong-house');
+          line.refusals = HOUSE_LINE_MOVED_AFTER; // certain at once: the house's own node is elsewhere
+          askForMovedNode(line);
           return;
         }
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
         line.attempts = 0;
         line.refusals = 0;
+        if (!line.leftAs && !line.guestAs) askedMoved.delete(line.spaceId);
         if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
         if (!line.leftAs && !line.guestAs) noteHouseLetIn(line.spaceId);
@@ -405,8 +413,9 @@ async function takeListedNode(spaceId: string, fresh: boolean): Promise<void> {
   const got = await import('@/app/lib/node-grant-adopt')
     .then((m) => m.adoptListedGrants(spaceId, fresh))
     .catch(() => 'unread' as const);
-  if (got !== 'unread' || houseNodeReaders(loadSpaces().find((s) => s.id === spaceId)).length) return;
-  setTimeout(() => { asked.delete(spaceId); void reconcileHouseLines(false); }, HOUSE_LINE_UNREAD_AGAIN_MS);
+  if (got !== 'unread') return;
+  // Marked as asked for nobody: the next round reads it fresh, never the kept list of before (5530iz).
+  setTimeout(() => { asked.set(spaceId, { at: 0, readers: '?' }); askedMoved.delete(spaceId); void reconcileHouseLines(false); }, HOUSE_LINE_UNREAD_AGAIN_MS);
 }
 
 /**
@@ -428,8 +437,8 @@ export function doorKey(space: { members?: readonly { deviceId: string }[]; remo
 function askForMovedNode(line: Line): void {
   if (line.leftAs || line.guestAs || Math.max(line.attempts, line.refusals) < HOUSE_LINE_MOVED_AFTER) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-  if (Date.now() - (asked.get(line.spaceId) ?? 0) < HOUSE_LINE_ASK_EVERY_MS) return;
-  asked.set(line.spaceId, Date.now());
+  if (Date.now() - (askedMoved.get(line.spaceId) ?? 0) < HOUSE_LINE_ASK_EVERY_MS) return;
+  askedMoved.set(line.spaceId, Date.now());
   // The round after it dials the address the fresh list brought, also when the grant stayed the same.
   void takeListedNode(line.spaceId, true).then(() => reconcileHouseLines(false));
 }
@@ -441,20 +450,24 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   // 6608: an address kept only for a node that no longer reads the house counts as none.
   // 5530y: a house that names no node yet (a newcomer's stump), or only one that
   // is gone, takes the founder's grant from the same list (node-grant-adopt.ts).
-  for (const id of asked.keys()) if (!spaces.some((s) => s.id === id)) asked.delete(id); // left and joined again: asked anew
+  for (const ids of [asked, askedMoved]) for (const id of ids.keys()) if (!spaces.some((s) => s.id === id)) ids.delete(id); // left and joined again: asked anew
   const closedForServer = housesWithoutServer();
   for (const space of spaces) {
     const readers = houseNodeReaders(space);
     if (readers.length && !houseLineMissing(space.id, readers)) continue;
     const closed = closedForServer.has(space.id); // 5530dz: it waits for its server, the kept list is the old one
-    const last = asked.get(space.id) ?? 0;
-    if (Date.now() - last < (readers.length || closed ? HOUSE_LINE_ASK_EVERY_MS : HOUSE_LINE_NODELESS_ASK_MS)) continue;
-    asked.set(space.id, Date.now());
+    const last = asked.get(space.id);
+    const names = [...readers].sort().join(',');
+    // 5530iz: its nodes changed since the last question — the answer of then is about others.
+    const changed = !!last && last.readers !== names;
+    const every = closed ? HOUSE_LINE_CLOSED_ASK_MS : readers.length ? HOUSE_LINE_ASK_EVERY_MS : HOUSE_LINE_NODELESS_ASK_MS;
+    if (last && !changed && Date.now() - last.at < every) continue;
+    asked.set(space.id, { at: Date.now(), readers: names });
     // Beside the round: houses without a node must not hold up the lines of the others.
-    if (!readers.length) { void takeListedNode(space.id, closed); continue; }
+    if (!readers.length) { void takeListedNode(space.id, closed || changed); continue; }
     const me = hausIdentity(space.id)?.deviceId;
     // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
-    if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
+    if (me) { try { await nodeListFor(space.id, me, closed || changed || houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
     if (houseLineMissing(space.id, houseNodeReaders(space))) void takeListedNode(space.id, false);
   }
   const held = loadSpaces();
@@ -508,6 +521,10 @@ export function startHouseLines(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void reconcileHouseLines(false);
   });
+  // 5530iz: a house that waits for its server looks for one by itself while somebody may be looking at it.
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && housesWithoutServer().size) void reconcileHouseLines(false);
+  }, HOUSE_LINE_CLOSED_ASK_MS / 4);
   // 5530dz: our server says that a node came or went — the list says whether the house has a server.
   const readAgain = (spaceId: unknown) => { if (typeof spaceId === 'string') void takeListedNode(spaceId, true).then(() => reconcileHouseLines(false)); };
   window.addEventListener('aregoland-space-node-registered', (ev) => readAgain((ev as CustomEvent).detail?.node?.space_id));
