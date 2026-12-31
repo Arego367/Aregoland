@@ -10,7 +10,7 @@ import { admitHouseFile, finishHouseFile, postAsFile, type HouseFile, type House
 import { houseChatLoad, houseChatQueue, houseChatRefused, receiveHouseChat } from '@/app/lib/house-chat-post';
 import { forgetPostingBlock, postingBlocked } from '@/app/lib/house-posting-block';
 import { channelHasUnseen, forgetChannelRead, markChannelRead } from '@/app/lib/space-chat-unread';
-import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, signSpaceChatMessage, splitPostText, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
+import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, saveSpaceChatMessage, signSpaceChatMessage, splitPostText, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
 import { purgeChannelData } from '@/app/lib/space-purge';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { learnKeyFromRoster, type SpaceMemberBundle } from '@/app/lib/space-member-bundles';
@@ -36,7 +36,10 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
  * `heard` — a newer post a member only speaks of makes a dot and never the
  * time in the list, and no dot once its author may not write there;
  * `long` — a text above what a receiver takes goes in several posts, each is
- * taken, and they stand in the order written, whichever came first (7344). A made-up house, chat and author; nothing leaves the device.
+ * taken, and they stand in the order written, whichever came first (7344);
+ * `order` — posts of two authors stand in the order written, however late one
+ * comes, and one from a clock that runs ahead holds no newer one above it
+ * (7197aw). A made-up house, chat and author; nothing leaves the device.
  */
 const HOUSE = 'testlauf-haus-chatpost';
 
@@ -55,6 +58,7 @@ export default scenarioOf({
       heard: 'Ein Beitrag, von dem andere nur erzählen, macht einen Punkt, solange er noch kommen kann, und nie die Uhrzeit in der Liste',
       block: 'Wer vom Haus gesperrt ist, dessen wartender Beitrag geht nirgends mehr hin',
       long: 'Ein sehr langer Text kommt ganz und in der richtigen Reihenfolge an',
+      order: 'Kommt ein Beitrag verspätet, steht er trotzdem an seiner Stelle',
     },
   },
   timeoutMs: 30_000,
@@ -234,6 +238,26 @@ export default scenarioOf({
           // The last one first: it is the shortest and is often done before the others.
           for (const post of [...posts].reverse()) is(`${what}: ein Stück`, await come(post, author), 'filed');
           is(`${what}: der Verlauf`, loadSpaceChatMessages(chat).slice(before).map((m) => m.text).join('') === text, true);
+        }
+      });
+      await ctx.step('order', async () => {
+        const late = `ch-${HOUSE}-${crypto.randomUUID()}`;
+        const now = Date.now();
+        const put = async (text: string, by: string, ago: number) => {
+          const msg = { id: crypto.randomUUID(), channelId: late, authorId: by, authorName: 'Testlauf' as SpaceChatMessage['authorName'], text, timestamp: new Date(now - ago).toISOString(), type: 'text' } as SpaceChatMessage;
+          is(`„${text}“ liegt hier`, await saveSpaceChatMessage(late, msg), true);
+        };
+        const order = () => loadSpaceChatMessages(late).map((m) => m.text).join(' ');
+        try {
+          await put('drei', other, 10_000);
+          await put('eins', author, 60_000);
+          await put('zwei', author, 30_000);
+          is('drei zuerst angekommen', order(), 'eins zwei drei');
+          await put('voraus', other, -86_400_000);
+          await put('vier', author, 5_000);
+          is('nach einem Beitrag mit einer Uhr von morgen', order(), 'eins zwei drei voraus vier');
+        } finally {
+          await purgeChannelData(late);
         }
       });
     } finally {

@@ -21,8 +21,9 @@
 //!   the signatures cover and the signature payload are built here; hashing
 //!   and signing stay on the web.
 //! * **A long text** (7344) goes out as several posts, each small enough for
-//!   every receiver, also one with an older app; in the history the posts of
-//!   one author stand in the order they were written.
+//!   every receiver, also one with an older app.
+//! * **The history** stands in the order written, whichever way and however
+//!   late a post came (7197aw); each save puts it right.
 //! * **The decrypted payload** is checked field by field — rejected, never
 //!   coerced (a coerced field changes the hash the signature is judged by) —
 //!   and fills the message; the sentence of a refusal is the web's.
@@ -539,27 +540,29 @@ fn write_chats(r: &Run, all: &Jv) -> bool {
     write_local(r.cx, &keys::AREGOLAND_SPACE_CHATS, &all.text())
 }
 
-/// Where a post stands: at the end, but before the posts of the same author
-/// that end the history and were written later. The pieces of one long text
-/// (7344) are checked side by side, and a short last one is done first.
-fn place(msgs: &[Jv], stored: &Jv) -> S<usize> {
-    let written = |m: &Jv| -> S<Option<f64>> {
-        Ok(match get(m, "timestamp")? {
+/// A stamp this far ahead of this device's clock is one the author's clock set wrong.
+const AHEAD_MS: f64 = 120_000.0;
+
+/// The history in the order written, not the order it came in: one post is held
+/// back, another comes over the relay at once, so everybody read another order
+/// (7197aw). A post without a readable time, or with one from the future, stays
+/// behind the one it stands behind now: it holds no newer one above it. Of two
+/// with the same time the one here first stays first.
+fn in_order(msgs: Vec<Jv>, now: f64) -> S<Vec<Jv>> {
+    let mut behind = f64::NEG_INFINITY;
+    let mut keyed: Vec<(f64, Jv)> = Vec::with_capacity(msgs.len());
+    for m in msgs {
+        let at = match get(&m, "timestamp")? {
             Some(Jv::Str(t)) => crate::js::parse_iso(&crate::jsv::jv::lossy(&t)).map(|x| x as f64),
             _ => None,
-        })
-    };
-    let (Some(at), Some(author)) = (written(stored)?, get(stored, "authorId")?) else { return Ok(msgs.len()) };
-    let mut i = msgs.len();
-    while i > 0 {
-        let m = &msgs[i - 1];
-        let same = get(m, "authorId")?.is_some_and(|a| a.strict_eq(&author));
-        if !same || !written(m)?.is_some_and(|w| w > at) {
-            break;
+        };
+        if let Some(at) = at.filter(|at| *at <= now + AHEAD_MS) {
+            behind = at;
         }
-        i -= 1;
+        keyed.push((behind, m));
     }
-    Ok(i)
+    keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+    Ok(keyed.into_iter().map(|(_, m)| m).collect())
 }
 
 /// `saveSpaceChatRecord(channelId, stored)`.
@@ -569,7 +572,8 @@ fn save(r: &Run, ch: &str, stored: &Jv) -> S<Jv> {
     if contains(&msgs, stored)? {
         return Ok(s("duplicate"));
     }
-    msgs.insert(place(&msgs, stored)?, stored.clone());
+    msgs.push(stored.clone());
+    let msgs = in_order(msgs, r.at)?;
     let capped: Vec<Jv> = msgs[msgs.len().saturating_sub(HISTORY_KEEP)..].to_vec();
     js::assign(&mut all, ch, Jv::Arr(capped.clone()))?;
     if write_chats(r, &all) {
