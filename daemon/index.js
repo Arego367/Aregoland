@@ -80,6 +80,9 @@ function envUpkeepMs() {
 }
 import { resolve } from 'path';
 
+/** 5530cx: after its house line opened, the node waits this long before „no founder device here“ counts. */
+const FOUNDER_LINE_SETTLE_MS = 60_000;
+
 /** 3510al: is there a terminal to type Code A into? */
 function hasTerminal() {
   if (process.stdin.isTTY) return true;
@@ -280,6 +283,7 @@ async function main() {
   let handlersRef = null;
   let heldHouseState = null;
   let houseBans = null;
+  let houseLineSince = Infinity; // 5530cx: when the house line opened
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
   const nodeMls = nodeOlm
@@ -329,7 +333,13 @@ async function main() {
   const mlsEpoch = createHouseMlsEpoch({ db: houseDb.db });
   // 3510dd: … and commits the house group's membership while no founder device is on.
   mlsCommitter = memberLine && nodeMls
-    ? createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId: pairing.node_id, spaceId: pairing.space_id, send: (f) => { if (f?.type === 'node_mls_broadcast') mlsEpoch.learnFrom(f.message); return wsClientRef?.send(f) ?? false; }, log })
+    ? createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId: pairing.node_id, spaceId: pairing.space_id, send: (f) => { if (f?.type === 'node_mls_broadcast') mlsEpoch.learnFrom(f.message); return wsClientRef?.send(f) ?? false; },
+        // 5530cx: the node's own lines say whether a founder device is there — once they had time to come back after a start.
+        founderOnLine: () => {
+          if (!houseLine || !heldHouseState || Date.now() - houseLineSince < FOUNDER_LINE_SETTLE_MS) return null;
+          return founderSideOf(heldHouseState).some((id) => houseLine.linesOf(id).length > 0);
+        },
+        knownEpoch: () => mlsEpoch.newest(), log })
     : null;
   // 3510ef: … and keeps the house's tasks for members who were away.
   const roomTasks = memberLine
@@ -458,6 +468,8 @@ async function main() {
         if (houseNodeLine?.onFrame(deviceId, msg, line, text)) return;
         // 5686a: a blocked member's post is neither relayed nor kept.
         if (houseRooms.onFrame(deviceId, msg, line, text) && !houseRooms.isBlocked(deviceId, msg)) houseNodeLine?.onRoomFrame(deviceId, msg);
+        // 5530cx: a joiner of the MLS room may name a commit this node missed.
+        if (msg?.type === 'room_join' && msg.room === `space-mls:${pairing.space_id}`) void mlsCommitter?.catchUp({ ask: false });
       },
       onClose: (line) => { houseRooms.onClose(line); houseCallLine?.onClose(line); },
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
@@ -522,6 +534,7 @@ async function main() {
       // As if our server had sent it: the answers go back through the same send (and its copy).
       dispatch: (msg) => handlersRef ? handlersRef.dispatch(msg, (f) => { wsClientRef?.send(f); }) : false,
     });
+    houseLine.server.on('listening', () => { houseLineSince = Date.now(); });
     houseLine.server.on('listening', () => log(`[line] Haus-Leitung offen (Port ${houseLine.server.address().port}${cfg.houseLine.tls ? ', TLS' : ', ohne TLS'})`));
     houseLine.server.on('error', (err) => log(`[line] Haus-Leitung nicht offen: ${err.code ?? err.message}`));
   } else if (cfg.houseLine) {

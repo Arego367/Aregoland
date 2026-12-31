@@ -209,7 +209,8 @@ export function tapHouseRoom(
   const dedupe = new TwoWayDedupe();
   const handler = ws.onmessage;
   ws.onmessage = function (this: WebSocket, ev: MessageEvent) {
-    if (typeof ev.data === 'string' && !dedupe.pass('server', ev.data)) return;
+    // 5530cx: the server names the room in some frames too (the node's own MLS frames).
+    if (typeof ev.data === 'string' && !dedupe.pass('server', withoutRoom(ev.data, room))) return;
     return handler?.call(this, ev);
   };
   const serverSend = ws.send.bind(ws);

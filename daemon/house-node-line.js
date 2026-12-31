@@ -24,6 +24,10 @@
 //   in:  a channel post or digest of a room the line sits in (house-rooms.js
 //        relays it to the other members) — kept and answered here too, as the
 //        server's copy of it is (chat-catchup.js);
+//   in:  a frame of the house's MLS room (5530cx: commit, resync question, a
+//        tree for this node) — into the node's own group as the server's copy;
+//   out: the node's own MLS frames (`node_mls_broadcast` → the room's lines:
+//        a commit to all, a tree to its target's, a question to a few);
 //   out: the very frames the server builds from the node's `*_send` frames,
 //        node and house stamped by the node itself.
 // The sender of an incoming frame is ALWAYS the sending line's device — a
@@ -47,7 +51,9 @@
 //   * a post is kept, and a digest answered, only for a channel the node may
 //     hold — open to all, or one the founder may read (the server's rule
 //     `nodeMayReceiveWsRoom`: a restricted channel only when its setter may);
-//     a digest only from the line whose device asks (`requesterId`).
+//     a digest only from the line whose device asks (`requesterId`);
+//   * an MLS question only from the device it names (`senderDeviceId`), a tree
+//     only when it names this node; what a commit may do, MLS itself decides.
 //
 // What it keeps: per sending device its last minute's frame times, and the
 // fingerprints of the last frames for the two-way drop — in memory only.
@@ -72,6 +78,14 @@ export const SEEN_MAX = 4096;
 export const RECIPIENT_BUFFER_MAX = 16 * 1024 * 1024;
 
 const OPEN = 1;
+/** 5530cx: the MLS room's frames for the node's own group, and those it sends itself. */
+const MLS_ALGO = 'mls-rfc9420-v1';
+const MLS_IN = new Set(['commit', 'application', 'resync-request', 'resync-tree']);
+const MLS_OUT = new Set(['commit', 'resync-tree', 'resync-request']);
+/** One MLS frame of the node (`node_mls_broadcast` at the server: 1 MiB). */
+export const MLS_MAX_BYTES = 1024 * 1024;
+/** How many lines a question for the group's tree reaches (house-rooms.js, 6832). */
+const MLS_ASK_LINES = 5;
 /** The channel frames the node keeps (chat-catchup.js `POST_FRAMES`) and the question it answers. */
 const CHAT_FRAMES = new Set(['space-chat-msg', 'space-chat-gossip', 'space-chat-backfill', 'space-chat-digest']);
 
@@ -110,6 +124,10 @@ export function createTwoWayDrop({ now = Date.now } = {}) {
 
 /** The key a member → node frame is known by in both ways (null: not one of them). */
 export function nodeFrameKey(msg) {
+  if (msg?.algo === MLS_ALGO && MLS_IN.has(msg.kind)) {
+    return typeof msg.msg === 'string'
+      ? `mls|${msg.kind}|${msg.epoch}|${idHex(msg.senderDeviceId)}|${idHex(msg.targetDeviceId)}|${fingerprint(msg.msg)}` : null;
+  }
   if (msg?.type === 'node_wishes' || msg?.type === 'node_site') {
     return typeof msg.enc === 'string' ? `${msg.type}|${idHex(msg.from)}|${fingerprint(msg.enc)}` : null;
   }
@@ -214,9 +232,19 @@ export function createHouseNodeLine({
 
     /**
      * A room frame the line brought (after house-rooms.js relayed it): a
-     * channel post the node keeps, a digest it answers. True when handed on.
+     * channel post the node keeps, a digest it answers, a frame of the MLS
+     * room for the node's own group (5530cx). True when handed on.
      */
     onRoomFrame(deviceId, msg) {
+      if (msg?.algo === MLS_ALGO) {
+        if (parseHouseRoom(msg.room, spaceId)?.kind !== 'mls' || !MLS_IN.has(msg.kind) || typeof msg.msg !== 'string') return false;
+        if (!isMember(deviceId)) return false;
+        if (msg.kind === 'resync-request' && idHex(msg.senderDeviceId) !== idHex(deviceId)) return false;
+        if (msg.kind === 'resync-tree' && msg.targetDeviceId !== nodeId) return false;
+        if (!drop('house', nodeFrameKey(msg))) return false;
+        void hand(msg);
+        return true;
+      }
       if (!msg || !CHAT_FRAMES.has(msg.type)) return false;
       const parsed = parseHouseRoom(msg.room, spaceId);
       if (!parsed || parsed.kind !== 'chat') return false;
@@ -260,6 +288,25 @@ export function createHouseNodeLine({
         if (typeof frame.enc !== 'string' || !frame.enc || frame.enc.length > REPORT_MAX_BYTES) return false;
         if (!onFounderSide(target)) return false;
         return give(linesOf(target), JSON.stringify({ type: 'node_report', space_id: spaceId, node_id: nodeId, enc: frame.enc })) > 0;
+      }
+      if (type === 'node_mls_broadcast') {
+        const m = frame.message;
+        if (frame.space_id !== spaceId || !m || m.algo !== MLS_ALGO || !MLS_OUT.has(m.kind) || !grantActive()) return false;
+        if (typeof m.msg !== 'string' || (!m.msg && m.kind !== 'resync-request') || m.msg.length > MLS_MAX_BYTES || !Number.isFinite(m.epoch)) return false;
+        const room = `space-mls:${spaceId}`;
+        let lines = roomLines(room);
+        if (m.kind === 'resync-tree') {
+          const hex = idHex(m.targetDeviceId);
+          if (!hex) return false;
+          lines = lines.filter((l) => idHex(l._houseDevice) === hex);
+        } else if (m.kind === 'resync-request') {
+          lines = [...lines].sort(() => Math.random() - 0.5).slice(0, MLS_ASK_LINES);
+        }
+        // The server's frame, key for key — the app drops the second copy by its text.
+        return give(lines, JSON.stringify({
+          algo: m.algo, kind: m.kind, msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId,
+          ...(m.kind === 'resync-tree' ? { targetDeviceId: m.targetDeviceId } : {}), room,
+        })) > 0;
       }
       if (type === 'node_backfill') {
         const room = frame.room;
