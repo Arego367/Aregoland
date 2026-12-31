@@ -358,7 +358,7 @@ export default scenarioOf({
             const requestId = `probe-${newNonce()}`;
             let answer: { token?: unknown; url?: unknown; error?: unknown } | null = null;
             const off = onHouseLineFrame((space, frame) => {
-              if (space === sp.id && frame.type === 'space_call_sfu_token' && frame.requestId === requestId) answer = frame;
+              if (space === sp.id && frame.type === 'space_call_sfu_token' && frame.requestId === requestId) answer = { token: frame.token, url: frame.url, error: frame.error };
             });
             try {
               if (!askSfuTokenOnHouseLine(sp.id, identity.deviceId, { type: 'space_call_sfu_token_request', spaceId: sp.id, requestId, admission })) {
