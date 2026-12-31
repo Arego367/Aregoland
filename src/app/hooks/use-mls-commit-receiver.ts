@@ -248,9 +248,16 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       if (localEpoch === null) return;
       if (newest !== null) {
         if (localEpoch < newest) await askBehind(entry, localEpoch, newest);
-        else markLevel(entry, localEpoch);
+        // 5530bh: the node may have named a higher one; a lower answer never clears that.
+        else if (localEpoch >= entry.behindOf) markLevel(entry, localEpoch);
       }
       entry.comparedOn = line;
+    };
+
+    // 5530bh — the house's node named its newest epoch: it can only tell of a gap.
+    const compareWithNode = async (entry: SpaceMlsEntry, newest: number) => {
+      const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
+      if (localEpoch !== null && localEpoch < newest) await askBehind(entry, localEpoch, newest);
     };
 
     const standOf = (entry: SpaceMlsEntry): MlsGroupStand => {
@@ -441,6 +448,12 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             if (entry.closed) return;
             await compareOnJoin(entry, line, newestEpoch);
           }).catch((err) => console.warn("[mls/6832] epoch not compared", entry.spaceId, err));
+        },
+        onNodeEpoch: (newestEpoch) => {
+          entry.queue = entry.queue.then(async () => {
+            if (entry.closed) return;
+            await compareWithNode(entry, newestEpoch);
+          }).catch((err) => console.warn("[mls/5530] node epoch not compared", entry.spaceId, err));
         },
         onError: () => {
           // Der Wiederaufbau hängt am `close`, nicht am Fehler — sonst zählte

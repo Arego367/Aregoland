@@ -139,6 +139,10 @@ export interface MlsBroadcastSubscribeOptions {
   /** 2107b: the server confirmed the join (`joined`) — the room took us.
    *  6832: with the newest commit epoch it relayed there, `null` when it knows none. */
   onJoined?(newestEpoch: number | null): void;
+  /** 5530bh: the newest epoch the house's NODE knows, named when the house line
+   *  joins. It may know less than the server (fresh or updated node), so it can
+   *  only tell of a gap: it is neither the server's join nor proof of being level. */
+  onNodeEpoch?(newestEpoch: number): void;
   /** 6832: this device's own epoch, named with the join — from it the server
    *  knows the newest one again after its restart, without keeping any. */
   ownEpoch?(): Promise<number | null>;
@@ -193,7 +197,7 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
   // 5530bh: the node names the newest epoch too — a commit missed while the
   // house line was away is asked for; a node that knows none says nothing.
   tapHouseRoom(ws, opts.spaceId, roomId(opts.spaceId),
-    (newest) => { if (newest !== null) opts.onJoined?.(newest); }, opts.ownEpoch);
+    (newest) => { if (newest !== null) opts.onNodeEpoch?.(newest); }, opts.ownEpoch);
   return {
     ws,
     spaceId: opts.spaceId,
@@ -271,6 +275,7 @@ export function subscribeMlsBroadcastPersistent(
       onError: opts.onError,
       onOpen: opts.onOpen,
       ownEpoch: opts.ownEpoch,
+      onNodeEpoch: opts.onNodeEpoch,
       // 2107b: kept HERE, not in the caller — this is the one place that knows
       // both the house and the line, and a caller that forgot to pass it on
       // would be the silent refusal again (`line-refusal.ts`).
