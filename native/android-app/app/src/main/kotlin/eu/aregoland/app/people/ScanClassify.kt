@@ -23,8 +23,8 @@ import org.json.JSONTokener
  * the short code's redeem is [ShortCodeRedeem.fetch] with the QR's presence
  * proof. The order is the web's:
  *
- *  1. a device code (`AG1d`) — named only; native has no device pairing yet,
- *     so its self-certification is not reckoned here;
+ *  1. a device code (`AG1d`), taken only when its key is the id's own (card 2
+ *     `pairing` `deviceCode`); a broken one is unknown;
  *  2. a contact QR: the short code and its presence proof (`<code>.<proof>`,
  *     stamped `AG1c` or as an older app shows it) — only what is shaped like a
  *     short code goes to the server (2941i); a refusal is a contact-failed
@@ -47,7 +47,8 @@ class ScanClassify(private val core: AppCore, private val redeem: ShortCodeRedee
         data class Contact(val payload: JSONObject, val inPerson: Boolean) : Scan("scan.kindContact")
         /** A contact code the server refused; [text] is the reason's text key. */
         data class ContactFailed(val text: String) : Scan("scan.kindContact")
-        data class Device(val raw: String) : Scan("scan.kindDevice")
+        /** A new device's code, checked by the core: `{deviceId, publicKeyJwk, sealPublicKeyJwk?}`. */
+        data class Device(val target: JSONObject) : Scan("scan.kindDevice")
         data class VaultDevice(val raw: String) : Scan("scan.kindVaultDevice")
         data class ChildLink(val parentId: String, val ticket: String) : Scan("scan.kindChildLink")
         data object Recovery : Scan("scan.kindRecovery")
@@ -71,7 +72,7 @@ class ScanClassify(private val core: AppCore, private val redeem: ShortCodeRedee
     private fun classifyInner(raw: String, now: Long): Scan {
         val trimmed = raw.trim()
         val arego = parseStamp(trimmed)
-        if (arego?.first == "device") return Scan.Device(trimmed)
+        if (arego?.first == "device") return deviceCode(arego.second)?.let(Scan::Device) ?: Scan.Unknown(trimmed)
         // The contact QR: `<code>.<presence>` under `AG1c`, or as an older app shows it.
         val body = (if (arego?.first == "contact") arego.second else trimmed).trim()
         val (code, presence) = splitContactBody(body)
@@ -123,6 +124,10 @@ class ScanClassify(private val core: AppCore, private val redeem: ShortCodeRedee
         val body = (r.opt("body") as? String)?.let { JSONTokener(it).nextValue() as? String } ?: return null
         return type to body
     }
+
+    /** `parseDeviceAddQrPayload` (card 2 `pairing` `deviceCode`): null when the key is not the id's own. */
+    private fun deviceCode(body: String): JSONObject? =
+        (core.ask(CARD_ACCOUNT, "pairing", JSONObject().put("q", "deviceCode").put("body", body)).orNull() as? String)?.let(::JSONObject)
 
     /** `decodeChildLinkPayload` (card 2 `childLink` `read`): a stamped child code with its one-time part. */
     private fun childLink(raw: String): Scan? {

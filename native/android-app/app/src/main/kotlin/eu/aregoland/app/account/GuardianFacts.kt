@@ -28,6 +28,19 @@ class GuardianFacts(private val core: AppCore) {
     }
 
     /**
+     * `accountGuardianNames`: the guardians by name, never by id (P14); who has
+     * no name here is left out. [shareable] is the form for a text that leaves
+     * the phone: without my own nickname for them (0.84, 1727al).
+     */
+    fun names(shareable: Boolean): List<String> {
+        val facts = NameFacts(core)
+        return guardians().mapNotNull { id ->
+            facts.known(id, withLocalNickname = !shareable)
+                ?: (facts.fact("deviceRoster", id) as? String)?.let { facts.known(it, withLocalNickname = !shareable) }
+        }.distinct()
+    }
+
+    /**
      * `isMyGuardianDevice`: card 4 `consent` q `device` — each guardian with
      * its anchor and whether [signer] is of the same person (card 4 `persons`
      * `targets` over the proven index, the native `isSenderAccountProven`).

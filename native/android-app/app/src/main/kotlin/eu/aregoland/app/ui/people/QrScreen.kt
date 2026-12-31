@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.OwnContactCode
+import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.qr.QrEncode
@@ -207,7 +208,7 @@ internal fun rememberOwnCode(my: MyCode): OwnCodeUi {
  * The QR screen with its data. The own code registers off the main thread
  * when it opens — only where it may be shown ([showOwn]); below that age the
  * screen is the scanner alone, without a tab bar (1057d). [scanner] is the
- * tab „Scannen" (4477ew); [startOnScan] opens on it (the scan button on
+ * tab „Scannen" (4477ew), [devices] brings a scanned device into the account (4476bw); [startOnScan] opens on it (the scan button on
  * „Kontakt hinzufügen").
  */
 @Composable
@@ -215,12 +216,13 @@ fun QrHost(
     my: MyCode,
     showOwn: Boolean,
     scanner: Pair<ScanClassify, ShortCodeRedeem>?,
+    devices: AddDevice?,
     startOnScan: Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
     val own = if (showOwn) rememberOwnCode(my) else null
-    QrScreen(own, scanner, startOnScan, onBack, onMenu)
+    QrScreen(own, scanner, devices, startOnScan, onBack, onMenu)
 }
 
 /** `SHARE_LINK_BASE` (share-link.ts): the share link always points at the live app. */
@@ -247,6 +249,7 @@ private const val MARGIN_PX = 24
 private fun QrScreen(
     ui: OwnCodeUi?,
     scanner: Pair<ScanClassify, ShortCodeRedeem>?,
+    devices: AddDevice?,
     startOnScan: Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
@@ -281,7 +284,7 @@ private fun QrScreen(
                 }
             }
             if (scanning && scanner != null) {
-                Box(Modifier.widthIn(max = 576.dp).fillMaxWidth()) { ScanPane(scanner.first, scanner.second) }
+                Box(Modifier.widthIn(max = 576.dp).fillMaxWidth()) { ScanPane(scanner.first, scanner.second, devices) }
             } else if (ui != null) {
                 OwnCodeCards(ui, open) { open = it }
             }
@@ -533,7 +536,7 @@ private fun ShortCodeCard(state: CodeState, left: Long, expired: Boolean, onRene
                 label(if (state.retryLater) R.string.addContact__serverRetryLater else R.string.addContact__serverUnreachable),
                 Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
             )
-            is CodeState.Ready -> CodeReadout(state.code.code, label(R.string.qrScreen__shortCodeBoxTitle), expired)
+            is CodeState.Ready -> CodeReadout(state.code.code, label(R.string.qrScreen__shortCodeBoxTitle), dimmed = expired, copy = true)
         }
         Text(label(R.string.addContact__singleUse), color = c.textMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
         TextButton(onClick = onRenew, enabled = state !is CodeState.Loading, modifier = Modifier.fillMaxWidth()) {
@@ -543,9 +546,13 @@ private fun ShortCodeCard(state: CodeState, left: Long, expired: Boolean, onRene
     }
 }
 
-/** 0.1.70 CodeReadout with copy: the code large and spaced, read out letter by letter; dimmed and not copyable when expired. */
+/**
+ * 0.1.70 CodeReadout: the code large and spaced, read out letter by letter.
+ * With [hint] its [name] stands above it and the hint below; [copy] only where
+ * the code leaves this phone another way; [dimmed] (expired) is not copyable.
+ */
 @Composable
-private fun CodeReadout(code: String, name: String, dimmed: Boolean) {
+internal fun CodeReadout(code: String, name: String, dimmed: Boolean = false, copy: Boolean = false, hint: String? = null) {
     val c = Aregoland.colors
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -555,25 +562,36 @@ private fun CodeReadout(code: String, name: String, dimmed: Boolean) {
         Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(12.dp)).border(1.dp, c.line, RoundedCornerShape(12.dp)).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SelectionContainer(Modifier.weight(1f).then(if (dimmed) Modifier.alpha(0.4f) else Modifier)) {
-            Text(
-                code,
-                fontFamily = FontFamily.Monospace, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 8.sp,
-                color = c.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$name: $spelled" },
-            )
+        Column(Modifier.weight(1f).then(if (dimmed) Modifier.alpha(0.4f) else Modifier), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hint != null) {
+                Text(name, Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium, color = c.textMuted, textAlign = TextAlign.Center)
+            }
+            SelectionContainer {
+                Text(
+                    code,
+                    fontFamily = FontFamily.Monospace, fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = 8.sp,
+                    color = c.text, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (hint != null) spelled else "$name: $spelled" },
+                )
+            }
+            if (hint != null) {
+                Text(hint, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = c.textMuted, textAlign = TextAlign.Center)
+            }
         }
-        IconButton(
-            enabled = !dimmed,
-            onClick = {
-                clipboard.setText(AnnotatedString(code))
-                copied = true
-                scope.launch {
-                    delay(2_000)
-                    copied = false
-                }
-            },
-        ) {
-            Glyph(if (copied) R.drawable.ic_check else R.drawable.ic_copy, label(if (copied) R.string.common__copied else R.string.common__copy), tint = c.textMuted, size = 18.dp)
+        if (copy) {
+            IconButton(
+                enabled = !dimmed,
+                onClick = {
+                    clipboard.setText(AnnotatedString(code))
+                    copied = true
+                    scope.launch {
+                        delay(2_000)
+                        copied = false
+                    }
+                },
+            ) {
+                Glyph(if (copied) R.drawable.ic_check else R.drawable.ic_copy, label(if (copied) R.string.common__copied else R.string.common__copy), tint = c.textMuted, size = 18.dp)
+            }
         }
     }
 }

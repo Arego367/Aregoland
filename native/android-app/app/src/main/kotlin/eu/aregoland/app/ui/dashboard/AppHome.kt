@@ -30,6 +30,7 @@ import eu.aregoland.app.house.HouseList
 import eu.aregoland.app.ui.circle.CircleHost
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
@@ -163,6 +164,7 @@ fun AppHome(
     wishes: PublicWishes? = null,
     houses: HouseList? = null,
     family: ChildLink? = null,
+    devices: AddDevice? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -231,7 +233,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -258,6 +260,7 @@ private fun PlaceView(
     wishes: PublicWishes?,
     houses: HouseList?,
     family: ChildLink?,
+    devices: AddDevice?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -267,7 +270,7 @@ private fun PlaceView(
     if ((place == Place.Menu(MenuEntry.QR_CODE) || place == Place.QrScan) && myCode != null) {
         val showOwn = remember(myCode) { myCode.mayShow() }
         if (showOwn || scanner != null) {
-            QrHost(myCode, showOwn, scanner, startOnScan = place == Place.QrScan, onBack = onBack, onMenu = onMenu)
+            QrHost(myCode, showOwn, scanner, devices, startOnScan = place == Place.QrScan, onBack = onBack, onMenu = onMenu)
             return
         }
     }

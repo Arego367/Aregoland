@@ -45,6 +45,7 @@ import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.account.FirstRunState
+import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.account.JoinDoor
 import eu.aregoland.app.account.OwnAccount
 import eu.aregoland.app.account.OwnLevel
@@ -283,6 +284,11 @@ class MainActivity : ComponentActivity() {
                 eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(R.string.guardianNotice__childLinkedParent)) }
                     .also { serverFrames.listen(it::onFrame) }
             }
+            // 4476bw: a scanned device joins this account; the acknowledgement comes into the own inbox room.
+            val addDevice = remember(core) {
+                AddDevice(core, keys, line, OwnAccount(core, keys, line), { target, frame -> session.relayToInbox(target, frame) })
+                    .also { serverFrames.listen(it::onFrame) }
+            }
             // 7240: the wishes for Aregoland (Hilfe → „Mitreden"); a knock and every sign-in ask for news.
             val wishes = remember(core) {
                 PublicWishes(
@@ -467,6 +473,7 @@ class MainActivity : ComponentActivity() {
                     HouseList(core, paint, eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel)))
                 },
                 childLink,
+                addDevice,
             )
             return
         }

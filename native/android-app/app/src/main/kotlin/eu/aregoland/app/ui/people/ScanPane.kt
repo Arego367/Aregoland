@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.ui.ErrorLine
@@ -80,6 +81,7 @@ import org.json.JSONObject
  *    scannen");
  *  * a contact code the server refused: the warning card with its reason and
  *    „Weiteren Code scannen";
+ *  * a new device: [DeviceResult] (4476bw);
  *  * every other kind: the web's generic „Gescannter Inhalt" card naming the
  *    kind (`scan.kind…`); its text with „Kopieren" only where the text holds
  *    no secret — a recovery key and a 2FA code are named, never shown.
@@ -87,7 +89,7 @@ import org.json.JSONObject
  * Cancel and „Weiteren Code scannen" stand the camera anew (a new key).
  */
 @Composable
-internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem) {
+internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem, devices: AddDevice?) {
     val scope = rememberCoroutineScope()
     var round by remember { mutableIntStateOf(0) }
     var reading by remember { mutableStateOf(false) }
@@ -132,6 +134,7 @@ internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem) {
             }
             is ScanClassify.Scan.Contact -> ContactResult(r, redeem, again)
             is ScanClassify.Scan.ContactFailed -> FailedResult(r.text, again)
+            is ScanClassify.Scan.Device -> if (devices != null) DeviceResult(r, devices, again) else ScannedContent(r, again)
             else -> ScannedContent(r, again)
         }
     }
@@ -336,7 +339,6 @@ private fun ScannedContent(scan: ScanClassify.Scan, again: () -> Unit) {
 
 /** The text a generic card may show: never a recovery key, a 2FA secret or a child ticket. */
 private fun shownText(scan: ScanClassify.Scan): String? = when (scan) {
-    is ScanClassify.Scan.Device -> scan.raw
     is ScanClassify.Scan.VaultDevice -> scan.raw
     is ScanClassify.Scan.SpaceInvite -> scan.raw
     is ScanClassify.Scan.Theme -> scan.raw
@@ -353,7 +355,7 @@ private fun textOf(context: android.content.Context, key: String): String {
 }
 
 @Composable
-private fun ResultCard(content: @Composable () -> Unit) {
+internal fun ResultCard(content: @Composable () -> Unit) {
     val c = Aregoland.colors
     Column(
         Modifier.widthIn(max = 384.dp).fillMaxWidth().background(c.surface, RoundedCornerShape(16.dp))
@@ -363,7 +365,7 @@ private fun ResultCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ScanAnother(again: () -> Unit, alignStart: Boolean = false) {
+internal fun ScanAnother(again: () -> Unit, alignStart: Boolean = false) {
     OutlinedButton(onClick = again, modifier = if (alignStart) Modifier else Modifier.padding(top = 4.dp)) {
         Text(label(R.string.qrScreen__scanAnother))
     }

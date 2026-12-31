@@ -1,5 +1,7 @@
 package eu.aregoland.app.account
 
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
@@ -67,12 +69,59 @@ class OwnAccount(
             DeviceKeys.Made.Unreadable -> return Result.Unreadable
         }
         val candidate = storedAnchor() ?: hex(bytes(32))
-        ensureAccountSecret()
+        ensureSecret()
+        val (anchor, status) = keepAnchor(identity, candidate)
+        return Result.Done(anchor, identity, status != null && status in 200..299, status)
+    }
+
+    /** `registerEudiHash`: the anchor stored locally and offered to the server, with the last HTTP status. */
+    private fun keepAnchor(identity: DeviceKeys.Identity, candidate: String): Pair<String, Int?> {
         val anchored = account(JSONObject().put("op", "anchor").put("hash", candidate))
         val anchor = (anchored as? JSONObject)?.getString("hash") ?: candidate
         noteInAgeLevel(anchor)
-        val status = register(identity, anchor)
-        return Result.Done(anchor, identity, status != null && status in 200..299, status)
+        return anchor to register(identity, anchor)
+    }
+
+    /**
+     * The account's anchor before another device is added (4476bw), known at
+     * the server as far as that can be reached; null when this account has
+     * none. A child that was linked without one (level 0 or 6, 876) gets it
+     * here — the core's `anchor` plan says when (`ensureChildAccountAnchor`).
+     */
+    fun anchorFor(identity: DeviceKeys.Identity): String? {
+        storedAnchor()?.let {
+            ensureRegistered(identity, it)
+            return it
+        }
+        val own = OwnFacts(core)
+        val child = own.childAccount()
+        val q = JSONObject().put("q", "anchor").put("child", child).put("hasHash", false)
+        if (child) ((own.fsk("load").orNull() as? JSONObject)?.opt("level") as? Number)?.let { q.put("level", it) }
+        if (core.ask(DeviceKeys.CARD_ACCOUNT, "fskActions", q) != "create") return null
+        ensureSecret()
+        return keepAnchor(identity, hex(bytes(32))).first
+    }
+
+    /**
+     * `ensureEudiHashRegistered`: the registration is best effort, so the
+     * server is asked again and told when it does not know the anchor. An
+     * answer that says „not now" (429, 5xx) is left alone; no answer at all
+     * says nothing, so the anchor is offered — an update there, never a second
+     * account (2942aj, 1989s).
+     */
+    private fun ensureRegistered(identity: DeviceKeys.Identity, anchor: String) {
+        val body = JSONArray().put(JSONArray().put("eudi_hash").put(anchor))
+        val answer = try {
+            NetProbe.timed("eudi-recover", body) { b -> line.call("eudi-recover", "", emptyList(), "[]", b, null, null, keys.signer(NO_KEY)) }
+        } catch (_: CoreFault) {
+            null
+        }
+        if (answer != null) {
+            if (answer.status.toInt() !in 200..299) return
+            val found = runCatching { JSONTokener(answer.body).nextValue() as? JSONObject }.getOrNull()?.opt("found")
+            if (found == true) return
+        }
+        register(identity, anchor)
     }
 
     /** The nonce as bytes; 32 random ones when the server does not give one in time. */
@@ -130,13 +179,14 @@ class OwnAccount(
         return (JSONTokener(core.query(DeviceKeys.CARD_ACCOUNT, q.toString())).nextValue() as? String)?.ifEmpty { null }
     }
 
-    /** `ensureAccountSecret`: the stored secret, or a new one written. */
-    private fun ensureAccountSecret() {
+    /** `ensureAccountSecret`: the stored secret, or a new one written; null when the store refused it. */
+    fun ensureSecret(): String? {
         val q = JSONObject().put("secret", JSONObject().put("q", "current"))
         val current = JSONTokener(core.query(DeviceKeys.CARD_ACCOUNT, q.toString())).nextValue() as? String
-        if (!current.isNullOrEmpty()) return
+        if (!current.isNullOrEmpty()) return current
         val fresh = KeyMath.b64url(bytes(32))
-        core.act(DeviceKeys.CARD_ACCOUNT, JSONObject().put("secret", JSONObject().put("op", "put").put("secret", fresh)).toString())
+        val kept = JSONTokener(core.act(DeviceKeys.CARD_ACCOUNT, JSONObject().put("secret", JSONObject().put("op", "put").put("secret", fresh)).toString())).nextValue()
+        return fresh.takeIf { kept == true }
     }
 
     /** The web keeps the anchor in the age-level record too (`fsk.eudiHash`), when there is one. */
