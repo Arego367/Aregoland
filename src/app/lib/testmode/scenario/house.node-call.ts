@@ -6,7 +6,8 @@ import { pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/p
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { onHouseLineFrame } from '@/app/lib/house-line';
-import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { askSfuTokenOnHouseLine, houseCallCount, houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS, NODE_CALL_THIRD_SCENARIO } from '@/app/lib/testmode/node-call-partner';
 import { chosenEnds, countPictures, countSound, notOnNode, PICTURES_ENOUGH, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
@@ -56,6 +57,9 @@ import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, test
  *    walk the app's own way there (the node's token, LiveKit, the frame keys);
  *    this device's first try is lost on purpose (7089) and the next one gets there;
  *    the member's receipt says the founder's sound reached it;
+ *  - `sfu-node` (5530aa): asked on the house line alone, the node gives this
+ *    device a token for its own SFU and counts both devices in the call —
+ *    neither needs our server;
  *  - `sfu-sound`: the member's sound arrives here from the node's own machine
  *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
  *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
@@ -108,6 +112,7 @@ export default scenarioOf({
       'member-left': 'Der Knoten meldet, dass das Mitglied aufgelegt hat',
       leave: 'Nach dem Auflegen ist das Mikrofon frei',
       sfu: 'Beide Geräte gehen im Anruf auf den Video-Server des Knotens',
+      'sfu-node': 'Der Knoten gibt den Zugang zu seinem Video-Server auch ohne unseren Server',
       'sfu-sound': 'Der Ton des Mitglieds kommt über den Video-Server des Knotens an',
       'sfu-picture': 'Beide sehen die Kamera des anderen über den Video-Server des Knotens',
       'sfu-mute': 'Stummgeschaltet und selbst wieder eingeschaltet: der Video-Server gibt den Ton wieder weiter',
@@ -115,7 +120,7 @@ export default scenarioOf({
   },
   timeoutMs: 2_400_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-node', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -306,7 +311,7 @@ export default scenarioOf({
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
       });
       if (!member) {
-        for (const step of ['sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['sfu', 'sfu-node', 'sfu-sound', 'sfu-picture', 'sfu-mute']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         const sfuErrors: string[] = [];
         sfuCall = new SpaceCallManager({
@@ -346,6 +351,27 @@ export default scenarioOf({
             if (here.failed < 1) throw new Error('der verlorene erste Versuch zum Video-Server kam nicht vor');
             if (c.getMode() !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${c.sfuWay().error ?? 'kein Wechsel'})`);
             testhausDiag('node-call-sfu', sp.id);
+          });
+          await ctx.step('sfu-node', async () => {
+            const admission = await spaceAdmissionTicket(sp.id);
+            if (!admission) throw new Error('unser Server gab keinen Zutritts-Schein für den Video-Server');
+            const requestId = `probe-${newNonce()}`;
+            let answer: { token?: unknown; url?: unknown; error?: unknown } | null = null;
+            const off = onHouseLineFrame((space, frame) => {
+              if (space === sp.id && frame.type === 'space_call_sfu_token' && frame.requestId === requestId) answer = frame;
+            });
+            try {
+              if (!askSfuTokenOnHouseLine(sp.id, identity.deviceId, { type: 'space_call_sfu_token_request', spaceId: sp.id, requestId, admission })) {
+                throw new Error('die Leitung zum Knoten nahm die Frage nach dem Video-Server nicht an');
+              }
+              await pollFor(async () => answer !== null, NODE_CALL_WAIT_MS, ctx.signal);
+            } finally { off(); }
+            const got = answer as { token?: unknown; url?: unknown; error?: unknown } | null;
+            if (!got) throw new Error(`der Knoten antwortete auf die Frage nach dem Video-Server nicht (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+            if (!got.token || !got.url) throw new Error(`der Knoten gab keinen Zugang zu seinem Video-Server (${String(got.error ?? 'ohne Grund')})`);
+            const count = await houseCallCount(sp.id);
+            if (count === null || count < 2) throw new Error(`der Knoten zählt ${count ?? 'nichts'} im Anruf, es sind zwei Geräte`);
+            testhausDiag('node-call-sfu-node', sp.id);
           });
           await ctx.step('sfu-sound', async () => {
             let decoded = 0;

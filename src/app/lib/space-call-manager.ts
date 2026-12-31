@@ -83,7 +83,7 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
+import { askSfuTokenOnHouseLine, HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
 import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
 import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { closeLine, lineSignal, promptClearing } from '@/app/lib/close-line';
@@ -100,6 +100,8 @@ export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
  */
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
+/** 5530aa: not seated by our server for this long — the house's node is asked for the token. */
+const SFU_TOKEN_NODE_AFTER_MS = 3_000;
 /** 7089: the pauses before another try to reach the SFU, and how long after the first one a new try may still start. */
 const SFU_RETRY_PAUSES_MS = [1_000, 3_000];
 const SFU_RETRY_WITHIN_MS = 20_000;
@@ -546,7 +548,7 @@ export class SpaceCallManager {
   /** Im SFU-Modus: pro Teilnehmer der Kamera/Mic-Stream (deviceId→stream). */
   private sfuRemoteStreams = new Map<string, MediaStream>();
   /** Offene SFU-Token-Anfragen (requestId → Promise-Resolver). */
-  private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
+  private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void; nodeNoWaits: boolean }>();
 
   // Signaling-Reconnect (Server-Neustart überleben); the backoff is the machine's.
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1357,6 +1359,8 @@ export class SpaceCallManager {
       if (this.state === 'idle') return;
       if (frame.type === 'space_call_error' && !this.takeNodeNo(frame)) return;
       if (frame.type === 'space_call_joined') this.nodeNo = null;
+      // 5530aa: asked beside our server, the node's no leaves the answer to it.
+      if (frame.type === 'space_call_sfu_token' && frame.error && this.sfuTokenWaiters.get(String(frame.requestId))?.nodeNoWaits) return;
       if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
       this.noteLeft(frame, 'house');
       this.takeFrame(frame);
@@ -1926,12 +1930,23 @@ export class SpaceCallManager {
    * SFU-Token beim eigenen Knoten anfragen (ueber den Signaling-Server, der die
    * Anfrage an die Haus-Knoten relayt und die `identity` server-seitig stempelt).
    * Loest mit `{url, token}` oder verwirft bei Absage/Timeout.
+   * 5530aa: our server first, it knows which of several servers carries the
+   * call; when it says no or does not seat us, the house's node is asked on its
+   * own line and answers for its own SFU.
    */
   private async requestSfuToken(): Promise<{ url: string; token: string }> {
     // 3299: the node wants our admission ticket (signed after the ban check,
     // checked offline by the node). Without one the request still goes — the
     // node refuses it, and we stay in the mesh.
     const admission = this.spaceId ? await spaceAdmissionTicket(this.spaceId) : null;
+    if (!this.serverSeated) return this.askSfuToken(admission, 'both');
+    try { return await this.askSfuToken(admission, 'server'); } catch (no) {
+      if (this.state !== 'active' || !this.spaceId || !houseLineOpen(this.spaceId)) throw no;
+      return this.askSfuToken(admission, 'node');
+    }
+  }
+
+  private askSfuToken(admission: Awaited<ReturnType<typeof spaceAdmissionTicket>>, way: 'server' | 'node' | 'both'): Promise<{ url: string; token: string }> {
     return new Promise((resolve, reject) => {
       const requestId = `sfu-${this.myDeviceId ?? 'x'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const timer = setTimeout(() => {
@@ -1941,11 +1956,21 @@ export class SpaceCallManager {
       this.sfuTokenWaiters.set(requestId, {
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
+        nodeNoWaits: way === 'both',
       });
       const frame = { type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) };
       // 5661ad: only our server hands it to the node, and only for a device it has seated.
-      if (this.serverSeated) this.wsSend(frame);
-      else this.preSeatSfu.push(frame);
+      const { spaceId } = this;
+      const askNode = () => !!spaceId && askSfuTokenOnHouseLine(spaceId, this.myDeviceId, frame);
+      if (way === 'node') {
+        if (askNode()) return;
+        this.sfuTokenWaiters.get(requestId)?.reject(new Error('SFU-Token: no house line'));
+        this.sfuTokenWaiters.delete(requestId);
+      } else if (this.serverSeated) this.wsSend(frame);
+      else {
+        this.preSeatSfu.push(frame);
+        setTimeout(() => { if (this.sfuTokenWaiters.has(requestId) && !this.serverSeated) askNode(); }, SFU_TOKEN_NODE_AFTER_MS);
+      }
     });
   }
 

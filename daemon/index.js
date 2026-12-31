@@ -517,6 +517,12 @@ async function main() {
         return modList.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
+      // 5530aa: a token for this node's SFU, as for our server's request.
+      sfuToken: ({ identity: who, requestId, admission: ticket }) => new Promise((resolve) => {
+        if (!handlersRef) { resolve(null); return; }
+        handlersRef.dispatch({ type: 'space_call_sfu_token_request', spaceId: pairing.space_id, identity: who, requestId, admission: ticket }, resolve)
+          .then(() => resolve(null), () => resolve(null));
+      }),
       blockOf, // 5686c
       capKeys: admissionKeysFor(cfg.serverUrl), // 5661ag
     });

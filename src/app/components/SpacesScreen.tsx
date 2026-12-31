@@ -182,6 +182,7 @@ import {
   setActiveHouseCall, reportHouseCallRoster, sendCallKeyToGuest, callPeerName,
   houseCallChannelId, inviteHouseCallGuest,
 } from "@/app/lib/house-call-guest";
+import { houseCallCount } from "@/app/lib/house-call-line";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
@@ -3399,6 +3400,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ist maxCallParticipants Infinity und der Fetch entfaellt.
     const maxCallParticipants = readMaxCallParticipants();
     if (Number.isFinite(maxCallParticipants)) {
+      // 5530aa: the house's node knows it too, also without our server.
+      const atNode = houseCallCount(selectedSpace.id);
+      let there: number | null = null;
       try {
         // 1273 Schritt D: Der Weg verlangt jetzt den Sitzungs-Nachweis und
         // antwortet nur, wer zum Haus gehört. Ohne diese Kopfzeile bekäme dieser
@@ -3410,12 +3414,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           callInfoToken ? { headers: { 'x-session-token': callInfoToken } } : undefined);
         if (res.ok) {
           const info = await res.json() as { participantCount?: number };
-          if (typeof info.participantCount === 'number' && info.participantCount >= maxCallParticipants) {
-            setSpaceCallError(t("spaceCall.maxParticipantsReached"));
-            return;
-          }
+          if (typeof info.participantCount === 'number') there = info.participantCount;
         }
       } catch { /* Netz-Fehler: Server-Gate faengt es */ }
+      if (Math.max(there ?? 0, await atNode ?? 0) >= maxCallParticipants) {
+        setSpaceCallError(t("spaceCall.maxParticipantsReached"));
+        return;
+      }
     }
     setSpaceCallError(null);
     setSpaceCallMediaType(mediaType);

@@ -61,6 +61,11 @@
  * that only guests are left in, a soft block on the call) it alone says. A
  * house without a node line has the server alone.
  *
+ * 5530aa — THE CALL'S VIDEO SERVER AND ITS SIZE: a token for the node's own SFU
+ * ({@link askSfuTokenOnHouseLine}; the node's `space_call_sfu_token` comes in
+ * like the other call frames) when our server gives none, and how many sit in
+ * the call ({@link houseCallCount}, a child's cap before the join).
+ *
  * What it keeps: per call the fingerprints of the last frames, in memory;
  * 5764a: per house the node's last relay answer, in memory, until its ttl.
  */
@@ -93,6 +98,8 @@ export const CALL_FRAMES_IN: ReadonlySet<string> = new Set([
   'space_call_sdp', 'space_call_ice', 'space_call_participant_left', 'space_call_kicked', 'space_call_muted_by_moderator',
   // 5658a: the call itself
   'space_call_joined', 'space_call_participant_joined', 'space_call_error',
+  // 5530aa: a token for the node's own SFU
+  'space_call_sfu_token',
 ]);
 
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -131,6 +138,30 @@ export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string
   const frame: HouseLineFrame = { type: 'space_call_join', spaceId };
   if (capTicket) frame.capTicket = capTicket;
   return sendOnHouseLine(spaceId, frame);
+}
+
+/** 5530aa: the token request for our server, on the house's line — the caller sends it when our server gives none. True when it went. */
+export function askSfuTokenOnHouseLine(spaceId: string, myDeviceId: string | null, frame: HouseLineFrame): boolean {
+  if (!myDeviceId || idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
+  return sendOnHouseLine(spaceId, frame);
+}
+
+/** How long the question for the call's size waits for the node. */
+const CALL_COUNT_WAIT_MS = 1_500;
+
+/** 5530aa: how many sit in the house's call, as its node says; null without a line or an answer. */
+export function houseCallCount(spaceId: string): Promise<number | null> {
+  if (!houseLineOpen(spaceId)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let off = () => { /* set below */ };
+    const done = (n: number | null) => { clearTimeout(timer); off(); resolve(n); };
+    const timer = setTimeout(() => done(null), CALL_COUNT_WAIT_MS);
+    off = onHouseLineFrame((lineSpace, frame) => {
+      if (lineSpace !== spaceId || frame.type !== 'space_call_info' || frame.spaceId !== spaceId) return;
+      done(Number.isSafeInteger(frame.participantCount) ? frame.participantCount as number : null);
+    });
+    if (!sendOnHouseLine(spaceId, { type: 'space_call_info_ask', spaceId })) done(null);
+  });
 }
 
 /** The key a call frame is known by in both ways, or null (not one of ours). */

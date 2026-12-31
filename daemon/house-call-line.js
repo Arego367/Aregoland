@@ -114,6 +114,19 @@
 // device. The app reads the node's questions only while its server line is
 // down; until the cut the server's stand.
 //
+// 5530aa — THE CALL'S VIDEO SERVER AND ITS SIZE. Two questions a member had to
+// ask our server:
+//   in:  {type:'space_call_sfu_token_request', spaceId, requestId, admission?}
+//   out: {type:'space_call_sfu_token', spaceId, requestId, targetId, url, room, token | error} — to the asking line
+//        only from a seat of the call; the identity is the seat's, never what a
+//        frame names; the admission ticket (3299) is checked as for our server's
+//        request (handlers.js). Only while the call's server is THIS node's: our
+//        server named another one (3510ew, a traffic node) → `sfu_unavailable`,
+//        else one call would stand on two servers that do not know each other.
+//   in:  {type:'space_call_info_ask', spaceId}
+//   out: {type:'space_call_info', spaceId, participantCount}                — to the asking line
+//        (`GET /space-call/<house>/info`: a child's cap, looked at before the join)
+//
 // What it keeps: per sending device the times of its last minute's frames,
 // the seats it gave (device → line, the call's first moderator and start),
 // and 5659a the call's sealed questions with their votes and the question
@@ -145,6 +158,8 @@ const OPEN = 1;
 const SIGNALS = new Set(['space_call_sdp', 'space_call_ice']);
 const ACTIONS = new Set(['space_call_leave', 'space_call_mute_remote', 'space_call_kick']);
 const JOIN = 'space_call_join';
+const SFU_TOKEN = 'space_call_sfu_token_request';
+const INFO = 'space_call_info_ask';
 const QA_PREFIX = 'space_call_qa_';
 
 function idHex(id) {
@@ -175,13 +190,14 @@ function createRate(perMin, now) {
  *  - 5658a `mayModerate(deviceId)`: on the house's call moderator list — true/false,
  *    or null when the node holds no house state (then the server's set counts);
  *  - 5658a `sfu`: this node's own SFU (`{ url, threshold? }`) or null.
+ *  - 5530aa `sfuToken({ identity, requestId, admission })`: this node's answer to a token request (handlers.js), or null;
  *  - 5686c `blockOf(deviceId, scope)`: the active house block (house-blocks.js `find`) or null.
  *  - 5715 `capKeys`: the keys a cap ticket is checked against (the pinned admission keys of the server this node is hung on, `admissionKeysFor`).
  */
 export function createHouseCallLine({
   spaceId, linesOf, callRoster = () => null, note = () => {}, log = () => {}, now = Date.now,
   isMember = () => false, mayModerate = () => null, sfu = null, blockOf = () => null,
-  capKeys = SPACE_ADMISSION_KEYS,
+  capKeys = SPACE_ADMISSION_KEYS, sfuToken = async () => null,
 }) {
   const signalRate = createRate(SIGNALS_PER_MIN, now);
   const actionRate = createRate(MODERATION_PER_MIN, now);
@@ -396,6 +412,27 @@ export function createHouseCallLine({
     return n;
   }
 
+  /** 5530aa: a token for this node's SFU, to the asking line alone. */
+  async function token(deviceId, line, msg) {
+    const roster = view();
+    const me = roster && seated(roster, deviceId);
+    if (!me || !actionRate.take(idHex(deviceId))) return;
+    const requestId = typeof msg.requestId === 'string' || typeof msg.requestId === 'number' ? String(msg.requestId).slice(0, 128) : null;
+    const foreign = roster.sfu?.available && roster.sfu.url && roster.sfu.url !== sfu?.url;
+    const got = sfu && !foreign ? await sfuToken({ identity: me, requestId, admission: msg.admission }) : null;
+    // Kicked or gone while the ticket was checked: no token any more.
+    const still = view();
+    if (!still || !seated(still, deviceId) || (line.readyState !== undefined && line.readyState !== OPEN)) return;
+    const body = got && !got.error && got.token ? { url: got.url, room: got.room, token: got.token } : { error: String(got?.error ?? 'sfu_unavailable') };
+    try { line.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId, targetId: me, ...body })); } catch { /* gone */ }
+  }
+
+  /** 5530aa: how many sit in the call, to a member who asks. */
+  function info(deviceId, line) {
+    if (!isMember(deviceId) || !actionRate.take(idHex(deviceId))) return;
+    try { line.send(JSON.stringify({ type: 'space_call_info', spaceId, participantCount: view()?.participants.length ?? 0 })); } catch { /* gone */ }
+  }
+
   /**
    * 5659a: the questions of the running call — new for a new call: none
    * yet, or the server's roster names another start than the one they began in.
@@ -511,9 +548,11 @@ export function createHouseCallLine({
     onFrame(deviceId, msg, line, text) {
       const type = msg?.type;
       const isQa = typeof type === 'string' && type.startsWith(QA_PREFIX);
-      if (!SIGNALS.has(type) && !ACTIONS.has(type) && type !== JOIN && !isQa) return false;
+      if (!SIGNALS.has(type) && !ACTIONS.has(type) && type !== JOIN && type !== SFU_TOKEN && type !== INFO && !isQa) return false;
       if (String(msg.spaceId ?? '') !== spaceId) return true;
       if (isQa) { question(deviceId, line, msg); return true; }
+      if (type === SFU_TOKEN) { token(deviceId, line, msg).catch((e) => log(`house call token: ${e?.message ?? e}`)); return true; }
+      if (type === INFO) { info(deviceId, line); return true; }
       const size = typeof text === 'string' ? text.length : JSON.stringify(msg).length;
       if (type === JOIN) join(deviceId, line, msg).catch((e) => log(`house call join: ${e?.message ?? e}`));
       else if (SIGNALS.has(type)) signal(deviceId, line, msg, size);
