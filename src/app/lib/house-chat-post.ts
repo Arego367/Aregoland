@@ -16,7 +16,8 @@
  * every send the right is asked again (Vision#314): whoever lost the right to
  * write is cut off with the posts others do not have yet, and so is a reader
  * who lost the right to read. A posting block (6.65) counts the same: this
- * device asks the server for its own blocks before a post goes out here.
+ * device asks the server for its own blocks before a post goes out here. A house
+ * ban (6.71) shuts out reader and author alike (`house-closed.ts`).
  *
  * WHAT GOES OUT: the post in the clear inside the sealed packet of this one
  * pair. Its signature covers the content, so the receiver checks the author as
@@ -33,6 +34,7 @@ import { bytesAsFile, postAsFile, type HouseFile } from "@/app/lib/house-chat-me
 import { isChunkedFileMessage } from "@/app/lib/space-chat-files";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+import { houseClosed, houseClosedKnown, houseResend, onHouseClosed } from "@/app/lib/house-closed";
 import { forgetPostingBlock, notePostingBlock, postingBlocked, postingBlockKnown } from "@/app/lib/house-posting-block";
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import type { AckId } from "@/app/lib/delivery-pipeline";
@@ -169,7 +171,7 @@ export async function sendHouseChatLoad(line: HouseChatLine, room: SendRoom, tar
   }
   const { file } = load;
   if (!(await freeToPost(file.ref.spaceId))) return false;
-  return line.sendHouseFile(room, { ...file, may: () => stands(target, file.ref) !== false && !postingBlockKnown(file.ref.spaceId) }, ob);
+  return line.sendHouseFile(room, { ...file, may: () => stands(target, file.ref) !== false && !postingBlockKnown(file.ref.spaceId) && !houseClosedKnown(file.ref.spaceId, target) }, ob);
 }
 
 /** No posting block on me in this house. One that stands ends what waits; without an answer it goes on waiting. */
@@ -249,10 +251,10 @@ function flushPart(line: HouseChatLine, roomId: string, bytes: boolean): Promise
           if (item.kind === "want" || item.author === houseSide(item.spaceId)?.device) houseChatQueue.remove(roomId, item);
           return "skip";
         }
-        const went = await resendFromQueue(
+        const went = await houseResend(item.spaceId, roomId, () => endOrder(roomId, item), () => resendFromQueue(
           { kind: "house-chat", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
           (room) => sendHouseChatLoad(line, room, targetOfRoom(roomId), load, ob),
-        );
+        ));
         // A medium nobody answered for (an app from before it) keeps nothing behind it waiting.
         return went === false && "file" in load ? "skip" : went;
       },
@@ -351,6 +353,7 @@ export async function receiveHouseChat(raw: { spaceId?: unknown; post?: unknown;
     spaceId: T(spaceId), channelId: T(channelId), author: T(msg.authorId), sender: T(senderDevice), me: T(side.device),
   });
   if (verdict !== "take") return verdict;
+  if (await houseClosed(spaceId, senderDevice)) return "never";
   if (isSpaceChatMessageStored(channelId, msg)) return "filed";
   let full: SpaceChatMessage;
   try {
@@ -409,6 +412,13 @@ export function initHouseChatPosts(): void {
       due = null;
       void whenCards().then(dropWithoutRight);
     }, 300);
+  });
+  onHouseClosed((spaceId, isOut) => {
+    for (const roomId of houseChatQueue.rooms()) {
+      if (!isOut(targetOfRoom(roomId) ?? "")) continue;
+      for (const item of houseChatQueue.load(roomId)) if (item.spaceId === spaceId) endOrder(roomId, item);
+    }
+    takeBackHousePosts((post, target) => post.spaceId === spaceId && isOut(target));
   });
   // The server says that a block was set or lifted, and nothing more: ask for it.
   window.addEventListener("aregoland-soft-blocks-changed", (e) => {

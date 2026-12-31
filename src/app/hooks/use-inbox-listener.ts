@@ -2593,6 +2593,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 7197x: a house set or lifted a ban on somebody. A wake-up only: who it
+        // is, is asked of the server (`house-closed.ts`).
+        if (msg.type === 'house_doors_changed') {
+          window.dispatchEvent(new CustomEvent('aregoland-house-doors-changed', {
+            detail: { space_id: typeof msg.space_id === 'string' ? msg.space_id : null },
+          }));
+          return;
+        }
+
         // 1197: Der Live-Hinweis „du wurdest gesperrt/entsperrt" ist weg. Er
         // versorgte allein den Bildschirm „Aktive Sperren", und der ist genau
         // die Anzeige, die es nicht mehr geben soll: wer dauerhaft ausgesperrt

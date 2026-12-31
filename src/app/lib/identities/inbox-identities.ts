@@ -113,6 +113,8 @@ export const IDENTITY_INBOX_TYPES: ReadonlySet<unknown> = new Set([
   'pair_knock',
   // 5725: a house's time block on this identity, set or lifted (a wake-up).
   'soft_block_set', 'soft_block_revoked',
+  // 7197x: a house set or lifted a ban on somebody (a wake-up).
+  'house_doors_changed',
 ]);
 
 /** The line and the attested sender a frame for another identity came with. */

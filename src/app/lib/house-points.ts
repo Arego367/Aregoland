@@ -22,6 +22,7 @@
  * ranking that starts at 0 for everybody, whoever starts with points would be
  * known as a child (3404f).
  */
+import { houseResend } from "@/app/lib/house-closed";
 import { announceCirclePending, flushReceiptQueue, receiptQueue, type ReceiptQueueOps } from "@/app/lib/circle-receipts";
 import { mayDeliverCircleItem } from "@/app/lib/circle-pot";
 import { registerAskSource } from "@/app/lib/delivery-ask";
@@ -96,10 +97,10 @@ export function flushHousePoints(send: (room: SendRoom, msg: ReturnType<typeof h
       ops: housePointsReceipts(),
       peerAcknowledges: true,
       items: housePointsQueue.load(roomId),
-      send: (item, ob, marks) => resendFromQueue(
+      send: (item, ob, marks) => houseResend(item.spaceId, roomId, () => { housePointsQueue.remove(roomId, item); }, () => resendFromQueue(
         { kind: "house-points", roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
         (room) => send(room, housePointsWire(item, ob)),
-      ),
+      )),
       clearOnSendOk: (item) => { housePointsQueue.remove(roomId, item); },
     });
   })().finally(() => { flushing.delete(roomId); });

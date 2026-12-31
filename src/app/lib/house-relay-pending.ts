@@ -28,6 +28,7 @@
  * Booking and absence are twins: one queue shape, two instances
  * (`booking-pending.ts`, `absence-pending.ts`).
  */
+import { houseResend } from "@/app/lib/house-closed";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
@@ -74,7 +75,7 @@ export interface HouseRelayQueue<M> {
   migrate(): number;
 }
 
-export function houseRelayQueue<M extends object>(spec: {
+export function houseRelayQueue<M extends { spaceId: string }>(spec: {
   kind: "booking" | "absence";
   queue: HousePotQueue;
   /** The core's part that answers `pendingKey`. */
@@ -146,10 +147,10 @@ export function houseRelayQueue<M extends object>(spec: {
           ops: receipts,
           peerAcknowledges: sender.acknowledges(roomId),
           items: load(roomId),
-          send: (item, ob, marks) => resendFromQueue(
+          send: (item, ob, marks) => houseResend(item.msg.spaceId, roomId, () => remove(roomId, item.key, item.msg), () => resendFromQueue(
             { kind, roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
             (room) => sender.send(room, ob ? { ...item.msg, _ob: ob } : item.msg),
-          ),
+          )),
           clearOnSendOk: (item) => remove(roomId, item.key, item.msg),
         });
       })().finally(() => { flushing.delete(roomId); });

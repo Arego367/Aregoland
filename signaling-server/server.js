@@ -5476,9 +5476,10 @@ function houseBanPrint(spaceId, deviceId) {
   const hex = String(deviceId).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
   return nodeCreateHash('sha256').update(`house-ban|${spaceId}|${hex}`).digest('hex');
 }
-function bannedDevicesOfHouse(spaceId) {
-  if (!db || !spaceId) return [];
+/** Every device a live ban of this house catches, until when (`null`: no end). Throws when the list cannot be read. */
+function bannedDeviceIdsOfHouse(spaceId) {
   const out = new Map();
+  if (!db || !spaceId) return out;
   const bans = db.exec(
     `SELECT eudi_hash, banned_until FROM space_bans WHERE space_id = ? AND ${SPACE_BAN_LIVE}`,
     [String(spaceId), new Date().toISOString()]
@@ -5493,14 +5494,38 @@ function bannedDevicesOfHouse(spaceId) {
     for (const [deviceId] of devices[0]?.values ?? []) {
       // The same answer as at our own doors (`findActiveSpaceBan`).
       if (!banAnchorsForDevice(String(deviceId)).includes(hash)) continue;
-      const print = houseBanPrint(spaceId, deviceId);
-      const had = out.get(print);
+      const id = String(deviceId);
+      const had = out.get(id);
       // Caught twice (two anchors): the longer ban counts, no end is the longest.
-      if (had === undefined || (had !== null && (until === null || until > had))) out.set(print, until);
+      if (had === undefined || (had !== null && (until === null || until > had))) out.set(id, until ?? null);
     }
     if (out.size >= NODE_HOUSE_BANS_MAX) break;
   }
-  return [...out].map(([print, until]) => ({ print, until: until ?? null }));
+  return out;
+}
+function bannedDevicesOfHouse(spaceId) {
+  return [...bannedDeviceIdsOfHouse(spaceId)].map(([id, until]) => ({ print: houseBanPrint(spaceId, id), until }));
+}
+// 7197x: WHAT GOES FROM DEVICE TO DEVICE PASSES NO DOOR OF OURS. A member's app
+// sends a chat post, a task or a booking of the house sealed to each member's
+// device, so it has to know whom the house has shut out. It gets the ids that
+// stand in the house's own published list and nothing else: another profile of
+// the banned person is not named, nor since when, until when or by whom.
+function closedDevicesOfHouse(spaceId) {
+  const list = loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
+  if (!list) return [];
+  return [...bannedDeviceIdsOfHouse(spaceId).keys()].filter((id) => list.has(id));
+}
+/** A ban was set or lifted: the members' apps ask again. The banned person is not told (1197). */
+function tellHouseDoorsChanged(spaceId) {
+  try {
+    const banned = bannedDeviceIdsOfHouse(spaceId);
+    const ids = new Set(loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL) ?? []);
+    const founderId = getSpaceFounderId(spaceId);
+    if (founderId) ids.add(founderId);
+    const frame = JSON.stringify({ type: 'house_doors_changed', space_id: String(spaceId) });
+    for (const id of ids) if (!banned.has(String(id))) deliverLiveOnly(String(id), frame, { attest: true });
+  } catch (err) { console.error('[Haus-Bann] Mitglieder nicht geweckt:', err.message); }
 }
 function sendHouseBansToNodes(spaceId, { only = null } = {}) {
   if (!spaceId) return 0;
@@ -5523,7 +5548,7 @@ function sendHouseBansOfAnchor(hash) {
   if (!db || !hash) return;
   try {
     const res = db.exec(`SELECT DISTINCT space_id FROM space_bans WHERE eudi_hash = ? AND ${SPACE_BAN_LIVE}`, [hash, new Date().toISOString()]);
-    for (const [spaceId] of res[0]?.values ?? []) sendHouseBansToNodes(String(spaceId));
+    for (const [spaceId] of res[0]?.values ?? []) { sendHouseBansToNodes(String(spaceId)); tellHouseDoorsChanged(String(spaceId)); }
   } catch {}
 }
 
@@ -5755,6 +5780,8 @@ const joinRequestRateLimit = new Map(); // userId → [timestamp, ...]
 // device asks a few times a call at most.
 const admissionRateLimit = new Map(); // deviceId → [timestamp, ...]
 const ADMISSIONS_PER_MINUTE = 20;
+const houseDoorsRateLimit = new Map(); // deviceId → [timestamp, ...]
+const HOUSE_DOORS_PER_MINUTE = 120;
 // 5714a: child call cap tickets per proven caller — a ticket lives 6 h and is
 // renewed at half its life, on foreground and when a house line opens.
 const capTicketRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -21543,6 +21570,39 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
+  // ── 7197x: whom the house has shut out, for what goes device to device ────
+  //
+  // `POST /space-ban/closed` (proven session, body `{space_id}`): a member gets
+  // `{closed: [device ids]}` (`closedDevicesOfHouse`). A banned member hears of
+  // nobody but itself. Every other no is one answer, 403 `not_admitted`, as at
+  // /space-admission: it does not say whether the house exists.
+  if (req.method === 'POST' && req.url === '/space-ban/closed') {
+    try {
+      const caller = provenCallerFromSession(req);
+      const body = await readBody(req, 2048).catch(() => '');
+      let spaceId = '';
+      try { spaceId = String(JSON.parse(body || '{}').space_id ?? ''); } catch {}
+      if (caller && !takeRateSlot(houseDoorsRateLimit, String(caller), HOUSE_DOORS_PER_MINUTE, 60_000)) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      if (!caller || !spaceId || spaceId.length > 200 || !idIsSpaceInsider(String(caller), spaceId)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_admitted' }));
+        return;
+      }
+      const closed = findActiveSpaceBan(spaceId, String(caller)) ? [String(caller)] : closedDevicesOfHouse(spaceId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ closed }));
+    } catch (err) {
+      console.error('[Haus-Bann] POST /space-ban/closed fehlgeschlagen:', err?.message);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
   // ── 5714a: the child call cap ticket for the house's node ─────────────────
   //
   // `POST /call-cap-ticket` (proven session, no body): the device gets a ticket
@@ -21748,6 +21808,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         );
       }
       sendHouseBansToNodes(String(space_id)); // 5530x: the house's node ends their line now
+      tellHouseDoorsChanged(String(space_id)); // 7197x
       // 1197: no push to the banned person at the moment of banning. What he
       // learns, he learns where he looks for the house (3299: invite lookup,
       // directory, join request — `spaceBanRefusal`).
@@ -21940,6 +22001,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 3299: lifting deletes the row — the list keeps no lifted bans.
       db.run(`DELETE FROM space_bans WHERE id = ? AND space_id = ?`, [id, spaceId]);
       sendHouseBansToNodes(String(spaceId)); // 5530x
+      tellHouseDoorsChanged(String(spaceId)); // 7197x
       const now = new Date().toISOString();
       // 1197: the lift is not announced to the banned person either.
       res.writeHead(200, { 'Content-Type': 'application/json' });

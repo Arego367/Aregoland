@@ -134,6 +134,7 @@ import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addHouseChatPending, flushHouseChat, houseChatLoad, houseChatQueue, sendHouseChatLoad, SEND_HOUSE_CHAT_EVENT, type SendHouseChat } from "@/app/lib/house-chat-post";
+import { HOUSE_DOORS_KNOWN, houseWire } from "@/app/lib/house-closed";
 import { flushHousePoints, housePointsQueue, housePointsWire, SEND_HOUSE_POINTS_EVENT, type SendHousePoints } from "@/app/lib/house-points";
 import { addPointsPending, removePointsPending, SEND_POINTS_EVENT, type SendPoints } from "@/app/lib/group-points";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
@@ -966,14 +967,14 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, houseWire(detail.msg.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
         unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
         send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      }));
     };
 
     const onSendRoomTaskRemove = async (e: Event) => {
@@ -1002,14 +1003,14 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task-revoke", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
+      await deliver("room-task-revoke", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, houseWire(detail.msg.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
         unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
         send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      }));
     };
 
     const onSendRoomTaskComment = async (e: Event) => {
@@ -1037,14 +1038,14 @@ export function useCalendarSyncOutbox(opts: {
       // room tasks (`roomTaskAckCapable`), else by the send success; without a
       // line it goes to the recipient's Nest. Connecting (`ensure`) reaches
       // members with no 1:1 chat open.
-      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, {
+      await deliver("room-task", { fromDeviceId: myDeviceId, anchors: roomTaskTargets(detail.msg.spaceId, detail.recipientDeviceIds, myDeviceId) }, houseWire(detail.msg.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsRoomTaskAck(t.roomId),
         park: (t, ack) => addRoomTaskPending(t.roomId, item, ack),
         unpark: (t) => removeRoomTaskPending(t.roomId, item.kind, roomTaskPendingKey(item), item.msg),
         send: (t, ack) => sendRoomTaskItem(manager, t.room, item, ack),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      }));
     };
 
     /**
@@ -1135,14 +1136,14 @@ export function useCalendarSyncOutbox(opts: {
       // pot before sending, cleared by the receipt of a device that acknowledges
       // it (`houseRelayAckCapable`), else by the send success; without a line it
       // goes to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
-      await deliver("booking", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, {
+      await deliver("booking", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, houseWire(message.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsHouseRelayAck(t.roomId),
         park: (t, ack) => addBookingPending(t.roomId, message, ack),
         unpark: (t) => removeBookingPending(t.roomId, key, message),
         send: (t, ack) => manager.sendBookingRelay(t.room, ack ? { ...message, _ob: ack } : message),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      }));
     };
 
     // ── Abwesenheits-Sync Fan-Out (379d) ───────────────────────────────────
@@ -1163,14 +1164,14 @@ export function useCalendarSyncOutbox(opts: {
       // pot before sending, cleared by the receipt of a device that acknowledges
       // it (`houseRelayAckCapable`), else by the send success; without a line it
       // goes to the recipient's Nest. The wake stays the Haus's (`space`, 873h/G5).
-      await deliver("absence", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, {
+      await deliver("absence", { fromDeviceId: myDeviceId, anchors: [detail.targetUserId] }, houseWire(message.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsHouseRelayAck(t.roomId),
         park: (t, ack) => addAbsencePending(t.roomId, message, ack),
         unpark: (t) => removeAbsencePending(t.roomId, key, message),
         send: (t, ack) => manager.sendAbsenceRelay(t.room, ack ? { ...message, _ob: ack } : message),
         wake: (t, how) => sendDeliveryWake(waker, t, how),
-      });
+      }));
     };
 
     // ── Taschengeld-Einstellung (11.14) ─────────────────────────────────────
@@ -1558,14 +1559,14 @@ export function useCalendarSyncOutbox(opts: {
       const { packet, recipientDeviceIds, silent } = (e as CustomEvent<SendHousePoints>).detail;
       const side = hausSide(packet.spaceId);
       if (!side) return;
-      await deliver("house-points", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, {
+      await deliver("house-points", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, houseWire(packet.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: () => true,
         send: (t, ack) => manager.sendHousePoints(t.room, housePointsWire(packet, ack)),
         park: (t, ack) => housePointsQueue.add(t.roomId, packet, ack),
         unpark: (t) => { housePointsQueue.remove(t.roomId, packet); },
         wake: (t, how) => { if (!silent) sendDeliveryWake(side.waker, t, how); },
-      });
+      }));
     };
 
     // 7197: a post of a house chat to every device that may read it (6.24, `house-chat-post.ts`).
@@ -1574,14 +1575,14 @@ export function useCalendarSyncOutbox(opts: {
       const side = hausSide(order.spaceId);
       const load = side ? await houseChatLoad(order) : null;
       if (!side || !load) return;
-      await deliver("house-chat", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, {
+      await deliver("house-chat", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, houseWire(order.spaceId, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: () => true,
         send: (t, ack) => sendHouseChatLoad(manager, t.room, t.deviceId, load, ack),
         park: (t, ack) => houseChatQueue.add(t.roomId, order, ack),
         parkMany: (ps) => addHouseChatPending(order, ps.map(({ target: t, ack }) => ({ roomId: t.roomId, ack }))),
         unpark: (t) => { houseChatQueue.remove(t.roomId, order); },
-      });
+      }));
     };
 
     listenEarly(window, 'aregoland-send-budget-item', onSendBudgetItem, 'use-calendar-sync-outbox');
@@ -1702,23 +1703,31 @@ export function useCalendarSyncOutbox(opts: {
     // schickten dieselben Pakete doppelt.
     // 4720c: only where the line stands, as for calendar and tasks above (3886b);
     // 'connected' flushes the rest (use-p2p-handlers).
-    for (const roomId of listRoomTaskPendingRooms()) {
-      if (manager.isConnected(roomId)) void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] mount flush failed', err));
-    }
-    for (const roomId of housePointsQueue.rooms()) {
-      if (manager.isConnected(roomId)) void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[points] mount flush failed', err));
-    }
-    for (const roomId of houseChatQueue.rooms()) {
-      if (manager.isConnected(roomId)) void flushHouseChat(manager, roomId).catch((err) => console.warn('[space-chat] mount flush failed', err));
-    }
-    for (const roomId of listBookingPendingRooms()) {
-      if (manager.isConnected(roomId)) void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));
-    }
-    for (const roomId of listAbsencePendingRooms()) {
-      if (manager.isConnected(roomId)) void flushAbsencePendingQueue(manager, roomId).catch((err) => console.warn('[absence] mount flush failed', err));
-    }
+    const flushHouseQueues = (goes: (roomId: string) => boolean) => {
+      for (const roomId of listRoomTaskPendingRooms()) {
+        if (goes(roomId)) void flushRoomTaskPendingQueue(manager, roomId).catch((err) => console.warn('[room-tasks] house flush failed', err));
+      }
+      for (const roomId of housePointsQueue.rooms()) {
+        if (goes(roomId)) void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[points] house flush failed', err));
+      }
+      for (const roomId of houseChatQueue.rooms()) {
+        if (goes(roomId)) void flushHouseChat(manager, roomId).catch((err) => console.warn('[space-chat] house flush failed', err));
+      }
+      for (const roomId of listBookingPendingRooms()) {
+        if (goes(roomId)) void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] house flush failed', err));
+      }
+      for (const roomId of listAbsencePendingRooms()) {
+        if (goes(roomId)) void flushAbsencePendingQueue(manager, roomId).catch((err) => console.warn('[absence] house flush failed', err));
+      }
+    };
+    flushHouseQueues((roomId) => manager.isConnected(roomId));
+    // 7197x: the server could not say whom the house has shut out, now it did —
+    // also without a line: then the packet goes to their Nest or the relay.
+    const onHouseDoorsKnown = () => flushHouseQueues(() => true);
+    window.addEventListener(HOUSE_DOORS_KNOWN, onHouseDoorsKnown);
 
     return () => {
+      window.removeEventListener(HOUSE_DOORS_KNOWN, onHouseDoorsKnown);
       window.removeEventListener('aregoland-send-calendar-invite', onSendInvite);
       window.removeEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
       window.removeEventListener('aregoland-send-calendar-rsvp', onSendRsvp);

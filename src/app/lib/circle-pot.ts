@@ -215,12 +215,13 @@ export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => L
  * (family `house`; the house is the entry's `spaceId`, or its message's). Until
  * 4350b the purge took the room tasks out of their old per-line key entry by
  * entry; the pot has no house in its key, so the entries are read. Every own
- * device sees the removal (the pot travels). Returns how many went.
+ * device sees the removal (the pot travels). Returns how many went. 7197x: with
+ * `only`, just those for the devices it names (whom the house has shut out).
  */
-export function dropHouseOrdersOfSpace(spaceId: string): number {
+export function dropHouseOrdersOfSpace(spaceId: string, only: (target: string) => boolean = () => true): number {
   if (!spaceId) return 0;
   const leaving = deliveryAsk<Array<[string, string[]]>>({ q: "circleSpace", orders: JSON.stringify(loadOrdersOfFamily("house")), spaceId });
   let n = 0;
-  for (const [target, receipts] of leaving) n += removeOrders(target, receipts).length;
+  for (const [target, receipts] of leaving) if (only(target)) n += removeOrders(target, receipts).length;
   return n;
 }

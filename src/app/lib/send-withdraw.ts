@@ -228,6 +228,11 @@ export function takeBackHousePosts(ended: (post: HousePost, target: string) => b
   schedule(0);
 }
 
+/** 7197x: does a copy of this house still lie outside? */
+export function copiesOfHouse(spaceId: string): boolean {
+  return read().copies.some((c) => !c.gone && c.house?.spaceId === spaceId);
+}
+
 // ── Taking the copies back ───────────────────────────────────────────────────
 
 let timer: ReturnType<typeof setTimeout> | null = null;

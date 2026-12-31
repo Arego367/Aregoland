@@ -122,6 +122,8 @@ pub const TABLE: &[(&str, Kind)] = &[
     // the signed list (`/soft-blocks`); nothing of the frame is taken.
     ("soft_block_set", Kind::None),
     ("soft_block_revoked", Kind::None),
+    // 7197x: a wake-up only — whom the house bans is asked of the server.
+    ("house_doors_changed", Kind::None),
     // 5356bf: a content-free nudge — the branch reads the requests from the
     // server itself („warst du das?"); nothing of the frame is taken.
     ("recovery_copy_requested", Kind::None),

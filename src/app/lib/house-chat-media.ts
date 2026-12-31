@@ -24,6 +24,7 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { base64StringToBlob, bytesToBase64, fileFingerprint } from "@/app/lib/file-chunk-store";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 import { houseSide } from "@/app/lib/booking-devices";
+import { houseClosedKnown } from "@/app/lib/house-closed";
 import type { HouseChatPacket } from "@/app/lib/house-chat-post";
 import {
   CHUNKED_MIN_BYTES, channelTransferServes, fileTransferId, forgetFileConsent, isChunkedFileMessage, lineTransferRuns, shouldAutoRequest,
@@ -118,6 +119,7 @@ export function admitHouseFile(head: HouseFileHead, sender: string): HouseFileAn
     spaceId: T(ref.spaceId), channelId: T(ref.channelId), author: T(ref.author), sender: T(sender), me: T(side.device),
   });
   if (verdict !== "take") return verdict;
+  if (houseClosedKnown(ref.spaceId, sender)) return "never";
   const msg = findSpaceChatMessage(ref.channelId, ref.id);
   if (head.part === "file" || head.part === "packet") {
     if (msg) return "done";

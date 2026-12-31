@@ -11,6 +11,7 @@
  * das App-Glue zwischen P2P-Manager und Storage.
  */
 
+import { houseResend } from "@/app/lib/house-closed";
 import type {
   RoomTaskUpsertMessage,
   RoomTaskRemoveMessage,
@@ -220,10 +221,10 @@ export function flushRoomTaskPendingQueue(manager: RoomTaskSender, roomId: strin
       ops: roomTaskReceipts,
       peerAcknowledges: manager.peerSupportsRoomTaskAck(roomId),
       items: loadRoomTaskPending(roomId),
-      send: (item, ob, marks) => resendFromQueue(
+      send: (item, ob, marks) => houseResend(item.spaceId, roomId, () => removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg), () => resendFromQueue(
         { kind: roomTaskRow(item), roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: "queue" },
         (room) => sendRoomTaskItem(manager, room, item, ob),
-      ),
+      )),
       clearOnSendOk: (item) => removeRoomTaskPending(roomId, item.kind, roomTaskPendingKey(item), item.msg),
     });
   })().finally(() => { flushing.delete(roomId); });

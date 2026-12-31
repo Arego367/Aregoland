@@ -10,6 +10,10 @@
 //! `null` means no ticket: no house, no session, a refusal (a ban, no
 //! member), no line or an answer that is no ticket for this house. The SFU
 //! request then goes without one and the node refuses it.
+//!
+//! `houseClosedDevices` (7197x) asks the same server whom the house has banned:
+//! what goes from device to device passes no door of the server or the node.
+//! The device ids, or `null` when it could not be learned.
 
 use serde_json::Value;
 
@@ -20,7 +24,7 @@ use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::transport::api::Call;
 
-pub const OPS: [&str; 2] = ["spaceAdmissionHeld", "spaceAdmissionTicket"];
+pub const OPS: [&str; 3] = ["spaceAdmissionHeld", "spaceAdmissionTicket", "houseClosedDevices"];
 
 /// `RENEW_BEFORE_MS`: renewed this long before its end, so a ticket never
 /// runs out mid-request.
@@ -62,6 +66,23 @@ pub fn run(r: &mut Run, op: &str, m: &mut Members) -> R<Value> {
                 Some(t) if is_ticket(&t, space.as_ref()) => answer(t, "set"),
                 _ => answer(Jv::Null, "keep"),
             }
+        }
+        "houseClosedDevices" => {
+            if r.token.is_none() || !pjs::truthy(space.as_ref()) {
+                return ret(Some(Jv::Null));
+            }
+            let call = Call::new(route("space-ban-closed"), "").field("space_id", space.as_ref().map(Jv::to_value).unwrap_or(Value::Null));
+            let rp = got!(r.with_token(&call), return ret(Some(Jv::Null)));
+            // A server from before this door names nobody: as it was with it.
+            if rp.status == 404.0 {
+                return ret(Some(Jv::Arr(Vec::new())));
+            }
+            let closed = if rp.ok() { rp.json().and_then(|d| js::opt(Some(&d), "closed")) } else { None };
+            // One entry that is no id makes the whole list unread: an incomplete one would let somebody in.
+            ret(Some(match closed {
+                Some(Jv::Arr(ids)) if ids.iter().all(|x| matches!(x, Jv::Str(_))) => Jv::Arr(ids),
+                _ => Jv::Null,
+            }))
         }
         _ => Err(crate::cards::house::unknown("server", op)),
     }

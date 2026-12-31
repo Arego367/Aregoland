@@ -137,6 +137,7 @@ pub static ROUTES: &[Route] = &[
     // ── house traffic (21594, 22354, 23850–24170) ──────────────────────────
     r("space-sync", Post, "/space-sync", Session),
     r("space-admission", Post, "/space-admission", Session),
+    r("space-ban-closed", Post, "/space-ban/closed", Session),
     r("space-node-send", Post, "/space-node-send", Session),
     r("space-sender-key-share", Post, "/space-sender-key-share", SessionOrSigned(Sig {
         canon: Canon::Pipe("space-sender-key-share", &[D(&["payload", "space_id"]), Id, F("target_user_id"), Ts]),

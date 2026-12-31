@@ -402,6 +402,9 @@ export const INBOX_PROOF_WHY = {
   soft_block_revoked: {
     why: '5725: the same wake-up when a house lifts a time block — the input frees itself without a reload, read from the signed list, never from the frame.',
   },
+  house_doors_changed: {
+    why: '7197x: a wake-up only — a house set or lifted a ban. Whom it catches is asked of the server (/space-ban/closed) with the own session. A forged frame costs one extra question.',
+  },
   recovery_copy_requested: {
     why: '5356bf: a content-free nudge that someone asked for the account\'s recovery copy. Nothing of the frame is taken: the requests are read from the server with my own proof. A forged frame costs one extra question.',
     where: 'checkRecoveryCopyRequests (use-inbox-listener.ts)',
