@@ -116,7 +116,8 @@ export async function helpThreadRun(signal: AbortSignal): Promise<HelpThreadRun>
       if (!button('help.requestClose')) throw new Error('„Anliegen schließen“ fehlt');
     },
     async person() {
-      const text = 'Testlauf: Antwort eines Menschen';
+      // 7296: a person's answer has no length limit; it stands there whole (the server once refused over 2000).
+      const text = `Testlauf: Antwort eines Menschen. ${'Ein langer Satz über Größe und Maß. '.repeat(150)}Ende.`;
       open(mine.person);
       await comesIn(mine.person, answer(mine.person, text, 'person'));
       await until('die Antwort steht nicht da', () => heading(text) !== null);
