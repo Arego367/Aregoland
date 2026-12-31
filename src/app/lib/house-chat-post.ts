@@ -367,6 +367,8 @@ export async function receiveHouseChat(raw: { spaceId?: unknown; post?: unknown;
   // A chat never opened here has no read mark, and the list would take this post as its start: it is new.
   else if (Date.parse(full.timestamp)) seedChannelRead([{ id: channelId, lastMessageTime: new Date(Date.parse(full.timestamp) - 1).toISOString() }]);
   showInList(spaceId, full);
+  // The channel's line writes the same for its own ways (`noteArrival`, 6146).
+  logDiag("chat", "post came in via send-box", `ch=${shortId(channelId)} author=${shortId(full.authorId)} from=${shortId(senderDevice)}`);
   return "filed";
 }
 
