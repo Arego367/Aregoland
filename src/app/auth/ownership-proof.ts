@@ -405,6 +405,33 @@ export async function getLineProof(
   /** 5530z: never ask for a touch (`silentSessionProof`). */
   opts: { silent?: boolean } = {},
 ): Promise<LineProofFields | null> {
+  return boundProof(ws, identity, (id, nonce) => `aregoland/ws-bind/v1|${id}|${nonce}|${purpose}|${frameKeyHex}`, opts);
+}
+
+/**
+ * 5530ey: the proof a GUEST OF A HOUSE'S CALL gives that house's node
+ * (house-line.ts `openGuestLine`). The node's address came with a ring, so the
+ * far side may be anybody's server. It must not get the string above: it could
+ * hand on a nonce of OUR server and be logged in there as this device. This one
+ * has a prefix of its own that our server never accepts, and names the node and
+ * the address dialled, so no other node takes it either
+ * (`verifyGuestLineProof`, daemon/house-line-server.js).
+ */
+export async function getGuestLineProof(
+  ws: WebSocket,
+  identity: UserIdentity | null,
+  door: { nodeId: string; url: string },
+): Promise<LineProofFields | null> {
+  return boundProof(ws, identity, (id, nonce) => `aregoland/house-guest-bind/v1|${id}|${door.nodeId}|${door.url}|${nonce}`, { silent: true });
+}
+
+/** Both proofs above: this run's session key signs `text` over the line's nonce. */
+async function boundProof(
+  ws: WebSocket,
+  identity: UserIdentity | null,
+  text: (deviceId: string, nonce: string) => string,
+  opts: { silent?: boolean },
+): Promise<LineProofFields | null> {
   if (!identity?.deviceId) return null;
   const nonce = await lineNonce(ws);
   // No nonce (the line closed, the server did not answer): no proof — the
@@ -413,7 +440,7 @@ export async function getLineProof(
     const session = await (opts.silent ? silentSessionProof(identity) : getSessionProof(identity));
     if (!session) return null;
     try {
-      const data = `aregoland/ws-bind/v1|${session.deviceId}|${nonce}|${purpose}|${frameKeyHex}`;
+      const data = text(session.deviceId, nonce);
       const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, session.sessionKey, new TextEncoder().encode(data));
       return {
         deviceId: session.deviceId,

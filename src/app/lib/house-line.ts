@@ -24,7 +24,8 @@
  *    ({@link onLeftHouseLine}).
  *  - A GUEST OF A HOUSE'S CALL (5530du, {@link openGuestLine}) gets a line to
  *    that house's node for as long as he is in the call: the address came with
- *    the ring, the node lets him in on his seat. Only the call's frames pass
+ *    the ring, the node lets him in on his seat, and he logs in with a proof
+ *    made for that node alone (5530ey, {@link getGuestLineProof}). Only the call's frames pass
  *    ({@link GUEST_FRAMES}); a handler of the line's opening hears it only when
  *    it asks for guest lines too.
  *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
@@ -43,7 +44,7 @@
  * list once per ten minutes (the list's own cache).
  */
 import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
-import { canProveSilently, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
+import { canProveSilently, getGuestLineProof, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
@@ -254,10 +255,14 @@ function connect(line: Line, identity: UserIdentity): void {
 
   ws.onopen = () => {
     setState(line, 'proving');
-    void getLineProof(ws, identity, 'auth', '', { silent: true }).then((proof) => {
+    // 5530ey: a guest's door came with a ring and may be anybody's server — it
+    // never gets the `auth` proof our server takes, whatever it answers.
+    const guest = line.guestAs !== null;
+    const proving = guest ? getGuestLineProof(ws, identity, line) : getLineProof(ws, identity, 'auth', '', { silent: true });
+    void proving.then((proof) => {
       if (line.ws !== ws) return;
       if (!proof) { plan(line); return; }
-      try { ws.send(JSON.stringify({ type: 'auth', ...proof })); } catch { plan(line); }
+      try { ws.send(JSON.stringify({ type: guest ? 'auth_guest' : 'auth', ...proof })); } catch { plan(line); }
     });
   };
   ws.onmessage = (e: MessageEvent) => {

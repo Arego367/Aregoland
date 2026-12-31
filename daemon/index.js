@@ -446,7 +446,7 @@ async function main() {
     });
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
-      spaceId: pairing.space_id, nodeId: pairing.node_id,
+      spaceId: pairing.space_id, nodeId: pairing.node_id, url: cfg.houseLine.url,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
       isBanned: (id) => houseBans?.has(id) ?? false, // 5530x
       waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v

@@ -28,8 +28,13 @@
 // the house, the node's next state closes their lines (`setHouseState`).
 //
 // 5530du: A GUEST OF THE HOUSE'S CALL is no member and gets a line all the
-// same, with the same proof, when a participant let that device into the
-// running call (`guestSeat`, house-call-line.js). His line is kept apart from
+// same when a participant let that device into the running call (`guestSeat`,
+// house-call-line.js). 5530ey: with a proof of its own, `{type:'auth_guest', …}`
+// — the same fields, but the session key signs
+// `aregoland/house-guest-bind/v1|<id>|<node_id>|<HOUSE_LINE_URL>|<nonce>`: the
+// guest got this address from a ring, so what he signs must be worth nothing at
+// our server or at any other node. A guest never gets in with `auth`, and
+// `auth_guest` never opens a member's line. His line is kept apart from
 // the members' (`guestLinesOf`; none of the house's kinds reaches it), its
 // frames go to `onGuestFrame` alone, and it closes with his seat.
 //
@@ -88,6 +93,16 @@ function inWindow(tsNum, now) {
  * proves `msg.deviceId` on the line that was given `nonce`.
  */
 export async function verifyLineProof(msg, nonce, { now = Date.now() } = {}) {
+  return verifyBoundProof(msg, nonce, now, (id, frameKey) => `aregoland/ws-bind/v1|${id}|${nonce}|auth|${frameKey}`);
+}
+
+/** 5530ey: the proof of an `auth_guest` frame, made for this node at this address (see the head). */
+export async function verifyGuestLineProof(msg, nonce, { nodeId, url, now = Date.now() }) {
+  if (!nodeId || !url) return false;
+  return verifyBoundProof(msg, nonce, now, (id) => `aregoland/house-guest-bind/v1|${id}|${nodeId}|${url}|${nonce}`);
+}
+
+async function verifyBoundProof(msg, nonce, now, text) {
   if (!nonce || !msg || msg.auth_v !== 3) return false;
   const deviceId = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
   const sig = typeof msg.signature === 'string' ? msg.signature : null;
@@ -105,7 +120,7 @@ export async function verifyLineProof(msg, nonce, { now = Date.now() } = {}) {
     `aregoland/ws-session/v1|${deviceId}|${sj.x}|${sj.y}|${ts}`)) return false;
   // The session key is a plain software key: never a passkey form (verifyData refuses it).
   return verifyData({ kty: 'EC', crv: 'P-256', x: sj.x, y: sj.y }, binding,
-    `aregoland/ws-bind/v1|${deviceId}|${nonce}|auth|${frameKey}`);
+    text(deviceId, frameKey));
 }
 
 /** 5530x: the answer to a member the house has banned (house-bans.js). */
@@ -133,12 +148,13 @@ export function isHouseDevice(state, anchor, deviceId) {
  * installer's certificate from the EU CA Actalis, 5566/5760); without it the door speaks
  * plain HTTP — for a TLS front on the same machine and for tests only.
  * `houseState()` gives the node's checked state (or null), `anchor()` the
- * founder named at login. `onFrame(deviceId, msg, line, text)` gets every
+ * founder named at login. `url` is the address members and guests dial
+ * (`HOUSE_LINE_URL`); without it no guest is let in (5530ey). `onFrame(deviceId, msg, line, text)` gets every
  * frame of a proven line with its text as it came (5642a hangs the house's
  * rooms there, house-rooms.js); `onClose(line)` hears a proven line go.
  */
 export function startHouseLineServer({
-  port, host = '0.0.0.0', tls = null, spaceId, nodeId,
+  port, host = '0.0.0.0', tls = null, spaceId, nodeId, url = null,
   houseState = () => null, anchor = () => null,
   isBanned = () => false, waiting = () => null, onFrame = () => {},
   guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onLines = () => {},
@@ -250,25 +266,31 @@ export function startHouseLineServer({
         send({ type: 'auth_challenge', nonce: ws._nonce });
         return;
       }
-      if (msg.type === 'auth') {
+      if (msg.type === 'auth' || msg.type === 'auth_guest') {
+        const asGuest = msg.type === 'auth_guest';
         if (ws._houseDevice || ws._checking) return; // one identity per line
         ws._checking = true;
         const deviceId = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
         let proven = false;
-        try { proven = await verifyLineProof(msg, ws._nonce, { now: now() }); } catch { proven = false; }
+        try {
+          proven = asGuest
+            ? await verifyGuestLineProof(msg, ws._nonce, { nodeId, url, now: now() })
+            : await verifyLineProof(msg, ws._nonce, { now: now() });
+        } catch { proven = false; }
         if (ws.readyState !== OPEN) return;
         if (!proven) {
           send({ type: 'auth_error', error: 'invalid_proof' });
           ws.close(CLOSE_NO_PROOF, 'invalid proof');
           return;
         }
-        let state = null;
-        try { state = await houseState(); } catch { state = null; }
-        if (ws.readyState !== OPEN) return;
-        const inRoster = isHouseDevice(state, anchor(), deviceId);
-        // 5530du: no member, but let into the running call.
-        const guest = !inRoster && !isBanned(deviceId) ? guestSeat(deviceId) : null;
-        if (guest) {
+        if (asGuest) {
+          // 5530du: let into the running call — his seat alone counts here, not the roster.
+          const guest = !isBanned(deviceId) ? guestSeat(deviceId) : null;
+          if (!guest) {
+            send({ type: 'auth_error', error: 'not_member' });
+            ws.close(CLOSE_NOT_MEMBER, 'no call seat');
+            return;
+          }
           clearTimeout(loginTimer);
           ws._checking = false;
           ws._callGuest = true;
@@ -277,6 +299,10 @@ export function startHouseLineServer({
           send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, call_guest: true, levels: guest.levels });
           return;
         }
+        let state = null;
+        try { state = await houseState(); } catch { state = null; }
+        if (ws.readyState !== OPEN) return;
+        const inRoster = isHouseDevice(state, anchor(), deviceId);
         if (!inRoster || isBanned(deviceId)) {
           await handOver(deviceId, false); // 5530v: `_checking` stays, so nothing else starts here
           if (ws.readyState !== OPEN) return;

@@ -7816,6 +7816,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       closeSpaceMeta();
       spaceCallManagerRef.current?.leave();
       setOpenChannel(null);
+      setOpenRoom(null); // 5530fj: the closed screen has no room column either
     };
     window.addEventListener(SPACE_DIED_EVENT, onDied);
     return () => window.removeEventListener(SPACE_DIED_EVENT, onDied);
@@ -10916,14 +10917,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             : () => {
                 // 6050q: back on the page a deep link opened leaves the house screen.
                 const entered = enteredHouse;
-                if (entered && entered.spaceId === selectedSpace.id && (tab === entered.tab || tab === "overview")) {
+                if (entered && entered.spaceId === selectedSpace.id && (spaceDead || tab === entered.tab || tab === "overview")) {
                   if (openChannel) handleCloseChannel();
                   setOpenRoom(null);
                   setEnteredHouse(null);
                   onBack();
                   return;
                 }
-                if (tab !== "overview") { setActiveTab("overview"); return; }
+                // 5530fj: a closed house shows one screen on every tab — back leaves it
+                // at once instead of changing the tab underneath.
+                if (tab !== "overview" && !spaceDead) { setActiveTab("overview"); return; }
                 if (openChannel) handleCloseChannel();
                 setOpenRoom(null);
                 setView("list");

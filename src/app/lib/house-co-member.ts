@@ -19,6 +19,7 @@
 
 import { houseAsk, houseText } from "@/app/lib/core/house-core";
 import { readLocal } from "@/app/lib/local-store";
+import { loadPendingRequests } from "@/app/lib/spaces-api";
 import { isSameSpacePerson, type MemberDeviceRef } from "@/app/lib/spaces-domain";
 
 /** The rule runs in the core (`coMember` in `core/src/cards/house/store.rs`). */
@@ -27,6 +28,24 @@ export function isHouseCoMember(peerId: string | null | undefined, myId: string 
     return houseAsk<boolean>("store", { q: "coMember", peer: houseText(peerId ?? null), me: houseText(myId ?? null) });
   } catch {
     // The core not up yet: no exception — the filter stays as it was.
+    return false;
+  }
+}
+
+/**
+ * 5530ff: does the pair line to this device stand because of a house? True for
+ * a fellow member, for the founder of a house held here (the join answer's stump
+ * may name the founder only there), and for the founder this device asked to let
+ * it in. Such a line opens for house matters (the encryption welcome, folder
+ * keys, bookings) — its id handshake is no contact attempt.
+ */
+export function isHouseLinePeer(peerId: string | null | undefined, myId: string | null | undefined): boolean {
+  if (!peerId || !myId || peerId === myId) return false;
+  if (isHouseCoMember(peerId, myId)) return true;
+  try {
+    const all = JSON.parse(readLocal("aregoland_spaces") ?? "[]") as { founderId?: string }[];
+    return all.some((s) => s?.founderId === peerId) || loadPendingRequests().some((r) => r.gruender_id === peerId);
+  } catch {
     return false;
   }
 }

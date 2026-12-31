@@ -269,6 +269,7 @@ import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
 import { readGroupCallLive, fileGroupCallLive } from "@/app/lib/group-call-live";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
+import { isHouseLinePeer } from '@/app/lib/house-co-member';
 import { readHouseDoor } from "@/app/lib/house-line";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
@@ -6064,7 +6065,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // start) — that is no contact attempt. Neither a guardian request
           // („will … per Nachricht erreichen") nor an empty „Unbekannt" row;
           // only a real message of his does either (onMessage above).
-          if (isMemberOfAnyGroup(info.deviceId)) {
+          // 5530ff: the same for a house — the founder's device opens the line
+          // to a newcomer for the house's keys, and a child's guardian read
+          // „will … per Nachricht erreichen" though nobody had written.
+          if (isMemberOfAnyGroup(info.deviceId) || isHouseLinePeer(info.deviceId, me.deviceId)) {
             // 2943cc: keep his name for the row his first message makes, and
             // fill a row that already stands without one.
             if (info.displayName) {
