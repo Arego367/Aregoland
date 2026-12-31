@@ -171,10 +171,15 @@ export function receiptIdsOf(tag: string, payload: string): { msgIds: string[]; 
   return ids === null ? null : JSON.parse(ids);
 }
 
+/** 7197: what a copy of a house post is known by (`send-withdraw.ts`). */
+export interface HouseCopy { msgIds: string[]; house: HousePost }
+
 /** 7197: a post of a house chat is taken back like a chat message, when its right ends (`send-withdraw.ts`). */
-function housePostOf(tag: string, payload: string): { msgIds: string[]; house: HousePost } | null {
+function housePostOf({ tag, payload, copyOf }: { tag: string; payload: string; copyOf?: HouseCopy }): HouseCopy | null {
+  if (copyOf) return copyOf;
   if (tag !== "house_chat") return null;
-  const { spaceId, post } = JSON.parse(payload) as HouseChatPacket;
+  const { spaceId, post } = JSON.parse(payload) as Partial<HouseChatPacket>;
+  if (!post || !spaceId) return null; // a reader asking for a file
   return { msgIds: [post.id], house: { spaceId, channelId: post.channelId, author: post.authorId } };
 }
 
@@ -374,6 +379,8 @@ export function createNestMailRoute(deps: {
       roomId: string; peerId: string; tag: string; payload: string;
       /** 4220bo: what the receipt clears, when the payload cannot say it (several frames). */
       receipt?: { msgIds: string[]; packetIds: string[] };
+      /** 7197: the pieces of a house chat's medium — the payload cannot say whose they are either. */
+      copyOf?: HouseCopy;
       /** 4353d: the body of a {@link NEST_BODY_TAG} mail — it goes only over the line. */
       body?: LineBody | null;
     }): Promise<boolean> {
@@ -425,7 +432,7 @@ export function createNestMailRoute(deps: {
       } catch {
         return false;
       }
-      await noteHanded(nest.nestId, id, inner, args.peerId, housePostOf(args.tag, args.payload) ?? ids);
+      await noteHanded(nest.nestId, id, inner, args.peerId, housePostOf(args) ?? ids);
       if (ids.msgIds.some(isTakenBack)) return false;
       const { kty, crv, x, y } = identity.publicKeyJwk;
       const jwk = { kty, crv, x, y };
@@ -480,7 +487,7 @@ export type NestMailRoute = ReturnType<typeof createNestMailRoute>;
  * above 8 MiB stays with the sender), and only for an identity that signs
  * without a touch. Never throws; the queue goes on whatever happens.
  */
-async function toRelayMailbox(args: { roomId: string; peerId: string; tag: string; payload: string; receipt?: { msgIds: string[]; packetIds: string[] }; body?: LineBody | null }): Promise<void> {
+async function toRelayMailbox(args: { roomId: string; peerId: string; tag: string; payload: string; receipt?: { msgIds: string[]; packetIds: string[] }; copyOf?: HouseCopy; body?: LineBody | null }): Promise<void> {
   try {
     if (args.body) return;
     const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
@@ -493,7 +500,8 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
     const me = identity.deviceId;
     if (!mail<boolean>("offerMay", { me: jt(me), touch: requiresTouchToSign(identity), nestId: args.peerId, roomId: args.roomId })) return;
     const { getLearnedIdentityKey } = await import("@/app/lib/learned-identity-keys");
-    const peerJwk = getLearnedIdentityKey(args.peerId);
+    const peerJwk = getLearnedIdentityKey(args.peerId)
+      ?? await (await import("@/app/lib/space-member-bundles")).learnKeyFromRoster(args.peerId);
     if (!peerJwk?.x || !peerJwk?.y) { handLine(args.peerId, "none", "relay mailbox: no key of this device"); return; }
     const inner = JSON.stringify({ tag: args.tag, payload: args.payload });
     const id = mail<string>("mailId", { roomId: args.roomId, inner });
@@ -505,7 +513,7 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
       peerJwk,
       mailId: id,
       receipts: [...ids.msgIds, ...ids.packetIds],
-      ...(housePostOf(args.tag, args.payload) ?? { msgIds: ids.msgIds }),
+      ...(housePostOf(args) ?? { msgIds: ids.msgIds }),
       secret: await withdrawKeyOf(inner),
       item: { id, from: me, jwk: { kty, crv, x, y }, inner, sig, to: args.peerId, kind: args.tag, at: new Date().toISOString() },
     });

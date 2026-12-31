@@ -45,7 +45,8 @@
  */
 
 import { learnPeerBundleOffer, type PeerBundleOffer } from "@/app/lib/space-bundle-exchange";
-import type { SpaceMember, SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import { getLearnedIdentityKey, learnIdentityKeyFromPresence } from "@/app/lib/learned-identity-keys";
+import { loadSpaces, type SpaceMember, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
 import { houseRoles, houseRolesAct, houseRolesAsync, houseText as T } from "@/app/lib/core/house-core";
 
 // 4010e: the choice runs on the core (`core/src/cards/house/member_records.rs`,
@@ -58,6 +59,23 @@ export type SpaceMemberBundle = PeerBundleOffer;
 
 /** The gate the core asks, one device at a time. */
 const LEARN = { learn: (id: string, offer: unknown) => learnPeerBundleOffer(id, offer) };
+
+/**
+ * The identity key of a fellow member as the member list of a house carries it
+ * (7197). A key was taken only from a line or a presence answer, so for a member
+ * never met online nothing could be sealed, and nothing waited on the relay for
+ * them. Taken only when it hashes to `deviceId`.
+ */
+export async function learnKeyFromRoster(deviceId: string): Promise<JsonWebKey | null> {
+  for (const { members } of loadSpaces()) {
+    for (const m of members ?? []) {
+      const key = m.deviceId === deviceId ? m.signalBundle?.publicKeyJwk ?? m.memberDevices?.identityPublicKeyJwk
+        : m.deviceBundles?.[deviceId]?.publicKeyJwk ?? m.memberDevices?.devices?.find((d) => d.deviceId === deviceId)?.publicKeyJwk;
+      if (key && await learnIdentityKeyFromPresence(deviceId, key)) return getLearnedIdentityKey(deviceId);
+    }
+  }
+  return null;
+}
 
 /**
  * Verifies every bundle in a roster exchange and learns what survives.

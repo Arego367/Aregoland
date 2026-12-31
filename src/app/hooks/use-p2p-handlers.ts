@@ -238,6 +238,9 @@ import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMemb
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, costItemRefusal, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { flushHouseChat, receiveHouseChat, removeHouseChatByAckIds } from "@/app/lib/house-chat-post";
+import { admitHouseFile, finishHouseFile, houseFileTid, tellHouseFileProgress } from "@/app/lib/house-chat-media";
+import { yieldChannelTransfer } from "@/app/lib/space-chat-files";
+import { findSpaceChatMessage } from "@/app/lib/space-chats";
 import { flushHousePoints, receiveHousePoints, removeHousePointsByAckIds } from "@/app/lib/house-points";
 import { POINTS_PACKET_KINDS } from "@/app/lib/shared-points";
 import { loadPointsPending, receiveGroupPoints, removePointsPending, groupPoints, type PendingPointsItem } from "@/app/lib/group-points";
@@ -2503,7 +2506,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       flushPendingCalendar(roomId);
       void flushPendingRoomTasks(roomId).catch((err) => console.warn('[p2p] room-task flush failed', err));
       void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[p2p] house points flush failed', err));
-      void flushHouseChat((room, msg) => manager.sendHouseChat(room, msg), roomId).catch((err) => console.warn('[p2p] house chat flush failed', err));
+      void flushHouseChat(manager, roomId).catch((err) => console.warn('[p2p] house chat flush failed', err));
       void flushPendingBooking(roomId).catch((err) => console.warn('[p2p] booking flush failed', err));
       void flushPendingAbsence(roomId).catch((err) => console.warn('[p2p] absence flush failed', err));
       void flushPendingWelcome(roomId).catch((err) => console.warn('[p2p] welcome flush failed', err));
@@ -4353,6 +4356,28 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const got = await receiveHouseChat(msg ?? {}, peer);
       if (got === 'filed') return FILED;
       return got === 'never' ? neverFiled(HOUSE_CHAT_REFUSED_WHY) : notYetFiled(HOUSE_CHAT_NOT_YET_WHY);
+    });
+    // 7197: its pictures, voice messages and files, in pieces (`house-chat-media.ts`).
+    const houseFileVerdict = (got: 'filed' | 'done' | 'never' | 'early') =>
+      (got === 'filed' || got === 'done' ? FILED : got === 'never' ? neverFiled(HOUSE_CHAT_REFUSED_WHY) : notYetFiled(HOUSE_CHAT_NOT_YET_WHY));
+    manager.onHouseFile({
+      async answer(roomId, head) {
+        await whenCards();
+        const peer = roomTaskSender(roomId);
+        return peer ? admitHouseFile(head, peer) : 'early';
+      },
+      verdict: houseFileVerdict,
+      begin(roomId, head) {
+        const { channelId, id } = head.ref;
+        const post = head.part === 'bytes' ? findSpaceChatMessage(channelId, id) : null;
+        if (post) yieldChannelTransfer(channelId, id);
+        return { tid: houseFileTid(roomId, head), fileName: post?.fileName ?? '', fileMime: post?.fileMime ?? '' };
+      },
+      async whole(roomId, head, blob) {
+        const peer = roomTaskSender(roomId);
+        return peer ? houseFileVerdict(await finishHouseFile(head, blob, peer, receiveHouseChat)) : notYetFiled(NO_IDENTITY_WHY);
+      },
+      progress: tellHouseFileProgress,
     });
     manager.onRoomTaskComment((roomId, msg) => {
       // 4350b: the verdict is the sender's receipt (`_ob`): taken in, or refused for good by the room's rules.

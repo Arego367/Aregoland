@@ -41,7 +41,7 @@ import { nestsKeepingCard } from "@/app/lib/nest/nest-mail-state";
 import { type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine, keepContactLines } from "@/app/lib/nest/nest-card";
-import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
+import { getNestMailSink, getNestBodyGate, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
 import { putNestWindow, getNestWindows, heldNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -419,6 +419,9 @@ export async function takeNestMail(
       const form = bodyFormOf(inner.payload, item);
       const bodySink = getNestBodySink();
       if (!form || !bodySink) { left++; return; }
+      const gate = (await getNestBodyGate()?.(deriveRoomId(me, item.from), form).catch(() => "later" as const)) ?? "fetch";
+      if (gate === "drop") { done.push(item.id); return; }
+      if (gate === "later") { left++; return; }
       const blob = await fetchNestMailBody(base, material, item.id, item.body ?? form.body, budget);
       if (!blob) { left++; return; }
       // 4354f: a contact's Nest handed it on rest-sealed — opened with the one object key the signed form names.

@@ -14,6 +14,7 @@ pub const OUTBOUND: &[(&str, &str)] = &[
     ("untagged:group-message", "{\"row\":\"group-message\"}"),
     ("file", "{\"row\":\"file\"}"),
     ("file:group", "{\"row\":\"group-file\"}"),
+    ("file:house", "{\"row\":\"house-chat\"}"),
     ("calendar_invite", "{\"row\":\"calendar\"}"),
     ("calendar_invite_cancel", "{\"row\":\"calendar-revoke\"}"),
     ("task_invite", "{\"row\":\"task\"}"),

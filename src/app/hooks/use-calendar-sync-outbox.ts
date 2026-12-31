@@ -133,7 +133,7 @@ import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, removePollPending, type Poll } from "@/app/lib/poll";
 import { addTimetablePending, removeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, removeCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
-import { addHouseChatPending, flushHouseChat, houseChatPacket, houseChatQueue, houseChatWire, SEND_HOUSE_CHAT_EVENT, type SendHouseChat } from "@/app/lib/house-chat-post";
+import { addHouseChatPending, flushHouseChat, houseChatLoad, houseChatQueue, sendHouseChatLoad, SEND_HOUSE_CHAT_EVENT, type SendHouseChat } from "@/app/lib/house-chat-post";
 import { flushHousePoints, housePointsQueue, housePointsWire, SEND_HOUSE_POINTS_EVENT, type SendHousePoints } from "@/app/lib/house-points";
 import { addPointsPending, removePointsPending, SEND_POINTS_EVENT, type SendPoints } from "@/app/lib/group-points";
 import { addBudgetPending, removeBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
@@ -1572,12 +1572,12 @@ export function useCalendarSyncOutbox(opts: {
     const onSendHouseChat = async (e: Event) => {
       const { order, recipientDeviceIds } = (e as CustomEvent<SendHouseChat>).detail;
       const side = hausSide(order.spaceId);
-      const packet = side ? await houseChatPacket(order) : null;
-      if (!side || !packet) return;
+      const load = side ? await houseChatLoad(order) : null;
+      if (!side || !load) return;
       await deliver("house-chat", { fromDeviceId: side.myDeviceId, anchors: recipientDeviceIds }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: () => true,
-        send: (t, ack) => manager.sendHouseChat(t.room, houseChatWire(packet, ack)),
+        send: (t, ack) => sendHouseChatLoad(manager, t.room, t.deviceId, load, ack),
         park: (t, ack) => houseChatQueue.add(t.roomId, order, ack),
         parkMany: (ps) => addHouseChatPending(order, ps.map(({ target: t, ack }) => ({ roomId: t.roomId, ack }))),
         unpark: (t) => { houseChatQueue.remove(t.roomId, order); },
@@ -1709,7 +1709,7 @@ export function useCalendarSyncOutbox(opts: {
       if (manager.isConnected(roomId)) void flushHousePoints((room, msg) => manager.sendHousePoints(room, msg), roomId).catch((err) => console.warn('[points] mount flush failed', err));
     }
     for (const roomId of houseChatQueue.rooms()) {
-      if (manager.isConnected(roomId)) void flushHouseChat((room, msg) => manager.sendHouseChat(room, msg), roomId).catch((err) => console.warn('[space-chat] mount flush failed', err));
+      if (manager.isConnected(roomId)) void flushHouseChat(manager, roomId).catch((err) => console.warn('[space-chat] mount flush failed', err));
     }
     for (const roomId of listBookingPendingRooms()) {
       if (manager.isConnected(roomId)) void flushBookingPendingQueue(manager, roomId).catch((err) => console.warn('[booking] mount flush failed', err));

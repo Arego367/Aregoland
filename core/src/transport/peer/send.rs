@@ -103,7 +103,7 @@ pub trait Sealer {
 pub fn wire_app_type(tag: &str) -> Option<&str> {
     match tag {
         "untagged:message" | "untagged:group-message" => None,
-        "file:group" | "file:resume" => Some("file"),
+        "file:group" | "file:house" | "file:resume" => Some("file"),
         t => Some(t),
     }
 }

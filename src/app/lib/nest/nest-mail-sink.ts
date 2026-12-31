@@ -68,6 +68,23 @@ export function sinkWithProbe(s: NestMailSink): NestMailSink {
 }
 
 /**
+ * 7197: asked before the body of a mail is fetched. `drop`: it is settled here
+ * (the medium is there, or this device asks first at that size) and leaves the
+ * Nest unread; `later`: its time has not come.
+ */
+export type NestBodyGate = (roomId: string, form: Parameters<NestBodySink>[1]) => Promise<"fetch" | "drop" | "later">;
+
+let bodyGate: NestBodyGate | null = null;
+
+export function setNestBodyGate(fn: NestBodyGate | null): void {
+  bodyGate = fn;
+}
+
+export function getNestBodyGate(): NestBodyGate | null {
+  return bodyGate;
+}
+
+/**
  * 5975 C6: the P2P manager's line for the scenario — one frame into a Nest's
  * inbox with this device's inbox joined; every signed Nest answer that comes
  * back goes to `onAnswer` until the returned stop is called.

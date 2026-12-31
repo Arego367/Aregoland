@@ -6,7 +6,7 @@
 //! * **a mail** (`mail`): one frame only under a tag a sender hands to a Nest
 //!   (each one-frame kind of the delivery door); several frames
 //!   (`nest:frames`) only as a non-empty list whose every frame is a file,
-//!   moment or attachment frame (`file`, `file:group`, `moment_start`,
+//!   moment or attachment frame (`file`, `file:group`, `file:house`, `moment_start`,
 //!   `moment_chunk`, `attachment_start`, `attachment_chunk`) with a text
 //!   payload — the frames in their order;
 //! * **a mail with a body** (`body`, 4353e): a first frame of those tags with
@@ -33,7 +33,7 @@ fn bad(why: String) -> CoreError {
 pub const FRAMES_TAG: &str = "nest:frames";
 
 /// 4220bo: the frame tags a mail of several frames (or a body) may carry.
-pub const FRAME_TAGS: [&str; 6] = ["file", "file:group", "moment_start", "moment_chunk", "attachment_start", "attachment_chunk"];
+pub const FRAME_TAGS: [&str; 7] = ["file", "file:group", "file:house", "moment_start", "moment_chunk", "attachment_start", "attachment_chunk"];
 
 /// 4220ba: the send tags a sender hands to a Nest and a device takes back.
 pub const INGEST_TAGS: [&str; 55] = [

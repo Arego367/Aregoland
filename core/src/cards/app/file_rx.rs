@@ -8,7 +8,8 @@
 //!   refusal for good (a text id and one of `invalid`, `too_large`,
 //!   `no_storage`), else a resume point (a whole number from 0) for a waiting
 //!   sender; a head with a size (a number from 0) goes the streaming way; a
-//!   chunk of a file that streams is the streaming store's; an older
+//!   chunk of a file that streams is the streaming store's; the head and the
+//!   chunks of a house chat's medium (7197) are `house` and `houseChunk`; an older
 //!   sender's head is buffered only with a whole chunk count of 1…10,000; its
 //!   chunks go to the buffer of their kind, and only with text data of at
 //!   most one wire chunk (5402: 14,000 characters plus air, the bound of
@@ -109,6 +110,13 @@ fn frame(a: &Jv) -> Value {
         }
         let from = num(p.get("fromIdx")).filter(|n| whole(*n) && *n >= 0.0);
         return json!({ "v": "resume", "key": key(room, id), "fromIdx": from });
+    }
+    // 7197: a medium of a house chat (6.24) has a sink of its own and always streams; an app that does not know these two takes nothing.
+    if is(t, "house_file_start") {
+        return if num(p.get("size")).is_some_and(|n| n >= 0.0) { json!({ "v": "house" }) } else { none };
+    }
+    if is(t, "house_file_chunk") {
+        return json!({ "v": "houseChunk" });
     }
     let start = is(t, "file_start") || is(t, "group_file_start");
     // 879: a head with a size can resume — its chunks go to the disk store.

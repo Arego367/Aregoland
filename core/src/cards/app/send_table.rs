@@ -98,6 +98,7 @@ const KINDS: &[(&str, &[&str])] = &[
     ("sendRoomTaskRemove", &["room-task-revoke"]),
     ("sendHousePoints", &["house-points"]),
     ("sendHouseChat", &["house-chat"]),
+    ("sendHouseFile", &["house-chat"]),
     ("sendShoppingList", &["shopping-list"]),
     ("sendPocketMoneyConfig", &["pocket-money"]),
     ("sendPocketMoneyEntry", &["pocket-money"]),
@@ -259,6 +260,7 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendGroupFile", GROUP_FILE, "file:group"),
     ("sendFile", FILE, "file"),
     ("sendMoment", MEDIA, "moment_start"),
+    ("sendHouseFile", MEDIA, "file:house"), // 7197
     ("sendAttachment", ATTACHMENT, "attachment_start"),
     ("sendAvatarChunks", SHARE, "profile_share"),
 ];

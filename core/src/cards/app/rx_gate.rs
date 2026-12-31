@@ -50,6 +50,13 @@ pub const AREA_FRAMES: &[&str] = &[
 pub const FAMILY_FRAMES: &[&str] = &["pocket_money_config", "pocket_money_entry", "pocket_money_request", "family_reward"];
 const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment", "house_points", "house_chat"];
 
+/// 7197: a medium of a house chat between members (`_t` inside the `file` envelope), and the receiver's answer where to go on.
+const HOUSE_FILE_FRAMES: &[&str] = &["house_file_start", "house_file_chunk", "file_resume"];
+
+fn house_file(t: Option<&Jv>, text: &str) -> bool {
+    is_one_of(t, &["file"]) && Jv::parse(text).is_some_and(|p| is_one_of(p.get("_t"), HOUSE_FILE_FRAMES))
+}
+
 fn is_one_of(t: Option<&Jv>, set: &[&str]) -> bool {
     set.iter().any(|k| t.is_some_and(|t| t.is_str(k)))
 }
@@ -62,6 +69,7 @@ pub fn co_member_passes(t: Option<&Jv>, text: &str) -> bool {
         || is_one_of(t, AREA_FRAMES)
         || is_one_of(t, HOUSE_MEMBER_FRAMES)
         || is_one_of(t, FAMILY_FRAMES)
+        || house_file(t, text)
 }
 
 /// The peer of a pair room: the first part that is not me, `None` without one.

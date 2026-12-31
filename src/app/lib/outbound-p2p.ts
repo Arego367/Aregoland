@@ -66,6 +66,7 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   "untagged:group-message": {},
   file: {},
   "file:group": {},
+  "file:house": {}, // 7197: a picture, voice message or file of a house chat
   calendar_invite: {},
   calendar_invite_cancel: {},
   task_invite: {},

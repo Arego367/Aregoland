@@ -118,6 +118,7 @@ export const WIRE_TAG_OF_ALIAS = {
   "untagged:message": null,
   "untagged:group-message": null,
   "file:group": "file",
+  "file:house": "file",
   "file:resume": "file",
 } as const satisfies Record<string, WireTag | null>;
 

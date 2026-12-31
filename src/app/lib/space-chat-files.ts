@@ -445,6 +445,30 @@ export interface SpaceFileTransportOptions {
   timing?: { idleRetryMs?: number; maxRetries?: number; serveCooldownMs?: number };
 }
 
+// ── The same file over a line (7197) ────────────────────────────────────────
+//
+// The bytes of a file also come over the line of its author's device
+// (`house-chat-media.ts`), into the same place of the piece store. Only one of
+// the two ways writes there: a member who delivers in the open chat goes first,
+// a chat that only asks and hears nothing gives way.
+
+const transports = new Set<SpaceFileTransport>();
+let lineRuns: (tid: string) => boolean = () => false;
+
+/** Is a member delivering this file in the open chat right now, or is it being put together? */
+export const channelTransferServes = (channelId: string, msgId: string): boolean =>
+  [...transports].some((t) => t.isFor(channelId) && t.isServed(msgId));
+
+/** The line starts to bring it: the open chat stops asking. */
+export function yieldChannelTransfer(channelId: string, msgId: string): void {
+  for (const t of transports) if (t.isFor(channelId)) t.cancel(msgId);
+}
+
+export function registerLineTransfers(runs: (tid: string) => boolean): void {
+  lineRuns = runs;
+}
+export const lineTransferRuns = (tid: string): boolean => lineRuns(tid);
+
 /**
  * Der Stück-Verkehr eines offenen Kanals: fragt Dateien an, nimmt Stücke
  * entgegen, liefert Stücke aus. Eine Instanz je offenem Kanal; `dispose()`
@@ -469,6 +493,8 @@ export class SpaceFileTransport {
   /** Wants that arrived while serving — served in turns (`SERVE_SLICE_CHUNKS`). */
   private readonly wantQueue: FileWantFrame[] = [];
   private disposed = false;
+  /** Whole files being checked and stored. */
+  private readonly finishing = new Set<string>();
 
   private readonly idleRetryMs: number;
   private readonly maxRetries: number;
@@ -479,6 +505,16 @@ export class SpaceFileTransport {
     this.idleRetryMs = opts.timing?.idleRetryMs ?? policy().idleRetryMs;
     this.maxRetries = opts.timing?.maxRetries ?? policy().maxRetries;
     this.serveCooldownMs = opts.timing?.serveCooldownMs ?? policy().serveCooldownMs;
+    transports.add(this);
+  }
+
+  isFor(channelId: string): boolean {
+    return this.opts.channelId === channelId;
+  }
+
+  /** Pieces came from a member, or all are here (7197). */
+  isServed(msgId: string): boolean {
+    return this.finishing.has(msgId) || !!this.incoming.get(msgId)?.servingPeer;
   }
 
   /** Läuft für diese Nachricht gerade eine Übertragung? */
@@ -549,6 +585,11 @@ export class SpaceFileTransport {
     // durchkäme — und zwei Übertragungen auf denselben Topf rissen ihn.
     if (this.incoming.has(args.msgId) || this.starting.has(args.msgId)) {
       this.next(); // schon unterwegs — die Warteschlange trotzdem weiterdrehen
+      return;
+    }
+    // 7197: it is on its way over the line of its author's device.
+    if (lineRuns(fileTransferId(this.opts.channelId, args.msgId))) {
+      this.next();
       return;
     }
     this.starting.add(args.msgId);
@@ -634,6 +675,7 @@ export class SpaceFileTransport {
 
   dispose(): void {
     this.disposed = true;
+    transports.delete(this);
     this.wantQueue.length = 0;
     for (const entry of this.incoming.values()) {
       if (entry.timer) clearTimeout(entry.timer);
@@ -842,6 +884,7 @@ export class SpaceFileTransport {
     entry.done = true;
     if (entry.timer) clearTimeout(entry.timer);
     this.incoming.delete(entry.msgId);
+    this.finishing.add(entry.msgId);
     try {
       await this.completeUnguarded(entry);
     } catch (err) {
@@ -850,6 +893,8 @@ export class SpaceFileTransport {
       console.warn("[space-chat] finishing a received file failed", { msgId: entry.msgId, err });
       this.opts.onFailed?.(entry.msgId);
       this.next();
+    } finally {
+      this.finishing.delete(entry.msgId);
     }
   }
 

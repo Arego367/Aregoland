@@ -236,7 +236,8 @@ import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import type { HouseEntry, HousePlace } from "@/app/lib/screen-trail";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
-import { houseChatPosted, houseChatRefused } from "@/app/lib/house-chat-post";
+import { askHouseFile, houseChatPosted, houseChatRefused } from "@/app/lib/house-chat-post";
+import { HOUSE_FILE_PROGRESS_EVENT, type HouseFileProgress } from "@/app/lib/house-chat-media";
 import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
 import { sendSpaceReport } from "@/app/lib/space-report-send";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1435,6 +1436,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const fileTransportRef = useRef<SpaceFileTransport | null>(null);
   /** Stand der laufenden Datei-Übertragungen je Nachricht (Stücke von/insgesamt). */
   const [fileProgress, setFileProgress] = useState<Record<string, { done: number; total: number }>>({});
+  // 7197: the same bar for a file that comes over the line of its author's device.
+  useEffect(() => {
+    const onProgress = (e: Event) => {
+      const { msgId, done, total } = (e as CustomEvent<HouseFileProgress>).detail;
+      setFileProgress(prev => {
+        const next = { ...prev };
+        if (total) next[msgId] = { done, total }; else delete next[msgId];
+        return next;
+      });
+    };
+    window.addEventListener(HOUSE_FILE_PROGRESS_EVENT, onProgress);
+    return () => window.removeEventListener(HOUSE_FILE_PROGRESS_EVENT, onProgress);
+  }, []);
   /** 870r: Dateien, die auf dieses Gerät gar nicht passen — samt Grund. */
   const [fileTooBig, setFileTooBig] = useState<Record<string, StorageFitBlocker>>({});
   // 1160b: Deep-Link aus Mini-Chat „Im Chat öffnen" oder Hauptchat-Pille mit
@@ -6389,6 +6403,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           },
           onFailed: (msgId) => {
             setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+            askHouseFile(channel.id, msgId); // 7197: nobody here has it
           },
           // 870r: Passt gar nicht hierher. Kein Fehler im Ablauf — eine Tatsache,
           // die die Blase sagt, statt einen Knopf anzubieten, der nie zum Ziel führt.
@@ -7056,7 +7071,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // dauerhaft ausgesperrt ist, sieht das Haus nicht mehr, statt es
             // gesperrt zu sehen.
             if (data.type === "soft_block_blocked") {
-              houseChatRefused(channel.id); // 7197: nor through the send box
+              if (channel.spaceId) houseChatRefused(channel.spaceId); // 7197: nor through the send box
               void refreshMySoftBlocks();
               return;
             }
@@ -8319,13 +8334,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Lokale Kopie immer Klartext speichern — UI rendert direkt, ohne
     // Entschluesselung. 827: quota-sicher — am vollen Speicher kuerzt save
     // selbst und warnt den Nutzer per Toast.
-    saveSpaceChatMessage(signed.channelId, signed);
+    const stored = saveSpaceChatMessage(signed.channelId, signed);
     // Dedup-Guard wie im Empfangspfad: das changed-Event aus save hat die
     // Nachricht bereits per Verlauf-Reload in den State gebracht.
     setChatMessages(prev => prev.some(m => m.id === signed.id) ? prev : [...prev, signed]);
     line.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     // 7197: and through the send box to every reader's device, whoever sits in the channel.
-    houseChatPosted(openChannel?.spaceId || selectedSpace?.id || "", signed);
+    houseChatPosted(openChannel?.spaceId || selectedSpace?.id || "", signed, stored);
     // 873i/880: Wecken bei geschlossener App — inhaltsfrei, in EINEM Aufruf,
     // damit der Deckel für beide Klassen zusammen gilt.
     //  • @Erwähnte sind persönlich angesprochen → `important` (weckt jeden, der

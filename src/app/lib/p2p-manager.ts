@@ -19,6 +19,8 @@ import type { FoodOffer } from "@/app/lib/food-offers";
 import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import type { NestInvite, NestInviteAnswer } from "@/app/lib/nest/nest-invite";
 import type { HouseChatPacket } from "@/app/lib/house-chat-post";
+import type { HouseFile, HouseFileAnswer, HouseFileHead } from "@/app/lib/house-chat-media";
+import { registerLineTransfers } from "@/app/lib/space-chat-files";
 import type { PendingHousePoints } from "@/app/lib/house-points";
 import type { PointsPacket } from "@/app/lib/shared-points";
 import {
@@ -172,9 +174,9 @@ function deliveryAckMs(): number {
 
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
-import type { NestMailRoute } from '@/app/lib/nest/nest-mail-send';
+import type { HouseCopy, NestMailRoute } from '@/app/lib/nest/nest-mail-send';
 import type { NestCard } from '@/app/lib/nest/nest-card';
-import { setNestMailSink, setNestMailProbeLine, setNestBodySink, type NestBodySink } from '@/app/lib/nest/nest-mail-sink';
+import { setNestMailSink, setNestMailProbeLine, setNestBodyGate, setNestBodySink, type NestBodySink } from '@/app/lib/nest/nest-mail-sink';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -2432,6 +2434,22 @@ type NestBodyBuild = {
   blob: Blob;
 };
 
+/** 7197: the app's side of a house chat's medium. */
+export interface HouseFileSink {
+  /** The answer to a head. Changes nothing. */
+  answer(roomId: string, head: HouseFileHead): Promise<HouseFileAnswer>;
+  verdict(answer: 'done' | 'never'): ReceiptVerdict;
+  /** It is taken: where its pieces go. */
+  begin(roomId: string, head: HouseFileHead): { tid: string; fileName: string; fileMime: string };
+  whole(roomId: string, head: HouseFileHead, blob: Blob): Promise<ReceiptVerdict>;
+  progress(head: HouseFileHead, done: number, total: number): void;
+}
+
+/** 7197: a line that brought no piece for this long no longer keeps the open chat from asking. */
+const HOUSE_FILE_QUIET_MS = 15_000;
+/** 7197: the right is asked again after this many pieces (about 1 MB). */
+const HOUSE_FILE_MAY_EVERY = 100;
+
 export class P2PManager {
   private conns = new Map<string, Conn>();
 
@@ -2572,6 +2590,14 @@ export class P2PManager {
     setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
     // 4353e: and what came with a body (a file of any size) — frames cut from it.
     setNestBodySink((roomId, form, body) => this.ingestFromNestBody(roomId, form, body));
+    // 7197: a house chat's medium is fetched only when this device takes it.
+    setNestBodyGate(async (roomId, form) => {
+      if (form.first?.tag !== 'file:house' || !this.houseFileSink) return 'fetch';
+      const answer = await this.houseFileSink.answer(roomId, JSON.parse(form.first.payload) as HouseFileHead);
+      return answer === 'take' ? 'fetch' : answer === 'early' ? 'later' : 'drop';
+    });
+    registerLineTransfers((tid) => this.houseFilesEnding.has(tid)
+      || [...this.streamingFiles.values()].some((e) => !!e.house && e.tid === tid && Date.now() - (e.lastAt ?? 0) < HOUSE_FILE_QUIET_MS));
     // 5975 C6: the scenario connection.nest-mail-held sends its own probe mail over the Nest route.
     setNestMailProbeLine(async (nestId, frame, onAnswer) => {
       if (this.nestRoute === undefined) {
@@ -2602,6 +2628,8 @@ export class P2PManager {
     groupId?: string; senderDeviceId?: string; senderName?: ShareableName;
     groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
+    /** 7197: a medium of a house chat, and when its last piece came. */
+    house?: HouseFileHead; lastAt?: number;
     /** The sender's send time from the file head (`at`, read through `readSentAt`). */
     sentAt?: number;
   }>();
@@ -2749,6 +2777,12 @@ export class P2PManager {
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => ReceiptResult) | null = null;
   private nestInviteCb: ((roomId: string, msg: NestInviteMessage) => ReceiptResult) | null = null;
   private housePointsCb: ((roomId: string, msg: HousePointsMessage) => ReceiptResult) | null = null;
+  /** 7197: what becomes of a medium of a house chat (`house-chat-media.ts`, wired in `use-p2p-handlers.ts`). */
+  private houseFileSink: HouseFileSink | null = null;
+  /** 7197: media on their way out — the first send and a resend never run beside each other. */
+  private houseFilesOut = new Map<string, Promise<boolean>>();
+  /** 7197: whole media being checked and stored. */
+  private houseFilesEnding = new Set<string>();
   private houseChatCb: ((roomId: string, msg: HouseChatPacket) => ReceiptResult) | null = null;
   private nestInviteAnswerCb: ((roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
@@ -3249,6 +3283,7 @@ export class P2PManager {
   /** 5737c: the handler says what became of the invitation / the decline — the sender's receipt hangs on it. */
   onNestInvite(cb: (roomId: string, msg: NestInviteMessage) => ReceiptResult) { this.nestInviteCb = cb; }
   onHousePoints(cb: (roomId: string, msg: HousePointsMessage) => ReceiptResult) { this.housePointsCb = cb; }
+  onHouseFile(sink: HouseFileSink) { this.houseFileSink = sink; }
   onHouseChat(cb: (roomId: string, msg: HouseChatPacket) => ReceiptResult) { this.houseChatCb = cb; }
   onNestInviteAnswer(cb: (roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) { this.nestInviteAnswerCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
@@ -4184,7 +4219,7 @@ export class P2PManager {
    */
   private async offerNestFrames(
     roomId: string,
-    receipt: { msgIds: string[]; packetIds: string[] },
+    receipt: { msgIds: string[]; packetIds: string[]; copyOf?: HouseCopy },
     build: () => Promise<NestFrame[] | null>,
     /**
      * 4353d: the same packet as head + body, for a medium above the inbox's
@@ -4215,7 +4250,7 @@ export class P2PManager {
       const buildOnce = async () => (built !== undefined ? built : (built = await build()));
       if (!theirNest && this.nestRoute) {
         const frames = await buildOnce();
-        if (frames?.length) await this.nestRoute.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload: JSON.stringify(frames), receipt });
+        if (frames?.length) await this.nestRoute.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload: JSON.stringify(frames), receipt, copyOf: receipt.copyOf });
       }
       if (!nestReadFrames({ theirNest, myNest })) return false; // no Nest on either side — the frames are not read again
       const frames = await buildOnce();
@@ -4227,7 +4262,7 @@ export class P2PManager {
         if (step === 'theirBody') await this.offerNestBody(roomId, peerId, receipt, bodyForm!);
         // 4354f: MY Nest carries it as one body packet.
         else if (step === 'myBody') await this.bodyCarryForOwnNest(roomId, peerId, receipt, bodyForm!);
-        else if (step === 'theirFrames') await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt });
+        else if (step === 'theirFrames') await this.nestRoute!.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload, receipt, copyOf: receipt.copyOf });
         // 4352d: the same frames hang on the waiting order as its carry, so MY
         // Nest can hand a small file on while all my devices are off (up to the
         // carry's inline size). 4354f: a larger one goes as a body packet whose
@@ -4249,7 +4284,7 @@ export class P2PManager {
    * hashed piece by piece and read by `slice` — never whole in memory.
    */
   private async offerNestBody(
-    roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[] },
+    roomId: string, peerId: string, receipt: { msgIds: string[]; packetIds: string[]; copyOf?: HouseCopy },
     bodyForm: () => Promise<NestBodyBuild | null>,
   ): Promise<void> {
     try {
@@ -4260,7 +4295,7 @@ export class P2PManager {
       const { NEST_BODY_TAG } = await import('@/app/lib/nest/nest-mail-send');
       const { blobBody } = await import('@/app/lib/nest/nest-contact-line');
       const payload = JSON.stringify({ first: bf.first, chunks: bf.chunks, body: { size: bf.blob.size, sha } });
-      await this.nestRoute.offer({ roomId, peerId, tag: NEST_BODY_TAG, payload, receipt, body: blobBody(bf.blob, sha) });
+      await this.nestRoute.offer({ roomId, peerId, tag: NEST_BODY_TAG, payload, receipt, copyOf: receipt.copyOf, body: blobBody(bf.blob, sha) });
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe (Leitung) fehlgeschlagen', err);
     }
@@ -4343,7 +4378,7 @@ export class P2PManager {
   /** 4220bo: the frames of a file as the line would carry them — `null` above the Nest's limit. */
   private async nestFileFrames(
     blob: Blob,
-    tag: 'file' | 'file:group',
+    tag: 'file' | 'file:group' | 'file:house',
     meta: () => Promise<string> | string,
     chunk: (idx: number, data: string) => string,
   ): Promise<NestFrame[] | null> {
@@ -4540,7 +4575,7 @@ export class P2PManager {
     totalChunks: number,
     fromIdx: number,
     /** 2148i: the 1:1 file and the circle file share the `file` tag but not their row. */
-    key: 'file' | 'file:group',
+    key: 'file' | 'file:group' | 'file:house',
     frame: (idx: number, data: string) => string,
     kind: TransferKind = 'menschen',
   ): Promise<void> {
@@ -4572,13 +4607,13 @@ export class P2PManager {
    * davor antwortet gar nicht (dann fängt es wie bisher bei 0 an).
    * 2943 (I MED 4): -1 = the receiver refused the file (`takeFileRefusal`).
    */
-  private async awaitResumePoint(roomId: string, chunkId: string, size: number): Promise<number> {
-    if (size < RESUME_MIN_BYTES) return 0;
+  private async awaitResumePoint(roomId: string, chunkId: string, size: number, /** Without an answer. */ silent = 0): Promise<number> {
+    if (size < RESUME_MIN_BYTES && silent === 0) return 0;
     const key = `${roomId}|${chunkId}`;
     return new Promise<number>((resolve) => {
       const timer = setTimeout(() => {
         this.fileResumeWaiters.delete(key);
-        resolve(0);
+        resolve(silent);
       }, FILE_RESUME_TIMEOUT_MS);
       this.fileResumeWaiters.set(key, (idx) => {
         clearTimeout(timer);
@@ -5102,6 +5137,49 @@ export class P2PManager {
         } finally {
           pass.done();
         }
+        return true;
+      },
+    });
+  }
+
+  /**
+   * 7197: a picture, voice message or file of a house chat to one device
+   * (`house-chat-media.ts`). It answers every head before a piece goes: what it
+   * has already is not sent again, and an app that does not know the head says
+   * nothing and gets nothing. Only its receipt (`_ob`) clears the order.
+   */
+  async sendHouseFile(room: SendRoom, file: HouseFile, ob: string | null): Promise<boolean> {
+    const roomId = this.ausweis(room, 'sendHouseFile');
+    if (roomId === null) return false;
+    const key = `${roomId}|${file.id}`;
+    const running = this.houseFilesOut.get(key);
+    if (running) return running;
+    const run = this.runHouseFile(roomId, file, ob).finally(() => { this.houseFilesOut.delete(key); });
+    this.houseFilesOut.set(key, run);
+    return run;
+  }
+
+  private runHouseFile(roomId: string, file: HouseFile, ob: string | null): Promise<boolean> {
+    const { id, part, ref, packet, blob } = file;
+    const totalChunks = chunkCountForSize(blob.size);
+    const head: HouseFileHead = { _t: 'house_file_start', chunkId: id, part, ref, ...(packet ? { packet } : {}), size: blob.size, totalChunks, ...(ob ? { _ob: ob } : {}) };
+    const headJson = () => JSON.stringify(head);
+    const base = { _t: 'house_file_chunk', chunkId: id };
+    const chunk = (idx: number, data: string) => {
+      if (idx % HOUSE_FILE_MAY_EVERY === 0 && !file.may()) throw new Error('right_ended');
+      return JSON.stringify({ ...base, idx, data });
+    };
+    const { spaceId, channelId, author } = ref;
+    return this.sendPlain('sendHouseFile', roomId, headJson, {
+      frames: (tag) => this.offerNestFrames(roomId, { msgIds: [], packetIds: ob ? [ob] : [], copyOf: { msgIds: [id], house: { spaceId, channelId, author } } }, () =>
+        this.nestFileFrames(blob, tag as 'file:house', headJson, chunk),
+      file.toNest ? async () => ({ first: { tag, payload: headJson() }, chunks: { tag, base, cut: 'b64', unit: WIRE_CHUNK_RAW }, blob }) : undefined),
+      stream: async (line, tag) => {
+        const from = this.awaitResumePoint(roomId, id, blob.size, -1);
+        line.channel.send(await this.encryptForConn(line, headJson(), tag));
+        const fromIdx = await from;
+        if (fromIdx < 0) return false;
+        await this.streamFileChunks(line, blob, totalChunks, fromIdx, tag as 'file:house', chunk);
         return true;
       },
     });
@@ -5857,6 +5935,7 @@ export class P2PManager {
     // buffers otherwise stayed until the app reloads. (Streaming files keep
     // their pieces on disk; only the map entry goes, a resend resumes.)
     const prefix = `${roomId}|`;
+    for (const [k, e] of this.streamingFiles) if (e.house && k.startsWith(prefix)) this.houseFileSink?.progress(e.house, 0, 0); // 7197: its bar goes
     for (const map of [this.fileBuffers, this.groupFileBuffers, this.momentBuffers, this.momentHeld, this.attachmentBuffers, this.streamingFiles] as (Map<string, unknown> | null | undefined)[]) {
       if (!map) continue;
       for (const k of [...map.keys()]) if (k.startsWith(prefix)) map.delete(k);
@@ -6712,6 +6791,44 @@ export class P2PManager {
     if (resumed.complete) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
+  /** 7197: the head of a house chat's medium — answered with where to go on, or with „nothing to send". */
+  private async beginHouseFile(c: Conn, head: HouseFileHead): Promise<void> {
+    const sink = this.houseFileSink;
+    const plan = fileRx<{ v?: 'none' | 'open'; totalChunks?: number }>('streamStart', {
+      chunkId: head.chunkId, size: head.size, totalChunks: head.totalChunks, f: { expected: chunkCountForSize(head.size) },
+    });
+    if (!sink || plan.v !== 'open') return;
+    const totalChunks = plan.totalChunks as number;
+    const goOnAt = async (fromIdx: number) => {
+      if (!this.isEncryptionReady(c)) return;
+      try {
+        c.channel.send(await this.encryptForConn(c, fileRx<string>('resumeReply', { chunkId: head.chunkId, fromIdx }), 'file:resume'));
+      } catch { /* the sender hears nothing and comes again */ }
+    };
+    const answer = await sink.answer(c.roomId, head);
+    if (answer === 'early') return;
+    if (answer !== 'take') {
+      if (head._ob) this.ackWhenFiled(c.roomId, [head._ob], Promise.resolve(sink.verdict(answer)), 'door-ack');
+      await goOnAt(totalChunks);
+      return;
+    }
+    const { tid, fileName, fileMime } = sink.begin(c.roomId, head);
+    const key = `${c.roomId}|${head.chunkId}`;
+    this.streamingFiles.set(key, { tid, roomId: c.roomId, fileName, fileMime, totalChunks, house: head, lastAt: Date.now() });
+    let fromIdx: number;
+    try {
+      fromIdx = await beginIncoming({ tid, fileName, fileMime, size: head.size, totalChunks });
+    } catch (err) {
+      // No room or no store now: nothing is said, the order comes again.
+      this.streamingFiles.delete(key);
+      logDiag('chat', 'house medium not begun', err instanceof IncomingRefusedError ? err.reason : 'store');
+      return;
+    }
+    sink.progress(head, fromIdx, totalChunks);
+    await goOnAt(fromIdx);
+    if (fromIdx >= totalChunks) await this.completeStreamingFile(c, head.chunkId);
+  }
+
   /** 879: Ein Stück einer großen Datei — direkt in den Stück-Speicher. */
   private async takeStreamingChunk(c: Conn, parsed: any): Promise<void> {
     const key = `${c.roomId}|${parsed.chunkId}`;
@@ -6722,16 +6839,21 @@ export class P2PManager {
     if (!take.take) return;
     let ok = false;
     try {
-      ok = await appendIncomingChunk(key, parsed.idx, base64ToBytes(parsed.data));
+      ok = await appendIncomingChunk(entry.tid, parsed.idx, base64ToBytes(parsed.data));
     } catch { ok = false; }
     if (!ok) {
       // Gerissen (zu große Lücke) oder Speicher-Fehler: abbrechen und die schon
       // abgelegten Teile LIEGEN LASSEN — der nächste Anlauf setzt dort auf.
       this.streamingFiles.delete(key);
+      if (entry.house) this.houseFileSink?.progress(entry.house, 0, 0);
       return;
     }
+    if (entry.house) {
+      entry.lastAt = Date.now();
+      this.houseFileSink?.progress(entry.house, take.progress as number, entry.totalChunks);
+    } else
     this.announceFileProgress(c.roomId, parsed.chunkId, take.progress as number);
-    if (isIncomingComplete(key)) await this.completeStreamingFile(c, parsed.chunkId);
+    if (isIncomingComplete(entry.tid)) await this.completeStreamingFile(c, parsed.chunkId);
   }
 
   /**
@@ -6742,12 +6864,28 @@ export class P2PManager {
     void Promise.resolve(handled).catch(() => {}).finally(() => { void dropIncoming(key); });
   }
 
+  /** 7197: all pieces of a house chat's medium are here. */
+  private async completeHouseFile(roomId: string, tid: string, head: HouseFileHead): Promise<void> {
+    this.houseFilesEnding.add(tid);
+    try {
+      const blob = await finishIncoming(tid);
+      const verdict = blob && this.houseFileSink ? this.houseFileSink.whole(roomId, head, blob) : undefined;
+      if (verdict && head._ob) this.ackWhenFiled(roomId, [head._ob], verdict, 'door-ack');
+      await verdict?.catch(() => undefined);
+      await dropIncoming(tid);
+    } finally {
+      this.houseFilesEnding.delete(tid);
+      this.houseFileSink?.progress(head, 0, 0);
+    }
+  }
+
   /** 879: Alle Stücke da — Datei zusammensetzen und als Nachricht melden. */
   private async completeStreamingFile(c: Conn, chunkId: string): Promise<void> {
     const key = `${c.roomId}|${chunkId}`;
     const entry = this.streamingFiles.get(key);
     if (!entry) return;
     this.streamingFiles.delete(key);
+    if (entry.house) { await this.completeHouseFile(entry.roomId, entry.tid, entry.house); return; }
     const blob = await finishIncoming(key);
     if (!blob) {
       // Etwas fehlt oder die Größe stimmt nicht: nichts halb Fertiges melden.
@@ -7323,7 +7461,7 @@ export class P2PManager {
           // message a whole file becomes are the core's (`filerx`).
           try {
             const parsed = JSON.parse(text);
-            type Frame = { v?: 'none' | 'refused' | 'resume' | 'stream' | 'streamChunk' | 'start' | 'chunk'; need?: string[]; key?: string; chunkId?: string; reason?: IncomingRefusal; fromIdx?: number | null; group?: boolean; totalChunks?: number };
+            type Frame = { v?: 'none' | 'refused' | 'resume' | 'house' | 'houseChunk' | 'stream' | 'streamChunk' | 'start' | 'chunk'; need?: string[]; key?: string; chunkId?: string; reason?: IncomingRefusal; fromIdx?: number | null; group?: boolean; totalChunks?: number };
             let frame = fileRx<Frame>('frame', { text, room: c.roomId });
             if (frame.need) frame = fileRx<Frame>('frame', { text, room: c.roomId, f: { streaming: this.streamingFiles.has(JSON.parse(frame.key as string) as string) } });
             const key = frame.key ? JSON.parse(frame.key) as string : '';
@@ -7342,11 +7480,15 @@ export class P2PManager {
             // er fortsetzen. Die Stücke wandern sofort auf die Platte statt sich
             // im Arbeitsspeicher zu sammeln; damit gibt es keine Größen-Grenze
             // mehr. Ohne `size` bleibt es beim bisherigen Weg (alter Absender).
+            if (frame.v === 'house') {
+              await this.beginHouseFile(c, parsed as HouseFileHead);
+              return;
+            }
             if (frame.v === 'stream') {
               await this.beginStreamingFile(c, parsed);
               return;
             }
-            if (frame.v === 'streamChunk') {
+            if (frame.v === 'streamChunk' || frame.v === 'houseChunk') {
               await this.takeStreamingChunk(c, parsed);
               return;
             }
