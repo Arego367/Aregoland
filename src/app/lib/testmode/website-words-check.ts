@@ -5,6 +5,7 @@
  * its refusals. Made-up node and blocks; nothing is stored or sent.
  * 7108: the rows with every block on are measured too, on three phone widths:
  * no text and no control of a row lies over another or leaves the row.
+ * On a wide row the controls stand beside the words.
  */
 
 import { createElement, type ComponentProps } from 'react';
@@ -50,6 +51,8 @@ async function section(over: Partial<SectionProps>) {
 const page = (online: boolean): SectionProps['knotenStand'] => ({ kind: 'domain', name: NODE, url: `https://${HOST}`, online });
 
 const PHONES = [320, 360, 420];
+/** Wide enough for name and controls side by side; in rem, so it grows with the person's text size. */
+const WIDE = 29;
 /** Shared edges and rounding are no overlap. */
 const SLACK = 1;
 
@@ -78,6 +81,16 @@ function rowsApart(state: string, host: Element): void {
         if (wide > SLACK && high > SLACK) throw new Error(`${state}: „${name}“ und „${other}“ liegen übereinander`);
       }
     });
+  }
+}
+
+/** Throws when a switch stands below its row's words although the row is wide. */
+function besideWords(state: string, host: Element): void {
+  for (const toggle of host.querySelectorAll('[role="switch"]')) {
+    let row: Element | null = toggle;
+    while (row && !row.querySelector('p')) row = row.parentElement;
+    const words = [...(row?.querySelectorAll('p') ?? [])].map((p) => p.getBoundingClientRect().bottom);
+    if (toggle.getBoundingClientRect().top >= Math.max(...words)) throw new Error(`${state}: „${toggle.getAttribute('aria-label') ?? ''}“ steht unter dem Text`);
   }
 }
 
@@ -110,6 +123,10 @@ export function checkSectionWords(signal: AbortSignal): Promise<void> {
       host.style.width = `${width}px`;
       rowsApart(`Zeilen bei ${width} px`, draw(await section({ knotenStand: page(true), bausteine: all })));
     }
+    host.style.width = `${WIDE}rem`;
+    const wide = draw(await section({ knotenStand: page(true), bausteine: all }));
+    rowsApart(`Zeilen bei ${WIDE} rem`, wide);
+    besideWords(`Zeilen bei ${WIDE} rem`, wide);
     host.style.width = own;
   });
 }
