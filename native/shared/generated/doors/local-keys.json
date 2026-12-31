@@ -2351,6 +2351,14 @@
       "declaredIn": "src/app/lib/room-task-devices.ts"
     },
     {
+      "name": "aregoland_houses_let_in",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/house-refused.ts"
+    },
+    {
       "name": "aregoland_houses_refused",
       "family": false,
       "reach": {
