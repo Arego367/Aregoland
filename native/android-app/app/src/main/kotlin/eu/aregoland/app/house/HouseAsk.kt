@@ -76,7 +76,7 @@ internal fun AppCore.unseenChannels(house: JSONObject): Int {
     val channels = JSONArray()
     fun add(list: JSONArray?) {
         for (i in 0 until (list?.length() ?: 0)) {
-            list?.optJSONObject(i)?.let { c -> channels.put(JSONObject().put("id", c.opt("id")).put("lastMessageTime", c.opt("lastMessageTime"))) }
+            list?.optJSONObject(i)?.let { channels.put(it) }
         }
     }
     add(house.optJSONArray("channels"))

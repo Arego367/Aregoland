@@ -391,10 +391,16 @@ fn pick(from: &Jv, keys: &[&str]) -> Run<JsObject<Jv>> {
     Ok(o)
 }
 
-const CHANNEL_KEYS: [&str; 10] = ["id", "spaceId", "name", "isGlobal", "readRoles", "writeRoles", "public", "excludedMemberIds", "lastMessageTime", "createdAt"];
+const CHANNEL_KEYS: [&str; 9] = ["id", "spaceId", "name", "isGlobal", "readRoles", "writeRoles", "public", "excludedMemberIds", "createdAt"];
 
 fn channel_row(ch: &Jv) -> Run<Jv> {
-    Ok(Jv::Obj(pick(ch, &CHANNEL_KEYS)?))
+    let mut o = pick(ch, &CHANNEL_KEYS)?;
+    let (at, by) = mb::newest_post(ch)?;
+    put(&mut o, "lastMessageTime", at);
+    if truthy(by.as_ref()) {
+        put(&mut o, "lastMessageBy", by);
+    }
+    Ok(Jv::Obj(o))
 }
 
 fn room_row(sr: &Jv) -> Run<Jv> {

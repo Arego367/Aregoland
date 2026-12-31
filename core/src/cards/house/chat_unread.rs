@@ -9,7 +9,9 @@
 //!   clamp) is overwritten, not kept.
 //! * **Something unseen:** a known gap first (1646bg: „have I seen
 //!   everything?" — a gap in the middle is a no as much as something new on
-//!   top), then the channel's synced `lastMessageTime` against the mark; a
+//!   top), then the time of the newest post this device has against the mark,
+//!   then that of a newer one a member spoke of (`heardAt`) — unless its
+//!   author may not write there any more: that post never comes (7197k). A
 //!   channel without a mark is seeded with its first known time rather than
 //!   lit; a channel time far ahead says nothing until a real one replaces it.
 //! * **The gap marker** `aregoland_space_chat_gap`: set or cleared only with
@@ -35,8 +37,10 @@
 //! `Date.parse` of a time not in ISO form is asked of the web (`dateParse`);
 //! the event after a taken report and the sending stay on the web.
 
+use super::chat_post::{member_of, members, writes};
 use super::js;
 use super::roles::{Run, Stop, S};
+use super::room_tasks::space;
 use super::sync::ask::{iso_of, Halt};
 use super::sync::members::{self as mb, dot, truthy};
 use crate::cards::cooking::jsx::Lit;
@@ -137,16 +141,36 @@ fn unseen(r: &mut Run, channel: Option<&Jv>) -> S<bool> {
     if has_gap(r, id.as_ref()) {
         return Ok(true);
     }
-    let last = dot(channel, "lastMessageTime")?;
-    if !truthy(last.as_ref()) {
-        return Ok(false);
-    }
-    let Some(last) = parse(r, last.as_ref()) else { return Ok(false) };
-    if last > r.at + MAX_FUTURE_SKEW_MS {
-        return Ok(false);
-    }
     let read = read_at(r, id.as_ref());
-    Ok(read != 0.0 && last > read)
+    if read == 0.0 {
+        return Ok(false);
+    }
+    let last = dot(channel, "lastMessageTime")?;
+    if newer(r, last.as_ref(), read) {
+        return Ok(true);
+    }
+    let heard = dot(channel, "heardAt")?;
+    Ok(newer(r, heard.as_ref(), read) && may_come(r, channel.unwrap())?)
+}
+
+/// A time beyond the mark; one far ahead says nothing.
+fn newer(r: &mut Run, at: Option<&Jv>, read: f64) -> bool {
+    truthy(at) && parse(r, at).is_some_and(|t| t > read && t <= r.at + MAX_FUTURE_SKEW_MS)
+}
+
+/// Can the post a member spoke of still come here? Not from somebody who may
+/// no longer write in the channel: no way takes it in then. Without its
+/// author's name, or without the house, nothing speaks against it.
+fn may_come(r: &Run, channel: &Jv) -> S<bool> {
+    let by = dot(Some(channel), "heardBy")?;
+    if !truthy(by.as_ref()) {
+        return Ok(true);
+    }
+    let Some(house) = space(r, dot(Some(channel), "spaceId")?.as_ref())? else { return Ok(true) };
+    Ok(match member_of(&members(&house)?, by.as_ref())? {
+        Some(m) => writes(&m, channel)?,
+        None => false,
+    })
 }
 
 /// The channels of `seedChannelRead` / `countUnseenChannels`: `!channels?.length` is none.
@@ -176,7 +200,10 @@ fn seed(r: &mut Run, channels: Option<&Jv>) -> S<()> {
         if !truthy(id.as_ref()) || truthy(map.get(&key(id.as_ref()))) {
             continue;
         }
-        let last = dot(Some(ch), "lastMessageTime")?;
+        let last = match ch {
+            Jv::Null => None,
+            c => mb::newest_post(c)?.0,
+        };
         let at = if truthy(last.as_ref()) { clamp(parse(r, last.as_ref()), r.at) } else { None };
         js::assign(&mut map, &key(id.as_ref()), iso_of(at.unwrap_or(r.at)))?;
         changed = true;

@@ -324,7 +324,7 @@ function showInList(spaceId: string, msg: SpaceChatMessage): void {
   const patch = (chs: SpaceChannel[] | undefined) => (chs ?? []).map((ch) => {
     if (!later(ch)) return ch;
     hit = true;
-    return { ...ch, lastMessage, lastMessageTime: msg.timestamp };
+    return { ...ch, lastMessage, lastMessageTime: msg.timestamp, lastMessageBy: msg.authorId };
   });
   const next = loadSpaces().map((s) => (s.id !== spaceId ? s
     : { ...s, channels: patch(s.channels), rooms: (s.rooms ?? []).map((r) => ({ ...r, channels: patch(r.channels) })) }));

@@ -6,7 +6,7 @@
 //! * **The house state** (`house_state`): the founder's own sync payload with
 //!   EVERY channel and room of the house in the sync's wire form (3510db — the
 //!   payload filters by the recipient's read rights, and the node reads the
-//!   whole house, Q355); channels carry only their ten wire members, rooms
+//!   whole house, Q355); channels carry only their wire members, rooms
 //!   their thirteen with their channels in the same form.
 //! * **An owed send** (3400fp): the first try after 30 s, then doubled up to
 //!   ten minutes.
@@ -27,7 +27,7 @@
 
 use super::js;
 use super::roles::{parse_stamp, Run, S};
-use super::sync::members::{dot, elements, opt};
+use super::sync::members::{dot, elements, newest_post, opt};
 use crate::cards::people::js as pjs;
 use crate::jsv::jv::{Jv, U16};
 use crate::jsv::wire::Members;
@@ -51,7 +51,7 @@ pub const ROOM_TASK_LIST_MAX: usize = 100;
 /// A folder key's setting time may lie this far ahead at most.
 pub const SET_AT_AHEAD_MS: f64 = 5.0 * 60.0 * 1000.0;
 
-const CHANNEL_WIRE: [&str; 10] = ["id", "spaceId", "name", "isGlobal", "readRoles", "writeRoles", "public", "excludedMemberIds", "lastMessageTime", "createdAt"];
+const CHANNEL_WIRE: [&str; 9] = ["id", "spaceId", "name", "isGlobal", "readRoles", "writeRoles", "public", "excludedMemberIds", "createdAt"];
 const ROOM_WIRE: [&str; 11] = ["id", "spaceId", "name", "creatorId", "moderatorId", "memberIds", "parentRoomId", "orgVisibility", "visibleRoles", "cloudFolderId", "cloudFolderSetAt"];
 
 fn obj(pairs: Vec<(&str, Option<Jv>)>) -> Jv {
@@ -77,6 +77,12 @@ fn wire_channel(ch: &Jv) -> S<Jv> {
     let mut o = Jv::obj();
     for k in CHANNEL_WIRE {
         if let Some(v) = dot(Some(ch), k)? {
+            o.set(k, v);
+        }
+    }
+    let (at, by) = newest_post(ch)?;
+    for (k, v) in [("lastMessageTime", at), ("lastMessageBy", by)] {
+        if let Some(v) = v {
             o.set(k, v);
         }
     }

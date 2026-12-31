@@ -666,7 +666,12 @@ export interface SpaceChannel {
   public?: boolean;
   createdAt: string;
   lastMessage?: string;
+  /** The newest post this device has, and who wrote it. */
   lastMessageTime?: string;
+  lastMessageBy?: string;
+  /** 7197k: a newer one a member spoke of in the house sync; it is not here (yet). */
+  heardAt?: string;
+  heardBy?: string;
   unreadCount: number;
 }
 
@@ -1907,8 +1912,9 @@ export function sanitizeAttachmentCloudFolder(raw: unknown): Space["attachmentCl
  * Langfrist-Fix: Lösch-Notizen, 257).
  */
 export function mergeSpaceChannels(local: SpaceChannel[] | undefined, remote: SpaceChannel[] | undefined, nowMs: number = Date.now()): SpaceChannel[] {
-  // `lastMessage` never comes from the wire; `lastMessageTime` (unread dot)
-  // only moves forward and is clamped against the clock (in the core).
+  // `lastMessage` and the time of a post held here never come from the wire;
+  // what a member says of a newer one goes to `heardAt` (unread dot), only
+  // forward and clamped against the clock (in the core).
   return houseSyncValue<SpaceChannel[] | undefined>("mergeSpaceChannels", { local: houseText(local), remote: houseText(remote), nowMs: syncNowText(nowMs) }) ?? local ?? [];
 }
 
@@ -2027,8 +2033,8 @@ export function laterChannelActivity(local: string | undefined, incoming: unknow
 /**
  * Activity-only merge for a sender who may not change the channel structure
  * (`spaceSyncSenderMay(..., 'channels')` false): no channel is added and no
- * ACL field changes — only `lastMessageTime` of channels this device already
- * holds moves forward.
+ * ACL field changes — only `heardAt` of channels this device already holds
+ * moves forward.
  */
 export function mergeChannelActivityOnly(local: SpaceChannel[] | undefined, remote: readonly { id?: unknown; lastMessageTime?: unknown }[] | undefined, nowMs: number = Date.now()): SpaceChannel[] {
   return houseSyncValue<SpaceChannel[] | undefined>("mergeChannelActivityOnly", { local: houseText(local), remote: houseText(remote), nowMs: syncNowText(nowMs) }) ?? local ?? [];

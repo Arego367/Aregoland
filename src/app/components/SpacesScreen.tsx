@@ -6726,6 +6726,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             patchChannelLocal(hausId, channel.id, {
               lastMessage: typeof workMsg.text === "string" ? workMsg.text : "",
               lastMessageTime: workMsg.timestamp,
+              lastMessageBy: workMsg.authorId,
             });
           }
         };
@@ -8370,7 +8371,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const preview = signed.type === "image" ? t('spaces.chatPreviewImage') : signed.type === "audio" ? t('spaces.chatPreviewVoice') : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
       // 2945: device-local preview — no version bump or probe, and written
       // onto the CURRENT stored house (this runs after awaits).
-      patchChannelLocal(openChannel.spaceId || selectedSpace.id, openChannel.id, { lastMessage: preview, lastMessageTime: signed.timestamp });
+      patchChannelLocal(openChannel.spaceId || selectedSpace.id, openChannel.id, { lastMessage: preview, lastMessageTime: signed.timestamp, lastMessageBy: signed.authorId });
     }
     return true;
   };

@@ -9,12 +9,12 @@ import { bytesToBase64, fileFingerprint } from '@/app/lib/file-chunk-store';
 import { admitHouseFile, finishHouseFile, postAsFile, type HouseFile, type HouseFileHead } from '@/app/lib/house-chat-media';
 import { houseChatLoad, houseChatQueue, houseChatRefused, receiveHouseChat } from '@/app/lib/house-chat-post';
 import { forgetPostingBlock, postingBlocked } from '@/app/lib/house-posting-block';
-import { channelHasUnseen } from '@/app/lib/space-chat-unread';
+import { channelHasUnseen, forgetChannelRead, markChannelRead } from '@/app/lib/space-chat-unread';
 import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, signSpaceChatMessage, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
 import { purgeChannelData } from '@/app/lib/space-purge';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { learnKeyFromRoster, type SpaceMemberBundle } from '@/app/lib/space-member-bundles';
-import { loadSpaces, saveSpaces } from '@/app/lib/spaces-domain';
+import { loadSpaces, mergeChannelActivityOnly, mergeSpaceChannels, saveSpaces } from '@/app/lib/spaces-domain';
 import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
 
 /**
@@ -32,7 +32,9 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
  * `rights` — after a role change the waiting post no longer goes out and is
  * not taken (Vision#314);
  * `block` — once the server refuses me as blocked, a post of mine that waits
- * goes nowhere, and somebody else's order stays. A made-up house, chat and author; nothing leaves the device.
+ * goes nowhere, and somebody else's order stays;
+ * `heard` — a newer post a member only speaks of makes a dot and never the
+ * time in the list, and no dot once its author may not write there. A made-up house, chat and author; nothing leaves the device.
  */
 const HOUSE = 'testlauf-haus-chatpost';
 
@@ -48,6 +50,7 @@ export default scenarioOf({
       media: 'Bild und Sprachnachricht kommen in Stücken an und sind unverändert',
       file: 'Die Bytes einer großen Datei zählen nur mit dem Fingerabdruck des Absenders',
       rights: 'Wer nicht mehr schreiben oder lesen darf, ist sofort raus',
+      heard: 'Ein Beitrag, von dem andere nur erzählen, macht einen Punkt, solange er noch kommen kann, und nie die Uhrzeit in der Liste',
       block: 'Wer vom Haus gesperrt ist, dessen wartender Beitrag geht nirgends mehr hin',
     },
   },
@@ -174,6 +177,24 @@ export default scenarioOf({
         is('der Verlauf', here() === before, true);
         lay();
         is('mit dem Recht zurück', await come(second, author), 'filed');
+      });
+      await ctx.step('heard', async () => {
+        lay();
+        const held = new Date(Date.now() - 120_000).toISOString();
+        const told = new Date(Date.now() - 60_000).toISOString();
+        const row = { ...loadSpaces().find((s) => s.id === HOUSE)!.channels!.find((c) => c.id === chat)!, lastMessageTime: held };
+        const word = { ...row, lastMessageTime: told, lastMessageBy: author, heardAt: '9999-01-01T00:00:00.000Z' };
+        forgetChannelRead([chat]);
+        markChannelRead(chat, held);
+        is('alles gelesen', channelHasUnseen(row), false);
+        for (const [way, merged] of [['Verwalter', mergeSpaceChannels([row], [word])], ['Mitglied', mergeChannelActivityOnly([row], [word])]] as const) {
+          is(`${way}: die Uhrzeit in der Liste`, merged[0].lastMessageTime, held);
+          is(`${way}: wovon erzählt wird`, `${merged[0].heardAt} ${merged[0].heardBy}`, `${told} ${author}`);
+          is(`${way}: der Punkt`, channelHasUnseen(merged[0]), true);
+          lay('guest');
+          is(`${way}: ohne Schreibrecht des Autors`, channelHasUnseen(merged[0]), false);
+          lay();
+        }
       });
       await ctx.step('block', async () => {
         const wait = (from: string) => ({ kind: 'post' as const, spaceId: HOUSE, channelId: chat, id: crypto.randomUUID(), author: from });

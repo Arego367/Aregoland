@@ -403,6 +403,19 @@ pub fn can_write_channel(role: Option<&Jv>, channel: &Jv) -> R<bool> {
     listed_in(dot(Some(channel), "writeRoles")?, &roles)
 }
 
+/// The newest post of a channel as far as this device knows, `(when, author)`:
+/// one it has (`lastMessageTime`, `lastMessageBy`) or a later one a member
+/// spoke of (`heardAt`, `heardBy`, 7197k). Both are ISO texts of one form.
+pub fn newest_post(channel: &Jv) -> R<(Option<Jv>, Option<Jv>)> {
+    let of = |k: &str| dot(Some(channel), k);
+    let (own, heard) = (of("lastMessageTime")?, of("heardAt")?);
+    let later = match (&own, &heard) {
+        (Some(Jv::Str(o)), Some(Jv::Str(h))) => h > o,
+        (_, h) => truthy(h.as_ref()),
+    };
+    Ok(if later { (heard, of("heardBy")?) } else { (own, of("lastMessageBy")?) })
+}
+
 /// `String(v)`.
 pub fn string_of(v: Option<&Jv>) -> Jv {
     Jv::Str(jsx::to_js_string(v))

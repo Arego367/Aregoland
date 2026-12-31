@@ -20,9 +20,11 @@
 //!   unknown). `added` is what is new here and kept.
 //! * A channel shared by both sides takes the incoming structure but keeps
 //!   its local preview and unread count; the preview never comes from the
-//!   line. `lastMessageTime` only moves forward: a stamp longer than 40 units
-//!   or unparsable is ignored, one more than five minutes ahead is clamped to
-//!   now + 5 min. Without the right to change channels only the stamps of
+//!   line, and neither does the time of a post this device has
+//!   (`lastMessageTime`). What a member says of a newer post stands beside it
+//!   (`heardAt`, `heardBy`, 7197k) and only moves forward: a stamp longer than
+//!   40 units or unparsable is ignored, one more than five minutes ahead is
+//!   clamped to now + 5 min. Without the right to change channels only the stamps of
 //!   channels held here move.
 //! * A room shared by both sides takes the fields of the newer `createdAt`,
 //!   unites `memberIds` and its channels (as above); the cloud folder is its
@@ -668,6 +670,48 @@ fn later_value(ask: &mut Ask, local: Option<Jv>, incoming: Option<Jv>, now: f64)
     })
 }
 
+/// An author's device id on the wire is no longer than this.
+const HEARD_BY_MAX: usize = 128;
+
+/// What a member says of the channel's newest post (7197k). It stands beside
+/// `lastMessageTime`, which is the time of a post THIS device has: `heardAt`,
+/// only forwards and only beyond that one, with its author in `heardBy` when
+/// the wire names one.
+fn hear(ask: &mut Ask, o: &mut JsObject<Jv>, r: &Jv, now: f64) -> Run<bool> {
+    let wire = dot(Some(r), "lastMessageTime")?;
+    let by = match dot(Some(r), "lastMessageBy")? {
+        Some(Jv::Str(s)) if !s.is_empty() && s.len() <= HEARD_BY_MAX => Some(Jv::Str(s)),
+        _ => None,
+    };
+    if matches!(later(ask, o.get("lastMessageTime").cloned(), wire.clone(), now)?, Later::Local) {
+        return Ok(false);
+    }
+    let held = o.get("heardAt").cloned();
+    match later(ask, held.clone(), wire.clone(), now)? {
+        Later::New(t) => {
+            // One form, so two stamps compare as text (`mb::newest_post`).
+            let at = match parse(ask, Some(&t))? {
+                Some(ms) => iso(ms)?,
+                None => return Ok(false),
+            };
+            o.set("heardAt", at);
+            match by {
+                Some(b) => o.set("heardBy", b),
+                None => {
+                    o.remove("heardBy");
+                }
+            }
+            Ok(true)
+        }
+        // The same post again, now from an app that names its author.
+        Later::Local if by.is_some() && same(held.as_ref(), wire.as_ref()) && !truthy(o.get("heardBy")) => {
+            o.set("heardBy", by.unwrap());
+            Ok(true)
+        }
+        Later::Local => Ok(false),
+    }
+}
+
 /// `mergeSpaceChannels(local, remote, nowMs)` (237g); `None` = unchanged.
 fn channels(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>, now: f64) -> Run<Option<Jv>> {
     let local = or_list(local.cloned());
@@ -683,8 +727,10 @@ fn channels(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>, now: f64) ->
         let k = by.key(dot(Some(&r), "id")?);
         let l = by.get(&k).cloned();
         let mut rest = r.spread();
-        rest.remove("lastMessage");
-        let wire_time = dot(Some(&r), "lastMessageTime")?;
+        // Of the posts this device has, the wire says nothing.
+        for k in ["lastMessage", "lastMessageTime", "lastMessageBy", "heardAt", "heardBy"] {
+            rest.remove(k);
+        }
         let o = match l {
             Some(l) if l.truthy() => {
                 let mut o = l.spread();
@@ -693,8 +739,7 @@ fn channels(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>, now: f64) ->
                 }
                 o.set("lastMessage", or_undef(field(Some(&l), "lastMessage")?));
                 o.set("unreadCount", or_undef(field(Some(&l), "unreadCount")?));
-                let t = later_value(ask, field(Some(&l), "lastMessageTime")?, wire_time, now)?;
-                o.set("lastMessageTime", or_undef(t));
+                hear(ask, &mut o, &r, now)?;
                 o
             }
             _ => {
@@ -703,7 +748,7 @@ fn channels(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>, now: f64) ->
                     _ => Jv::Num(0.0),
                 };
                 rest.set("unreadCount", unread);
-                rest.set("lastMessageTime", or_undef(later_value(ask, None, wire_time, now)?));
+                hear(ask, &mut rest, &r, now)?;
                 rest
             }
         };
@@ -718,38 +763,30 @@ fn activity(ask: &mut Ask, local: Option<&Jv>, remote: Option<&Jv>, now: f64) ->
     if empty(remote)? {
         return Ok(None);
     }
-    let mut inc: Vec<(U16, Option<Jv>)> = Vec::new();
+    let mut inc: Vec<(U16, Jv)> = Vec::new();
     for r in iterate(remote.unwrap())? {
         if !r.truthy() {
             continue;
         }
         if let Some(Jv::Str(id)) = dot(Some(&r), "id")? {
-            let t = dot(Some(&r), "lastMessageTime")?;
             match inc.iter_mut().find(|(k, _)| *k == id) {
-                Some(slot) => slot.1 = t,
-                None => inc.push((id, t)),
+                Some(slot) => slot.1 = r,
+                None => inc.push((id, r)),
             }
         }
     }
     let mut out = Vec::new();
     for c in mb::elements(Some(&local))? {
         let hit = match field(Some(c), "id")? {
-            Some(Jv::Str(id)) => inc.iter().find(|(k, _)| *k == id).map(|(_, t)| t.clone()),
+            Some(Jv::Str(id)) => inc.iter().find(|(k, _)| *k == id).map(|(_, r)| r.clone()),
             _ => None,
         };
-        let Some(t) = hit else {
+        let Some(r) = hit else {
             out.push(c.clone());
             continue;
         };
-        let own = field(Some(c), "lastMessageTime")?;
-        match later(ask, own.clone(), t, now)? {
-            Later::New(next) if !same(Some(&next), own.as_ref()) => {
-                let mut o = c.spread();
-                o.set("lastMessageTime", next);
-                out.push(Jv::Obj(o));
-            }
-            _ => out.push(c.clone()),
-        }
+        let mut o = c.spread();
+        out.push(if hear(ask, &mut o, &r, now)? { Jv::Obj(o) } else { c.clone() });
     }
     Ok(Some(Jv::Arr(out)))
 }

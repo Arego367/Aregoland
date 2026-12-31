@@ -13,7 +13,10 @@
  * Absender `lastMessageTime` an den Kanal (siehe `sendSpaceChatMsg`), und dieser
  * Kanal-Stand reist über den normalen Haus-Abgleich zu allen Mitgliedern — auch
  * ohne Chat-Verbindung. Wir merken uns lokal, bis wann wir einen Kanal gelesen
- * haben, und vergleichen: ist `lastMessageTime` neuer, gibt es Neues.
+ * haben, und vergleichen: ist die Zeit neuer, gibt es Neues. Beim Empfänger
+ * steht sie als `heardAt` neben der Zeit des Beitrags, den er wirklich hat
+ * (7197k): die Liste zeigt nur die zweite, und wer dort nicht mehr schreiben
+ * darf, dessen angekündigter Beitrag kommt nie und macht keinen Punkt.
  *
  * Ergebnis ist bewusst ein PUNKT („da ist Neues"), keine Zahl: Wie VIELE
  * Nachrichten es sind, weiß das Gerät ehrlich nicht, solange es sie nicht geholt

@@ -67,8 +67,9 @@ export default scenarioOf({
       if (merged.map((c) => c.id).join(',') !== 'pruef-global,pruef-neu') throw new Error(`the union holds ${merged.map((c) => c.id).join(',')}`);
       const neu = merged[1];
       if (neu.lastMessage !== undefined) throw new Error('a preview came from the wire');
-      const t = Date.parse(neu.lastMessageTime ?? '');
-      if (!(t <= now + 60 * 60_000)) throw new Error(`a time from the future was taken: ${neu.lastMessageTime}`);
+      if (neu.lastMessageTime !== undefined) throw new Error('a member\'s word stands as a post this device has');
+      const t = Date.parse(neu.heardAt ?? '');
+      if (!(t <= now + 60 * 60_000)) throw new Error(`a time from the future was taken: ${neu.heardAt}`);
     });
     await ctx.step('roster', async () => {
       const r = mergeSpaceRoster(

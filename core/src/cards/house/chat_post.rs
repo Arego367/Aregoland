@@ -37,12 +37,12 @@ fn channel(house: &Jv, id: Option<&Jv>) -> S<Option<Jv>> {
     Ok(None)
 }
 
-fn members(house: &Jv) -> S<Vec<Jv>> {
+pub(super) fn members(house: &Jv) -> S<Vec<Jv>> {
     let all = or_empty(dot(Some(house), "members")?.as_ref())?;
     Ok(all.into_iter().filter(|m| truthy(Some(m))).collect())
 }
 
-fn member_of(all: &[Jv], device: Option<&Jv>) -> S<Option<Jv>> {
+pub(super) fn member_of(all: &[Jv], device: Option<&Jv>) -> S<Option<Jv>> {
     for m in all {
         if has_device(m, device)? {
             return Ok(Some(m.clone()));
@@ -61,7 +61,7 @@ fn reads(member: &Jv, channel: &Jv) -> S<bool> {
     Ok(can_see_channel(Some(&role_list(member)?), channel)?)
 }
 
-fn writes(member: &Jv, channel: &Jv) -> S<bool> {
+pub(super) fn writes(member: &Jv, channel: &Jv) -> S<bool> {
     Ok(can_write_channel(Some(&role_list(member)?), channel)?)
 }
 
