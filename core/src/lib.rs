@@ -74,6 +74,9 @@ pub mod ffi_house_line;
 // The own lines to the houses' nodes: who dials where, the second way of a house's envelopes (4478cz).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_node;
+// One sealed message between this device and its house's node (4478eb).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_node_olm;
 // Joining a house by invitation (4478as).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_join;

@@ -749,6 +749,20 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseLinesFollow(lines: HouseNodeLines, session: ServerSession, why: String, spaceId: String?, side: HouseSide) throws  -> String
     
     /**
+     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
+     * It may ask the server's node list. Blocking.
+     */
+    func houseNodeOpened(frame: String, session: ServerSession, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * One message (JSON text with its `kind` and `spaceId`) to every node that
+     * reads the house now: `{took, nodes}` — how many of them it was handed to.
+     * Blocking: off the main thread.
+     */
+    func houseNodeSend(spaceId: String, message: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     func mediaDrop(mediaId: String) throws  -> Bool
@@ -1224,6 +1238,43 @@ open func houseLinesFollow(lines: HouseNodeLines, session: ServerSession, why: S
         FfiConverterTypeServerSession_lower(session),
         FfiConverterString.lower(why),
         FfiConverterOptionString.lower(spaceId),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
+     * It may ask the server's node list. Blocking.
+     */
+open func houseNodeOpened(frame: String, session: ServerSession, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_node_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frame),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * One message (JSON text with its `kind` and `spaceId`) to every node that
+     * reads the house now: `{took, nodes}` — how many of them it was handed to.
+     * Blocking: off the main thread.
+     */
+open func houseNodeSend(spaceId: String, message: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_node_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterOptionTypePeerOlm.lower(olm),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -8378,6 +8429,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 38407) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 8244) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

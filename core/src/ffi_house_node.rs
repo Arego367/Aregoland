@@ -122,7 +122,7 @@ impl Told {
                 }
                 Note::Moved if !left => e["event"] = json!("moved"),
                 Note::NoMemberAnyMore if left => e["event"] = json!("gone"),
-                Note::Frame(f) => match taken(&self.space, f) {
+                Note::Frame(f) => match taken(&self.space, &node, f) {
                     Some(f) => {
                         e["event"] = json!("frame");
                         e["frame"] = f;
@@ -156,7 +156,7 @@ impl LineMachine for Told {
 
 /// `registerHouseSyncReceiver`'s frames as the server sends them; the house is the line's. Any other
 /// kind has no receiver natively yet.
-fn taken(space: &str, f: Value) -> Option<Value> {
+fn taken(space: &str, node: &str, f: Value) -> Option<Value> {
     if f["space_id"] != json!(space) {
         return None;
     }
@@ -173,6 +173,11 @@ fn taken(space: &str, f: Value) -> Option<Value> {
         "space_sync_request" if f["requester_id"].as_str().is_some_and(|r| !r.is_empty()) => {
             Some(json!({ "type": "space_sync_request", "space_id": space, "requester_id": f["requester_id"] }))
         }
+        // `nodeFrameFromLine`: the node is the line's, never what the frame names.
+        "node_olm_from" if f["olm_message"].is_object() && f["target_device_id"].is_string() => Some(json!({
+            "type": "node_olm_from", "space_id": space, "node_id": node, "target_device_id": f["target_device_id"],
+            "olm_message": { "type": f["olm_message"]["type"], "body": f["olm_message"]["body"] },
+        })),
         _ => None,
     }
 }
@@ -187,14 +192,24 @@ fn door(url: &str) -> Option<(String, String)> {
     (!host.is_empty()).then(|| (format!("https://{host}"), path))
 }
 
-/// The frame of a core request on the house's line (`copySyncToHouseLine`): its house and text, whether it wakes nobody.
-fn copied(route: &str, body: &str) -> Option<(String, String, bool)> {
+/// A core request as a frame of the house's line.
+struct Copied {
+    space: String,
+    /// Only to this node; the line may lead to another.
+    node: Option<String>,
+    frame: String,
+    /// It wakes nobody.
+    still: bool,
+}
+
+/// `copySyncToHouseLine`, `copyOlmToHouseLine`.
+fn copied(route: &str, body: &str) -> Option<Copied> {
     let fields: Map<String, Value> = serde_json::from_str::<Vec<(String, Value)>>(body).ok()?.into_iter().collect();
     let space = fields.get("space_id")?.as_str().filter(|s| !s.is_empty())?;
     let yes = |k: &str| fields.get(k) == Some(&Value::Bool(true));
     match route {
         // The asker is the line itself.
-        "space-sync-request" => Some((space.into(), json!({ "type": "space_sync_request", "space_id": space }).to_string(), false)),
+        "space-sync-request" => Some(Copied { space: space.into(), node: None, frame: json!({ "type": "space_sync_request", "space_id": space }).to_string(), still: false }),
         "space-sync" => {
             let target = fields.get("target_user_id")?.as_str().filter(|t| !t.is_empty())?;
             let enc = fields.get("enc").filter(|e| e.is_object())?;
@@ -204,7 +219,18 @@ fn copied(route: &str, body: &str) -> Option<(String, String, bool)> {
                     frame[k] = json!(true);
                 }
             }
-            Some((space.into(), frame.to_string(), yes("still")))
+            Some(Copied { space: space.into(), node: None, frame: frame.to_string(), still: yes("still") })
+        }
+        "space-node-olm" => {
+            let node = fields.get("node_id")?.as_str().filter(|n| !n.is_empty())?;
+            let m = fields.get("olm_message").filter(|m| m["type"] == json!(0) || m["type"] == json!(1)).filter(|m| m["body"].is_string())?;
+            let mut frame = json!({ "type": "node_olm", "space_id": space, "node_id": node, "olm_message": { "type": m["type"], "body": m["body"] } });
+            for k in ["sender_public_key_jwk", "sender_bundle"] {
+                if let Some(v) = fields.get(k).filter(|v| v.is_object()) {
+                    frame[k] = v.clone();
+                }
+            }
+            Some(Copied { space: space.into(), node: Some(node.into()), frame: frame.to_string(), still: false })
         }
         _ => None,
     }
@@ -298,14 +324,14 @@ impl HouseNodeLines {
             return false;
         }
         match copied(route, body) {
-            Some((space, frame, still)) if status.is_none() || !still => self.send(&space, frame),
+            Some(c) if status.is_none() || !c.still => self.send(&c.space, c.node.as_deref(), c.frame),
             _ => false,
         }
     }
 
-    fn send(&self, space: &str, frame: String) -> bool {
+    fn send(&self, space: &str, node: Option<&str>, frame: String) -> bool {
         let s = lock(&self.shared);
-        let Some(line) = s.lines.get(space).filter(|l| l.state == State::Open) else { return false };
+        let Some(line) = s.lines.get(space).filter(|l| l.state == State::Open && node.is_none_or(|n| l.want.node == n)) else { return false };
         line.jobs.send(Box::new(move |m: &mut Told, _| m.machine.send(frame))).is_ok()
     }
 }
@@ -363,6 +389,7 @@ impl HouseNodeLines {
         let key = match f["type"].as_str() {
             Some("space_sync_enc") => f["enc"].to_string(),
             Some("space_sync_request") => json!([f["requester_id"], f["space_id"]]).to_string(),
+            Some("node_olm_from") => format!("olm|{}", f["olm_message"]["body"]),
             _ => return true,
         };
         let (key, now) = (crate::crypto::sha256(&[key.as_bytes()]), now_ms());
@@ -424,7 +451,7 @@ fn listed(space: &str) -> Option<(f64, String)> {
 }
 
 /// What the rules read of a house: its id, founder and grants (`grantHouse`).
-fn grant_house(h: &Jv) -> Jv {
+pub(crate) fn grant_house(h: &Jv) -> Jv {
     let mut o = Jv::obj();
     for k in ["id", "founderId", "nodeGrants"] {
         if let Some(v) = h.get(k) {
@@ -453,7 +480,7 @@ fn asked_key(space: &str) -> String {
 }
 
 #[derive(PartialEq)]
-enum Listed {
+pub(crate) enum Listed {
     Unread,
     Nothing,
     Adopted,
@@ -471,7 +498,7 @@ impl Host<'_> {
         }
     }
 
-    fn readers(&mut self, house: &Jv) -> Result<Vec<String>, CoreFault> {
+    pub(crate) fn readers(&mut self, house: &Jv) -> Result<Vec<String>, CoreFault> {
         let list = self.roles("houseNodeReaders", &[("space", part(Some(&grant_house(house))))])?;
         Ok(list.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect())
     }
@@ -533,7 +560,7 @@ impl Host<'_> {
     }
 
     /// `adoptListedGrants(spaceId, fresh)`: the founder's grant out of the node list, never on the server's word.
-    fn adopt(&mut self, space: &str, fresh: bool, session: &ServerSession) -> Result<Listed, CoreFault> {
+    pub(crate) fn adopt(&mut self, space: &str, fresh: bool, session: &ServerSession) -> Result<Listed, CoreFault> {
         let me = self.me()?;
         let Some(house) = self.house(&json!(space))? else { return Ok(Listed::Nothing) };
         let Some(founder) = word(house.get("founderId")) else { return Ok(Listed::Nothing) };

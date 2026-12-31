@@ -523,7 +523,7 @@ pub struct PeerOlm {
 }
 
 impl PeerOlm {
-    fn with<T>(&self, f: impl FnOnce(&mut OlmBook) -> T) -> T {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut OlmBook) -> T) -> T {
         let mut book = self.book.lock().unwrap_or_else(|p| p.into_inner());
         f(&mut book)
     }

@@ -82,9 +82,18 @@ impl Way for ServerSession {
 }
 
 /// The signed-in session with the house's own line beside it.
-struct Carried<'a> {
-    session: &'a ServerSession,
-    lines: Option<&'a HouseNodeLines>,
+pub(crate) struct Carried<'a> {
+    pub(crate) session: &'a ServerSession,
+    pub(crate) lines: Option<&'a HouseNodeLines>,
+}
+
+impl Carried<'_> {
+    /// The server's answer, and whether the house's line took a copy.
+    pub(crate) fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
+        let answer = Way::call(self.session, route, body);
+        let copied = self.lines.is_some_and(|l| l.copy(route, body, answer.as_ref().map(|a| a.0)));
+        (answer, copied)
+    }
 }
 
 impl Way for Carried<'_> {
@@ -96,11 +105,7 @@ impl Way for Carried<'_> {
     /// line alone carries it when the server gave no answer. A repeat that wakes nobody (`still`) takes the
     /// line only then (6575). The caller reads the server's answer.
     fn call(&self, route: &str, body: &str) -> Option<(u16, String)> {
-        let answer = Way::call(self.session, route, body);
-        if let Some(lines) = self.lines {
-            lines.copy(route, body, answer.as_ref().map(|a| a.0));
-        }
-        answer
+        self.carried(route, body).0
     }
 }
 

@@ -283,8 +283,14 @@ impl OlmBook {
     /// `olmEncrypt`: on the newest session, else on a new one from the
     /// learned bundle's keys. In the store before it is handed out.
     pub fn encrypt(&mut self, peer: &str, plaintext: &[u8], now: f64) -> Result<(u32, Vec<u8>)> {
+        self.encrypt_to(peer, None, plaintext, now)
+    }
+
+    /// 3510co: `given` are the peer's Olm keys (identity, fallback), checked by the caller — a house node's
+    /// come from its bundle, checked against the house's grant, not from a learned device bundle.
+    pub fn encrypt_to(&mut self, peer: &str, given: Option<(String, String)>, plaintext: &[u8], now: f64) -> Result<(u32, Vec<u8>)> {
         self.account(now)?;
-        let bundle = self.bundle_keys(peer);
+        let bundle = given.or_else(|| self.bundle_keys(peer));
         if let Some((ik, _)) = &bundle {
             let before = self.bound(peer)?;
             if rules::anchor(Some(&opt(before.as_deref())), Some(&s(ik))) != "same" {
@@ -310,6 +316,12 @@ impl OlmBook {
     /// message on its own session, else a new one — only for an identity key
     /// the trust rule admits.
     pub fn decrypt(&mut self, peer: &str, message_type: u32, body: &[u8], now: f64) -> Result<Opened> {
+        self.decrypt_from(peer, None, message_type, body, now)
+    }
+
+    /// 3510cy: `trusted` is the peer's identity key, checked by the caller (a house node's); it decides a
+    /// first message as a learned bundle does.
+    pub fn decrypt_from(&mut self, peer: &str, trusted: Option<String>, message_type: u32, body: &[u8], now: f64) -> Result<Opened> {
         self.account(now)?;
         match rules::kind(Some(&Jv::Num(message_type as f64))) {
             "normal" => {
@@ -335,11 +347,11 @@ impl OlmBook {
                     return Ok(Opened { plaintext: plain, pre_key: true, restarted: false });
                 }
                 let sender = crate::olm::pre_key_identity_key(body).map_err(OlmFault::Other)?;
-                let bundle_key = self.bundle_keys(peer).map(|(ik, _)| ik);
+                let bundle_key = trusted.or_else(|| self.bundle_keys(peer).map(|(ik, _)| ik));
                 let bound = self.bound(peer)?;
                 let first_use = self.rules.admits(None, Some(&s(peer)), now);
-                let trusted = rules::trust(Some(&s(&sender)), Some(&opt(bundle_key.as_deref())), Some(&opt(bound.as_deref())), Some(&Jv::Bool(first_use)));
-                if !trusted.truthy() {
+                let admitted = rules::trust(Some(&s(&sender)), Some(&opt(bundle_key.as_deref())), Some(&opt(bound.as_deref())), Some(&Jv::Bool(first_use)));
+                if !admitted.truthy() {
                     return Err(OlmFault::Untrusted);
                 }
                 let inbound = match self.loaded.as_mut().expect("loaded").account.create_inbound_session(&sender, body) {

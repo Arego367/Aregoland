@@ -772,6 +772,10 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_shown(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_lines_follow(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_node_opened(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_node_send(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
@@ -1070,6 +1074,10 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_send(`ptr`: Long,`spa
 external fun uniffi_aregoland_core_fn_method_appcore_house_shown(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`outcome`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_lines_follow(`ptr`: Long,`lines`: Long,`session`: Long,`why`: RustBuffer.ByValue,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_node_opened(`ptr`: Long,`frame`: RustBuffer.ByValue,`session`: Long,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_node_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1593,6 +1601,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 38407.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 8244.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -2596,6 +2610,20 @@ public interface AppCoreInterface {
     fun `houseLinesFollow`(`lines`: HouseNodeLines, `session`: ServerSession, `why`: kotlin.String, `spaceId`: kotlin.String?, `side`: HouseSide): kotlin.String
     
     /**
+     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
+     * It may ask the server's node list. Blocking.
+     */
+    fun `houseNodeOpened`(`frame`: kotlin.String, `session`: ServerSession, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * One message (JSON text with its `kind` and `spaceId`) to every node that
+     * reads the house now: `{took, nodes}` — how many of them it was handed to.
+     * Blocking: off the main thread.
+     */
+    fun `houseNodeSend`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean
@@ -3159,6 +3187,44 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_lines_follow(
         it,
         FfiConverterTypeHouseNodeLines.lower(`lines`),FfiConverterTypeServerSession.lower(`session`),FfiConverterString.lower(`why`),FfiConverterOptionalString.lower(`spaceId`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
+     * It may ask the server's node list. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseNodeOpened`(`frame`: kotlin.String, `session`: ServerSession, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_node_opened(
+        it,
+        FfiConverterString.lower(`frame`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One message (JSON text with its `kind` and `spaceId`) to every node that
+     * reads the house now: `{took, nodes}` — how many of them it was handed to.
+     * Blocking: off the main thread.
+     */
+    @Throws(CoreFault::class)override fun `houseNodeSend`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_node_send(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )

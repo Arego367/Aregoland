@@ -28,6 +28,11 @@ import java.util.concurrent.Executors
  * The sender is always the id the envelope's session proves, never a field of
  * the message. All of it runs one after the other; what has to be sent goes
  * to [HouseLine].
+ *
+ * The house's node speaks too (4478eb, the web's `node-member-line.ts`): its
+ * `node_olm_from` is opened by the core only for a node the house's grant
+ * names. A state it sends (`house_sync`) goes the way of a member's, with the
+ * node as its proven sender.
  */
 class HouseInbox(
     private val core: AppCore,
@@ -50,7 +55,7 @@ class HouseInbox(
             nodes.look()
             return line.signedIn()
         }
-        if (type == "space_sync_enc" || type == "space_sync_request") take(type, frame, fromHouse = false)
+        if (type == "space_sync_enc" || type == "space_sync_request" || type == "node_olm_from") take(type, frame, fromHouse = false)
     }
 
     /** Of an envelope that came both ways the later copy goes before it is opened: an Olm message opens once. */
@@ -69,6 +74,7 @@ class HouseInbox(
                 val asker = (frame.opt("requester_id") as? String)?.takeIf { it.isNotEmpty() } ?: return
                 run(house) { answer(house, asker, JSONObject(core.houseAsked(house, asker, line.side))) }
             }
+            "node_olm_from" -> run(house) { nodeSaid(house, frame) }
         }
     }
 
@@ -105,6 +111,24 @@ class HouseInbox(
         val message = if (inner == house) text else state.put("space_id", house).toString()
         val came = JSONObject(core.houseMessage(house, sender, me, notice, report, message, self.olm, line.side))
         if (came.optString("how") == "state") apply(house, sender, me, message) else answer(house, sender, came)
+    }
+
+    /** `applyIncomingNodeOlm`: what the house's node says, by its kind. */
+    private fun nodeSaid(house: String, frame: JSONObject) {
+        val me = self.me() ?: return
+        val came = line.nodeMessage(frame) ?: return log(house, "node message not opened: no session")
+        val how = came.optString("how")
+        if (how != "opened") return log(house, "node message not taken: $how")
+        val node = came.getString("node")
+        val kind = came.optString("kind")
+        if (kind != "house_sync") return log(house, "node ${node.takeLast(8)}: $kind, nobody takes it here yet")
+        val state = JSONObject(came.getString("message")).optJSONObject("state") ?: return log(house, "node ${node.takeLast(8)}: $kind without a state")
+        // Only the house it names crosses to the rule, never the whole state.
+        val probe = JSONObject().put("state", JSONObject().put("space_id", state.opt("space_id") ?: JSONObject.NULL))
+        if (core.askHouse("roles", "houseSyncStateFor", JSONObject().put("msg", probe.toString()).put("spaceId", houseText(house))) == null) {
+            return log(house, "node ${node.takeLast(8)}: a state of another house")
+        }
+        apply(house, node, me, state.toString())
     }
 
     /** The 1:1 open (`openOneToOne`); null when it stays shut. */

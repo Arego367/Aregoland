@@ -416,6 +416,16 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_shown(uint64_t ptr, Rus
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_lines_follow(uint64_t ptr, uint64_t lines, uint64_t session, RustBuffer why, RustBuffer space_id, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_NODE_OPENED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_NODE_OPENED
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_opened(uint64_t ptr, RustBuffer frame, uint64_t session, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_NODE_SEND
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_NODE_SEND
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_send(uint64_t ptr, RustBuffer space_id, RustBuffer message, RustBuffer me, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 int8_t uniffi_aregoland_core_fn_method_appcore_media_drop(uint64_t ptr, RustBuffer media_id, RustCallStatus *_Nonnull out_status
@@ -1637,6 +1647,18 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_shown(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_lines_follow(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_NODE_OPENED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_NODE_OPENED
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_node_opened(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_NODE_SEND
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_NODE_SEND
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_node_send(void
     
 );
 #endif

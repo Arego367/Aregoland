@@ -114,6 +114,17 @@ class HouseLine(
         }
     }
 
+    /**
+     * A sealed message of a house's node (4478eb), opened: the core's answer
+     * ([AppCore.houseNodeOpened]). It may ask the server's node list, so never
+     * on a thread that must not wait.
+     */
+    internal fun nodeMessage(frame: JSONObject): JSONObject? {
+        val line = session.ensure() ?: return null
+        line.waitToken(TOKEN_WAIT_MS.toULong())
+        return JSONObject(core.houseNodeOpened(frame.toString(), line, self.olm, side))
+    }
+
     /** Its page closed. */
     fun closed(house: String) {
         if (open == house) open = null
