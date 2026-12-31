@@ -14,8 +14,10 @@
  *    `auth_ok` naming its house; a line that names another house is closed
  *    (a wrong address is never talked to). `not_member` is asked again after
  *    2, 4, 8 … seconds, up to every half hour (5530p, {@link houseLineRefusedWait}),
- *    and at once when the house changes: a new member knocks before the
- *    founder's device has handed the node the house with them in it.
+ *    and at once when who belongs to THAT house changes here (5530ik, {@link doorKey}):
+ *    a new member knocks before the founder's device has handed the node the
+ *    house with them in it. Refused {@link HOUSE_LINE_MOVED_AFTER} times in a row, the
+ *    node list is asked: the server at this address may serve another house now.
  *    A notice that waited at the node for a person who is no member any more
  *    comes just before that answer (5530v, daemon/house-held.js).
  *  - A HOUSE THIS DEVICE HAS CLEARED keeps its line while a leave or the
@@ -63,7 +65,7 @@ export const HOUSE_LINE_PONG_WAIT_MS = 10_000;
 export const HOUSE_LINE_LOGIN_WAIT_MS = 20_000;
 /** After `not_member` the first next try; every further refusal in a row doubles it. */
 export const HOUSE_LINE_REFUSED_FIRST_MS = 2_000;
-/** … up to this (sooner when the house changes). Also the wait after another house's node answered. */
+/** … up to this (sooner when the house's people change). Also the wait after another house's node answered. */
 export const HOUSE_LINE_REFUSED_WAIT_MS = 30 * 60_000;
 /** A house without a known address asks the node list again after this. */
 export const HOUSE_LINE_ASK_EVERY_MS = 10 * 60_000;
@@ -104,8 +106,10 @@ interface Line {
   ws: WebSocket | null;
   state: HouseLineState;
   attempts: number;
-  /** 5530p: `not_member` answers in a row since the line was last open or the house last changed. */
+  /** 5530p: `not_member` answers in a row since the line was last open or the house's people last changed. */
   refusals: number;
+  /** 5530ik: who belonged to the house at the last dial ({@link doorKey}). */
+  door: string;
   timer: ReturnType<typeof setTimeout> | null;
   /** Takes the line's ping off the shared beat. */
   ping: (() => void) | null;
@@ -247,6 +251,7 @@ function connect(line: Line, identity: UserIdentity): void {
   let ws: WebSocket;
   try { ws = new WebSocket(line.url); } catch { plan(line); return; }
   line.ws = ws;
+  line.door = doorKey(loadSpaces().find((s) => s.id === line.spaceId));
   setState(line, 'connecting');
   line.timer = setTimeout(() => {
     logDiag('connection', 'house-line:login-timeout', houseLineDetail(line.spaceId, line.nodeId));
@@ -315,6 +320,7 @@ function connect(line: Line, identity: UserIdentity): void {
           line.refusals += 1;
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'not_member');
+          askForMovedNode(line);
           // Three in a row: a newcomer's first knock may come before the node has them.
           if (line.leftAs && msg.house_known === true && line.refusals >= 3) tellLeft(line.spaceId, 'refused');
         } else if (msg.error === 'banned') {
@@ -392,9 +398,24 @@ async function takeListedNode(spaceId: string, fresh: boolean): Promise<void> {
   setTimeout(() => { asked.delete(spaceId); void reconcileHouseLines(false); }, HOUSE_LINE_UNREAD_AGAIN_MS);
 }
 
-/** 5530y: a node that stays out of reach may be a replaced one — the fresh list names the house's new node. */
+/**
+ * 5530ik: what of a house decides whether its node lets this device in — who is
+ * in it and who was let go. Any other change (a post, a colour, another house)
+ * is no reason to knock again: every save of the house list is announced, and
+ * a refused line that started its waits anew each time knocked for good.
+ */
+export function doorKey(space: { members?: readonly { deviceId: string }[]; removedMembers?: readonly { deviceId: string }[] } | undefined): string {
+  if (!space) return '';
+  const ids = (list?: readonly { deviceId: string }[]) => (list ?? []).map((m) => m.deviceId).sort().join(',');
+  return `${ids(space.members)}|${ids(space.removedMembers)}`;
+}
+
+/**
+ * 5530y: a node that stays out of reach may be a replaced one — the fresh list names the house's new node.
+ * 5530ik: so may one that keeps refusing; a list that names none closes the house (5530dz).
+ */
 function askForMovedNode(line: Line): void {
-  if (line.leftAs || line.guestAs || line.attempts < HOUSE_LINE_MOVED_AFTER) return;
+  if (line.leftAs || line.guestAs || Math.max(line.attempts, line.refusals) < HOUSE_LINE_MOVED_AFTER) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (Date.now() - (asked.get(line.spaceId) ?? 0) < HOUSE_LINE_ASK_EVERY_MS) return;
   asked.set(line.spaceId, Date.now());
@@ -402,7 +423,7 @@ function askForMovedNode(line: Line): void {
   void takeListedNode(line.spaceId, true).then(() => reconcileHouseLines(false));
 }
 
-/** Opens the lines that are wanted, ends the ones that are not, re-dials a refused one at a house change. */
+/** Opens the lines that are wanted, ends the ones that are not, re-dials a refused one when its house's people changed. */
 export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   const spaces = loadSpaces();
   // A house with a node but no address for it yet asks the node list (it keeps the addresses).
@@ -425,7 +446,8 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
     if (houseLineMissing(space.id, houseNodeReaders(space))) void takeListedNode(space.id, false);
   }
-  const wanted: Map<string, { nodeId: string; url: string; deviceId?: string; guestAs?: string }> = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
+  const held = loadSpaces();
+  const wanted: Map<string, { nodeId: string; url: string; deviceId?: string; guestAs?: string }> = wantedHouseLines(held, houseNodeReaders, houseLinesOf);
   for (const [spaceId, left] of leftHouseLines()) if (!wanted.has(spaceId)) wanted.set(spaceId, left);
   for (const [spaceId, door] of guestDoors) if (!wanted.has(spaceId)) wanted.set(spaceId, door);
   for (const spaceId of [...lines.keys()]) {
@@ -437,10 +459,10 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     const line = lines.get(spaceId);
     if (line) {
       line.leftAs = want.deviceId ?? null; // cleared (or taken in again) while the line stood
-      if (refusedToo && line.state === 'refused') { line.attempts = 0; line.refusals = 0; plan(line, 0); }
+      if (refusedToo && line.state === 'refused' && doorKey(held.find((s) => s.id === spaceId)) !== line.door) { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, door: '', timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }

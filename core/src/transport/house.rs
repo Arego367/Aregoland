@@ -320,6 +320,10 @@ impl HouseMachine {
                 };
                 self.refusals += 1;
                 self.refuse(now, refused_wait(self.refusals), why, out);
+                // 5530ik: the server at this address may serve another house now; the node list says so.
+                if why == "not_member" && self.refusals as usize >= MOVED_AFTER && self.online.load(Ordering::Relaxed) {
+                    self.notes.push(Note::Moved);
+                }
                 // A newcomer's first knock may come before the node has them.
                 if why == "not_member" && self.refusals >= 3 && m.get("house_known") == Some(&Value::Bool(true)) {
                     self.notes.push(Note::NoMemberAnyMore);
