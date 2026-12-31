@@ -64,6 +64,7 @@ import { createHouseHeld } from './house-held.js';
 import { createHouseWake } from './house-wake.js';
 import { createNodeWebPush, loadOrCreateNodeVapid } from './node-web-push.js';
 import { createHouseBans } from './house-bans.js';
+import { createHouseMlsEpoch } from './house-mls-epoch.js';
 import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
@@ -324,9 +325,11 @@ async function main() {
   memberLineRef = memberLine;
   // 3510dn: … and with it the node answers a member's sync request when no
   // founder device is there (house-sync.js).
+  // 5530bh: the newest epoch of the house's MLS group, named to whoever joins its room on the line.
+  const mlsEpoch = createHouseMlsEpoch({ db: houseDb.db });
   // 3510dd: … and commits the house group's membership while no founder device is on.
   mlsCommitter = memberLine && nodeMls
-    ? createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId: pairing.node_id, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, log })
+    ? createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId: pairing.node_id, spaceId: pairing.space_id, send: (f) => { if (f?.type === 'node_mls_broadcast') mlsEpoch.learnFrom(f.message); return wsClientRef?.send(f) ?? false; }, log })
     : null;
   // 3510ef: … and keeps the house's tasks for members who were away.
   const roomTasks = memberLine
@@ -415,7 +418,7 @@ async function main() {
   if (cfg.houseLine && houseState) {
     houseRooms = createHouseRooms({
       spaceId: pairing.space_id, computeRestrictedChannelAcls,
-      isMember: inHouse, blockOf, log,
+      isMember: inHouse, blockOf, mlsEpoch, log,
     });
     houseRooms.setHouseState(heldHouseState);
     // 5643a: … and the house sync's envelopes, handed to the lines they are sealed for.
@@ -548,6 +551,7 @@ async function main() {
       'space-wishes': (x) => wishes?.handleOlm(x),
     } : {},
     nodeMls,
+    mlsEpoch,
     houseLists,
     posts: houseStore?.posts ?? null,
     houseSync,

@@ -13,6 +13,7 @@
 //
 // THE FRAMES on the line:
 //   {type:'room_join', room}  → {type:'joined', room} | {type:'join_rejected', room, reason}
+//     (5530bh: in the MLS room both may carry `mls_epoch` — the joiner's own, the newest known, house-mls-epoch.js)
 //   {type:'room_leave', room}
 //   {…any room frame…, room} → to every other line joined to `room`.
 // The frame goes on as the sender wrote it, byte for byte (its `room` tag
@@ -111,7 +112,7 @@ export function blockScopeOf(parsed, msg) {
 /** 6832: how many lines a `resync-request` reaches (server.js `linesToAskForResync`). */
 const MLS_RESYNC_ASK_LINES = 5;
 
-export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMember = () => true, blockOf = () => null, log = () => {} }) {
+export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMember = () => true, blockOf = () => null, mlsEpoch = null, log = () => {} }) {
   /** room → Set of lines */
   const rooms = new Map();
   /** line → Set of rooms */
@@ -136,7 +137,7 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
 
   const send = (line, obj) => { if (line.readyState === OPEN) { try { line.send(JSON.stringify(obj)); } catch { /* gone */ } } };
 
-  function join(deviceId, line, room) {
+  function join(deviceId, line, room, ownEpoch) {
     const parsed = parseHouseRoom(room, spaceId);
     if (!parsed) { send(line, { type: 'join_rejected', room: typeof room === 'string' ? room.slice(0, 200) : null, reason: 'unknown_room' }); return; }
     if (!mayEnter(deviceId, parsed)) { send(line, { type: 'join_rejected', room, reason: 'not_allowed' }); return; }
@@ -149,7 +150,10 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       if (!set) { set = new Set(); rooms.set(room, set); }
       set.add(line);
     }
-    send(line, { type: 'joined', room });
+    // 5530bh: a device that missed a commit learns it here (as at the server, 6832).
+    if (parsed.kind === 'mls') mlsEpoch?.learn(ownEpoch);
+    const newest = parsed.kind === 'mls' ? mlsEpoch?.newest() ?? null : null;
+    send(line, { type: 'joined', room, ...(newest !== null ? { mls_epoch: newest } : {}) });
   }
 
   /** 5686a: the active block that stops this frame of `deviceId`, or null. */
@@ -180,6 +184,7 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       send(line, { type: 'soft_block_blocked', scope: block.scope, scope_target: block.scope_target, expires_at: block.expires_at, reason: '', reason_sealed: block.reason_sealed ?? null });
       return 0;
     }
+    if (parsed.kind === 'mls') mlsEpoch?.learnFrom(msg);
     const set = rooms.get(room);
     if (!set) return 0;
     let n = 0;
@@ -201,7 +206,7 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
   return {
     /** The line server's `onFrame`: true when the frame was a room frame. */
     onFrame(deviceId, msg, line, text) {
-      if (msg.type === 'room_join') { join(deviceId, line, msg.room); return true; }
+      if (msg.type === 'room_join') { join(deviceId, line, msg.room, msg.mls_epoch); return true; }
       if (msg.type === 'room_leave') { if (typeof msg.room === 'string') leave(line, msg.room); return true; }
       if (typeof msg.room !== 'string') return false;
       relay(deviceId, line, msg, typeof text === 'string' ? text : JSON.stringify(msg));

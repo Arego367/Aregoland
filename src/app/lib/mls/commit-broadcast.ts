@@ -190,7 +190,10 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
   };
   ws.onerror = (err) => opts.onError?.(err);
   // 5642a: the MLS room also over the house's node line (card 6.73).
-  tapHouseRoom(ws, opts.spaceId, roomId(opts.spaceId));
+  // 5530bh: the node names the newest epoch too — a commit missed while the
+  // house line was away is asked for; a node that knows none says nothing.
+  tapHouseRoom(ws, opts.spaceId, roomId(opts.spaceId),
+    (newest) => { if (newest !== null) opts.onJoined?.(newest); }, opts.ownEpoch);
   return {
     ws,
     spaceId: opts.spaceId,

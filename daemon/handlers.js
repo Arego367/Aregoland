@@ -36,7 +36,7 @@ import { createChatCatchup } from './chat-catchup.js';
 /** 6525cp: admission outcomes that log nothing themselves (node-admission.js `receive`). */
 const JOIN_SILENT_REASONS = new Set(['bad_request', 'wrong_house', 'not_to_founder', 'issuer_not_admin', 'already_member', 'answering', 'no_line']);
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBans = null, houseBlocks = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBans = null, houseBlocks = null, mlsEpoch = null }) {
   const catchup = createChatCatchup({ posts, spaceId: ownSpaceId, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
@@ -80,6 +80,7 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // commit or application message of the house's MLS group (no `type`,
       // the app sends it bare; the server names the room). Only this house's.
       if (msg?.algo === 'mls-rfc9420-v1' && typeof msg.room === 'string' && msg.room.startsWith('space-mls:')) {
+        if (msg.room === `space-mls:${ownSpaceId}`) mlsEpoch?.learnFrom(msg); // 5530bh
         if (nodeMls && msg.room === `space-mls:${ownSpaceId}`) {
           await nodeMls.handleBroadcast(msg);
           // 6832: a device that missed a commit asks to catch up. The node

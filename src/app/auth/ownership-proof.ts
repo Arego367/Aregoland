@@ -26,7 +26,7 @@
  * frisch — der Server rechnet aber ebenfalls mit dem Betrag und wiese ihn ab.
  */
 
-import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
+import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/signing-key';
 import { signData } from '@/app/auth/crypto';
 import { logDiag } from '@/app/lib/diagnostics';
@@ -213,6 +213,10 @@ const signRefusedAt = new Map<string, number>();
 // kept record — for as long as a server takes it (7 days, the node as well),
 // and never signs one itself.
 
+// `requiresTouchToSign` itself stays out: the browser extension builds on this
+// file, and a value from identity.ts would pull the account's code into it.
+const asksForTouch = (identity: UserIdentity): boolean => identity.keyType === 'webauthn';
+
 const signedHandlers = new Set<(deviceId: string) => void>();
 /** Runs each time an identity signed a fresh session proof (a silent line that had none can log in now). */
 export function onSessionProofSigned(handler: (deviceId: string) => void): () => void {
@@ -222,7 +226,7 @@ export function onSessionProofSigned(handler: (deviceId: string) => void): () =>
 
 /** The session proof without a touch: a silent key signs as always, a touch key gives only what it signed before. */
 async function silentSessionProof(identity: UserIdentity): Promise<SessionProof | null> {
-  if (!requiresTouchToSign(identity)) return getSessionProof(identity);
+  if (!asksForTouch(identity)) return getSessionProof(identity);
   const cached = sessionCached.get(identity.deviceId);
   if (cached) {
     const age = Date.now() - Number(cached.timestamp);
@@ -233,7 +237,7 @@ async function silentSessionProof(identity: UserIdentity): Promise<SessionProof 
 
 /** Can this identity prove a line right now without asking for a touch? */
 export async function canProveSilently(identity: UserIdentity): Promise<boolean> {
-  return !requiresTouchToSign(identity) || !!await silentSessionProof(identity);
+  return !asksForTouch(identity) || !!await silentSessionProof(identity);
 }
 
 interface KeptSessionRecord {

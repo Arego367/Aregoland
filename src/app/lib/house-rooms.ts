@@ -126,8 +126,10 @@ export class TwoWayDedupe {
 
 interface Tap {
   deliver(text: string): void;
-  /** 5530av: the node took this line into the room (again). */
-  joined?(): void;
+  /** 5530av: the node took this line into the room (again); 5530bh: `mlsEpoch` = the newest it knows (MLS room). */
+  joined?(mlsEpoch: number | null): void;
+  /** 5530bh: this device's own epoch, named at the join of the MLS room. */
+  ownEpoch?(): Promise<number | null>;
 }
 
 interface Room {
@@ -139,7 +141,13 @@ const rooms = new Map<string, Room>();
 let wired = false;
 
 function joinOnLine(spaceId: string, room: string): void {
-  sendTextOnHouseLine(spaceId, JSON.stringify({ type: 'room_join', room }));
+  const own = [...(rooms.get(room)?.taps ?? [])].find((t) => t.ownEpoch)?.ownEpoch;
+  const join = (epoch: number | null) => {
+    if (own && !rooms.has(room)) return; // left while the epoch was read
+    sendTextOnHouseLine(spaceId, JSON.stringify({ type: 'room_join', room, ...(epoch !== null ? { mls_epoch: epoch } : {}) }));
+  };
+  if (own) void own().then(join, () => join(null));
+  else join(null);
 }
 
 function wire(): void {
@@ -154,7 +162,7 @@ function wire(): void {
     const r = rooms.get(room);
     if (!r || r.spaceId !== spaceId) return;
     if (typeof frame.type === 'string' && NODE_ROOM_ANSWERS.has(frame.type)) {
-      if (frame.type === 'joined') for (const tap of r.taps) tap.joined?.();
+      if (frame.type === 'joined') for (const tap of r.taps) tap.joined?.(Number.isSafeInteger(frame.mls_epoch) ? frame.mls_epoch as number : null);
       if (frame.type === 'join_rejected') logDiag('connection', 'house-room:refused', `${room.split(':')[0]} ${shortId(spaceId)} ${String(frame.reason ?? '')}`);
       return;
     }
@@ -169,7 +177,7 @@ function addTap(spaceId: string, room: string, tap: Tap): () => void {
   wire();
   let r = rooms.get(room);
   if (!r) {
-    r = { spaceId, taps: new Set() };
+    r = { spaceId, taps: new Set([tap]) };
     rooms.set(room, r);
     joinOnLine(spaceId, room);
   }
@@ -192,7 +200,12 @@ function addTap(spaceId: string, room: string, tap: Tap): () => void {
  * when the house line comes back while the server's socket stood all along (a
  * lifted ban, a node restart): what was said meanwhile has to be asked for.
  */
-export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string, onJoined?: () => void): () => void {
+export function tapHouseRoom(
+  ws: WebSocket, spaceId: string, room: string,
+  onJoined?: (mlsEpoch: number | null) => void,
+  /** 5530bh: the MLS room names this device's epoch at the join, as at the server. */
+  ownEpoch?: () => Promise<number | null>,
+): () => void {
   const dedupe = new TwoWayDedupe();
   const handler = ws.onmessage;
   ws.onmessage = function (this: WebSocket, ev: MessageEvent) {
@@ -207,9 +220,10 @@ export function tapHouseRoom(ws: WebSocket, spaceId: string, room: string, onJoi
     if (tagged) sendTextOnHouseLine(spaceId, tagged);
   }) as WebSocket['send'];
   const untap = addTap(spaceId, room, {
-    joined: () => {
+    ownEpoch,
+    joined: (mlsEpoch) => {
       if (ws.readyState !== WebSocket.OPEN) return; // its own join asks
-      try { onJoined?.(); } catch (err) { console.warn('[house-rooms] join handler failed', err); }
+      try { onJoined?.(mlsEpoch); } catch (err) { console.warn('[house-rooms] join handler failed', err); }
     },
     deliver: (text) => {
       if (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED) return;
