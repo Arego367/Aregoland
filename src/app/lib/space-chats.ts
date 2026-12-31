@@ -645,6 +645,15 @@ export function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
  * nicht auf den Relay — der ist ein blinder Bote, kein Waechter.
  */
 
+/**
+ * 7344: The text a person wrote, in the pieces that go out as one post each.
+ * A receiver refuses a post above the budget above, and nobody told its author.
+ * Put together the pieces are the text again; nearly every text is one piece.
+ */
+export function splitPostText(text: string): string[] {
+  return ask("splitPostText", { text });
+}
+
 /** Passt die Nachricht ins Verlaufs-Budget? Nach dem Entschluesseln zu pruefen. */
 export function fitsStoredBudget(msg: SpaceChatMessage): boolean {
   return ask("fitsStoredBudget", { msg });

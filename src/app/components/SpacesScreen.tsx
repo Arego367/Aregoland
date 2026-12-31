@@ -206,6 +206,7 @@ import {
   buildBackfillWire,
   acceptIncomingWire,
   fitsStoredBudget,
+  splitPostText,
   decryptSpaceChatMessage,
   encryptSpaceChatMessageMls,
   decryptSpaceChatMessageMls,
@@ -8284,20 +8285,38 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     const draftText = chatInput;
     const channelId = openChannel.id;
-    const mentions = selectedSpace ? extractMentions(chatInput, selectedSpace.members) : [];
-    const msg: SpaceChatMessage = {
-      id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      channelId: openChannel.id,
-      authorId: identity.deviceId,
-      authorName: ownHausName(),
-      text: chatInput.trim(),
-      timestamp: new Date().toISOString(),
-      type: "text",
-      ...(mentions.length > 0 ? { mentions } : {}),
-    };
-    void sendSpaceChatMsg(msg).then(sent => {
-      if (!sent) restoreUnsentText(channelId, draftText);
-    });
+    const members = selectedSpace?.members ?? [];
+    const mentions = extractMentions(draftText, members);
+    // 7344: every receiver refuses a post above 64 KB, so a very long text
+    // goes out as several posts, one after the other.
+    const pieces = splitPostText(draftText.trim());
+    const named = pieces.map(piece => extractMentions(piece, members));
+    // A name the cut went through stands in no piece: the last one carries it.
+    named[named.length - 1].push(...mentions.filter(id => !named.some(ids => ids.includes(id))));
+    const now = Date.now();
+    void (async () => {
+      for (let i = 0; i < pieces.length; i++) {
+        const text = pieces[i].trimEnd();
+        if (!text) continue;
+        const sent = await sendSpaceChatMsg({
+          id: `msg-${(now + i).toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          channelId,
+          authorId: identity.deviceId,
+          authorName: ownHausName(),
+          text,
+          // A millisecond apart: the order they are read in.
+          timestamp: new Date(now + i).toISOString(),
+          type: "text",
+          ...(named[i].length > 0 ? { mentions: named[i] } : {}),
+        // One text wakes once, with the first piece, whoever it names.
+        }, i === 0 ? mentions : null);
+        if (!sent) {
+          // What went out stays out; the rest comes back.
+          restoreUnsentText(channelId, i === 0 ? draftText : pieces.slice(i).join(""));
+          return;
+        }
+      }
+    })();
     // Abgeschickt → Entwurf direkt abschließen (nicht über den State-Setzer):
     // der Weg wirkt auch dann, wenn die Ansicht im selben Zug wechselt.
     clearChatInputDraft();
@@ -8309,8 +8328,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * ist über eine stehende Kanal-Leitung hinausgegangen — und NUR dann steht
    * sie im eigenen Verlauf, und nur dann werden die anderen geweckt (1686).
    * `false` heißt: nichts davon ist geschehen, der Grund steht an der Eingabe.
+   * `wakes`: the members it names, to wake; `null` wakes nobody (7344).
    */
-  const sendSpaceChatMsg = async (msg: SpaceChatMessage): Promise<boolean> => {
+  const sendSpaceChatMsg = async (msg: SpaceChatMessage, wakes: string[] | null = msg.mentions ?? []): Promise<boolean> => {
     // 1686l: Ein neuer Versuch — ob er eine Aufnahme kostet, sagt erst sein Ergebnis.
     setRecordingLost(false);
     // 1097: Zweiter Riegel neben dem nie geöffneten Chat-Raum — ein toter Raum
@@ -8412,12 +8432,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ein Gast, der den Kanal nicht sieht, bekäme sonst „Neues aus dem Haus" für
     // etwas, das er nach dem Öffnen nirgends findet — und erführe nebenbei, dass
     // in einem für ihn gesperrten Kanal gerade geschrieben wird.
-    if (selectedSpace && openChannel) {
+    if (selectedSpace && openChannel && wakes) {
       const readers = (selectedSpace.members ?? [])
         .filter(m => canSeeChannel(memberRoleList(m), openChannel))
         .map(m => m.deviceId);
       wakeSpaceMembers(identity, selectedSpace, {
-        important: Array.isArray(signed.mentions) ? signed.mentions.filter(id => readers.includes(id)) : [],
+        important: wakes.filter(id => readers.includes(id)),
         chat: readers,
       });
     }

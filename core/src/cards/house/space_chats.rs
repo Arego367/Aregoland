@@ -20,6 +20,9 @@
 //!   payload `extractPayload` names (the sent form). The two canonical forms
 //!   the signatures cover and the signature payload are built here; hashing
 //!   and signing stay on the web.
+//! * **A long text** (7344) goes out as several posts, each small enough for
+//!   every receiver, also one with an older app; in the history the posts of
+//!   one author stand in the order they were written.
 //! * **The decrypted payload** is checked field by field — rejected, never
 //!   coerced (a coerced field changes the hash the signature is judged by) —
 //!   and fills the message; the sentence of a refusal is the web's.
@@ -50,8 +53,8 @@ use crate::doors::keys;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 28] = [
-    "toWireForm", "acceptIncomingWire", "fitsStoredBudget", "stripPlaintextContent", "spaceChatMessageKey", "isUnsignedMessage",
+pub const OPS: [&str; 29] = [
+    "splitPostText", "toWireForm", "acceptIncomingWire", "fitsStoredBudget", "stripPlaintextContent", "spaceChatMessageKey", "isUnsignedMessage",
     "applyDecryptedContent", "canonicalContentV1", "canonicalContentV2", "extractPayload", "signaturePayload", "sig2Check",
     "backfillPlan", "pendingAdmissionFrom", "loadSpaceChatMessages", "loadAllSpaceChatMessages", "isSpaceChatMessageStored",
     "findSpaceChatMessage", "loadPendingDecrypt", "saveSpaceChatRecord", "attachSpaceChatMediaRecord", "addPendingDecryptRecord",
@@ -67,6 +70,10 @@ pub const WIRE_FIELDS: [&str; 11] = ["id", "channelId", "authorId", "timestamp",
 pub const HISTORY_KEEP: usize = 500;
 /// Everything of a message but its sealed block.
 pub const MAX_STORED_CHARS: usize = 64 * 1024;
+/// The text of one post, as JSON units: what a receiver takes
+/// (`MAX_STORED_CHARS`) less the keys, the names and a full list of mentions.
+/// A longer text goes out as several posts (7344).
+pub const POST_TEXT_CHARS: usize = 30_000;
 /// The sealed block.
 pub const MAX_SEALED_CHARS: usize = 90 * 1024 * 1024;
 /// A decrypted short field, and the mentions.
@@ -148,6 +155,62 @@ fn sealed_chars(msg: &Jv) -> S<usize> {
         }
     };
     Ok(part("enc", "ct")? + part("mls", "msg")?)
+}
+
+/// What `JSON.stringify` writes for the UTF-16 unit `u` (a lone surrogate counts as escaped).
+fn json_units(t: &[u16], i: usize) -> usize {
+    match t[i] {
+        0x22 | 0x5c | 0x08 | 0x09 | 0x0a | 0x0c | 0x0d => 2,
+        0..=0x1f => 6,
+        0xd800..=0xdbff if t.get(i + 1).is_some_and(|n| (0xdc00..=0xdfff).contains(n)) => 1,
+        0xdc00..=0xdfff if i > 0 && (0xd800..=0xdbff).contains(&t[i - 1]) => 1,
+        0xd800..=0xdfff => 6,
+        _ => 1,
+    }
+}
+
+/// Whether a text may be cut before unit `i` without tearing one sign apart:
+/// not inside a surrogate pair, not before a mark that belongs to the sign in
+/// front of it, not around a joiner.
+fn whole_sign(t: &[u16], i: usize) -> bool {
+    let u = t[i];
+    let mark = matches!(u, 0xdc00..=0xdfff | 0x0300..=0x036f | 0x200d | 0x20d0..=0x20ff | 0xfe00..=0xfe0f)
+        // A skin tone: U+1F3FB to U+1F3FF.
+        || (u == 0xd83c && matches!(t.get(i + 1), Some(0xdffb..=0xdfff)));
+    !mark && t[i - 1] != 0x200d
+}
+
+/// `splitPostText(text)`: the text in the pieces that go out as one post each,
+/// nothing lost: put together they are the text again. Cut behind the last
+/// blank line, else line end, else word in the last quarter of a piece, else
+/// between two signs.
+fn split_text(t: &[u16]) -> Vec<U16> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    loop {
+        let (mut end, mut room) = (from, POST_TEXT_CHARS);
+        while end < t.len() {
+            let n = json_units(t, end);
+            if n > room {
+                break;
+            }
+            room -= n;
+            end += 1;
+        }
+        if end == t.len() {
+            out.push(t[from..].to_vec());
+            return out;
+        }
+        let low = from + (end - from) * 3 / 4;
+        let last = |ok: &dyn Fn(usize) -> bool| (low + 1..=end).rev().find(|&i| ok(i));
+        let cut = last(&|i| t[i - 1] == 0x0a && t[i - 2] == 0x0a)
+            .or_else(|| last(&|i| t[i - 1] == 0x0a))
+            .or_else(|| last(&|i| matches!(t[i - 1], 0x20 | 0x09 | 0x3000..=0x3002 | 0xff01 | 0xff1f)))
+            .or_else(|| last(&|i| whole_sign(t, i)))
+            .unwrap_or(end);
+        out.push(t[from..cut].to_vec());
+        from = cut;
+    }
 }
 
 fn fits(msg: &Jv) -> S<bool> {
@@ -476,6 +539,29 @@ fn write_chats(r: &Run, all: &Jv) -> bool {
     write_local(r.cx, &keys::AREGOLAND_SPACE_CHATS, &all.text())
 }
 
+/// Where a post stands: at the end, but before the posts of the same author
+/// that end the history and were written later. The pieces of one long text
+/// (7344) are checked side by side, and a short last one is done first.
+fn place(msgs: &[Jv], stored: &Jv) -> S<usize> {
+    let written = |m: &Jv| -> S<Option<f64>> {
+        Ok(match get(m, "timestamp")? {
+            Some(Jv::Str(t)) => crate::js::parse_iso(&crate::jsv::jv::lossy(&t)).map(|x| x as f64),
+            _ => None,
+        })
+    };
+    let (Some(at), Some(author)) = (written(stored)?, get(stored, "authorId")?) else { return Ok(msgs.len()) };
+    let mut i = msgs.len();
+    while i > 0 {
+        let m = &msgs[i - 1];
+        let same = get(m, "authorId")?.is_some_and(|a| a.strict_eq(&author));
+        if !same || !written(m)?.is_some_and(|w| w > at) {
+            break;
+        }
+        i -= 1;
+    }
+    Ok(i)
+}
+
 /// `saveSpaceChatRecord(channelId, stored)`.
 fn save(r: &Run, ch: &str, stored: &Jv) -> S<Jv> {
     let Some(mut all) = read_for_write(r) else { return Ok(s("unsaved")) };
@@ -483,7 +569,7 @@ fn save(r: &Run, ch: &str, stored: &Jv) -> S<Jv> {
     if contains(&msgs, stored)? {
         return Ok(s("duplicate"));
     }
-    msgs.push(stored.clone());
+    msgs.insert(place(&msgs, stored)?, stored.clone());
     let capped: Vec<Jv> = msgs[msgs.len().saturating_sub(HISTORY_KEEP)..].to_vec();
     js::assign(&mut all, ch, Jv::Arr(capped.clone()))?;
     if write_chats(r, &all) {
@@ -801,6 +887,10 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     let need = |v: Option<Jv>| -> S<Jv> { v.ok_or_else(|| type_err().into()) };
     Ok(Some(match op {
+        "splitPostText" => {
+            let Some(Jv::Str(t)) = a("text")? else { return Err(type_err().into()) };
+            Jv::Arr(split_text(&t).into_iter().map(Jv::Str).collect())
+        }
         "toWireForm" => wire_form(&need(a("msg")?)?)?,
         "acceptIncomingWire" => {
             let (raw, ch) = (a("raw")?, a("channelId")?);

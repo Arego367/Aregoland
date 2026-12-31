@@ -10,7 +10,7 @@ import { admitHouseFile, finishHouseFile, postAsFile, type HouseFile, type House
 import { houseChatLoad, houseChatQueue, houseChatRefused, receiveHouseChat } from '@/app/lib/house-chat-post';
 import { forgetPostingBlock, postingBlocked } from '@/app/lib/house-posting-block';
 import { channelHasUnseen, forgetChannelRead, markChannelRead } from '@/app/lib/space-chat-unread';
-import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, signSpaceChatMessage, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
+import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, signSpaceChatMessage, splitPostText, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
 import { purgeChannelData } from '@/app/lib/space-purge';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { learnKeyFromRoster, type SpaceMemberBundle } from '@/app/lib/space-member-bundles';
@@ -34,7 +34,9 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
  * `block` — once the server refuses me as blocked, a post of mine that waits
  * goes nowhere, and somebody else's order stays;
  * `heard` — a newer post a member only speaks of makes a dot and never the
- * time in the list, and no dot once its author may not write there. A made-up house, chat and author; nothing leaves the device.
+ * time in the list, and no dot once its author may not write there;
+ * `long` — a text above what a receiver takes goes in several posts, each is
+ * taken, and they stand in the order written, whichever came first (7344). A made-up house, chat and author; nothing leaves the device.
  */
 const HOUSE = 'testlauf-haus-chatpost';
 
@@ -52,9 +54,10 @@ export default scenarioOf({
       rights: 'Wer nicht mehr schreiben oder lesen darf, ist sofort raus',
       heard: 'Ein Beitrag, von dem andere nur erzählen, macht einen Punkt, solange er noch kommen kann, und nie die Uhrzeit in der Liste',
       block: 'Wer vom Haus gesperrt ist, dessen wartender Beitrag geht nirgends mehr hin',
+      long: 'Ein sehr langer Text kommt ganz und in der richtigen Reihenfolge an',
     },
   },
-  timeoutMs: 20_000,
+  timeoutMs: 30_000,
   async run(ctx) {
     await whenCards();
     const me = loadIdentity()?.deviceId;
@@ -210,6 +213,27 @@ export default scenarioOf({
         } finally {
           for (const o of [mine, theirs]) houseChatQueue.remove(roomId, o);
           forgetPostingBlock(HOUSE);
+        }
+      });
+      await ctx.step('long', async () => {
+        lay();
+        is('ein kurzer Text bleibt ganz', splitPostText('Testlauf').length, 1);
+        const now = Date.now();
+        is('ungeteilt nimmt ihn niemand', await come(await written('x'.repeat(70_000)), author), 'never');
+        const texts: Array<[string, string]> = [
+          ['mit Absätzen', Array.from({ length: 1500 }, (_, i) => `Zeile ${i} mit „Wörtern“ und 👍🏽 dahinter.\n${i % 7 ? '' : '\n'}`).join('') + 'Ende'],
+          ['ohne jede Lücke', '👨‍👩‍👧'.repeat(12_000)],
+        ];
+        for (const [n, [what, text]] of texts.entries()) {
+          const pieces = splitPostText(text);
+          is(`${what}: mehrere Stücke`, pieces.length > 1, true);
+          is(`${what}: zusammen derselbe Text`, pieces.join('') === text, true);
+          const posts: SpaceChatMessage[] = [];
+          for (const [i, piece] of pieces.entries()) posts.push(await written(piece, { timestamp: new Date(now + n * 1000 + i).toISOString() }));
+          const before = loadSpaceChatMessages(chat).length;
+          // The last one first: it is the shortest and is often done before the others.
+          for (const post of [...posts].reverse()) is(`${what}: ein Stück`, await come(post, author), 'filed');
+          is(`${what}: der Verlauf`, loadSpaceChatMessages(chat).slice(before).map((m) => m.text).join('') === text, true);
         }
       });
     } finally {
