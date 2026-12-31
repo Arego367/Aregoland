@@ -40,6 +40,8 @@
  *   - `{{x, number}}` reaches every platform as a string argument the core has
  *     formatted (Intl.NumberFormat rules); index.json says which arguments are
  *     numbers. Only an Apple plural's selector is a number (`lld`).
+ *   - The space before „…“ is written as a non-breaking one on every platform; the
+ *     locale files keep the plain space.
  *   - lists (`returnObjects`) become `<string-array>` on Android and indexed
  *     keys (`<key>.0` …) everywhere else.
  */
@@ -204,6 +206,9 @@ function convert(text: string, args: Arg[], ph: (i: number, name: string) => str
   }
   return out + lit(text.slice(last));
 }
+
+/** „Warte …“ never leaves the ellipsis alone on the next line: the space before it does not break (4476da). */
+export const keepEllipsis = (t: string) => t.replace(/ (?=…)/g, '\u00a0');
 
 /** Placeholders compared by name only: the number format reaches no platform (it stands in index.json). */
 const nameOnly = (t: string) => t.replace(PLACEHOLDER, (_, inner: string) => `{{${inner.split(',')[0].trim()}}}`);
@@ -548,12 +553,14 @@ function build(root: string): Built {
     }
   });
 
-  const ctx: Ctx = { langs, list, args, selector };
+  // After the checks above, which compare with the locale files as they are.
+  const bound = langs.map(({ code, rows }) => ({ code, rows: rows.map((row) => new Map([...row].map(([s, t]) => [s, keepEllipsis(t)]))) }));
+  const ctx: Ctx = { langs: bound, list, args, selector };
   const outputs: Output[] = [
     { path: 'strings/index.json', data: index(ctx) },
     { path: 'strings/apple/Localizable.xcstrings', data: apple(ctx) },
   ];
-  for (const lang of langs) {
+  for (const lang of bound) {
     const pl = platformLang(lang.code);
     outputs.push({ path: `strings/android/${lang.code === SOURCE ? 'values' : `values-${pl}`}/strings.xml`, data: android(ctx, lang) });
     outputs.push({ path: `strings/windows/${pl}/Resources.resw`, data: windows(ctx, lang) });

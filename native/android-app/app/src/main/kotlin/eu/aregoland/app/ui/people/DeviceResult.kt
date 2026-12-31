@@ -67,87 +67,88 @@ internal fun DeviceResult(found: ScanClassify.Scan.Device, devices: AddDevice, a
     var outcome by remember { mutableStateOf<AddDevice.Outcome?>(null) }
     val done = outcome
 
-    // The frame stands before the tap, so a screen reader hears what comes into it (0.1.64).
-    Box(Modifier.fillMaxWidth().widthIn(max = 384.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-        when (done) {
-            AddDevice.Outcome.Confirmed -> DeviceEnd(
-                R.drawable.ic_check, c.accent, c.accentSoft, label(R.string.qrScreen__deviceCoupled), label(R.string.qrScreen__deviceCoupledDesc), again,
-            )
-            AddDevice.Outcome.Unconfirmed -> DeviceEnd(
-                R.drawable.ic_smartphone, c.warning, c.warningSoft,
-                label(R.string.qrScreen__deviceCoupleUnconfirmed), label(R.string.qrScreen__deviceCoupleUnconfirmedDesc), again,
-            )
-            is AddDevice.Outcome.Held -> ResultCard {
-                val names = done.guardians
-                val name = if (names.size > 1) label(R.string.deviceTrust__guardianEither, names[0], names[1]) else names.firstOrNull()
-                Text(
-                    name?.let { label(R.string.deviceHold__scanHeld, it) } ?: label(R.string.deviceHold__scanHeldNoName),
-                    style = MaterialTheme.typography.bodyMedium, color = c.text,
+    // One group without spacing: the empty places for what is read out later take
+    // no height and no gap; what comes into them brings its own (4476da, 0.1.64).
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().widthIn(max = 384.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            when (done) {
+                AddDevice.Outcome.Confirmed -> DeviceEnd(
+                    R.drawable.ic_check, c.accent, c.accentSoft, label(R.string.qrScreen__deviceCoupled), label(R.string.qrScreen__deviceCoupledDesc), again,
                 )
-                ScanAnother(again, alignStart = true)
+                AddDevice.Outcome.Unconfirmed -> DeviceEnd(
+                    R.drawable.ic_smartphone, c.warning, c.warningSoft,
+                    label(R.string.qrScreen__deviceCoupleUnconfirmed), label(R.string.qrScreen__deviceCoupleUnconfirmedDesc), again,
+                )
+                is AddDevice.Outcome.Held -> ResultCard {
+                    val names = done.guardians
+                    val name = if (names.size > 1) label(R.string.deviceTrust__guardianEither, names[0], names[1]) else names.firstOrNull()
+                    Text(
+                        name?.let { label(R.string.deviceHold__scanHeld, it) } ?: label(R.string.deviceHold__scanHeldNoName),
+                        style = MaterialTheme.typography.bodyMedium, color = c.text,
+                    )
+                    ScanAnother(again, alignStart = true)
+                }
+                else -> Unit
             }
-            else -> Unit
         }
-    }
-    if (done != null && done !is AddDevice.Outcome.Failed) return
-
-    ResultCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(56.dp).background(c.iconTealSolid, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Glyph(R.drawable.ic_smartphone, contentDescription = null, tint = Color.White, size = 26.dp)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(label(R.string.qrScreen__deviceDetected), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
-                Text(label(R.string.qrScreen__deviceCoupleQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            code?.takeIf { running }?.let { CodeReadout(it, label(R.string.settings__deviceAddCodeTitle), hint = label(R.string.settings__deviceAddCodeHint)) }
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
-                if (running) {
-                    Row(
-                        Modifier.padding(vertical = if (code != null) 4.dp else 12.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        CircularProgressIndicator(color = c.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Text(
-                            label(if (code != null) R.string.settings__deviceAddCodeWaiting else R.string.settings__deviceAddSending),
-                            style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
-                        )
-                    }
+        if (done == null || done is AddDevice.Outcome.Failed) ResultCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(56.dp).background(c.iconTealSolid, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                    Glyph(R.drawable.ic_smartphone, contentDescription = null, tint = Color.White, size = 26.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(label(R.string.qrScreen__deviceDetected), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(label(R.string.qrScreen__deviceCoupleQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
                 }
             }
-            if (!running) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = {
-                            if (!running) {
-                                running = true
-                                code = null
-                                outcome = null
-                                scope.launch {
-                                    val out = withContext(Dispatchers.IO) {
-                                        devices.add(found.target) { shown -> scope.launch(Dispatchers.Main) { code = shown } }
+            Column {
+                code?.takeIf { running }?.let { CodeReadout(it, label(R.string.settings__deviceAddCodeTitle), hint = label(R.string.settings__deviceAddCodeHint)) }
+                Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+                    if (running) {
+                        Row(
+                            if (code != null) Modifier.padding(top = 16.dp, bottom = 4.dp) else Modifier.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(color = c.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            Text(
+                                label(if (code != null) R.string.settings__deviceAddCodeWaiting else R.string.settings__deviceAddSending),
+                                style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
+                            )
+                        }
+                    }
+                }
+                if (!running) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = {
+                                if (!running) {
+                                    running = true
+                                    code = null
+                                    outcome = null
+                                    scope.launch {
+                                        val out = withContext(Dispatchers.IO) {
+                                            devices.add(found.target) { shown -> scope.launch(Dispatchers.Main) { code = shown } }
+                                        }
+                                        running = false
+                                        outcome = out
                                     }
-                                    running = false
-                                    outcome = out
                                 }
-                            }
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
-                    ) {
-                        Glyph(R.drawable.ic_smartphone, contentDescription = null, size = 18.dp)
-                        Text(label(R.string.qrScreen__deviceCoupleButton), modifier = Modifier.padding(start = 8.dp))
-                    }
-                    OutlinedIconButton(onClick = again, modifier = Modifier.size(48.dp)) {
-                        Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
+                        ) {
+                            Glyph(R.drawable.ic_smartphone, contentDescription = null, size = 18.dp)
+                            Text(label(R.string.qrScreen__deviceCoupleButton), modifier = Modifier.padding(start = 8.dp))
+                        }
+                        OutlinedIconButton(onClick = again, border = ButtonDefaults.outlinedButtonBorder(), modifier = Modifier.size(48.dp)) {
+                            Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+                        }
                     }
                 }
-            }
-            val error = if (done is AddDevice.Outcome.Failed) label(R.string.settings__deviceAddSendError) else null
-            Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
-                error?.let { ErrorLine(it) }
+                val error = if (done is AddDevice.Outcome.Failed) label(R.string.settings__deviceAddSendError) else null
+                Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+                    error?.let { ErrorLine(it, Modifier.padding(top = 12.dp)) }
+                }
             }
         }
     }

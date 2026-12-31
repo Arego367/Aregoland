@@ -158,105 +158,107 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
     var childLocked by remember { mutableStateOf(false) }
     LaunchedEffect(redeem) { childLocked = withContext(Dispatchers.IO) { runCatching { redeem.childLocked() }.getOrDefault(false) } }
 
-    Box(Modifier.fillMaxWidth().widthIn(max = 384.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-        // 1349e/2758: the ask lies with the guardians; the row of it stands in Menschen.
-        if (asked) {
-            Column(
-                Modifier.fillMaxWidth().background(c.iconPinkSoft, RoundedCornerShape(16.dp))
-                    .border(1.dp, c.iconPink.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(64.dp).background(c.iconPinkSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(R.drawable.ic_shield_check, contentDescription = null, tint = c.iconPink, size = 28.dp)
-                }
-                Text(label(R.string.childLock__contactAskedTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.iconPink, textAlign = TextAlign.Center)
-                Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-                Text(label(R.string.childLock__contactAskedDesc), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-                ScanAnother(again)
-            }
-        }
-        added?.let { done ->
-            Column(
-                Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(16.dp))
-                    .border(1.dp, c.accent.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(64.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
-                    Glyph(R.drawable.ic_user_plus, contentDescription = null, tint = c.accent, size = 28.dp)
-                }
-                Text(label(R.string.addContact__contactAdded), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.accent, textAlign = TextAlign.Center)
-                Text(done.name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-                Text(label(R.string.addContact__connectedOnceMutual), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-                if (!done.sent) {
-                    Row(
-                        Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.warning.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Glyph(R.drawable.ic_smartphone, contentDescription = null, tint = c.warning, size = 16.dp)
-                        Text(label(R.string.addContact__pairingDeliveryFailed), style = MaterialTheme.typography.bodySmall, color = c.warning)
+    // One group without spacing: the empty places for what is read out later take
+    // no height and no gap; what comes into them brings its own (4476da, 0.1.64).
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().widthIn(max = 384.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            // 1349e/2758: the ask lies with the guardians; the row of it stands in Menschen.
+            if (asked) {
+                Column(
+                    Modifier.fillMaxWidth().background(c.iconPinkSoft, RoundedCornerShape(16.dp))
+                        .border(1.dp, c.iconPink.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(64.dp).background(c.iconPinkSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Glyph(R.drawable.ic_shield_check, contentDescription = null, tint = c.iconPink, size = 28.dp)
                     }
+                    Text(label(R.string.childLock__contactAskedTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.iconPink, textAlign = TextAlign.Center)
+                    Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                    Text(label(R.string.childLock__contactAskedDesc), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                    ScanAnother(again)
                 }
-                ScanAnother(again)
+            }
+            added?.let { done ->
+                Column(
+                    Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(16.dp))
+                        .border(1.dp, c.accent.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(64.dp).background(c.accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                        Glyph(R.drawable.ic_user_plus, contentDescription = null, tint = c.accent, size = 28.dp)
+                    }
+                    Text(label(R.string.addContact__contactAdded), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.accent, textAlign = TextAlign.Center)
+                    Text(done.name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                    Text(label(R.string.addContact__connectedOnceMutual), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                    if (!done.sent) {
+                        Row(
+                            Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp))
+                                .border(1.dp, c.warning.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph(R.drawable.ic_smartphone, contentDescription = null, tint = c.warning, size = 16.dp)
+                            Text(label(R.string.addContact__pairingDeliveryFailed), style = MaterialTheme.typography.bodySmall, color = c.warning)
+                        }
+                    }
+                    ScanAnother(again)
+                }
             }
         }
-    }
-    if (added != null || asked) return
-
-    ResultCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(56.dp).background(c.iconBlueSolid, CircleShape), contentAlignment = Alignment.Center) {
-                Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (added == null && !asked) ResultCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(Modifier.size(56.dp).background(c.iconBlueSolid, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
+                    if (alId != name) Text(
+                        alId ?: label(R.string.profile__alIdUnknown),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = if (alId != null) FontFamily.Monospace else null,
+                        color = c.textMuted,
+                    )
+                    if (alId != null) Text(label(R.string.qrScreen__alIdClaimed), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
             }
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
-                if (alId != name) Text(
-                    alId ?: label(R.string.profile__alIdUnknown),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = if (alId != null) FontFamily.Monospace else null,
-                    color = c.textMuted,
-                )
-                if (alId != null) Text(label(R.string.qrScreen__alIdClaimed), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            }
-        }
-        Text(label(if (childLocked) R.string.childLock__contactAskQuestion else R.string.qrScreen__addContactQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(
-                    onClick = {
-                        if (!adding) {
-                            adding = true
-                            error = null
-                            scope.launch {
-                                val out = withContext(Dispatchers.IO) { redeem.add(found.payload, unknown, inPerson = found.inPerson) }
-                                adding = false
-                                when (out) {
-                                    is ShortCodeRedeem.Outcome.Added -> added = out
-                                    is ShortCodeRedeem.Outcome.Refused -> error = textOf(context, out.text)
-                                    is ShortCodeRedeem.Outcome.Asked -> asked = true
+            Text(label(if (childLocked) R.string.childLock__contactAskQuestion else R.string.qrScreen__addContactQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = {
+                            if (!adding) {
+                                adding = true
+                                error = null
+                                scope.launch {
+                                    val out = withContext(Dispatchers.IO) { redeem.add(found.payload, unknown, inPerson = found.inPerson) }
+                                    adding = false
+                                    when (out) {
+                                        is ShortCodeRedeem.Outcome.Added -> added = out
+                                        is ShortCodeRedeem.Outcome.Refused -> error = textOf(context, out.text)
+                                        is ShortCodeRedeem.Outcome.Asked -> asked = true
+                                    }
                                 }
                             }
+                        },
+                        enabled = !adding,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
+                    ) {
+                        if (adding) {
+                            CircularProgressIndicator(color = c.accentFg, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        } else {
+                            Glyph(R.drawable.ic_user_plus, contentDescription = null, size = 18.dp)
                         }
-                    },
-                    enabled = !adding,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
-                ) {
-                    if (adding) {
-                        CircularProgressIndicator(color = c.accentFg, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                    } else {
-                        Glyph(R.drawable.ic_user_plus, contentDescription = null, size = 18.dp)
+                        Text(label(if (childLocked) R.string.childLock__contactAskButton else R.string.people__addContact), modifier = Modifier.padding(start = 8.dp))
                     }
-                    Text(label(if (childLocked) R.string.childLock__contactAskButton else R.string.people__addContact), modifier = Modifier.padding(start = 8.dp))
+                    OutlinedIconButton(onClick = again, enabled = !adding, border = ButtonDefaults.outlinedButtonBorder(enabled = !adding), modifier = Modifier.size(48.dp)) {
+                        Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+                    }
                 }
-                OutlinedIconButton(onClick = again, enabled = !adding, modifier = Modifier.size(48.dp)) {
-                    Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+                Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+                    error?.let { ErrorLine(it, Modifier.padding(top = 12.dp)) }
                 }
-            }
-            Box(Modifier.refusalInView(error, standing = true).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
-                error?.let { ErrorLine(it) }
             }
         }
     }
@@ -306,31 +308,33 @@ private fun ScannedContent(scan: ScanClassify.Scan, again: () -> Unit) {
                 Text(raw, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = c.textMuted)
             }
         }
-        Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-            if (copied) Text(label(R.string.money__copied), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (raw != null) {
-                OutlinedButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(raw))
-                        copied = true
-                        scope.launch {
-                            delay(2_000)
-                            copied = false
-                        }
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    if (copied) Glyph(R.drawable.ic_check, contentDescription = null, size = 18.dp)
-                    Text(label(if (copied) R.string.money__copied else R.string.common__copy), modifier = Modifier.padding(start = if (copied) 8.dp else 0.dp))
-                }
-                OutlinedIconButton(onClick = again, modifier = Modifier.size(48.dp)) {
-                    Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
-                }
-            } else {
-                OutlinedButton(onClick = again, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text(label(R.string.qrScreen__scanAnother))
+        Column {
+            Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+                if (copied) Text(label(R.string.money__copied), Modifier.padding(bottom = 16.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (raw != null) {
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(raw))
+                            copied = true
+                            scope.launch {
+                                delay(2_000)
+                                copied = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    ) {
+                        if (copied) Glyph(R.drawable.ic_check, contentDescription = null, size = 18.dp)
+                        Text(label(if (copied) R.string.money__copied else R.string.common__copy), modifier = Modifier.padding(start = if (copied) 8.dp else 0.dp))
+                    }
+                    OutlinedIconButton(onClick = again, border = ButtonDefaults.outlinedButtonBorder(), modifier = Modifier.size(48.dp)) {
+                        Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
+                    }
+                } else {
+                    OutlinedButton(onClick = again, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(label(R.string.qrScreen__scanAnother))
+                    }
                 }
             }
         }

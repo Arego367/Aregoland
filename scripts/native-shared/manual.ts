@@ -24,6 +24,7 @@ import path from 'node:path';
 
 import { parseText } from '../../src/app/lib/text-format';
 import { cutSections, KAPITEL_REL, partPlaceholder } from '../gen-bedienung-index';
+import { keepEllipsis } from './strings';
 import type { Part } from './types';
 
 export const MANUAL_OUT = 'manual/manual.json';
@@ -33,6 +34,11 @@ interface Segment {
   feature: string | null;
   text: string;
   blocks: ReturnType<typeof parseText>;
+}
+
+/** The blocks as drawn, with a „…“ kept at its word like in the app's own texts; the raw text stays as written, it is what the search reads. */
+function drawn(text: string): ReturnType<typeof parseText> {
+  return JSON.parse(JSON.stringify(parseText(text)), (_, v: unknown) => (typeof v === 'string' ? keepEllipsis(v) : v)) as ReturnType<typeof parseText>;
 }
 
 /** The web's chapter order: by leading number, then by name. */
@@ -53,14 +59,14 @@ export function manualJson(root: string): string {
     const cut = cutSections(file, body);
     const segments: Segment[] = [];
     const own = (text: string) => {
-      if (text.trim() !== '') segments.push({ feature: null, text, blocks: parseText(text) });
+      if (text.trim() !== '') segments.push({ feature: null, text, blocks: drawn(text) });
     };
     // The rest holds one placeholder line per cut part, in part order.
     let rest = cut.rest;
     cut.parts.forEach((p, i) => {
       const at = rest.indexOf(partPlaceholder(i));
       own(rest.slice(0, at));
-      segments.push({ feature: p.feature, text: p.text, blocks: parseText(p.text) });
+      segments.push({ feature: p.feature, text: p.text, blocks: drawn(p.text) });
       rest = rest.slice(at + partPlaceholder(i).length);
     });
     own(rest);
