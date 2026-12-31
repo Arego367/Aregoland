@@ -95,8 +95,8 @@ import kotlinx.coroutines.withContext
  * through the Native-Bausteine mapping: three ways (founding only from the
  * level that may, discovering unless a guardian shut it), the camera with the
  * typed code under it, and the sheet that says what the house asks before the
- * request goes. Founding and discovering lead to the placeholder until they
- * are native.
+ * request goes. Discovering is DiscoverHouses.kt; founding leads to the
+ * placeholder until it is native.
  */
 
 /** Where „Neues Haus" stands. */
@@ -124,6 +124,11 @@ internal class JoinFlow(private val join: HouseJoin, private val scope: Coroutin
         }
     }
 
+    /** A house found in the search: its sheet, nothing to look up. */
+    fun show(found: HouseJoin.Ask) {
+        ask = found
+    }
+
     fun close() {
         ask = null
     }
@@ -135,21 +140,21 @@ internal fun rememberJoinFlow(join: HouseJoin, onHouse: (String) -> Unit): JoinF
     return remember(join) { JoinFlow(join, scope, onHouse) }
 }
 
-/** The pages under „Neues Haus"; [onAt] null = back to the list. */
+/** The pages under „Neues Haus"; [onAt] null = back to the list. [direct] = opened from the list's menu, so back leads there. [tick] moves on when a card the rows read changed. */
 @Composable
-internal fun NewHouseHost(at: NewHouse, join: HouseJoin, scan: ScanClassify, flow: JoinFlow, onAt: (NewHouse?) -> Unit, onMenu: (MenuEntry) -> Unit) {
-    val back: () -> Unit = { onAt(if (at == NewHouse.WAYS) null else NewHouse.WAYS) }
+internal fun NewHouseHost(at: NewHouse, direct: Boolean, join: HouseJoin, scan: ScanClassify, flow: JoinFlow, tick: () -> Int, onAt: (NewHouse?) -> Unit, onMenu: (MenuEntry) -> Unit, onEmergency: () -> Unit) {
+    val back: () -> Unit = { onAt(if (direct || at == NewHouse.WAYS) null else NewHouse.WAYS) }
     BackHandler(onBack = back)
     when (at) {
         NewHouse.WAYS -> Ways(join, back, onMenu, onAt)
         NewHouse.INVITE -> InvitePage(scan, flow, back, onMenu)
         NewHouse.FOUND -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__createSpace), R.drawable.ic_plus, tone = null), back, onMenu)
-        NewHouse.DISCOVER -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__discoverLabel), R.drawable.ic_search, tone = null), back, onMenu)
+        NewHouse.DISCOVER -> DiscoverHouses(join, flow, tick, back, onMenu, onEmergency)
     }
 }
 
 @Composable
-private fun Page(@StringRes title: Int, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(@StringRes title: Int, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Scaffold(
         topBar = {
             PageTop(
@@ -365,7 +370,7 @@ internal fun JoinSheet(join: HouseJoin, first: HouseJoin.Ask, onClose: () -> Uni
                                 val out = withContext(Dispatchers.IO) { join.send(ask, fullName.trim(), allow) }
                                 sending = false
                                 when (out) {
-                                    HouseJoin.Sent.Asked -> sent = true
+                                    HouseJoin.Sent.Asked -> if (ask.found) onClose() else sent = true
                                     is HouseJoin.Sent.Changed -> {
                                         ask = out.ask
                                         refused = out.text

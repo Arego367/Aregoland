@@ -62,6 +62,8 @@ class HouseJoin(
         val ownName: String,
         /** Contact requests out of this house (6660w): null = no choice at this age, else how all houses stand. */
         val requests: Boolean?,
+        /** From „Häuser entdecken": the house's row says there that I asked, so the sheet closes at once (5386). */
+        val found: Boolean = false,
     )
 
     sealed interface Opened {
@@ -76,6 +78,15 @@ class HouseJoin(
         /** The house asks for something else by now; [ask] shows it, nothing went out (5925). */
         data class Changed(val ask: Ask, val text: String) : Sent
         data class Refused(val text: String) : Sent
+    }
+
+    /** „Häuser entdecken" (4478at). */
+    val search = HouseSearch(core, self, session, line)
+
+    /** What joining a found house asks (`openJoinDialog` of the search's row); null without an account here. */
+    fun asked(row: HouseSearch.Row): Ask? {
+        self.me() ?: return null
+        return asks(JSONObject().put("spaceId", row.id).put("spaceName", row.name).put("founderId", row.founder).put("joinIdentity", row.asks)).copy(found = true)
     }
 
     /** `isSpaceSearchHidden`: no „Häuser entdecken" here (1129b). */
@@ -245,7 +256,7 @@ class HouseJoin(
     }
 
     /** `spaceBanNoticeText` (3299): the fact, its end, where objections go. */
-    private fun banned(notice: JSONObject?): String {
+    internal fun banned(notice: JSONObject?): String {
         fun of(k: String) = (notice?.opt(k) as? String)?.takeIf { it.isNotEmpty() }
         val fact = of("bannedUntil")?.let { context.getString(R.string.spaces__banNoticeUntil, day(it)) } ?: context.getString(R.string.spaces__banNotice)
         val to = of("objectionContact")?.let { context.getString(R.string.spaces__banNoticeContact, it) } ?: context.getString(R.string.spaces__banNoticeNoContact)

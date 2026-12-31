@@ -776,6 +776,18 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_node_opened(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_node_send(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_search(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_search_levels(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_search_marks(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_search_rows(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_search_tags(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
@@ -1079,6 +1091,18 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_node_opened(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_node_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_search(`ptr`: Long,`filter`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_search_levels(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_search_marks(`ptr`: Long,`me`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_house_search_rows(`ptr`: Long,`found`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_search_tags(`ptr`: Long,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1607,6 +1631,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search() != 21954.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search_levels() != 57203.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search_marks() != 19111.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search_rows() != 26333.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search_tags() != 39250.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -2234,6 +2276,29 @@ public object FfiConverterULong: FfiConverter<ULong, Long> {
 /**
  * @suppress
  */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterDouble: FfiConverter<Double, Double> {
     override fun lift(value: Double): Double {
         return value
@@ -2622,6 +2687,44 @@ public interface AppCoreInterface {
      * Blocking: off the main thread.
      */
     fun `houseNodeSend`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+     * may be missing; `upTo` = the chosen age, never above the own level).
+     * The answer is for [`AppCore::house_search_rows`]; empty also when the
+     * server could not be asked, as on the web. Blocking.
+     */
+    fun `houseSearch`(`filter`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The age filter's choices: the houses' levels up to this account's own,
+     * `[0, …]`; the last one is the filter nobody touched.
+     */
+    fun `houseSearchLevels`(`side`: HouseSide): List<kotlin.Long>
+    
+    /**
+     * Compares my open requests with the server's (1220); without an answer
+     * everything stays as it was. Blocking.
+     */
+    fun `houseSearchMarks`(`me`: kotlin.String, `session`: ServerSession, `side`: HouseSide)
+    
+    /**
+     * What was found, as rows: `[{id, name, founder, asks, levels, alId,
+     * page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+     * `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+     * with my guardians) or `free`.
+     */
+    fun `houseSearchRows`(`found`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The tags public houses carry. Blocking.
+     */
+    fun `houseSearchTags`(`session`: ServerSession, `side`: HouseSide): List<kotlin.String>
+    
+    /**
+     * Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+     */
+    fun `houseWishWithdraw`(`spaceId`: kotlin.String, `side`: HouseSide): kotlin.Boolean
     
     /**
      * Removes the medium; true when there was one.
@@ -3225,6 +3328,115 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_node_send(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+     * may be missing; `upTo` = the chosen age, never above the own level).
+     * The answer is for [`AppCore::house_search_rows`]; empty also when the
+     * server could not be asked, as on the web. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseSearch`(`filter`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search(
+        it,
+        FfiConverterString.lower(`filter`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The age filter's choices: the houses' levels up to this account's own,
+     * `[0, …]`; the last one is the filter nobody touched.
+     */
+    @Throws(CoreFault::class)override fun `houseSearchLevels`(`side`: HouseSide): List<kotlin.Long> {
+            return FfiConverterSequenceLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search_levels(
+        it,
+        FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Compares my open requests with the server's (1220); without an answer
+     * everything stays as it was. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseSearchMarks`(`me`: kotlin.String, `session`: ServerSession, `side`: HouseSide)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search_marks(
+        it,
+        FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * What was found, as rows: `[{id, name, founder, asks, levels, alId,
+     * page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+     * `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+     * with my guardians) or `free`.
+     */
+    @Throws(CoreFault::class)override fun `houseSearchRows`(`found`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search_rows(
+        it,
+        FfiConverterString.lower(`found`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The tags public houses carry. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseSearchTags`(`session`: ServerSession, `side`: HouseSide): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search_tags(
+        it,
+        FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+     */
+    @Throws(CoreFault::class)override fun `houseWishWithdraw`(`spaceId`: kotlin.String, `side`: HouseSide): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -12020,6 +12232,34 @@ public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<ko
         } else {
             buf.put(1)
             FfiConverterSequenceString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceLong: FfiConverterRustBuffer<List<kotlin.Long>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Long> {
+        val len = buf.getInt()
+        return List<kotlin.Long>(len) {
+            FfiConverterLong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Long>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterLong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Long>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterLong.write(it, buf)
         }
     }
 }

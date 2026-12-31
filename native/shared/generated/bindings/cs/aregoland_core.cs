@@ -1158,6 +1158,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1463,6 +1475,72 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_send(ulong @ptr,RustBuffer @spaceId,RustBuffer @message,RustBuffer @me,ulong @session,RustBuffer @lines,RustBuffer @olm,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_search(ulong @ptr,RustBuffer @filter,ulong @session,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_search_levels(ulong @ptr,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_appcore_house_search_marks(ulong @ptr,RustBuffer @me,ulong @session,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_search_rows(ulong @ptr,RustBuffer @found,ulong @session,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_house_search_tags(ulong @ptr,ulong @session,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(ulong @ptr,RustBuffer @spaceId,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4102,6 +4180,72 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_search(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_search_levels(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_search_marks(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_search_rows(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_search_tags(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_appcore_media_drop(
     );
 
@@ -5591,6 +5735,42 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_search();
+            if (checksum != 21954) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_search` checksum `21954`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_search_levels();
+            if (checksum != 57203) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_search_levels` checksum `57203`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_search_marks();
+            if (checksum != 19111) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_search_marks` checksum `19111`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_search_rows();
+            if (checksum != 26333) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_search_rows` checksum `26333`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_search_tags();
+            if (checksum != 39250) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_search_tags` checksum `39250`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw();
+            if (checksum != 59234) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw` checksum `59234`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_drop();
             if (checksum != 58383) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_drop` checksum `58383`, library returned `{checksum}`");
@@ -6388,6 +6568,32 @@ class FfiConverterUInt64: FfiConverter<ulong, ulong> {
 
 
 
+class FfiConverterInt64: FfiConverter<long, long> {
+    public static FfiConverterInt64 INSTANCE = new FfiConverterInt64();
+
+    public override long Lift(long value) {
+        return value;
+    }
+
+    public override long Read(BigEndianStream stream) {
+        return stream.ReadLong();
+    }
+
+    public override long Lower(long value) {
+        return value;
+    }
+
+    public override int AllocationSize(long value) {
+        return 8;
+    }
+
+    public override void Write(long value, BigEndianStream stream) {
+        stream.WriteLong(value);
+    }
+}
+
+
+
 class FfiConverterDouble: FfiConverter<double, double> {
     public static FfiConverterDouble INSTANCE = new FfiConverterDouble();
 
@@ -6686,6 +6892,44 @@ internal interface IAppCore {
     /// </summary>
     /// <exception cref="CoreFault"></exception>
     string HouseNodeSend(string @spaceId, string @message, string @me, ServerSession @session, HouseNodeLines? @lines, PeerOlm? @olm, HouseSide @side);
+    /// <summary>
+    /// The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+    /// may be missing; `upTo` = the chosen age, never above the own level).
+    /// The answer is for [`AppCore::house_search_rows`]; empty also when the
+    /// server could not be asked, as on the web. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseSearch(string @filter, ServerSession @session, HouseSide @side);
+    /// <summary>
+    /// The age filter's choices: the houses' levels up to this account's own,
+    /// `[0, …]`; the last one is the filter nobody touched.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    long[] HouseSearchLevels(HouseSide @side);
+    /// <summary>
+    /// Compares my open requests with the server's (1220); without an answer
+    /// everything stays as it was. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    void HouseSearchMarks(string @me, ServerSession @session, HouseSide @side);
+    /// <summary>
+    /// What was found, as rows: `[{id, name, founder, asks, levels, alId,
+    /// page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+    /// `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+    /// with my guardians) or `free`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string HouseSearchRows(string @found, ServerSession @session, HouseSide @side);
+    /// <summary>
+    /// The tags public houses carry. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string[] HouseSearchTags(ServerSession @session, HouseSide @side);
+    /// <summary>
+    /// Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    bool HouseWishWithdraw(string @spaceId, HouseSide @side);
     /// <summary>
     /// Removes the medium; true when there was one.
     /// </summary>
@@ -7163,6 +7407,87 @@ internal class AppCore : IAppCore, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_node_send(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@message), FfiConverterString.INSTANCE.Lower(@me), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterOptionalTypeHouseNodeLines.INSTANCE.Lower(@lines), FfiConverterOptionalTypePeerOlm.INSTANCE.Lower(@olm), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+    /// may be missing; `upTo` = the chosen age, never above the own level).
+    /// The answer is for [`AppCore::house_search_rows`]; empty also when the
+    /// server could not be asked, as on the web. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseSearch(string @filter, ServerSession @session, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_search(thisPtr, FfiConverterString.INSTANCE.Lower(@filter), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The age filter's choices: the houses' levels up to this account's own,
+    /// `[0, …]`; the last one is the filter nobody touched.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public long[] HouseSearchLevels(HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_search_levels(thisPtr, FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Compares my open requests with the server's (1220); without an answer
+    /// everything stays as it was. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public void HouseSearchMarks(string @me, ServerSession @session, HouseSide @side) {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_search_marks(thisPtr, FfiConverterString.INSTANCE.Lower(@me), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// What was found, as rows: `[{id, name, founder, asks, levels, alId,
+    /// page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+    /// `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+    /// with my guardians) or `free`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string HouseSearchRows(string @found, ServerSession @session, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_search_rows(thisPtr, FfiConverterString.INSTANCE.Lower(@found), FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The tags public houses carry. Blocking.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string[] HouseSearchTags(ServerSession @session, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_search_tags(thisPtr, FfiConverterTypeServerSession.INSTANCE.Lower(@session), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public bool HouseWishWithdraw(string @spaceId, HouseSide @side) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
 )));
     }
     
@@ -13743,6 +14068,52 @@ class FfiConverterOptionalSequenceString: FfiConverterRustBuffer<string[]?> {
             stream.WriteByte(1);
             FfiConverterSequenceString.INSTANCE.Write((string[])value, stream);
         }
+    }
+}
+
+
+
+
+class FfiConverterSequenceInt64: FfiConverterRustBuffer<long[]> {
+    public static FfiConverterSequenceInt64 INSTANCE = new FfiConverterSequenceInt64();
+
+    public override long[]  Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        if (length == 0) {
+            return [];
+        }
+
+        var result = new long[length];
+        var readFn = FfiConverterInt64.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result[i] = readFn(stream);
+        }
+        return result;
+    }
+
+    public override int AllocationSize(long[]  value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterInt64.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(long[] value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Length);
+        var writerFn = FfiConverterInt64.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
     }
 }
 

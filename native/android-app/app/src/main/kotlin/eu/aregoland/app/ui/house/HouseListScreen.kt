@@ -141,8 +141,9 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         opened = it
     }
     flow.ask?.let { JoinSheet(list.join, it, flow::close) }
+    var fromList by rememberSaveable { mutableStateOf(false) }
     making?.let { at ->
-        NewHouseHost(at, list.join, list.scan, flow, onAt = { making = it }, onMenu = onMenu)
+        NewHouseHost(at, fromList, list.join, list.scan, flow, { tick }, onAt = { making = it }, onMenu = onMenu, onEmergency = { emergency = true })
         return
     }
     var invited by rememberSaveable { mutableStateOf(false) }
@@ -154,8 +155,11 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         }
     }
     val scope = rememberCoroutineScope()
+    // Shut until it is known: a guardian may have closed the search (1129b).
+    var discover by remember { mutableStateOf(false) }
+    Reread(list, tick = { tick }) { discover = withContext(Dispatchers.Default) { runCatching { !list.join.searchHidden() }.getOrDefault(false) } }
     HouseListScreen(
-        view, search, searching, tag, sort, inviteRefused, onBack, onMenu,
+        view, search, searching, tag, sort, discover, inviteRefused, onBack, onMenu,
         onSearch = { search = it },
         onSearching = {
             searching = it
@@ -167,7 +171,14 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         onTag = { tag = it },
         onSort = { sort = it },
         onEmergency = { emergency = true },
-        onNew = { making = NewHouse.WAYS },
+        onNew = {
+            fromList = false
+            making = NewHouse.WAYS
+        },
+        onDiscover = {
+            fromList = true
+            making = NewHouse.DISCOVER
+        },
         onHouse = { opened = it.id },
         onPlace = { ids, refused -> scope.launch { if (withContext(Dispatchers.Default) { runCatching { list.place(ids) } }.isFailure) refused() } },
     )
@@ -181,6 +192,8 @@ private fun HouseListScreen(
     searching: Boolean,
     tag: String?,
     sort: HouseSort,
+    /** „Häuser entdecken" stands in the menu. */
+    discover: Boolean,
     /** Why an invitation from elsewhere opens nothing. */
     inviteRefused: String?,
     onBack: () -> Unit,
@@ -191,6 +204,7 @@ private fun HouseListScreen(
     onSort: (HouseSort) -> Unit,
     onEmergency: () -> Unit,
     onNew: () -> Unit,
+    onDiscover: () -> Unit,
     onHouse: (HouseTile) -> Unit,
     onPlace: (List<String>, () -> Unit) -> Unit,
 ) {
@@ -205,7 +219,7 @@ private fun HouseListScreen(
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
-                actions = { HouseMenu(view?.any == true, searching, sort, onMenu, onNew, onSearching, onSort) },
+                actions = { HouseMenu(view?.any == true, searching, sort, onMenu, onNew, onDiscover.takeIf { discover }, onSearching, onSort) },
                 under = {
                     if (searching) SearchField(search, onSearch, placeholder = label(R.string.spaces__filterMine), spoken = label(R.string.spaces__filterMine))
                 },
@@ -253,7 +267,7 @@ private fun HouseOrder(tiles: List<HouseTile>, scroll: ScrollState, seen: () -> 
 
 /** The web's menu order: the avatar menu's entries, then what this page adds. */
 @Composable
-private fun HouseMenu(any: Boolean, searching: Boolean, sort: HouseSort, onMenu: (MenuEntry) -> Unit, onNew: () -> Unit, onSearching: (Boolean) -> Unit, onSort: (HouseSort) -> Unit) {
+private fun HouseMenu(any: Boolean, searching: Boolean, sort: HouseSort, onMenu: (MenuEntry) -> Unit, onNew: () -> Unit, onDiscover: (() -> Unit)?, onSearching: (Boolean) -> Unit, onSort: (HouseSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     Box {
@@ -262,6 +276,7 @@ private fun HouseMenu(any: Boolean, searching: Boolean, sort: HouseSort, onMenu:
             MenuEntry.entries.forEach { e -> MenuRow(e.label, e.glyph) { open = false; onMenu(e) } }
             HorizontalDivider(color = Aregoland.colors.line)
             MenuRow(R.string.spaces__newSpace, R.drawable.ic_plus) { open = false; onNew() }
+            if (onDiscover != null) MenuRow(R.string.spaces__discoverLabel, R.drawable.ic_search) { open = false; onDiscover() }
             if (any) {
                 MenuRow(R.string.spaces__filterMine, R.drawable.ic_funnel, on = searching) { open = false; onSearching(!searching) }
                 MenuRow(R.string.spaces__sortMenu, R.drawable.ic_arrow_up_down) { open = false; sorting = true }

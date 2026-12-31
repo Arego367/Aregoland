@@ -80,6 +80,9 @@ pub mod ffi_house_node_olm;
 // Joining a house by invitation (4478as).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_join;
+// „Häuser entdecken": the public house search (4478at).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_search;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

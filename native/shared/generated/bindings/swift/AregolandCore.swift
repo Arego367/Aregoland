@@ -489,6 +489,22 @@ fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
     typealias FfiType = Double
     typealias SwiftType = Double
@@ -761,6 +777,44 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * Blocking: off the main thread.
      */
     func houseNodeSend(spaceId: String, message: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+     * may be missing; `upTo` = the chosen age, never above the own level).
+     * The answer is for [`AppCore::house_search_rows`]; empty also when the
+     * server could not be asked, as on the web. Blocking.
+     */
+    func houseSearch(filter: String, session: ServerSession, side: HouseSide) throws  -> String
+    
+    /**
+     * The age filter's choices: the houses' levels up to this account's own,
+     * `[0, …]`; the last one is the filter nobody touched.
+     */
+    func houseSearchLevels(side: HouseSide) throws  -> [Int64]
+    
+    /**
+     * Compares my open requests with the server's (1220); without an answer
+     * everything stays as it was. Blocking.
+     */
+    func houseSearchMarks(me: String, session: ServerSession, side: HouseSide) throws 
+    
+    /**
+     * What was found, as rows: `[{id, name, founder, asks, levels, alId,
+     * page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+     * `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+     * with my guardians) or `free`.
+     */
+    func houseSearchRows(found: String, session: ServerSession, side: HouseSide) throws  -> String
+    
+    /**
+     * The tags public houses carry. Blocking.
+     */
+    func houseSearchTags(session: ServerSession, side: HouseSide) throws  -> [String]
+    
+    /**
+     * Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+     */
+    func houseWishWithdraw(spaceId: String, side: HouseSide) throws  -> Bool
     
     /**
      * Removes the medium; true when there was one.
@@ -1275,6 +1329,93 @@ open func houseNodeSend(spaceId: String, message: String, me: String, session: S
         FfiConverterTypeServerSession_lower(session),
         FfiConverterOptionTypeHouseNodeLines.lower(lines),
         FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
+     * may be missing; `upTo` = the chosen age, never above the own level).
+     * The answer is for [`AppCore::house_search_rows`]; empty also when the
+     * server could not be asked, as on the web. Blocking.
+     */
+open func houseSearch(filter: String, session: ServerSession, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_search(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(filter),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The age filter's choices: the houses' levels up to this account's own,
+     * `[0, …]`; the last one is the filter nobody touched.
+     */
+open func houseSearchLevels(side: HouseSide)throws  -> [Int64]  {
+    return try  FfiConverterSequenceInt64.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_search_levels(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Compares my open requests with the server's (1220); without an answer
+     * everything stays as it was. Blocking.
+     */
+open func houseSearchMarks(me: String, session: ServerSession, side: HouseSide)throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_search_marks(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+}
+}
+    
+    /**
+     * What was found, as rows: `[{id, name, founder, asks, levels, alId,
+     * page?: {url, host}, state, closed, unanswered, ban?}]`. `state`:
+     * `banned` (`ban` = the notice), `in`, `asked`, `guardian` (the ask is
+     * with my guardians) or `free`.
+     */
+open func houseSearchRows(found: String, session: ServerSession, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_search_rows(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(found),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The tags public houses carry. Blocking.
+     */
+open func houseSearchTags(session: ServerSession, side: HouseSide)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_search_tags(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Takes back what I asked my guardians about this house (1515); false = it could not be stored.
+     */
+open func houseWishWithdraw(spaceId: String, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -8013,6 +8154,31 @@ fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [Int64]
+
+    public static func write(_ value: [Int64], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterInt64.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Int64] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Int64]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterInt64.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -8435,6 +8601,24 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_search() != 21954) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_search_levels() != 57203) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_search_marks() != 19111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_search_rows() != 26333) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_search_tags() != 39250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

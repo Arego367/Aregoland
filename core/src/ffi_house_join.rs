@@ -55,7 +55,7 @@ struct Words {
 
 impl Host<'_> {
     /// One of card 6's calls to the server, everything it asks answered by this device and its session.
-    fn served(&mut self, op: &str, args: &[(&str, Value)], act: bool, session: &ServerSession) -> Result<Value, CoreFault> {
+    pub(crate) fn served(&mut self, op: &str, args: &[(&str, Value)], act: bool, session: &ServerSession) -> Result<Value, CoreFault> {
         let who = self.side("identity", json!([]))?;
         let mut m: Map<String, Value> = args.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
         m.insert(if act { "op" } else { "q" }.into(), json!(op));
@@ -100,6 +100,8 @@ impl Host<'_> {
             "ownBundle" => untext(self.own("ownOffer", &[text(&at(0))])?),
             "ownSealCert" => untext(self.ask(account, "sealKeys", json!({ "q": "own" }))?),
             "nodeSealed" => self.sealed_for_nodes(word(0), word(1), word(3), session).unwrap_or_else(|_| json!([])),
+            // The diagnostics log is the web's.
+            "diag" => Value::Null,
             _ => return Ok(None),
         }))
     }

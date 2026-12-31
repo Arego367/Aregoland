@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package eu.aregoland.app.ui.settings
 
 import android.app.Activity
@@ -16,12 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +37,8 @@ import eu.aregoland.app.R
 import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingLock
+import eu.aregoland.app.ui.SelectField
+import eu.aregoland.app.ui.SelectOption
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -105,7 +100,7 @@ internal fun AppSettingsPage(app: AppSettings, onBack: () -> Unit, onMenu: (Menu
                     value = chosenLanguage?.let { "${it.flag} ${it.name}".trim() }.orEmpty(),
                     leading = null,
                     enabled = !s.languageLock.locked,
-                    options = languages.map { Option(it.code, "${it.flag} ${it.name}".trim(), null) },
+                    options = languages.map { SelectOption(it.code, "${it.flag} ${it.name}".trim(), null) },
                     chosen = s.language,
                 ) { code ->
                     scope.launch {
@@ -124,7 +119,7 @@ internal fun AppSettingsPage(app: AppSettings, onBack: () -> Unit, onMenu: (Menu
                     value = chosenScreen?.let { label(it.label) }.orEmpty(),
                     leading = chosenScreen?.glyph,
                     enabled = !s.screenLock.locked,
-                    options = screens.map { Option(it.id, label(it.label), it.glyph) },
+                    options = screens.map { SelectOption(it.id, label(it.label), it.glyph) },
                     chosen = s.screen,
                 ) { id ->
                     scope.launch {
@@ -133,52 +128,6 @@ internal fun AppSettingsPage(app: AppSettings, onBack: () -> Unit, onMenu: (Menu
                     }
                 }
                 LockNotice("start_screen", s.screenLock)
-            }
-        }
-    }
-}
-
-private data class Option(val id: String, val text: String, @DrawableRes val glyph: Int?)
-
-/** The 0.1.32 selection field: a read-only field with its name as label, the list under it, a check on the chosen row. */
-@Composable
-private fun SelectField(
-    name: String,
-    value: String,
-    @DrawableRes leading: Int?,
-    enabled: Boolean,
-    options: List<Option>,
-    chosen: String?,
-    onPick: (String) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded && enabled, onExpandedChange = { if (enabled) expanded = it }) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(name) },
-            leadingIcon = leading?.let { { Glyph(it, contentDescription = null, size = 18.dp) } },
-            // Our chevron, not Material's arrow (every glyph ours).
-            trailingIcon = { Glyph(if (expanded && enabled) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled),
-        )
-        ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.text) },
-                    leadingIcon = option.glyph?.let { { Glyph(it, contentDescription = null, size = 18.dp) } },
-                    trailingIcon = if (option.id == chosen) {
-                        { Glyph(R.drawable.ic_check, contentDescription = null, tint = Aregoland.colors.accent, size = 18.dp) }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        if (option.id != chosen) onPick(option.id)
-                    },
-                )
             }
         }
     }
