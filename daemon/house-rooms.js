@@ -14,7 +14,13 @@
 // THE FRAMES on the line:
 //   {type:'room_join', room}  → {type:'joined', room} | {type:'join_rejected', room, reason}
 //     (5530bh: in the MLS room both may carry `mls_epoch` — the joiner's own, the newest known, house-mls-epoch.js)
+//     (5530ac: in a channel room `joined` carries `peers`, the lines sitting there, the own one counted)
 //   {type:'room_leave', room}
+//   {type:'peer_joined'|'peer_left', room, peers} ← to the others of a channel room when that number changes
+//     (5530ac, as at the server: an open channel asks again once somebody is there who can answer;
+//     the meta and the MLS room say nothing about who is present — nobody reads it, 2107)
+//   {type:'relay_accepted', room, ack} ← to a sender whose frame named an `ack` (2298): the frame passed
+//     the gates and went to the room. The number of recipients is not told; a gate's silent drop stays silent.
 //   {…any room frame…, room} → to every other line joined to `room`.
 // The frame goes on as the sender wrote it, byte for byte (its `room` tag
 // included) — the node reads it only for the gates below and never opens it
@@ -128,9 +134,24 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     return !list || list.has(idHex(deviceId));
   }
 
+  /** 5530ac: the lines in a channel room that may be there, or null for a room that tells nothing of them. */
+  function present(room) {
+    const parsed = parseHouseRoom(room, spaceId);
+    if (parsed?.kind !== 'chat') return null;
+    return [...(rooms.get(room) ?? [])].filter((l) => l.readyState === OPEN && mayEnter(l._houseDevice, parsed));
+  }
+
+  /** 5530ac: tells a channel room's other lines that one came or went. */
+  function tellPresence(type, room, line) {
+    const there = present(room);
+    for (const peer of there ?? []) if (peer !== line) send(peer, { type, room, peers: there.length });
+  }
+
   function leave(line, room) {
     const set = rooms.get(room);
-    if (set) { set.delete(line); if (set.size === 0) rooms.delete(room); }
+    const sat = !!set?.delete(line);
+    if (set?.size === 0) rooms.delete(room);
+    if (sat) tellPresence('peer_left', room, line);
     const mine = roomsOf.get(line);
     if (mine) { mine.delete(room); if (mine.size === 0) roomsOf.delete(line); }
   }
@@ -142,7 +163,8 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     if (!parsed) { send(line, { type: 'join_rejected', room: typeof room === 'string' ? room.slice(0, 200) : null, reason: 'unknown_room' }); return; }
     if (!mayEnter(deviceId, parsed)) { send(line, { type: 'join_rejected', room, reason: 'not_allowed' }); return; }
     let mine = roomsOf.get(line);
-    if (!mine?.has(room)) {
+    const isNew = !mine?.has(room);
+    if (isNew) {
       if ((mine?.size ?? 0) >= ROOMS_PER_LINE) { send(line, { type: 'join_rejected', room, reason: 'too_many_rooms' }); return; }
       if (!mine) { mine = new Set(); roomsOf.set(line, mine); }
       mine.add(room);
@@ -153,7 +175,9 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     // 5530bh: a device that missed a commit learns it here (as at the server, 6832).
     if (parsed.kind === 'mls') mlsEpoch?.learn(ownEpoch);
     const newest = parsed.kind === 'mls' ? mlsEpoch?.newest() ?? null : null;
-    send(line, { type: 'joined', room, ...(newest !== null ? { mls_epoch: newest } : {}) });
+    const there = present(room);
+    send(line, { type: 'joined', room, ...(there ? { peers: there.length } : {}), ...(newest !== null ? { mls_epoch: newest } : {}) });
+    if (isNew) tellPresence('peer_joined', room, line);
   }
 
   /** 5686a: the active block that stops this frame of `deviceId`, or null. */
@@ -185,7 +209,14 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       return 0;
     }
     if (parsed.kind === 'mls') mlsEpoch?.learnFrom(msg);
-    const set = rooms.get(room);
+    const n = handOn(deviceId, line, parsed, msg, text, target);
+    if (typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64) send(line, { type: 'relay_accepted', room, ack: msg.ack });
+    return n;
+  }
+
+  /** The frame to every other line of its room; the number of lines it went to. */
+  function handOn(deviceId, line, parsed, msg, text, target) {
+    const set = rooms.get(msg.room);
     if (!set) return 0;
     let n = 0;
     // 6832: a question for the group's tree goes to a few lines, as at the server.
