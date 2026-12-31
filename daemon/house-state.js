@@ -434,6 +434,33 @@ export async function createHouseState({ db, identity, nodeId, spaceId, lineage,
       });
     },
     /**
+     * 5530jo: a member's signed device list from the member's own line. Until
+     * here it came only with the founder's state, so a device linked while no
+     * founder device was on stood outside the house. It is checked as one in
+     * that state is (`computeBestMemberDevices`: the member's id is the anchor,
+     * the newest valid one counts); a device the house let go stays out. Only
+     * for the member's own entry. True when it changed.
+     */
+    takeDevices(sender, proof) {
+      return serial(async () => {
+        const hex = (id) => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+        const local = await current();
+        const m = (local?.members ?? []).find((x) => deviceIdsOf(x).some((id) => hex(id) === hex(sender)));
+        if (!m || !proof || typeof proof !== 'object' || !(stamp(proof.issuedAt) > stamp(m.memberDevices?.issuedAt))) return false;
+        const best = (await computeBestMemberDevices(lineage, spaceId, [m], [{ deviceId: m.deviceId, memberDevices: proof }], now(), m.deviceId)).get(m.deviceId);
+        if (best !== proof) {
+          log(`[haus] Geräte-Liste von ${m.deviceId.slice(0, 8)}… nicht übernommen: nicht gültig`);
+          return false;
+        }
+        const gone = new Set((local.removedMembers ?? []).map((t) => hex(t.deviceId)));
+        const memberDevices = { ...proof, devices: proof.devices.filter((d) => !gone.has(hex(d.deviceId))) };
+        const withList = (list, value) => (list ?? []).map((x) => (x?.deviceId === m.deviceId ? { ...x, memberDevices: value } : x));
+        await put({ ...local, members: withList(local.members, memberDevices), view: { ...local.view, members: withList(local.view?.members, proof) } });
+        log(`[haus] Geräte-Liste von ${m.deviceId.slice(0, 8)}… übernommen: ${memberDevices.devices.length} weitere`);
+        return true;
+      });
+    },
+    /**
      * 3510do: the name (and AL-ID) a member the node took in sends for itself —
      * what it sealed into its request for the founder. Only for such a member,
      * once, and no name where the house asks for none. True when it changed.

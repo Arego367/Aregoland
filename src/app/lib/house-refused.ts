@@ -12,6 +12,10 @@
  * first ones too) and takes it back when the line logs in. The mark is kept,
  * so the card stands offline and after a restart as well.
  *
+ * 5530jo: „no member" about a FURTHER device of a member says nothing of the
+ * person until that server let the device in once — a device linked a moment ago
+ * is not on its list yet. The member's own device is, by its joining.
+ *
  * Not for the founder (a founder who is refused is a fault, not this state),
  * not for a house still waiting for its first state, a closed one, the demo.
  */
@@ -26,6 +30,11 @@ import { loadSpaces, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
 const REFUSED = localKey("aregoland_houses_refused", {
   stays: "device",
   why: "Bei welchen Häusern dieses Geräts deren Server die Person nicht einlässt (kein Mitglied, oder gesperrt und bis wann). Jedes eigene Gerät hört es an seiner eigenen Leitung.",
+});
+
+const LET_IN = localKey("aregoland_houses_let_in", {
+  stays: "device",
+  why: "Welche Häuser dieses Gerät als weiteres Gerät eines Mitglieds schon eingelassen haben. Gilt nur für dieses Gerät: erst danach sagt eine Absage etwas über die Person.",
 });
 
 export const HOUSE_REFUSED_EVENT = "aregoland:house-refused-changed";
@@ -52,6 +61,20 @@ function writeAll(all: Record<string, HouseRefusal>): void {
   try { window.dispatchEvent(new Event(HOUSE_REFUSED_EVENT)); } catch { /* no window */ }
 }
 
+function letIn(): string[] {
+  try {
+    const ids = JSON.parse(readLocal(LET_IN) ?? "[]") as unknown;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch { return []; }
+}
+
+/** 5530jo: is this device in the house as a further device of a member (not the one that joined)? */
+function isFurtherDevice(spaceId: string): boolean {
+  const me = hausIdentity(spaceId)?.deviceId;
+  const space = me ? loadSpaces().find((s) => s.id === spaceId) : undefined;
+  return !!space && !space.members?.some((m) => m.deviceId === me);
+}
+
 /** The house's server refused this person for good. `until`: as the server sent it. */
 export function noteHouseRefused(spaceId: string, why: HouseRefusal["why"], until?: unknown): void {
   const end = why === "banned" && typeof until === "string" && Number.isFinite(Date.parse(until)) ? until : null;
@@ -59,17 +82,32 @@ export function noteHouseRefused(spaceId: string, why: HouseRefusal["why"], unti
   if (all[spaceId]?.why === why && all[spaceId].until === end) return;
   const held = new Set(loadSpaces().map((s) => s.id));
   if (!held.has(spaceId)) return;
+  if (why === "not_member" && !letIn().includes(spaceId) && isFurtherDevice(spaceId)) {
+    logDiag("connection", "house-refused:device-new", `house=${shortId(spaceId)}`);
+    return;
+  }
   logDiag("connection", "house-refused:set", `house=${shortId(spaceId)} ${why}`);
   writeAll({ ...Object.fromEntries(Object.entries(all).filter(([id]) => held.has(id))), [spaceId]: { why, until: end } });
 }
 
 /** The house's server let this person in: the house is as before. */
 export function noteHouseLetIn(spaceId: string): void {
-  if (forgetHouseRefusal(spaceId)) logDiag("connection", "house-refused:gone", `house=${shortId(spaceId)}`);
+  if (dropMark(spaceId)) logDiag("connection", "house-refused:gone", `house=${shortId(spaceId)}`);
+  const known = letIn();
+  if (!known.includes(spaceId) && isFurtherDevice(spaceId)) writeLocal(LET_IN, JSON.stringify([...known, spaceId]));
 }
 
 /** The house left this device (`purgeSpaceData`): whoever joins it again starts without the mark. */
-export function forgetHouseRefusal(spaceId: string): boolean {
+export function forgetHouseRefusal(spaceId: string): void {
+  dropMark(spaceId);
+  const known = letIn();
+  if (!known.includes(spaceId)) return;
+  const rest = known.filter((id) => id !== spaceId);
+  if (rest.length) writeLocal(LET_IN, JSON.stringify(rest));
+  else dropLocal(LET_IN);
+}
+
+function dropMark(spaceId: string): boolean {
   const all = readAll();
   if (!all[spaceId]) return false;
   delete all[spaceId];

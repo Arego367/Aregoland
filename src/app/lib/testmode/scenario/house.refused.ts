@@ -7,7 +7,7 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
 import { newNonce } from '@/app/lib/testmode/peer';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { openDialogs } from '@/app/lib/testmode/scenario-shared';
-import { noteHouseLetIn, noteHouseRefused, refusedHouses } from '@/app/lib/house-refused';
+import { forgetHouseRefusal, noteHouseLetIn, noteHouseRefused, refusedHouses } from '@/app/lib/house-refused';
 import { formatSpaceBanDay } from '@/app/lib/space-bans';
 import RefusedHouseCard from '@/app/components/spaces/RefusedHouseCard';
 import { SpaceTileStateLabel } from '@/app/components/SpaceTileState';
@@ -17,6 +17,9 @@ import { SpaceTileStateLabel } from '@/app/components/SpaceTileState';
  *  - `mark`: on a made-up house, through the app's own rule — the refusal is
  *    kept with its reason and the ban's end, goes when the server lets the
  *    person in, and never stands for the founder.
+ *  - `device` (5530jo): this device as a further one of a member — a refusal
+ *    before the server ever let it in marks nothing (the house does not know
+ *    the new device yet), after that it does; a ban always does.
  *  - `card`: the real card, row label and leave window — a member reads that
  *    the house's server does not list them, a banned person the ban's notice
  *    with its end; only the first is told of a new invitation when leaving.
@@ -28,6 +31,7 @@ export default scenarioOf({
     title: 'Ein Haus, dessen Server mich nicht einlässt, sagt es und bietet das Verlassen an',
     steps: {
       mark: 'Die Absage des Haus-Servers bleibt gemerkt, geht mit dem Einlass und gilt nie für den Gründer',
+      device: 'Ein neu verknüpftes Gerät liest nicht „Kein Zugang“, solange der Server es noch nicht kennt',
       card: 'Karte, Zeile und Verlassen-Fenster: kein Mitglied und gesperrt lesen je ihren Satz',
     },
   },
@@ -55,6 +59,27 @@ export default scenarioOf({
         if (seen()) throw new Error('der Gründer liest sein eigenes Haus als abgewiesen');
       } finally {
         noteHouseLetIn(id);
+        dropMadeUpHouse(id);
+      }
+    });
+
+    await ctx.step('device', async () => {
+      const seen = () => refusedHouses().get(id)?.why;
+      try {
+        layMadeUpHouse({ id, me: identity.deviceId, role: 'member', owner: 'testlauf-erstes-geraet' });
+        noteHouseRefused(id, 'not_member');
+        if (seen()) throw new Error('ein neues Gerät liest „Kein Zugang“, obwohl der Server es nur noch nicht kennt');
+        noteHouseRefused(id, 'banned', until);
+        if (seen() !== 'banned') throw new Error('eine Sperre gilt am neuen Gerät nicht');
+        noteHouseLetIn(id);
+        if (seen()) throw new Error('nach dem Einlass gilt das Haus noch als abgewiesen');
+        noteHouseRefused(id, 'not_member');
+        if (seen() !== 'not_member') throw new Error('ein schon eingelassenes Gerät merkt die Absage nicht');
+        forgetHouseRefusal(id);
+        noteHouseRefused(id, 'not_member');
+        if (seen()) throw new Error('der Einlass ist nach dem Verlassen noch gemerkt');
+      } finally {
+        forgetHouseRefusal(id);
         dropMadeUpHouse(id);
       }
     });

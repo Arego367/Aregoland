@@ -32,6 +32,7 @@ import { getAccountKeyLineage } from "@/app/lib/account-key";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { buildOwnMemberDevices, memberDevicesRules } from "@/app/lib/space-member-devices";
+import { onHouseLineOpen, sendOnHouseLine } from "@/app/lib/house-line";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { SPACES_KEY, type Space } from "@/app/lib/spaces-domain";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -76,6 +77,19 @@ function pushSpaceToAllMemberDevices(space: Space): void {
     if (!m?.deviceId) continue;
     void sendSpaceSyncTo(m.deviceId, space);
   }
+}
+
+/**
+ * 5530jo: the house's own server gets this member's signed device list straight
+ * from the member. It let a new device in only once the founder's device had
+ * passed the list on, and never while that one was off. The server keeps the
+ * newest valid list, so it is sent again at every opening of the line.
+ */
+function tellNodeOwnDevices(spaceId: string): void {
+  const myId = hausIdentity(spaceId)?.deviceId;
+  if (!myId || isSpaceDead(spaceId)) return;
+  const proof = readRawSpaces().find((s) => s?.id === spaceId)?.members?.find((m) => m?.deviceId === myId)?.memberDevices;
+  if (proof) sendOnHouseLine(spaceId, { type: "member_devices", proof });
 }
 
 /**
@@ -130,6 +144,7 @@ async function reconcileForSpaceNow(
 
 /** Push the freshly stored state of one house (see callers). */
 function pushFreshSpace(spaceId: string): void {
+  tellNodeOwnDevices(spaceId); // before the new device gets the house and knocks
   const fresh = readRawSpaces().find(s => s?.id === spaceId);
   if (fresh) pushSpaceToAllMemberDevices(fresh);
 }
@@ -212,6 +227,7 @@ export function initSpaceMemberDevices(): void {
       .then(() => reconcileOwnMemberDevices())
       .catch(() => {});
   };
+  onHouseLineOpen(tellNodeOwnDevices);
   try { window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, run); } catch { /* SSR/Tests */ }
   try {
     window.addEventListener(OWN_DEVICE_BUNDLE_LEARNED_EVENT, (e: Event) => {
