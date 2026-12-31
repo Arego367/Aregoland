@@ -374,7 +374,7 @@ async function main() {
   // 5530x: … and whom it has banned: their open lines end with the list, and their push address goes.
   houseBans = nodeOlm ? createHouseBans({
     db: houseDb.db, spaceId: pairing.space_id, log,
-    onTaken: () => { houseLine?.dropBanned(); nodeWebPush?.prune(); },
+    onTaken: () => { houseLine?.dropBanned(); houseLine?.dropGuests(); nodeWebPush?.prune(); },
   }) : null;
   // 5530v: … and the notices and reports that found no line of their person.
   const houseHeld = nodeOlm ? createHouseHeld({ db: houseDb.db, spaceId: pairing.space_id, log }) : null;
@@ -472,6 +472,12 @@ async function main() {
         // 5530cx: a joiner of the MLS room may name a commit this node missed.
         if (msg?.type === 'room_join' && msg.room === `space-mls:${pairing.space_id}`) void mlsCommitter?.catchUp({ ask: false });
       },
+      // 5530du: a guest of the running call: the call's frames and its relay, nothing else of the house.
+      guestSeat: (id) => houseCallLine?.guestSeat(id) ?? null,
+      onGuestFrame: (deviceId, msg, line, text) => {
+        if (houseCallLine?.onFrame(deviceId, msg, line, text)) return;
+        if (houseCallLine?.guestSeat(deviceId)) houseRelay.onFrame(deviceId, msg, line);
+      },
       onClose: (line) => { houseRooms.onClose(line); houseCallLine?.onClose(line); },
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
@@ -501,7 +507,11 @@ async function main() {
     let modListOf = null;
     let modList = null;
     houseCallLine = createHouseCallLine({
-      spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,
+      spaceId: pairing.space_id, linesOf: (id) => [...houseLine.linesOf(id), ...houseLine.guestLinesOf(id)], log,
+      // 5530du: guests of the call.
+      isBanned: (id) => houseBans?.has(id) ?? false,
+      houseLevels: () => heldHouseState?.fskGrant?.levels ?? [18],
+      onSeatsGone: () => houseLine.dropGuests(),
       callRoster: (id) => handlersRef?.callRoster(id) ?? null,
       // What it handed on goes into the node's own roster and SFU, as the server's copy would.
       note: (frame) => handlersRef?.dispatch(frame, () => {}),
@@ -518,9 +528,9 @@ async function main() {
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
       // 5530aa: a token for this node's SFU, as for our server's request.
-      sfuToken: ({ identity: who, requestId, admission: ticket }) => new Promise((resolve) => {
+      sfuToken: ({ identity: who, requestId, admission: ticket, callGuest }) => new Promise((resolve) => {
         if (!handlersRef) { resolve(null); return; }
-        handlersRef.dispatch({ type: 'space_call_sfu_token_request', spaceId: pairing.space_id, identity: who, requestId, admission: ticket }, resolve)
+        handlersRef.dispatch({ type: 'space_call_sfu_token_request', spaceId: pairing.space_id, identity: who, requestId, admission: ticket }, resolve, { callGuest })
           .then(() => resolve(null), () => resolve(null));
       }),
       blockOf, // 5686c

@@ -22,6 +22,11 @@
  *    house's death still waits to go out (5530w, `house-line-left.ts`): only
  *    those are sent on it, nothing of a living house hangs on it
  *    ({@link onLeftHouseLine}).
+ *  - A GUEST OF A HOUSE'S CALL (5530du, {@link openGuestLine}) gets a line to
+ *    that house's node for as long as he is in the call: the address came with
+ *    the ring, the node lets him in on his seat. Only the call's frames pass
+ *    ({@link GUEST_FRAMES}); a handler of the line's opening hears it only when
+ *    it asks for guest lines too.
  *  - KEPT like the server line: an own `ping` on the app's shared beat (7184,
  *    `line-beat.ts`, about every 15 s); nothing heard within 10 s closes it, and every close dials again after the core's reconnect
  *    wait (`muxReconnect`, card 0 0.134.8 — the same ladder and jitter as the
@@ -90,6 +95,10 @@ interface Line {
   url: string;
   /** 5530w: the own device id a house already cleared here knew; null for a house this device holds. */
   leftAs: string | null;
+  /** 5530du: the own device that is a guest in this house's call; null on a house line. */
+  guestAs: string | null;
+  /** 5530du: the house's age levels, as the node named them to its guest. */
+  levels: number[];
   ws: WebSocket | null;
   state: HouseLineState;
   attempts: number;
@@ -144,7 +153,11 @@ export function lineTroubleFrame(t: LineTrouble | null): HouseLineFrame | null {
 
 const lines = new Map<string, Line>();
 const handlers = new Set<HouseLineHandler>();
-const openHandlers = new Set<(spaceId: string) => void>();
+const openHandlers = new Map<(spaceId: string) => void, { guests: boolean }>();
+/** 5530du: the calls this device is a guest in: house → its node's door. */
+const guestDoors = new Map<string, { nodeId: string; url: string; guestAs: string }>();
+/** What a guest line may bring: the call, and its relay. */
+const GUEST_FRAMES = /^(space_call_[a-z_]+|house_relay)$/;
 const leftHandlers = new Set<LeftLineHandler>();
 const asked = new Map<string, number>();
 let started = false;
@@ -206,9 +219,15 @@ function plan(line: Line, waitMs?: number): void {
   line.timer = setTimeout(() => { line.timer = null; dial(line); }, wait);
 }
 
+/** Who the line logs in as. */
+function lineIdentity(line: Line): UserIdentity | null {
+  const as = line.leftAs ?? line.guestAs;
+  return as ? ownIdentityForDevice(as) : hausIdentity(line.spaceId);
+}
+
 function dial(line: Line): void {
   if (line.ended) return;
-  const identity = line.leftAs ? ownIdentityForDevice(line.leftAs) : hausIdentity(line.spaceId);
+  const identity = lineIdentity(line);
   if (!identity?.deviceId) { plan(line); return; }
   if (!requiresTouchToSign(identity)) { connect(line, identity); return; }
   // 5530z: a key that asks for a touch never signs in the background; the line
@@ -260,17 +279,19 @@ function connect(line: Line, identity: UserIdentity): void {
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
         line.attempts = 0;
         line.refusals = 0;
+        if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
         // 5528c: what went wrong since the last open goes to the node (house monitoring).
         {
           const told = lineTroubleFrame(line.trouble);
           line.trouble = null;
-          if (told) { try { ws.send(JSON.stringify(told)); } catch { /* lost, like the line */ } }
+          if (told && !line.guestAs) { try { ws.send(JSON.stringify(told)); } catch { /* lost, like the line */ } }
         }
         // 5642a: whoever sits in a room of this house joins it again on the fresh line.
         // 5530w: nothing of a cleared house joins or subscribes again — only what still waits goes out.
         if (line.leftAs) tellLeft(line.spaceId, 'open');
-        else for (const h of openHandlers) {
+        else for (const [h, { guests }] of openHandlers) {
+          if (line.guestAs && !guests) continue;
           try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
         }
         line.ping?.();
@@ -304,6 +325,7 @@ function connect(line: Line, identity: UserIdentity): void {
         // line that is not open. What it says is proven in the envelope (its Olm
         // session, the founder's signature), never by the line.
         if (line.state !== 'open' && !(line.state === 'proving' && msg.type === 'space_sync_enc' && msg.notice === true)) return;
+        if (line.guestAs && !(typeof msg.type === 'string' && GUEST_FRAMES.test(msg.type))) return;
         for (const h of handlers) {
           try { h(line.spaceId, msg, line.nodeId); } catch (err) { console.warn('[house-line] handler failed', err); }
         }
@@ -366,7 +388,7 @@ async function takeListedNode(spaceId: string, fresh: boolean): Promise<void> {
 
 /** 5530y: a node that stays out of reach may be a replaced one — the fresh list names the house's new node. */
 function askForMovedNode(line: Line): void {
-  if (line.leftAs || line.attempts < HOUSE_LINE_MOVED_AFTER) return;
+  if (line.leftAs || line.guestAs || line.attempts < HOUSE_LINE_MOVED_AFTER) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   if (Date.now() - (asked.get(line.spaceId) ?? 0) < HOUSE_LINE_ASK_EVERY_MS) return;
   asked.set(line.spaceId, Date.now());
@@ -395,12 +417,13 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
     if (houseLineMissing(space.id, houseNodeReaders(space))) void takeListedNode(space.id, false);
   }
-  const wanted: Map<string, { nodeId: string; url: string; deviceId?: string }> = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
+  const wanted: Map<string, { nodeId: string; url: string; deviceId?: string; guestAs?: string }> = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
   for (const [spaceId, left] of leftHouseLines()) if (!wanted.has(spaceId)) wanted.set(spaceId, left);
+  for (const [spaceId, door] of guestDoors) if (!wanted.has(spaceId)) wanted.set(spaceId, door);
   for (const spaceId of [...lines.keys()]) {
     const want = wanted.get(spaceId);
     const line = lines.get(spaceId)!;
-    if (!want || want.url !== line.url) endLine(spaceId);
+    if (!want || want.url !== line.url || (want.guestAs ?? null) !== line.guestAs) endLine(spaceId);
   }
   for (const [spaceId, want] of wanted) {
     const line = lines.get(spaceId);
@@ -409,7 +432,7 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
       if (refusedToo && line.state === 'refused') { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
@@ -425,7 +448,7 @@ export function startHouseLines(): void {
   onSessionProofSigned((deviceId) => {
     for (const line of lines.values()) {
       if (line.state !== 'waiting') continue;
-      const identity = line.leftAs ? ownIdentityForDevice(line.leftAs) : hausIdentity(line.spaceId);
+      const identity = lineIdentity(line);
       if (identity?.deviceId === deviceId && requiresTouchToSign(identity)) plan(line, 0);
     }
     void reconcileHouseLines(false);
@@ -479,9 +502,9 @@ export function onHouseLineFrame(handler: HouseLineHandler): () => void {
   return () => { handlers.delete(handler); };
 }
 
-/** Hears the house's line come open (after every login). Returns the unsubscribe. */
-export function onHouseLineOpen(handler: (spaceId: string) => void): () => void {
-  openHandlers.add(handler);
+/** Hears the house's line come open (after every login); a guest's line to a call only with `guests`. Returns the unsubscribe. */
+export function onHouseLineOpen(handler: (spaceId: string) => void, opts: { guests?: boolean } = {}): () => void {
+  openHandlers.set(handler, { guests: opts.guests === true });
   return () => { openHandlers.delete(handler); };
 }
 
@@ -493,7 +516,7 @@ export function onLeftHouseLine(handler: LeftLineHandler): () => void {
 
 /** The own device id a house knows (or knew, once cleared here) — who its line is logged in as. */
 export function houseLineDevice(spaceId: string): string | null {
-  return lines.get(spaceId)?.leftAs ?? deviceOfLeftHouse(spaceId) ?? hausIdentity(spaceId)?.deviceId ?? null;
+  return lines.get(spaceId)?.leftAs ?? lines.get(spaceId)?.guestAs ?? deviceOfLeftHouse(spaceId) ?? hausIdentity(spaceId)?.deviceId ?? null;
 }
 
 /** Sends `frame` on the house's line; false when it is not open (the caller keeps its server way). */
@@ -526,6 +549,52 @@ export function houseLineWanted(spaceId: string): boolean {
 /** Is the house's line open now? */
 export function houseLineOpen(spaceId: string): boolean {
   return lines.get(spaceId)?.state === 'open';
+}
+
+// ── 5530du: a guest's line to the node of the house he is called into ────────
+
+/** Where a house's node opens its line. */
+export interface HouseDoor { nodeId: string; url: string }
+
+/** The door of this house's open line, to hand to a guest of its call; null without one. */
+export function houseLineDoor(spaceId: string): HouseDoor | null {
+  const line = lines.get(spaceId);
+  return line?.state === 'open' && !line.guestAs && !line.leftAs ? { nodeId: line.nodeId, url: line.url } : null;
+}
+
+/** The same form the node takes for its own address (daemon/config.js HOUSE_LINE_URL_RE). */
+const DOOR_URL = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
+
+/** A door as it came with a ring, or null: a bare wss address, nothing else in it. */
+export function readHouseDoor(raw: unknown): HouseDoor | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const { nodeId, url } = raw as Record<string, unknown>;
+  if (typeof nodeId !== 'string' || !nodeId || nodeId.length > 80) return null;
+  if (typeof url !== 'string' || url.length > 256 || !DOOR_URL.test(url)) return null;
+  return { nodeId, url };
+}
+
+/** This device joins `spaceId`'s call as a guest: a line to its node, logged in as `deviceId`. */
+export function openGuestLine(spaceId: string, deviceId: string, door: HouseDoor): void {
+  guestDoors.set(spaceId, { ...door, guestAs: deviceId });
+  void reconcileHouseLines(false);
+}
+
+/** The call is over for this guest. */
+export function closeGuestLine(spaceId: string): void {
+  if (!guestDoors.delete(spaceId)) return;
+  if (lines.get(spaceId)?.guestAs) endLine(spaceId);
+}
+
+/** The levels the node named to its guest; null on a line that is no guest's or not open. */
+export function guestLineLevels(spaceId: string): readonly number[] | null {
+  const line = lines.get(spaceId);
+  return line?.guestAs && line.state === 'open' ? line.levels : null;
+}
+
+/** Is this device's line to `spaceId` a guest's? */
+export function isGuestLine(spaceId: string): boolean {
+  return guestDoors.has(spaceId) || !!lines.get(spaceId)?.guestAs;
 }
 
 /** The lines as they stand, for the diagnosis (short house id, node, state). */

@@ -75,7 +75,7 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
      * (der sie an den anfragenden Client relayt). Optional — Tests rufen
      * `dispatch(msg)` ohne send.
      */
-    async dispatch(msg, send = null) {
+    async dispatch(msg, send = null, { callGuest = false } = {}) {
       // 3510cq: the copy of a frame of the house's `space-mls:` room — a
       // commit or application message of the house's MLS group (no `type`,
       // the app sends it bare; the server names the room). Only this house's.
@@ -239,7 +239,9 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         // the pinned key (admission.js): this node's house, the stamped
         // identity, not run out. A banned person who knows the node's address
         // gets nothing; the app falls back to the mesh.
-        if (!(await verifyAdmission(msg.admission, { spaceId: ownSpaceId ?? spaceId, deviceId: identity, keys: admissionKeys }))
+        // 5530du: a guest the node itself seated (`callGuest`, never read from a
+        // frame) passed the node's own ban, block and age checks at the seat.
+        if (!(callGuest || await verifyAdmission(msg.admission, { spaceId: ownSpaceId ?? spaceId, deviceId: identity, keys: admissionKeys }))
           || (ownSpaceId && spaceId !== ownSpaceId)) {
           send({ type: 'space_call_sfu_token', spaceId, targetId: identity, requestId, error: 'admission_required' });
           log(`[handlers] SFU-Token abgelehnt: keine gültige Eintrittskarte für ${identity} @ ${spaceId}`);

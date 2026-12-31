@@ -27,6 +27,12 @@
 // with `auth_error` (`not_member`) and the line closes. When a member leaves
 // the house, the node's next state closes their lines (`setHouseState`).
 //
+// 5530du: A GUEST OF THE HOUSE'S CALL is no member and gets a line all the
+// same, with the same proof, when a participant let that device into the
+// running call (`guestSeat`, house-call-line.js). His line is kept apart from
+// the members' (`guestLinesOf`; none of the house's kinds reaches it), its
+// frames go to `onGuestFrame` alone, and it closes with his seat.
+//
 // 5530v: a notice that waited for its person (`waiting`, house-held.js) goes
 // out at the next proven login — behind `auth_ok` to a member, before
 // `not_member` to somebody the house let go. It counts as read when the ping
@@ -134,13 +140,16 @@ export function isHouseDevice(state, anchor, deviceId) {
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId,
   houseState = () => null, anchor = () => null,
-  isBanned = () => false, waiting = () => null, onFrame = () => {}, onClose = () => {}, onLines = () => {},
+  isBanned = () => false, waiting = () => null, onFrame = () => {},
+  guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onLines = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
 }) {
   /** deviceId → Set of proven lines */
   const lines = new Map();
   let lineCount = 0;
+  /** 5530du: deviceId → Set of proven lines of call guests, never among `lines` */
+  const guestLines = new Map();
 
   const context = () => createSecureContext({ cert: readFileSync(tls.certFile), key: readFileSync(tls.keyFile) });
   let current = tls ? context() : null;
@@ -168,8 +177,9 @@ export function startHouseLineServer({
   const report = () => { try { onLines({ devices: lines.size, lines: lineCount }); } catch { /* a counter only */ } };
 
   function keep(deviceId, ws) {
-    let set = lines.get(deviceId);
-    if (!set) { set = new Set(); lines.set(deviceId, set); }
+    const kept = ws._callGuest ? guestLines : lines;
+    let set = kept.get(deviceId);
+    if (!set) { set = new Set(); kept.set(deviceId, set); }
     if (set.size >= LINES_PER_DEVICE) {
       // The oldest goes — a reconnect must not be locked out by its own dead lines.
       const oldest = set.values().next().value;
@@ -187,10 +197,11 @@ export function startHouseLineServer({
     if (!id) return;
     try { onClose(ws); } catch { /* a listener only */ }
     ws._houseDevice = null;
-    const set = lines.get(id);
+    const kept = ws._callGuest ? guestLines : lines;
+    const set = kept.get(id);
     if (set?.delete(ws)) {
       lineCount--;
-      if (set.size === 0) lines.delete(id);
+      if (set.size === 0) kept.delete(id);
       report();
     }
   }
@@ -255,6 +266,17 @@ export function startHouseLineServer({
         try { state = await houseState(); } catch { state = null; }
         if (ws.readyState !== OPEN) return;
         const inRoster = isHouseDevice(state, anchor(), deviceId);
+        // 5530du: no member, but let into the running call.
+        const guest = !inRoster && !isBanned(deviceId) ? guestSeat(deviceId) : null;
+        if (guest) {
+          clearTimeout(loginTimer);
+          ws._checking = false;
+          ws._callGuest = true;
+          ws._houseDevice = deviceId;
+          keep(deviceId, ws);
+          send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, call_guest: true, levels: guest.levels });
+          return;
+        }
         if (!inRoster || isBanned(deviceId)) {
           await handOver(deviceId, false); // 5530v: `_checking` stays, so nothing else starts here
           if (ws.readyState !== OPEN) return;
@@ -279,7 +301,7 @@ export function startHouseLineServer({
         return;
       }
       if (msg.type === 'ping') { send({ type: 'pong' }); return; }
-      try { await onFrame(ws._houseDevice, msg, ws, text); } catch (err) { log(`[line] Rahmen nicht verarbeitet: ${err.message}`); }
+      try { await (ws._callGuest ? onGuestFrame : onFrame)(ws._houseDevice, msg, ws, text); } catch (err) { log(`[line] Rahmen nicht verarbeitet: ${err.message}`); }
     });
   });
 
@@ -296,6 +318,15 @@ export function startHouseLineServer({
 
   server.listen(port, host);
 
+  const sameDevice = (map, deviceId) => {
+    const direct = map.get(deviceId);
+    if (direct) return [...direct];
+    const want = idHex(deviceId);
+    if (!want) return [];
+    for (const [id, set] of map) if (idHex(id) === want) return [...set];
+    return [];
+  };
+
   return {
     server,
     /** Every proven line of `deviceId` gets `frame`; how many did. */
@@ -311,14 +342,18 @@ export function startHouseLineServer({
      * 5643a: the lines of `deviceId` (as the house state or an envelope names
      * it, `AC-…` or bare hex alike), for the house sync's hand-over.
      */
-    linesOf(deviceId) {
-      const direct = lines.get(deviceId);
-      if (direct) return [...direct];
-      const hex = (id) => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
-      const want = hex(deviceId);
-      if (!want) return [];
-      for (const [id, set] of lines) if (hex(id) === want) return [...set];
-      return [];
+    linesOf: (deviceId) => sameDevice(lines, deviceId),
+    /** 5530du: the lines of `deviceId` as a guest of the call — for the call's frames only. */
+    guestLinesOf: (deviceId) => sameDevice(guestLines, deviceId),
+    /** 5530du: closes every guest line whose seat is gone. */
+    dropGuests() {
+      for (const [id, set] of [...guestLines]) {
+        if (!isBanned(id) && guestSeat(id)) continue;
+        for (const ws of [...set]) {
+          forget(ws);
+          try { ws.close(CLOSE_NOT_MEMBER, 'no call seat'); } catch { /* gone */ }
+        }
+      }
     },
     /** The devices with at least one open line. */
     devices: () => [...lines.keys()],

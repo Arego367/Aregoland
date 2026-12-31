@@ -83,8 +83,8 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { askSfuTokenOnHouseLine, HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
-import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
+import { admitGuestOnHouseLine, askSfuTokenOnHouseLine, HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
+import { closeGuestLine, houseLineDoor, houseLineOpen, onHouseLineOpen, openGuestLine, sendOnHouseLine, type HouseDoor } from '@/app/lib/house-line';
 import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { closeLine, lineSignal, promptClearing } from '@/app/lib/close-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
@@ -292,9 +292,9 @@ export interface SpaceCallCallbacks {
   onQuestionsChange?: (view: CallQuestionsView) => void;
 }
 
-/** 2956: The answer to a guest admission (`admitGuest`). */
+/** 2956: The answer to a guest admission (`admitGuest`). 5530du: `node` = the door of the house's node and the devices it holds a seat for. */
 export type GuestAdmission =
-  | { admitted: string[] }
+  | { admitted: string[]; node?: { door: HouseDoor; deviceIds: string[] } }
   | { refused: 'not_possible' | 'no_answer' };
 
 /** How long the inviter waits for the server's answer to an admission. */
@@ -1324,7 +1324,7 @@ export class SpaceCallManager {
     mediaType: CallMediaType,
     e2ee?: SpaceCallE2EE,
     authProvider?: CallAuthProvider,
-    opts?: { allowedDeviceIds?: string[]; receiveVideo?: boolean },
+    opts?: { allowedDeviceIds?: string[]; receiveVideo?: boolean; guestDoor?: HouseDoor },
   ): Promise<void> {
     if (this.state !== 'idle') {
       console.warn('[SpaceCallManager] join ignoriert — State:', this.state);
@@ -1358,6 +1358,8 @@ export class SpaceCallManager {
     this.houseCallOff = onHouseCallFrame(spaceId, deviceId, (frame) => {
       if (this.state === 'idle') return;
       if (frame.type === 'space_call_error' && !this.takeNodeNo(frame)) return;
+      // 5530du: until the cut our server says itself when only guests are left in a call it holds.
+      if (frame.type === 'space_call_ended' && this.serverSeated && this.ws?.readyState === WebSocket.OPEN) return;
       if (frame.type === 'space_call_joined') this.nodeNo = null;
       // 5530aa: asked beside our server, the node's no leaves the answer to it.
       if (frame.type === 'space_call_sfu_token' && frame.error && this.sfuTokenWaiters.get(String(frame.requestId))?.nodeNoWaits) return;
@@ -1433,8 +1435,10 @@ export class SpaceCallManager {
       this.houseOpenOff?.();
       this.houseOpenOff = onHouseLineOpen((lineSpace) => {
         if (lineSpace === spaceId && this.state !== 'idle') joinCallOverHouseLine(spaceId, deviceId, stillIn);
-      });
+      }, { guests: true });
       this.houseSeat = { spaceId, deviceId };
+      // 5530du: a guest: the line to the house's node, its door came with the ring.
+      if (opts?.guestDoor) openGuestLine(spaceId, deviceId, opts.guestDoor);
       joinCallOverHouseLine(spaceId, deviceId, stillIn);
 
       // 2. WebSocket zum Signaling-Server oeffnen
@@ -3079,17 +3083,32 @@ export class SpaceCallManager {
    * lives on the call and dies with it. Resolves with the devices that got a
    * seat, or the reason why none did.
    */
-  admitGuest(deviceIds: string[]): Promise<GuestAdmission> {
-    if (this.state !== 'active' || !this.spaceId || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      return Promise.resolve({ refused: 'no_answer' });
-    }
+  async admitGuest(deviceIds: string[]): Promise<GuestAdmission> {
+    const { spaceId } = this;
+    if (this.state !== 'active' || !spaceId) return { refused: 'no_answer' };
     const requestId = crypto.randomUUID();
+    // 5530du: the house's node seats them too; its door goes out with the ring.
+    const door = houseLineDoor(spaceId);
+    const onNode = admitGuestOnHouseLine(spaceId, { requestId, deviceIds });
+    const server = await this.admitOnServer(spaceId, requestId, deviceIds);
+    // Until the cut our server's word stands: its no is a no, the node alone counts only when it does not answer.
+    if ('refused' in server && server.refused !== 'no_answer') return server;
+    const seats = await onNode;
+    if ('refused' in server) {
+      if (seats === null) return server;
+      return seats.length && door ? { admitted: seats, node: { door, deviceIds: seats } } : { refused: 'not_possible' };
+    }
+    return seats?.length && door ? { ...server, node: { door, deviceIds: seats } } : server;
+  }
+
+  private admitOnServer(spaceId: string, requestId: string, deviceIds: string[]): Promise<GuestAdmission> {
+    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.resolve({ refused: 'no_answer' });
     return new Promise((resolveAdmission) => {
       const timer = setTimeout(() => {
         if (this.pendingAdmissions.delete(requestId)) resolveAdmission({ refused: 'no_answer' });
       }, GUEST_ADMISSION_TIMEOUT_MS);
       this.pendingAdmissions.set(requestId, (a) => { clearTimeout(timer); resolveAdmission(a); });
-      this.wsSend({ type: 'space_call_admit_guest', spaceId: this.spaceId, requestId, deviceIds });
+      this.wsSend({ type: 'space_call_admit_guest', spaceId, requestId, deviceIds });
     });
   }
 
@@ -3751,6 +3770,7 @@ export class SpaceCallManager {
       const { spaceId, deviceId } = this.houseSeat;
       this.houseSeat = null;
       copyCallFrameToHouseLine(spaceId, deviceId, { type: 'space_call_leave', spaceId });
+      closeGuestLine(spaceId); // 5530du
     }
 
     // 5657a: the house line's call frames end with the call.

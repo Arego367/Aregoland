@@ -46,6 +46,8 @@ export interface IncomingCallInfo {
      * joins that call only, never the house.
      */
     houseGuest?: true;
+    /** 5530du: the door of that house's node, when it holds a seat for this device. */
+    houseDoor?: { nodeId: string; url: string };
     /** 5042: the group the call is for — the accepted call tells its members it runs. */
     groupId?: string;
   };

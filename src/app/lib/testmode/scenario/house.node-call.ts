@@ -6,7 +6,7 @@ import { pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/p
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { onHouseLineFrame } from '@/app/lib/house-line';
-import { askSfuTokenOnHouseLine, houseCallCount, houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { admitGuestOnHouseLine, askSfuTokenOnHouseLine, houseCallCount, houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS, NODE_CALL_THIRD_SCENARIO } from '@/app/lib/testmode/node-call-partner';
@@ -60,6 +60,9 @@ import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, test
  *  - `sfu-node` (5530aa): asked on the house line alone, the node gives this
  *    device a token for its own SFU and counts both devices in the call —
  *    neither needs our server;
+ *  - `guest-node` (5530du): asked on the house line, the node keeps a seat in the
+ *    call for a made-up guest device and none for a member; skipped on a node
+ *    that does not answer (an older program).
  *  - `sfu-sound`: the member's sound arrives here from the node's own machine
  *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
  *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
@@ -113,6 +116,7 @@ export default scenarioOf({
       leave: 'Nach dem Auflegen ist das Mikrofon frei',
       sfu: 'Beide Geräte gehen im Anruf auf den Video-Server des Knotens',
       'sfu-node': 'Der Knoten gibt den Zugang zu seinem Video-Server auch ohne unseren Server',
+      'guest-node': 'Der Knoten hält für einen Gast einen Platz im Anruf frei, für ein Mitglied nicht',
       'sfu-sound': 'Der Ton des Mitglieds kommt über den Video-Server des Knotens an',
       'sfu-picture': 'Beide sehen die Kamera des anderen über den Video-Server des Knotens',
       'sfu-mute': 'Stummgeschaltet und selbst wieder eingeschaltet: der Video-Server gibt den Ton wieder weiter',
@@ -120,7 +124,7 @@ export default scenarioOf({
   },
   timeoutMs: 2_400_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-node', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-node', 'guest-node', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -311,7 +315,7 @@ export default scenarioOf({
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
       });
       if (!member) {
-        for (const step of ['sfu', 'sfu-node', 'sfu-sound', 'sfu-picture', 'sfu-mute']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['sfu', 'sfu-node', 'guest-node', 'sfu-sound', 'sfu-picture', 'sfu-mute']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         const sfuErrors: string[] = [];
         sfuCall = new SpaceCallManager({
@@ -372,6 +376,16 @@ export default scenarioOf({
             const count = await houseCallCount(sp.id);
             if (count === null || count < 2) throw new Error(`der Knoten zählt ${count ?? 'nichts'} im Anruf, es sind zwei Geräte`);
             testhausDiag('node-call-sfu-node', sp.id);
+          });
+          // 5530du: a made-up device: nobody rings, the seat goes with the call.
+          const guestId = `AC-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+          const guestSeats = await admitGuestOnHouseLine(sp.id, { requestId: `probe-${newNonce()}`, deviceIds: [guestId] });
+          if (guestSeats === null) ctx.skip('guest-node', 'the node does not answer an admission (a program older than 5530du?)');
+          else await ctx.step('guest-node', async () => {
+            if (guestSeats.join() !== guestId) throw new Error('der Knoten gab einem Gast keinen Platz im Anruf');
+            const forMember = await admitGuestOnHouseLine(sp.id, { requestId: `probe-${newNonce()}`, deviceIds: [member.deviceId] });
+            if (forMember === null) throw new Error('der Knoten antwortete auf die zweite Frage nach einem Gast-Platz nicht');
+            if (forMember.length) throw new Error('der Knoten gab einem Mitglied einen Gast-Platz');
           });
           await ctx.step('sfu-sound', async () => {
             let decoded = 0;

@@ -269,6 +269,7 @@ import { groupRingRefusal } from "@/app/lib/group-call-ring-gate";
 import { readGroupCallLive, fileGroupCallLive } from "@/app/lib/group-call-live";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isHouseCallLinePeer } from "@/app/lib/house-call-guest";
+import { readHouseDoor } from "@/app/lib/house-line";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
@@ -627,6 +628,8 @@ export interface IncomingCallInfo {
     initiatorDeviceId: string;
     /** 2956: guest ring into a running house call (0.1.93). */
     houseGuest?: true;
+    /** 5530du: the door of that house's node, when it holds a seat for this device. */
+    houseDoor?: { nodeId: string; url: string };
     /** 5042: the group the call is for — the accepted call tells its members it runs. */
     groupId?: string;
   };
@@ -3548,7 +3551,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           memberDeviceIds: Array.isArray(msg.memberDeviceIds) ? msg.memberDeviceIds : [],
           contextName: msg.contextName,
           initiatorDeviceId: msg.senderDeviceId,
-          ...(houseGuest ? { houseGuest: true as const } : {}),
+          ...(houseGuest ? { houseGuest: true as const, houseDoor: readHouseDoor(msg.houseDoor) ?? undefined } : {}),
           ...(!houseGuest && typeof msg.groupId === 'string' && msg.groupId ? { groupId: msg.groupId } : {}),
         },
       });

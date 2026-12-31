@@ -28,7 +28,7 @@
  * filed / parked for 30 seconds / dropped, and the fate of the parked keys.
  */
 import type { GroupCallKeyMessage } from "@/app/lib/p2p-manager";
-import type { CallMediaType } from "@/app/lib/space-call-manager";
+import type { CallMediaType, GuestAdmission } from "@/app/lib/space-call-manager";
 import type { SpaceCallView } from "@/app/lib/space-call-machine";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
@@ -226,7 +226,7 @@ export interface GuestInvite {
   anchorDeviceId: string;
   mediaType: CallMediaType;
   /** Asks the server for the seats — the house call's `admitGuest`. */
-  admit: (deviceIds: string[]) => Promise<{ admitted: string[] } | { refused: string }>;
+  admit: (deviceIds: string[]) => Promise<GuestAdmission>;
 }
 
 /** `null` = admitted and ringing, else the refusal sentence for the sheet. */

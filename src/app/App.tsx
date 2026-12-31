@@ -3416,7 +3416,7 @@ export default function App() {
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Module.md` 0.1.56).
-  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; self?: UserIdentity | null; groupId?: string; callKind?: CallMediaType; receiveVideo?: boolean }): string | null => {
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; houseDoor?: { nodeId: string; url: string }; self?: UserIdentity | null; groupId?: string; callKind?: CallMediaType; receiveVideo?: boolean }): string | null => {
     const me = args.self ?? identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
@@ -3451,7 +3451,7 @@ export default function App() {
     }
     const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
     if (houseGuest) {
-      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me));
+      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { guestDoor: args.houseDoor });
       return null;
     }
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
@@ -3775,6 +3775,9 @@ export default function App() {
       memberDeviceIds: [],
       houseGuest: true,
     };
+    // 5530du: the node's door goes only to a device the node holds a seat for.
+    const { node } = answer;
+    const doorFor = (deviceId: string) => (node?.deviceIds.includes(deviceId) ? { houseDoor: node.door } : {});
     const ringing = () => houseGuestRingsRef.current.includes(ring);
     const endRing = () => {
       cancelHouseGuestRing(ring, false);
@@ -3802,7 +3805,7 @@ export default function App() {
         let attempts = 0;
         const tryRing = () => {
           if (!ringing() || ring.joined.size > 0) { answer(null); return; }
-          void manager.sendGroupCallRing(ziel.room, { ...baseRing, ts: new Date().toISOString() }).then((sent) => {
+          void manager.sendGroupCallRing(ziel.room, { ...baseRing, ...doorFor(ziel.deviceId), ts: new Date().toISOString() }).then((sent) => {
             if (sent) { ringGiveUp.rang(); answer(null); return; }
             attempts += 1;
             if (attempts < 10) { setTimeout(tryRing, 3000); return; }
@@ -4291,6 +4294,7 @@ export default function App() {
         contextName: gc.contextName,
         mediaType: anruf.callType,
         houseGuest: gc.houseGuest === true,
+        houseDoor: gc.houseDoor,
         // 3301 (H5c): answered as the identity the ring came to (its room).
         self: ownIdentityForRoom(anruf.roomId),
         // 5042: an answered group call tells its group it runs, like the caller.

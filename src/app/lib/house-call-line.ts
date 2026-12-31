@@ -57,23 +57,30 @@
  * until the cut.
  *
  * THE OLD WAY STAYS until the cut: the server's line carries every frame as
- * before, and what only the server can say (guests' seats, the end of a call
- * that only guests are left in, a soft block on the call) it alone says. A
- * house without a node line has the server alone.
+ * before. A house without a node line has the server alone.
  *
  * 5530aa — THE CALL'S VIDEO SERVER AND ITS SIZE: a token for the node's own SFU
  * ({@link askSfuTokenOnHouseLine}; the node's `space_call_sfu_token` comes in
  * like the other call frames) when our server gives none, and how many sit in
  * the call ({@link houseCallCount}, a child's cap before the join).
  *
+ * 5530du — A GUEST IN THE CALL: the member who lets somebody in asks the node
+ * too ({@link admitGuestOnHouseLine}); the ring then carries the node's door,
+ * and the guest's device joins over a line of its own to it
+ * (house-line.ts `openGuestLine`) with a ticket that says it may enter a house
+ * of these age levels (call-guest-ticket.ts). The node says when only guests
+ * are left (`space_call_ended`). A guest whose line to the node does not open
+ * keeps our server's relay.
+ *
  * What it keeps: per call the fingerprints of the last frames, in memory;
  * 5764a: per house the node's last relay answer, in memory, until its ttl.
  */
-import { houseLineOpen, houseLineWanted, onHouseLineFrame, onHouseLineOpen, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { guestLineLevels, houseLineDevice, houseLineOpen, houseLineWanted, isGuestLine, onHouseLineFrame, onHouseLineOpen, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { TwoWayDedupe } from '@/app/lib/house-rooms';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
-import { callCapTicketDue, heldCallCapTicket, renewCallCapTicket } from '@/app/lib/call-cap-ticket';
+import { callCapTicketDue, callCapTicketOfDevice, heldCallCapTicket, renewCallCapTicket } from '@/app/lib/call-cap-ticket';
+import { askCallGuestTicket } from '@/app/lib/call-guest-ticket';
 
 /** What the app sends that also goes over the house line. */
 export const CALL_FRAMES_OUT: ReadonlySet<string> = new Set([
@@ -100,6 +107,8 @@ export const CALL_FRAMES_IN: ReadonlySet<string> = new Set([
   'space_call_joined', 'space_call_participant_joined', 'space_call_error',
   // 5530aa: a token for the node's own SFU
   'space_call_sfu_token',
+  // 5530du: no member is left in the call
+  'space_call_ended',
 ]);
 
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -112,7 +121,7 @@ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: str
   if (!spaceId || !myDeviceId || typeof frame.type !== 'string') return false;
   if (!CALL_FRAMES_OUT.has(frame.type) && !QA_FRAMES_OUT.has(frame.type)) return false;
   if (frame.spaceId !== spaceId) return false;
-  if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
+  if (idHex(houseLineDevice(spaceId)) !== idHex(myDeviceId)) return false;
   return sendOnHouseLine(spaceId, frame as HouseLineFrame);
 }
 
@@ -128,6 +137,7 @@ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: str
  */
 export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string | null, stillIn: () => boolean): boolean {
   if (!spaceId || !myDeviceId) return false;
+  if (isGuestLine(spaceId)) return joinAsGuest(spaceId, myDeviceId, stillIn);
   if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
   const capTicket = heldCallCapTicket(hausIdentity(spaceId)?.deviceId);
   if (callCapTicketDue(capTicket)) {
@@ -140,9 +150,40 @@ export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string
   return sendOnHouseLine(spaceId, frame);
 }
 
+/** 5530du: the same as a guest: both tickets first, then the join. False while the line is not open (its opening calls again). */
+function joinAsGuest(spaceId: string, myDeviceId: string, stillIn: () => boolean): boolean {
+  const levels = guestLineLevels(spaceId);
+  if (!levels || idHex(houseLineDevice(spaceId)) !== idHex(myDeviceId)) return false;
+  void Promise.all([callCapTicketOfDevice(myDeviceId), askCallGuestTicket(myDeviceId, levels)]).then(([capTicket, guestTicket]) => {
+    if (!stillIn()) return;
+    // Without a ticket it goes too: a seat the node let in before (the line came back) needs none.
+    sendOnHouseLine(spaceId, { type: 'space_call_join', spaceId, ...(capTicket ? { capTicket } : {}), ...(guestTicket ? { guestTicket } : {}) });
+  });
+  return true;
+}
+
+/** How long an admission waits for the node. */
+const ADMIT_WAIT_MS = 1_500;
+
+/** 5530du: asks the house's node for seats in its running call; which devices got one, null without a line or an answer. */
+export function admitGuestOnHouseLine(spaceId: string, frame: { requestId: string; deviceIds: string[] }): Promise<string[] | null> {
+  if (!houseLineOpen(spaceId) || isGuestLine(spaceId)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let off = () => { /* set below */ };
+    const done = (ids: string[] | null) => { clearTimeout(timer); off(); resolve(ids); };
+    const timer = setTimeout(() => done(null), ADMIT_WAIT_MS);
+    off = onHouseLineFrame((lineSpace, answer) => {
+      if (lineSpace !== spaceId || answer.spaceId !== spaceId || answer.requestId !== frame.requestId) return;
+      if (answer.type === 'space_call_guest_refused') done([]);
+      else if (answer.type === 'space_call_guest_admitted' && Array.isArray(answer.deviceIds)) done(answer.deviceIds.map(String));
+    });
+    if (!sendOnHouseLine(spaceId, { type: 'space_call_admit_guest', spaceId, ...frame })) done(null);
+  });
+}
+
 /** 5530aa: the token request for our server, on the house's line — the caller sends it when our server gives none. True when it went. */
 export function askSfuTokenOnHouseLine(spaceId: string, myDeviceId: string | null, frame: HouseLineFrame): boolean {
-  if (!myDeviceId || idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
+  if (!myDeviceId || idHex(houseLineDevice(spaceId)) !== idHex(myDeviceId)) return false;
   return sendOnHouseLine(spaceId, frame);
 }
 
@@ -251,8 +292,8 @@ export function onHouseCallFrame(
     if (typeof frame.type !== 'string' || !CALL_FRAMES_IN.has(frame.type)) return;
     if (frame.type === 'space_call_participant_left' || frame.type === 'space_call_participant_joined') {
       if (idHex(frame.deviceId) === me) return;
-    } else if (frame.type === 'space_call_joined' || frame.type === 'space_call_error') {
-      // 5658a: the node writes these to the joining line only.
+    } else if (frame.type === 'space_call_joined' || frame.type === 'space_call_error' || frame.type === 'space_call_ended') {
+      // 5658a: the node writes these to the joining line only; the end of the call names nobody.
     } else if (idHex(frame.targetId) !== me) {
       return;
     }
@@ -361,7 +402,7 @@ function listenForRelay(): void {
     // A fresh line: what the node said before may be gone (new credentials, a relay switched on or off).
     relayHeld.delete(spaceId);
     if (relayWaiting.has(spaceId)) askRelay(spaceId);
-  });
+  }, { guests: true });
 }
 
 /**
@@ -376,7 +417,7 @@ export async function houseRelayFor(spaceId: string | null, now: () => number = 
   const held = relayHeld.get(spaceId);
   if (held && held.until > now()) return held.relay;
   relayHeld.delete(spaceId);
-  return new Promise<HouseRelay>((resolve) => {
+  return new Promise<HouseRelay | null>((resolve) => {
     let waiting = relayWaiting.get(spaceId);
     const first = !waiting;
     if (!waiting) { waiting = new Set(); relayWaiting.set(spaceId, waiting); }
@@ -385,6 +426,8 @@ export async function houseRelayFor(spaceId: string | null, now: () => number = 
       const list = relayWaiting.get(spaceId);
       list?.delete(done);
       if (list && !list.size) relayWaiting.delete(spaceId);
+      // 5530du: a guest who does not reach the node is in the call over our server only — with its relay.
+      if (isGuestLine(spaceId) && !houseLineOpen(spaceId)) { resolve(null); return; }
       logDiag('connection', 'house-call:relay', `${shortId(spaceId)} none (no answer)`);
       resolve({ via: 'none', iceServers: [] });
     }, HOUSE_RELAY_WAIT_MS);

@@ -114,6 +114,29 @@ export async function capFromTicket(ticket, { deviceId, nowMs = Date.now(), keys
   return cap;
 }
 
+// 5530du — THE CALL GUEST TICKET. A guest of the house's call is no member, so
+// the house's age levels count for him; the node must not learn an age. The
+// server signs `call-guest|<device_id>|<levels>|<exp>` („this device may enter
+// a house of these levels", signaling-server/call-guest-ticket.js, word for word).
+
+export function guestTicketCanonical({ device_id, levels, exp }) {
+  return ['call-guest', device_id, levels.join(','), exp].join('|');
+}
+
+/**
+ * Does `ticket` let `deviceId` into a house of `levels` right now? Its levels
+ * must be exactly the house's; missing, forged, expired or foreign is a no.
+ */
+export async function guestTicketHolds(ticket, { deviceId, levels, nowMs = Date.now(), keys = SPACE_ADMISSION_KEYS }) {
+  if (!ticket || typeof ticket !== 'object') return false;
+  const { v, device_id, levels: named, exp, signature } = ticket;
+  if (v !== 1 || typeof signature !== 'string' || !signature) return false;
+  if (!deviceId || typeof device_id !== 'string' || idHex(device_id) !== idHex(deviceId)) return false;
+  if (!Number.isFinite(exp) || exp <= nowMs) return false;
+  if (!Array.isArray(named) || !Array.isArray(levels) || !levels.length || named.join(',') !== levels.join(',')) return false;
+  return verifySigned(signature, guestTicketCanonical({ device_id, levels: named, exp }), keys);
+}
+
 function idHex(id) {
   return String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 }

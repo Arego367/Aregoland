@@ -1624,6 +1624,12 @@ export interface GroupCallRingMessage {
    */
   houseGuest?: true;
   /**
+   * 5530du: the door of the house's own node (`{ nodeId, url }`, house-line.ts
+   * `HouseDoor`), with a guest ring to a device the node holds a seat for: the
+   * guest's only source for it. Read with `readHouseDoor`.
+   */
+  houseDoor?: { nodeId: string; url: string };
+  /**
    * 3509g: the group this call rings for. With it a co-member who is not my
    * contact rings too — for a group that is really mine
    * (`group-call-ring-gate.ts`); without it only the contact gate counts.

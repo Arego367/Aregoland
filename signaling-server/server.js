@@ -119,6 +119,7 @@ import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
 import { signAdmission, admissionForRelay } from './space-admission.js';
 import { signCapTicket, capForTicket } from './call-cap-ticket.js';
+import { signGuestTicket } from './call-guest-ticket.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate, generateKeyPairSync, createPrivateKey, createPublicKey } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush, isAllowedPushEndpoint, PUSH_FETCH_TIMEOUT_MS, REMINDER_PUSH_TTL_SEC } from './web-push.js';
@@ -21557,6 +21558,35 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       console.error('[Anruf-Deckel-5714] POST /call-cap-ticket fehlgeschlagen:', err?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── 5530du: the call guest ticket for a house's node ──────────────────────
+  //
+  // `POST /call-guest-ticket` `{levels}` (proven session): the caller's own
+  // account level is read against the levels a house asks for, as at every
+  // entry (`fskLevelAllowed`). Allowed: a ticket signed by us
+  // (`call-guest-ticket.js`, 10 min) naming the device and these levels. The
+  // ask names no house. Refused is 403 `not_possible` without a reason, as
+  // `callGuestRefusal` says it. It shares the cap ticket's rate. Nothing is stored.
+  if (req.method === 'POST' && req.url === '/call-guest-ticket') {
+    const answer = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    try {
+      const caller = provenCallerFromSession(req);
+      if (!caller) { answer(401, { error: 'not_proven' }); return; }
+      if (!takeRateSlot(capTicketRateLimit, String(caller), CAP_TICKETS_PER_MINUTE, 60_000)) { answer(429, { error: 'rate_limit' }); return; }
+      let asked = null;
+      try { asked = JSON.parse(await readBody(req) || '{}')?.levels; } catch { asked = null; }
+      const levels = Array.isArray(asked) ? normalizeFskLevels(asked) : null;
+      if (!levels) { answer(400, { error: 'levels_required' }); return; }
+      if (!fskLevelAllowed(levels, getAccountFsk(String(caller)))) { answer(403, { error: 'not_possible' }); return; }
+      const ticket = await signGuestTicket({ device_id: String(caller), levels });
+      if (!ticket) { answer(503, { error: 'admission_key_missing' }); return; }
+      answer(200, { ticket });
+    } catch (err) {
+      console.error('[5530du] POST /call-guest-ticket failed:', err?.message);
+      answer(500, { error: 'internal' });
     }
     return;
   }

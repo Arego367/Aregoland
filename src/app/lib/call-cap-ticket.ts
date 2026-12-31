@@ -27,7 +27,7 @@
  * of the server's answer).
  */
 import { localKeyFamily, readLocal, writeLocal, dropLocal } from '@/app/lib/local-store';
-import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
+import { hausIdentity, hausSessionToken, sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
 import { onHouseLineOpen } from '@/app/lib/house-line';
 
 const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -88,6 +88,24 @@ function planRenewal(spaceId: string, ticket: CallCapTicket | null): void {
   timers.set(spaceId, setTimeout(() => { timers.delete(spaceId); void renewCallCapTicket(spaceId); }, wait));
 }
 
+/** Asks our server and keeps the answer; null when it brought none. */
+async function fetchTicket(deviceId: string, token: string): Promise<CallCapTicket | null> {
+  const res = await fetch(`${BASE}/call-cap-ticket`, { method: 'POST', headers: { 'x-session-token': token } });
+  if (!res.ok) return null;
+  const ticket = readCallCapTicket((await res.json() as { ticket?: unknown }).ticket);
+  if (!ticket || ticket.device_id !== deviceId) return null;
+  writeLocal(ticketKey(deviceId), JSON.stringify(ticket));
+  return ticket;
+}
+
+/** 5530du: the ticket of an own device that is a guest in a house's call (no house to renew it for). Never throws. */
+export async function callCapTicketOfDevice(deviceId: string): Promise<CallCapTicket | null> {
+  const held = heldCallCapTicket(deviceId);
+  const token = sessionTokenOfOwnDevice(deviceId);
+  if (!callCapTicketDue(held) || !token || withheld.has(deviceId)) return held;
+  try { return await fetchTicket(deviceId, token) ?? held; } catch { return held; }
+}
+
 /**
  * The ticket of `spaceId`'s identity: the held one while it is in its first
  * half, else asked for anew (the held one stays when the ask brings none).
@@ -104,11 +122,8 @@ export async function renewCallCapTicket(spaceId: string): Promise<CallCapTicket
   const ask = (async () => {
     const token = hausSessionToken(spaceId);
     if (!token) return held;
-    const res = await fetch(`${BASE}/call-cap-ticket`, { method: 'POST', headers: { 'x-session-token': token } });
-    if (!res.ok) return held;
-    const ticket = readCallCapTicket((await res.json() as { ticket?: unknown }).ticket);
-    if (!ticket || ticket.device_id !== deviceId) return held;
-    writeLocal(ticketKey(deviceId), JSON.stringify(ticket));
+    const ticket = await fetchTicket(deviceId, token);
+    if (!ticket) return held;
     planRenewal(spaceId, ticket);
     return ticket;
   })().catch(() => held);
