@@ -38,7 +38,7 @@ import { houseClosed, houseClosedKnown, houseResend, onHouseClosed } from "@/app
 import { forgetPostingBlock, notePostingBlock, postingBlocked, postingBlockKnown } from "@/app/lib/house-posting-block";
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import { loadQueueOrders, targetOfRoom } from "@/app/lib/delivery-queue";
+import { loadQueueOrders, targetDevice, targetOfRoom } from "@/app/lib/delivery-queue";
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { SendRoom } from "@/app/lib/send-room";
@@ -92,10 +92,11 @@ export interface HouseChatWant {
 }
 /** An order as it goes out: one message, or a medium in pieces. */
 export type HouseChatLoad = { packet: HouseChatPacket | HouseChatWant } | { file: HouseFile };
-/** The two ways of the line (`p2p-manager.ts`). */
+/** The two ways of the line (`p2p-manager.ts`), and the knock for a device that is there without one. */
 export interface HouseChatLine {
   sendHouseChat(room: SendRoom, msg: (HouseChatPacket | HouseChatWant) & { _ob?: string }): Promise<boolean>;
   sendHouseFile(room: SendRoom, file: HouseFile, ob: string | null): Promise<boolean>;
+  knockPeer(room: SendRoom): void;
 }
 
 /** One message of the line carries this much; a larger post goes in pieces. */
@@ -163,8 +164,19 @@ export async function houseChatLoad(order: PendingHouseChat): Promise<HouseChatL
   return JSON.stringify(packet).length <= MAX_PACKET_CHARS ? { packet } : { file: postAsFile(packet, ref, MAX_PACKET_CHARS, may) };
 }
 
-/** Put it on the line; from there it also goes to their Nest or the relay. */
+/**
+ * Put it on the line; from there it also goes to their Nest or the relay. Not
+ * taken: a device whose app is open is told that something waits for it
+ * (7197ak). That is no wake: nothing rings and a closed app hears nothing, so
+ * each member's own choice for the house's chat stands (`wakeSpaceMembers`).
+ */
 export async function sendHouseChatLoad(line: HouseChatLine, room: SendRoom, target: string | null, load: HouseChatLoad, ob: string | null): Promise<boolean> {
+  const went = await putOnLine(line, room, target, load, ob);
+  if (!went && !postingBlockKnown("packet" in load ? load.packet.spaceId : load.file.ref.spaceId)) line.knockPeer(room);
+  return went;
+}
+
+async function putOnLine(line: HouseChatLine, room: SendRoom, target: string | null, load: HouseChatLoad, ob: string | null): Promise<boolean> {
   if ("packet" in load) {
     if ("post" in load.packet && !(await freeToPost(load.packet.spaceId))) return false;
     return line.sendHouseChat(room, ob ? { ...load.packet, _ob: ob } : load.packet);
@@ -195,9 +207,10 @@ function endMine(spaceId: string): void {
 function writes(ref: HousePost): boolean {
   return stands(ref.author, ref) !== false;
 }
-function stands(target: string | null, { spaceId, channelId, author }: HousePost): boolean | null {
+/** `target` may be a queue's, marked with a further identity of mine; the member list knows the plain device. */
+export function stands(target: string | null, { spaceId, channelId, author }: HousePost): boolean | null {
   if (!target || !cardsReady()) return null;
-  return houseRoles<boolean | undefined>("chatPostStands", { spaceId: T(spaceId), channelId: T(channelId), author: T(author), target: T(target) }) ?? null;
+  return houseRoles<boolean | undefined>("chatPostStands", { spaceId: T(spaceId), channelId: T(channelId), author: T(author), target: T(targetDevice(target)) }) ?? null;
 }
 
 /** May this order go out on this line? A question goes to the author, so the reader in it is me. */

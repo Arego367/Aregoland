@@ -33881,6 +33881,21 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
+    // 7197ak: `{type:'pair_wait', room}` — the line sits in this pair room and
+    // has something for the other side, whose app may be open without the room.
+    // The knock of a wake without the push: the sender is the seat this line
+    // has proven, every check and the pot are `knockPairRoom`'s, and there is no
+    // answer, so nothing is learned about the other side.
+    if (msg.type === 'pair_wait') {
+      const waitRoom = typeof msg.room === 'string' ? msg.room : '';
+      const seat = ws._rooms.has(waitRoom) ? leitungsKennung(ws, waitRoom) : null;
+      const ids = seat && pairRoomMembers(waitRoom) ? waitRoom.split(':') : [];
+      const mine = ids.find((id) => deviceIdHex(id) === seat);
+      const other = ids.find((id) => deviceIdHex(id) !== seat);
+      if (mine && other) { try { knockPairRoom(mine, other); } catch { /* best effort */ } }
+      return;
+    }
+
     // ── Join Room ────────────────────────────────────────────────────────────
     if (msg.type === 'join') {
       // ── 1821: der Raum gehoert dem RAHMEN, nicht der Leitung ──────────────

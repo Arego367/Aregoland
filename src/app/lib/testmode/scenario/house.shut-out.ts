@@ -7,8 +7,8 @@ import { addBookingPending } from '@/app/lib/booking-pending';
 import { dropHouseOrdersOfSpace } from '@/app/lib/circle-pot';
 import { whenCards } from '@/app/lib/core/app-core';
 import type { DeliveryTarget } from '@/app/lib/delivery-pipeline';
-import { loadOrdersOfFamily, targetOfRoom } from '@/app/lib/delivery-queue';
-import { houseChatQueue, receiveHouseChat } from '@/app/lib/house-chat-post';
+import { adoptIdentityOrders, loadOrdersOfFamily, targetDevice, targetOfRoom } from '@/app/lib/delivery-queue';
+import { houseChatQueue, receiveHouseChat, stands } from '@/app/lib/house-chat-post';
 import { HOUSE_DOORS_KNOWN, houseClosed, houseResend, houseWire, layHouseClosed } from '@/app/lib/house-closed';
 import { housePointsQueue } from '@/app/lib/house-points';
 import { addRoomTaskPending } from '@/app/lib/room-task-pending';
@@ -23,6 +23,8 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
  * of the banned member:
  *  - `ends`: a post, a task, a booking, an absence and points that wait for
  *    each of their devices end; the same for another member stay;
+ *  - `marked`: the same for orders of a house held under a further identity,
+ *    whose targets read `<device>@<identity>` (7197ao);
  *  - `sends`: the delivery door's wire sends to the other member alone and takes
  *    the parked order of the banned one back;
  *  - `unknown`: the server does not know the made-up house, so nothing goes
@@ -41,6 +43,7 @@ export default scenarioOf({
     title: 'Wer aus dem Haus gesperrt ist, bekommt auch auf direktem Weg nichts mehr',
     steps: {
       ends: 'Was auf den Gesperrten wartet, endet, bei den anderen bleibt es',
+      marked: 'Das gilt auch in einem Haus, in dem ich mit einem eigenen Profil bin',
       sends: 'Neues geht nur noch an die anderen',
       unknown: 'Ohne Auskunft des Servers geht nichts hinaus und nichts verloren',
       takes: 'Ein Beitrag des Gesperrten kommt nicht mehr herein',
@@ -60,7 +63,9 @@ export default scenarioOf({
     const chat = `ch-${HOUSE}-${crypto.randomUUID()}`;
     const roomOf = (id: string) => [me, id].sort().join(':');
     const everyone = [banned.id, second.id, other.id];
-    const waiting = (id: string) => loadOrdersOfFamily('house').filter((o) => o.target === targetOfRoom(roomOf(id))).length;
+    // The app asks a house it just got for its points by itself, at any moment of this run: not one of ours.
+    const ours = () => loadOrdersOfFamily('house').filter((o) => (o.order as { item?: { id?: unknown } } | undefined)?.item?.id !== `ask:${HOUSE}`);
+    const waiting = (id: string) => ours().filter((o) => o.target === targetOfRoom(roomOf(id))).length;
     const counts = () => everyone.map(waiting).join(' ');
     const is = (what: string, got: unknown, want: unknown) => { if (got !== want) throw new Error(`${what}: ${String(got)} statt ${String(want)}`); };
     const lay = () => {
@@ -106,6 +111,24 @@ export default scenarioOf({
         is('es warten (gesperrt, Zweitgerät, andere)', counts(), '5 5 5');
         await layHouseClosed(HOUSE, [banned.id]);
         is('nach der Sperre', counts(), '0 0 5');
+      });
+      await ctx.step('marked', async () => {
+        await layHouseClosed(HOUSE, []);
+        lay();
+        const profile = (await person()).id;
+        const of = (id: string) => ours().filter((o) => o.target === `${id}@${profile}`).length;
+        const all = ours().filter((o) => everyone.includes(targetDevice(o.target)));
+        if (!adoptIdentityOrders(all as unknown as Record<string, unknown>[], profile)) throw new Error('die Aufträge des Profils ließen sich nicht ablegen');
+        const before = of(other.id);
+        is('beim Gesperrten wartet etwas', of(banned.id) > 0 && of(second.id) > 0 && before > 0, true);
+        await layHouseClosed(HOUSE, [banned.id]);
+        is('nach der Sperre (gesperrt, Zweitgerät, andere)', [banned.id, second.id, other.id].map(of).join(' '), `0 0 ${before}`);
+        is('gefragt mit der Kennung des Profils', `${await houseClosed(HOUSE, `${second.id}@${profile}`)} ${await houseClosed(HOUSE, `${other.id}@${profile}`)}`, 'true false');
+        const ref = { spaceId: HOUSE, channelId: chat, id: crypto.randomUUID(), author: me };
+        is('ein Beitrag an ein Mitglied darf weiter hinaus', stands(`${other.id}@${profile}`, ref), true);
+        dropHouseOrdersOfSpace(HOUSE);
+        lay();
+        await layHouseClosed(HOUSE, [banned.id]);
       });
       await ctx.step('sends', async () => {
         is('die Zustell-Tür', await door(), 'an: andere | zurück: gesperrt zweitgerät');

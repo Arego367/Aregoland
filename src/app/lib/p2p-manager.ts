@@ -877,6 +877,8 @@ interface Conn {
    * a server without the field) — read as unknown, never as absent.
    */
   otherSideOnLine?: boolean;
+  /** 7197ak: tell the other side once this line has its seat ({@link P2PManager.knockPeer}). */
+  knockOnSeat?: boolean;
   /** Mess-Stempel (performance.now): WebRTC-Handshake-Start. */
   handshakeAt?: number;
   /**
@@ -5233,6 +5235,19 @@ export class P2PManager {
     return this.sendPlain('sendHouseChat', roomId, () => JSON.stringify(msg));
   }
 
+  /**
+   * 7197ak: something for the other side waits in this pair room. The server
+   * tells its app if that is open (`pair_wait` → `pair_knock`, `pair-knock.ts`);
+   * no push, and no answer to this side.
+   */
+  knockPeer(room: SendRoom): void {
+    const roomId = this.ausweis(room, 'sendHouseChat');
+    const c = roomId === null ? undefined : this.conns.get(roomId);
+    if (!c || c.destroyed || c.pairRefused || c.otherSideOnLine) return;
+    if (this.mux.isRoomJoined(c.roomId)) this.mux.sendToRoom(c.roomId, { type: 'pair_wait' });
+    else c.knockOnSeat = true;
+  }
+
   /** 5737c: the contact's decline to one device of the owner. */
   async sendNestInviteAnswer(room: SendRoom, msg: NestInviteAnswerMessage & { _ob?: string }): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendNestInviteAnswer');
@@ -6038,6 +6053,8 @@ export class P2PManager {
         // hier und nicht in `onRefused`, weil nur der Beitritt beide Fälle
         // sieht; `onRefused` feuert unmittelbar danach, falls es doch gilt.
         c.pairRefused = false;
+        if (c.knockOnSeat && gegenseite !== true) this.mux.sendToRoom(c.roomId, { type: 'pair_wait' });
+        c.knockOnSeat = false;
         // 1377f: nur wenn der Server sagt, dass die ANDERE Kennung da ist —
         // eine eigene zweite Leitung (Tab, Zombie) zählt in `peers` mit.
         if (gegenseite === true) emitPairPeerPresent(c.roomId);

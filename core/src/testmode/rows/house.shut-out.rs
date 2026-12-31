@@ -1,2 +1,2 @@
 // 7197x: whom the house has banned gets nothing that goes from device to device (6.71) — a post, a task, a booking, an absence and points that wait for them end, nothing new goes out, also not to their second device, nothing goes while the server cannot be asked, and nothing of theirs is taken. A made-up house, nothing is sent.
-row("house.shut-out", "house", &[], &["6.71", "6.24", "0.57"], &["ends", "sends", "unknown", "takes", "lifted"], None)
+row("house.shut-out", "house", &[], &["6.71", "6.24", "0.57"], &["ends", "marked", "sends", "unknown", "takes", "lifted"], None)

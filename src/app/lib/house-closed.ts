@@ -22,7 +22,7 @@ import { houseServer, houseText } from "@/app/lib/core/house-core";
 import { houseSide } from "@/app/lib/booking-devices";
 import { dropHouseOrdersOfSpace } from "@/app/lib/circle-pot";
 import type { DeliveryWire } from "@/app/lib/delivery-pipeline";
-import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
+import { loadOrdersOfFamily, targetDevice, targetOfRoom } from "@/app/lib/delivery-queue";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { hausSessionToken } from "@/app/lib/identities/haus-identity";
 import { houseFetchRule } from "@/app/lib/space-bans";
@@ -74,13 +74,17 @@ async function ask(spaceId: string): Promise<ReadonlySet<string> | null> {
   return ids && new Set(ids);
 }
 
-/** The ban names one device of a person in the house; it holds for each of them. */
+/**
+ * The ban names one device of a person in the house; it holds for each of them.
+ * A queue's target may carry the mark of a further identity of mine
+ * (`<device>@<identity>`); the member list knows the plain device.
+ */
 function catches(spaceId: string, closed: ReadonlySet<string>, device: string | null): boolean {
   if (!closed.size) return false;
   const side = houseSide(spaceId);
   const memberOf = (id: string) => side?.memberOf[id] ?? id;
   const out = new Set([...closed].map(memberOf));
-  return (!!side && out.has(side.me)) || (!!device && out.has(memberOf(device)));
+  return (!!side && out.has(side.me)) || (!!device && out.has(memberOf(targetDevice(device))));
 }
 
 /** A question that found no answer has one now: what waited for it goes out (`detail.space_id`). */

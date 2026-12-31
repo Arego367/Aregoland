@@ -1962,7 +1962,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         // device has not opened (a removed contact, a stranger). Opened for a
         // moment; the channel's gate decides about every packet (pair-knock.ts).
         if (msg.type === 'pair_knock') {
-          if (identity?.deviceId) answerPairKnock(manager, identity.deviceId, msg.peer);
+          if (!identity?.deviceId || answerPairKnock(manager, identity.deviceId, msg.peer) === 'ignored') return;
+          // 7197ak: the sender may be gone again; what it laid on the relay is here at once.
+          void import('@/app/lib/relay-mailbox').then((m) => m.takeRelayMailOnWake()).catch(() => { /* next open */ });
           return;
         }
 
