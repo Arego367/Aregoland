@@ -24,6 +24,12 @@
 //    so a server restart does not lose it — 3510eu) nor behind the highest
 //    epoch it saw in the room itself (`seenEpoch`, a commit it could not apply).
 //    No epoch known anywhere (no commit ever relayed) → it commits.
+//    5530dl: every such number is only somebody's word — it stands in the clear
+//    in a commit frame or a join. One far too high would keep the node from
+//    committing for good, also the removal of whoever named it. So a number
+//    nobody backs runs out: asked for the tree UNPROVEN_ASKS times over
+//    UNPROVEN_MS with somebody in the room and still behind → the node forgets
+//    it everywhere and commits (the app holds as long, group-stand.ts).
 //  * The target set is the app's: every member device of the house state the
 //    node holds, verified device lists included (`resolveSpaceMemberDevices`),
 //    plus the house's nodes with an active grant (`withHouseNodes`); missing
@@ -49,6 +55,10 @@ export const RECONCILE_EVERY_MS = 3 * 60 * 1000;
 const ASK_WAIT_MS = 5000;
 /** 6832: not one question to catch up per commit that does not fit. */
 const RESYNC_ASK_EVERY_MS = 10_000;
+/** 5530dl: so long, and after so many questions somebody could hear, a newer epoch without a tree counts as made up. */
+const UNPROVEN_MS = 10 * 60_000;
+const UNPROVEN_ASKS = 3;
+const UNPROVEN_KEPT_MAX = 64;
 const ENCODED_KP_MAX = 16 * 1024;
 
 const isNodeLeafId = (id) => /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
@@ -118,9 +128,10 @@ export function keyPackageNames(encoded, deviceId) {
 /**
  * `founderOnLine()`: is a device of the founder's side on the node's own house
  * line — null while the node cannot say (no house line, or just opened).
- * `knownEpoch()`: the newest commit epoch the node knows (house-mls-epoch.js).
+ * `houseEpoch`: the newest commit epoch the node knows (house-mls-epoch.js).
+ * `someoneInRoom()`: does a member's line sit in the MLS room, to hear a question.
  */
-export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId, spaceId, send, founderOnLine = () => null, knownEpoch = () => null, now = () => Date.now(), log = () => {} }) {
+export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId, spaceId, send, founderOnLine = () => null, houseEpoch = null, someoneInRoom = () => false, now = () => Date.now(), log = () => {} }) {
   const asks = new Map(); // ask id → resolve
   let seq = 0;
   let running = null;
@@ -152,8 +163,29 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     const onLine = founderOnLine();
     return {
       online: onLine === true || (server ? server.online : onLine === null),
-      epoch: Math.max(server?.epoch ?? -1, knownEpoch() ?? -1),
+      serverEpoch: server?.epoch ?? null,
     };
+  }
+
+  // 5530dl: numbers nobody backed, and since when this node is behind one.
+  const unproven = new Set();
+  let behind = null; // { since, asks }
+
+  /** The newest epoch anybody named and nobody failed to back; -1 = none. */
+  async function newestNamed(serverEpoch) {
+    const named = [serverEpoch, houseEpoch?.newest(), await nodeMls.seenEpoch()].filter((e) => Number.isSafeInteger(e) && !unproven.has(e));
+    return { newest: Math.max(-1, ...named), named };
+  }
+
+  /** Behind for long enough with nobody handing over the tree: the numbers go. True when they did. */
+  async function dropUnproven(mine, named) {
+    if (!behind || behind.asks < UNPROVEN_ASKS || now() - behind.since < UNPROVEN_MS) return false;
+    for (const e of named) if (e > mine) unproven.add(e);
+    while (unproven.size > UNPROVEN_KEPT_MAX) unproven.delete(unproven.values().next().value);
+    houseEpoch?.reset(mine);
+    await nodeMls.forgetSeen();
+    behind = null;
+    return true;
   }
 
   async function reconcileOnce() {
@@ -187,9 +219,10 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     // not behind the newest commit the server or this node relayed (kept across
     // restarts, 3510eu, 5530bh), nor behind any it saw itself and could not apply.
     const mine = await nodeMls.epoch();
-    const seen = await nodeMls.seenEpoch();
-    const newest = Math.max(stand.epoch, Number.isFinite(seen) ? seen : -1);
-    if (mine === null || mine < newest) {
+    const { newest, named } = await newestNamed(stand.serverEpoch);
+    if (mine !== null && mine < newest && await dropUnproven(mine, named)) {
+      log(`[mls] Haus-Gruppe: Epoche ${newest} hat niemand belegt — weiter ab ${mine}`);
+    } else if (mine === null || mine < newest) {
       log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${newest} (Commits verpasst)`);
       return { committed: false, reason: 'behind' };
     }
@@ -220,9 +253,9 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     async catchUp({ ask = true } = {}) {
       try {
         if (!(await nodeMls.hasGroup())) return false;
-        const known = ask ? (await askStand()).epoch : knownEpoch() ?? -1;
-        const newest = Math.max(known, (await nodeMls.seenEpoch()) ?? -1);
+        const { newest } = await newestNamed(ask ? (await askStand()).serverEpoch : null);
         const mine = await nodeMls.epoch();
+        if (mine !== null && mine >= newest) behind = null;
         if (ask && !levelNamed && mine !== null && mine >= newest) {
           levelNamed = true;
           log(`[mls] Haus-Gruppe auf dem Stand (Epoche ${mine})`);
@@ -232,7 +265,13 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
         if (!question) return false;
         resyncAskedAt = now();
         log(`[mls] Haus-Gruppe: Epoche ${question.epoch} hinter ${newest} — frage die Mitglieder`);
-        return !!roomFrame(question);
+        const heard = someoneInRoom();
+        const out = !!roomFrame(question);
+        if (out && heard) {
+          behind ??= { since: now(), asks: 0 };
+          behind.asks++;
+        }
+        return out;
       } catch (err) {
         log(`[mls] Aufholen fehlgeschlagen: ${err.message}`);
         return false;

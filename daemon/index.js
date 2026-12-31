@@ -339,7 +339,8 @@ async function main() {
           if (!houseLine || !heldHouseState || Date.now() - houseLineSince < FOUNDER_LINE_SETTLE_MS) return null;
           return founderSideOf(heldHouseState).some((id) => houseLine.linesOf(id).length > 0);
         },
-        knownEpoch: () => mlsEpoch.newest(), log })
+        houseEpoch: mlsEpoch,
+        someoneInRoom: () => (houseRooms?.linesIn(`space-mls:${pairing.space_id}`).length ?? 0) > 0, log })
     : null;
   // 3510ef: … and keeps the house's tasks for members who were away.
   const roomTasks = memberLine

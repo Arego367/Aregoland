@@ -11,7 +11,8 @@
 //     itself — the epoch stands in the frame in the clear;
 //   * from a joiner, who names their own epoch (`mls_epoch` in `room_join`).
 // Only upward. A member could name one too high: then devices ask for a tree
-// and find themselves level — nothing is let in or kept out by it.
+// nobody has, and the node's committer waits (node-mls-committer.js). When
+// nobody backs the number, the committer takes it back here (5530dl, `reset`).
 //
 // WHAT IT KEEPS: one number, in the house tables (house-db.js), so a restarted
 // node still knows it.
@@ -33,6 +34,8 @@ export function createHouseMlsEpoch({ db }) {
   return {
     newest,
     learn,
+    /** 5530dl: nobody backed the number — back to `epoch`, the node's own. */
+    reset(epoch) { if (Number.isSafeInteger(epoch) && epoch >= 0) put.run(epoch); },
     /** A frame of the house's MLS room: a commit names the epoch after it. */
     learnFrom(frame) { if (frame?.algo === 'mls-rfc9420-v1' && frame.kind === 'commit') learn(frame.epoch); },
   };

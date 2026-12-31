@@ -204,6 +204,8 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
     async epoch() { return (await get('group'))?.epoch ?? null; },
     /** 3510eu: the highest epoch seen in the house's room (null = none). */
     async seenEpoch() { return (await get('seen'))?.epoch ?? null; },
+    /** 5530dl: nobody backed the highest epoch seen — back to the node's own. */
+    forgetSeen() { return serial(async () => { const epoch = (await get('group'))?.epoch; if (epoch !== undefined) await put('seen', { epoch }); }); },
     async leafIds() { return leafIdsOf(await loadGroup()); },
 
     /**
