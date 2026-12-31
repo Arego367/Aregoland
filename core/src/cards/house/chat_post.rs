@@ -11,8 +11,9 @@
 //!   still write and the target may still read. `null` for a house that is
 //!   not here: nothing is known, so the order stays.
 //! * `chatPostTake` — on arrival: `never` for somebody else's post under this
-//!   sender's name, `early` while the roster or the roles here do not (yet)
-//!   allow it — no receipt, so it comes again.
+//!   sender's name. While something is missing here it answers what: `house`,
+//!   `sender`, `channel`, `me` (not in the roster), or the right to `write` or
+//!   to `read` — no receipt then, and the device looks again (7197av).
 
 use super::js;
 use super::roles::{Run, S};
@@ -96,15 +97,22 @@ fn stands(r: &Run, space_id: Option<&Jv>, channel_id: Option<&Jv>, author: Optio
 }
 
 fn take(r: &Run, space_id: Option<&Jv>, channel_id: Option<&Jv>, author: Option<&Jv>, sender: Option<&Jv>, me: Option<&Jv>) -> S<&'static str> {
-    let Some(house) = space(r, space_id)? else { return Ok("early") };
+    let Some(house) = space(r, space_id)? else { return Ok("house") };
     let all = members(&house)?;
-    let Some(from) = member_of(&all, sender)? else { return Ok("early") };
+    let Some(from) = member_of(&all, sender)? else { return Ok("sender") };
     // Only the author's own devices hand a post in on this way.
     if !has_device(&from, author)? {
         return Ok("never");
     }
-    let (Some(ch), Some(mine)) = (channel(&house, channel_id)?, member_of(&all, me)?) else { return Ok("early") };
-    Ok(if writes(&from, &ch)? && reads(&mine, &ch)? { "take" } else { "early" })
+    let Some(ch) = channel(&house, channel_id)? else { return Ok("channel") };
+    let Some(mine) = member_of(&all, me)? else { return Ok("me") };
+    Ok(if !writes(&from, &ch)? {
+        "write"
+    } else if !reads(&mine, &ch)? {
+        "read"
+    } else {
+        "take"
+    })
 }
 
 pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {

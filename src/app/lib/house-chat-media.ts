@@ -24,6 +24,7 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { base64StringToBlob, bytesToBase64, fileFingerprint } from "@/app/lib/file-chunk-store";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 import { houseSide } from "@/app/lib/booking-devices";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { houseClosedKnown } from "@/app/lib/house-closed";
 import type { HouseChatPacket } from "@/app/lib/house-chat-post";
 import {
@@ -109,15 +110,23 @@ export const houseFileTid = (roomId: string, head: HouseFileHead): string =>
   (head.part === "bytes" ? fileTransferId(head.ref.channelId, head.ref.id) : `${roomId}|${head.chunkId}`);
 
 /** The head of a medium from a device of the house: is it taken? Changes nothing. */
+/** The core's word on a post that comes in; an `early` is noted with what is missing here. */
+export function mayTakePost(ref: HouseFileRef, sender: string, me: string): "take" | "early" | "never" {
+  const got = houseRoles<string>("chatPostTake", {
+    spaceId: T(ref.spaceId), channelId: T(ref.channelId), author: T(ref.author), sender: T(sender), me: T(me),
+  });
+  if (got === "take" || got === "never") return got;
+  logDiag("sync", "house post waits here", `missing=${got} ch=${shortId(ref.channelId)} from=${shortId(sender)} me=${shortId(me)}`);
+  return "early";
+}
+
 export function admitHouseFile(head: HouseFileHead, sender: string): HouseFileAnswer {
   const ref = head?.ref;
   if (!ref || ![ref.spaceId, ref.channelId, ref.id, ref.author, head.chunkId].every(isText) || typeof head.size !== "number") return "never";
   if (isSpaceDead(ref.spaceId)) return "never";
   const side = houseSide(ref.spaceId);
   if (!side) return "early";
-  const verdict = houseRoles<"take" | "early" | "never">("chatPostTake", {
-    spaceId: T(ref.spaceId), channelId: T(ref.channelId), author: T(ref.author), sender: T(sender), me: T(side.device),
-  });
+  const verdict = mayTakePost(ref, sender, side.device);
   if (verdict !== "take") return verdict;
   if (houseClosedKnown(ref.spaceId, sender)) return "never";
   const msg = findSpaceChatMessage(ref.channelId, ref.id);
@@ -173,9 +182,7 @@ async function finishBytes(head: HouseFileHead, blob: Blob, sender: string): Pro
 
 function mayRead({ ref }: HouseFileHead, sender: string): boolean {
   const me = houseSide(ref.spaceId)?.device;
-  return !!me && houseRoles<string>("chatPostTake", {
-    spaceId: T(ref.spaceId), channelId: T(ref.channelId), author: T(ref.author), sender: T(sender), me: T(me),
-  }) === "take";
+  return !!me && mayTakePost(ref, sender, me) === "take";
 }
 
 // ── The bar in the open chat ────────────────────────────────────────────────

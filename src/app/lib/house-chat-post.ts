@@ -30,7 +30,7 @@ import { announceCirclePending, flushReceiptQueue, receiptOf, receiptQueue, stam
 import { loadCircleQueues, mayDeliverCircleItem, writeCircleQueues } from "@/app/lib/circle-pot";
 import { houseSide } from "@/app/lib/booking-devices";
 import { inlineMediaForWire } from "@/app/lib/chat-media";
-import { bytesAsFile, postAsFile, type HouseFile } from "@/app/lib/house-chat-media";
+import { bytesAsFile, mayTakePost, postAsFile, type HouseFile } from "@/app/lib/house-chat-media";
 import { isChunkedFileMessage } from "@/app/lib/space-chat-files";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
@@ -89,6 +89,12 @@ export interface HouseChatWant {
   _t: "house_chat";
   spaceId: string;
   want: { channelId: string; id: string; fileHash: string };
+}
+/** 7197av: a device can place now what it could not: the other side sends again what waits for it. */
+export interface HouseChatReady {
+  _t: "house_chat";
+  spaceId: string;
+  ready: true;
 }
 /** An order as it goes out: one message, or a medium in pieces. */
 export type HouseChatLoad = { packet: HouseChatPacket | HouseChatWant } | { file: HouseFile };
@@ -362,9 +368,7 @@ export async function receiveHouseChat(raw: { spaceId?: unknown; post?: unknown;
   const { enc: _enc, mls: _mls, ...msg } = bare;
   const side = houseSide(spaceId);
   if (!side) return "early";
-  const verdict = houseRoles<"take" | "early" | "never">("chatPostTake", {
-    spaceId: T(spaceId), channelId: T(channelId), author: T(msg.authorId), sender: T(senderDevice), me: T(side.device),
-  });
+  const verdict = mayTakePost({ spaceId, channelId, id: msg.id, author: msg.authorId }, senderDevice, side.device);
   if (verdict !== "take") return verdict;
   if (await houseClosed(spaceId, senderDevice)) return "never";
   if (isSpaceChatMessageStored(channelId, msg)) return "filed";

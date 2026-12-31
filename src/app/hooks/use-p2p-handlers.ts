@@ -4357,6 +4357,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await whenCards();
       const peer = roomTaskSender(roomId);
       if (!peer) return notYetFiled(NO_IDENTITY_WHY);
+      // 7197av: they can place now what they could not — what waits for them goes again.
+      if (msg && 'ready' in msg) { void flushHouseChat(manager, roomId).catch((err) => console.warn('[p2p] house chat flush failed', err)); return FILED; }
       const got = await receiveHouseChat(msg ?? {}, peer);
       if (got === 'filed') return FILED;
       return got === 'never' ? neverFiled(HOUSE_CHAT_REFUSED_WHY) : notYetFiled(HOUSE_CHAT_NOT_YET_WHY);

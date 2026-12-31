@@ -49,6 +49,7 @@ import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
 import { canProveSilently, getGuestLineProof, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { noteHouseLetIn, noteHouseRefused } from '@/app/lib/house-refused';
+import { HOUSE_DOORS_CHANGED } from '@/app/lib/house-closed';
 import { housesWithoutServer } from '@/app/lib/house-without-server';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
@@ -83,6 +84,9 @@ export function houseLineRefusedWait(refusals: number): number {
   return Math.min(HOUSE_LINE_REFUSED_FIRST_MS * 2 ** Math.max(0, refusals - 1), HOUSE_LINE_REFUSED_WAIT_MS);
 }
 
+/** 7197aw: the server set or lifted a ban in this house; the node hears of it at the same moment, so a banned line dials this long after. */
+export const HOUSE_LINE_LIFT_MS = [2_000, 15_000];
+
 export type HouseLineState = 'connecting' | 'proving' | 'open' | 'refused' | 'waiting';
 
 export type HouseLineFrame = { type?: unknown; [key: string]: unknown };
@@ -111,6 +115,8 @@ interface Line {
   attempts: number;
   /** 5530p: `not_member` answers in a row since the line was last open or the house's people last changed. */
   refusals: number;
+  /** 7197aw: the last answer was „banned" — a lift is met at once ({@link HOUSE_LINE_LIFT_MS}). */
+  banned: boolean;
   /** 5530ik: who belonged to the house at the last dial ({@link doorKey}). */
   door: string;
   timer: ReturnType<typeof setTimeout> | null;
@@ -304,6 +310,7 @@ function connect(line: Line, identity: UserIdentity): void {
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
         line.attempts = 0;
         line.refusals = 0;
+        line.banned = false;
         if (!line.leftAs && !line.guestAs) askedMoved.delete(line.spaceId);
         if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
@@ -333,6 +340,7 @@ function connect(line: Line, identity: UserIdentity): void {
         return;
       case 'auth_error':
         if (msg.error === 'not_member') {
+          line.banned = false;
           line.refusals += 1;
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'not_member');
@@ -342,8 +350,9 @@ function connect(line: Line, identity: UserIdentity): void {
           // Three in a row: a newcomer's first knock may come before the node has them.
           if (line.leftAs && msg.house_known === true && line.refusals >= 3) tellLeft(line.spaceId, 'refused');
         } else if (msg.error === 'banned') {
-          // 5530x: the house has banned this person; the card in the house says so (5530ip). A lift is met at a later try.
+          // 5530x: the house has banned this person; the card in the house says so (5530ip). A lift is met at once (7197aw), or at a later try.
           line.refusals += 1;
+          line.banned = true;
           plan(line, houseLineRefusedWait(line.refusals));
           setState(line, 'refused', 'banned');
           refusedForGood(line, 'banned', msg.until);
@@ -486,7 +495,7 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
       if (refusedToo && line.state === 'refused' && doorKey(held.find((s) => s.id === spaceId)) !== line.door) { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, door: '', timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, banned: false, door: '', timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
@@ -529,6 +538,15 @@ export function startHouseLines(): void {
   const readAgain = (spaceId: unknown) => { if (typeof spaceId === 'string') void takeListedNode(spaceId, true).then(() => reconcileHouseLines(false)); };
   window.addEventListener('aregoland-space-node-registered', (ev) => readAgain((ev as CustomEvent).detail?.node?.space_id));
   window.addEventListener('aregoland-space-node-revoked', (ev) => readAgain((ev as CustomEvent).detail?.space_id));
+  // 7197aw: a ban was set or lifted in the house. A line shut out by one dials again; still shut out, it waits on as before.
+  window.addEventListener(HOUSE_DOORS_CHANGED, (ev) => {
+    const spaceId = (ev as CustomEvent<{ space_id?: string | null }>).detail?.space_id;
+    if (!spaceId) return;
+    for (const ms of HOUSE_LINE_LIFT_MS) setTimeout(() => {
+      const line = lines.get(spaceId);
+      if (line?.state === 'refused' && line.banned) plan(line, 0);
+    }, ms);
+  });
   void reconcileHouseLines(false);
 }
 

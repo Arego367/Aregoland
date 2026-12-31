@@ -18,10 +18,12 @@ import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import type { FoodOffer } from "@/app/lib/food-offers";
 import type { MealSuggestion } from "@/app/lib/meal-suggestions";
 import type { NestInvite, NestInviteAnswer } from "@/app/lib/nest/nest-invite";
-import type { HouseChatPacket } from "@/app/lib/house-chat-post";
+import type { HouseChatPacket, HouseChatReady } from "@/app/lib/house-chat-post";
 import type { HouseFile, HouseFileAnswer, HouseFileHead } from "@/app/lib/house-chat-media";
 import { registerLineTransfers } from "@/app/lib/space-chat-files";
 import type { PendingHousePoints } from "@/app/lib/house-points";
+import { lookAgainLater } from "@/app/lib/house-look-again";
+import { MEMBER_NOT_YET_WHY } from "@/app/lib/house-member-wait";
 import type { PointsPacket } from "@/app/lib/shared-points";
 import {
   generateEphemeralKeyPair,
@@ -2457,6 +2459,8 @@ export interface HouseFileSink {
 const HOUSE_FILE_QUIET_MS = 15_000;
 /** 7197: the right is asked again after this many pieces (about 1 MB). */
 const HOUSE_FILE_MAY_EVERY = 100;
+/** 7197av: house packets that wait here for the house, a member or a right ({@link lookAgainLater}). */
+const HOUSE_LOOKS: ReadonlySet<string> = new Set(['houseChatCb', 'housePointsCb', 'bookingRelayCb', 'absenceRelayCb']);
 
 export class P2PManager {
   private conns = new Map<string, Conn>();
@@ -2791,7 +2795,7 @@ export class P2PManager {
   private houseFilesOut = new Map<string, Promise<boolean>>();
   /** 7197: whole media being checked and stored. */
   private houseFilesEnding = new Set<string>();
-  private houseChatCb: ((roomId: string, msg: HouseChatPacket) => ReceiptResult) | null = null;
+  private houseChatCb: ((roomId: string, msg: HouseChatPacket | HouseChatReady) => ReceiptResult) | null = null;
   private nestInviteAnswerCb: ((roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
@@ -3292,7 +3296,7 @@ export class P2PManager {
   onNestInvite(cb: (roomId: string, msg: NestInviteMessage) => ReceiptResult) { this.nestInviteCb = cb; }
   onHousePoints(cb: (roomId: string, msg: HousePointsMessage) => ReceiptResult) { this.housePointsCb = cb; }
   onHouseFile(sink: HouseFileSink) { this.houseFileSink = sink; }
-  onHouseChat(cb: (roomId: string, msg: HouseChatPacket) => ReceiptResult) { this.houseChatCb = cb; }
+  onHouseChat(cb: (roomId: string, msg: HouseChatPacket | HouseChatReady) => ReceiptResult) { this.houseChatCb = cb; }
   onNestInviteAnswer(cb: (roomId: string, msg: NestInviteAnswerMessage) => ReceiptResult) { this.nestInviteAnswerCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => ReceiptResult) { this.roomTaskUpsertCb = cb; }
@@ -6817,6 +6821,7 @@ export class P2PManager {
   /** 7197: the head of a house chat's medium — answered with where to go on, or with „nothing to send". */
   private async beginHouseFile(c: Conn, head: HouseFileHead): Promise<void> {
     const sink = this.houseFileSink;
+    const fromNest = this.nestIngestVerdicts !== null;
     const plan = fileRx<{ v?: 'none' | 'open'; totalChunks?: number }>('streamStart', {
       chunkId: head.chunkId, size: head.size, totalChunks: head.totalChunks, f: { expected: chunkCountForSize(head.size) },
     });
@@ -6829,7 +6834,18 @@ export class P2PManager {
       } catch { /* the sender hears nothing and comes again */ }
     };
     const answer = await sink.answer(c.roomId, head);
-    if (answer === 'early') return;
+    if (answer === 'early') {
+      // 7197av: looked at again here. The sender waits a moment for the answer;
+      // later it is asked to send again, and a copy on the relay is taken then.
+      const since = Date.now();
+      lookAgainLater(`${c.roomId}|${head.chunkId}`, 0, async () => {
+        if ((await sink.answer(c.roomId, head)) === 'early') return false;
+        if (!fromNest && !c.destroyed && this.isEncryptionReady(c) && Date.now() - since < FILE_RESUME_TIMEOUT_MS - 500) await this.beginHouseFile(c, head);
+        else await this.houseReadyNow(c.roomId, head.ref.spaceId);
+        return true;
+      });
+      return;
+    }
     if (answer !== 'take') {
       if (head._ob) this.ackWhenFiled(c.roomId, [head._ob], Promise.resolve(sink.verdict(answer)), 'door-ack');
       await goOnAt(totalChunks);
@@ -6850,6 +6866,14 @@ export class P2PManager {
     sink.progress(head, fromIdx, totalChunks);
     await goOnAt(fromIdx);
     if (fromIdx >= totalChunks) await this.completeStreamingFile(c, head.chunkId);
+  }
+
+  /** 7197av: what was missing here is there now: the other side sends again what waits for this device, and the relay's copies are taken. */
+  private async houseReadyNow(roomId: string, spaceId: string): Promise<void> {
+    void import('@/app/lib/relay-mailbox').then((m) => m.takeRelayMailAgain('house')).catch(() => { /* the next opening */ });
+    if (!this.isConnected(roomId)) return; // the next meeting flushes their queue
+    const packet: HouseChatReady = { _t: 'house_chat', spaceId, ready: true };
+    await this.sendPlain('sendHouseChat', roomId, () => JSON.stringify(packet));
   }
 
   /** 879: Ein Stück einer großen Datei — direkt in den Stück-Speicher. */
@@ -7300,10 +7324,33 @@ export class P2PManager {
       const handler = (this as unknown as Record<string, ((roomId: string, packet: unknown) => ReceiptResult | void) | null | undefined>)[p.handler];
       const filed = handler?.call(this, c.roomId, packet);
       if (p.ob !== null) this.ackWhenFiled(c.roomId, [JSON.parse(p.ob) as string], filed as ReceiptResult, 'door-ack');
+      if (HOUSE_LOOKS.has(p.handler)) this.houseLookLater(c, text, p, filed as ReceiptResult);
     } catch (err) {
       // Ohne Quittung kommt es wieder; 5599: und der Empfänger sagt es.
       noteFrameDropped(c.roomId, `Paket ${p.handler}`, err);
     }
+  }
+
+  /**
+   * 7197av: „not yet" from a house — looked at again here, for nobody sends it
+   * again over a standing line. The look runs the packet once more; its receipt
+   * goes out with the answer. What waits for its sender's membership is held in
+   * `house-member-wait.ts` already.
+   */
+  private houseLookLater(c: Conn, text: string, p: { handler: string; ob: string | null; split: boolean }, filed: ReceiptResult | undefined): void {
+    void settleReceipt(filed).then((v) => {
+      if (v.filed !== 'not-yet' || v.why === MEMBER_NOT_YET_WHY) return;
+      lookAgainLater(`${c.roomId}|${p.ob ?? text}`, text.length, async () => {
+        const packet = JSON.parse(text) as Record<string, unknown>;
+        if (p.split) delete packet._ob;
+        const handler = (this as unknown as Record<string, ((roomId: string, packet: unknown) => ReceiptResult) | null | undefined>)[p.handler];
+        const now = await settleReceipt(handler?.call(this, c.roomId, packet));
+        if (now.filed === 'not-yet') return false;
+        // Filed: the receipt goes over the line of now; without one the sender asks at the next meeting.
+        if (p.ob !== null) this.ackWhenFiled(c.roomId, [JSON.parse(p.ob) as string], Promise.resolve(now), 'door-ack');
+        return true;
+      });
+    });
   }
 
   private async handleFrame(c: Conn, data: any, opened?: OpenedLineFrame): Promise<void> {
