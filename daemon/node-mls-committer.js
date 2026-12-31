@@ -42,6 +42,10 @@
 //    src/app/lib/node-mls.ts); the node takes it only when its credential
 //    names that very sender, keeps the newest per device (sealed in
 //    `node_mls`) and uses each once.
+//    5530ei: a newcomer offers as soon as the founder let them in, often a
+//    moment before the node's house state names them. The app counts the offer
+//    as delivered and repeats it only after 30 min, so such an offer waits in
+//    memory (EARLY_KEPT_MAX, EARLY_MS) until the state names its sender.
 //  * One commit (removes and adds), put into the house's `space-mls:` room by
 //    the server and on the node's own lines (`node_mls_broadcast`, 5530cx:
 //    house-node-line.js `copyOut`), and the Welcome to each added device
@@ -60,6 +64,9 @@ const UNPROVEN_MS = 10 * 60_000;
 const UNPROVEN_ASKS = 3;
 const UNPROVEN_KEPT_MAX = 64;
 const ENCODED_KP_MAX = 16 * 1024;
+/** 5530ei: offers of devices the house state does not name yet — so many, so long (the app offers again after 30 min). */
+const EARLY_KEPT_MAX = 64;
+const EARLY_MS = 30 * 60_000;
 
 const isNodeLeafId = (id) => /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
 
@@ -138,6 +145,7 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
   // 6553: members the node waits on for a KeyPackage, named once each in the
   // log (not every 3 min), again when one came and went.
   const waitingNamed = new Set();
+  const early = new Map(); // 5530ei: device → { keyPackage, at }
 
   /**
    * Asks the server whether a founder device is online, and the newest commit
@@ -188,10 +196,23 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     return true;
   }
 
+  /** 5530ei: early offers whose sender the house state names by now are kept like any other. */
+  async function takeEarly(state) {
+    if (!early.size) return;
+    const devices = houseDevicesOf(state);
+    for (const [id, offer] of [...early]) {
+      const fresh = now() - offer.at < EARLY_MS;
+      if (fresh && !devices.has(id)) continue;
+      early.delete(id);
+      if (fresh) await nodeMls.setMemberKeyPackage(id, offer.keyPackage);
+    }
+  }
+
   async function reconcileOnce() {
     if (!(await nodeMls.hasGroup())) return { committed: false, reason: 'no_group' };
     const state = await houseState.current();
     if (!state) return { committed: false, reason: 'no_house_state' };
+    await takeEarly(state);
     const resolution = withHouseNodes(resolveSpaceMemberDevices(state.members), activeHouseNodes(state));
     const { missing, stale } = planMlsMembership({ myDeviceId: nodeId, resolution, currentLeaves: await nodeMls.leafIds() });
     const adds = [];
@@ -225,6 +246,8 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     } else if (mine === null || mine < newest) {
       log(`[mls] Haus-Gruppe nicht abgeglichen: Epoche ${mine} hinter ${newest} (Commits verpasst)`);
       return { committed: false, reason: 'behind' };
+    } else {
+      behind = null; // level again: the next newer number starts its own wait
     }
     const r = await nodeMls.commitMembership({ adds, removes: stale });
     if (!r) return { committed: false, reason: 'nothing' };
@@ -290,14 +313,22 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
       return running;
     },
 
-    /** Olm kind `mls_keypackage` from a device of the house. Returns whether it was kept. */
+    /** Olm kind `mls_keypackage` from a device of the house. Returns whether it was kept for the group; an early one only waits (5530ei). */
     async receiveKeyPackage({ sender, message }) {
       const state = await houseState.current();
-      if (!state || message?.spaceId !== spaceId || !houseDevicesOf(state).has(sender)) return false;
+      if (!state || message?.spaceId !== spaceId) return false;
       if (!keyPackageNames(message.keyPackage, sender)) {
         log(`[mls] KeyPackage von ${String(sender).slice(0, 8)}… verworfen: nennt ein anderes Gerät`);
         return false;
       }
+      if (!houseDevicesOf(state).has(sender)) {
+        early.delete(sender); // the newest offer last: the oldest one goes first
+        early.set(sender, { keyPackage: message.keyPackage, at: now() });
+        while (early.size > EARLY_KEPT_MAX) early.delete(early.keys().next().value);
+        log(`[mls] KeyPackage von ${String(sender).slice(0, 8)}… wartet: noch nicht im Haus-Stand`);
+        return false;
+      }
+      early.delete(sender);
       await nodeMls.setMemberKeyPackage(sender, message.keyPackage);
       void committer.reconcile();
       return true;
