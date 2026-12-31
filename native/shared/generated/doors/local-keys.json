@@ -2246,6 +2246,14 @@
       "declaredIn": "src/app/lib/guardian-setting-unreadable.ts"
     },
     {
+      "name": "aregoland_guest_call",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/guest-call-return.ts"
+    },
+    {
       "name": "aregoland_header_appearance",
       "family": false,
       "reach": {
@@ -2341,6 +2349,14 @@
         "stays": "marker"
       },
       "declaredIn": "src/app/lib/room-task-devices.ts"
+    },
+    {
+      "name": "aregoland_houses_without_server",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/house-without-server.ts"
     },
     {
       "name": "aregoland_identities",
