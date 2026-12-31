@@ -306,7 +306,7 @@ export default function AddDeviceByQrCard({
       )}
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
-      <InlineError>{(error || cameraError) ? error || cameraError : null}</InlineError>
+      <InlineError>{pasteActive ? null : error || cameraError || null}</InlineError>
 
       {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten.
           live-region-ok: `deliver` ist eine feste Eigenschaft dieser Karte — der
@@ -397,6 +397,8 @@ export default function AddDeviceByQrCard({
               {t('settings.deviceAddPasteConnect')}
             </Button>
           </div>
+          {/* 4476fo: directly under the buttons (Vision Regel 180) — above the field it stood away from the tap. */}
+          <InlineError>{error}</InlineError>
         </div>
       ) : state === 'sending' ? null : showCodeActive ? (
         <ShowThisDeviceCodePanel t={t} isOpen onClose={() => setShowCodeActive(false)} />
