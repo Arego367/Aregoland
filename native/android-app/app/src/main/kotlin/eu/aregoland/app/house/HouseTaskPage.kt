@@ -2,10 +2,17 @@ package eu.aregoland.app.house
 
 import android.util.Log
 import eu.aregoland.app.account.OwnFacts
+import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTasks
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.HouseTaskState
+import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.PutOff
+import eu.aregoland.app.day.TaskEditing
+import eu.aregoland.app.day.TaskFor
+import eu.aregoland.app.day.TaskReminderRow
+import eu.aregoland.app.day.TaskSubLine
+import eu.aregoland.app.day.TaskSwitches
 import eu.aregoland.app.day.actDay
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.isoNow
@@ -18,6 +25,7 @@ import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import org.json.JSONTokener
 
 /*
  * The tasks of one house (card 6 6.34a; cover 4478au): which stand there, in
@@ -57,12 +65,32 @@ data class HouseTaskItem(
 /** Where the house's tasks stand in my Alltag (`AlltagStage`); [wire] = the stored word. */
 enum class HouseStage(internal val wire: String) { NONE("none"), MINE("mine"), ALL("all") }
 
+/** One task of a template; [days] after the chosen day it is due, [role] = who gets it (empty = nobody), [points] null = what the house gives. */
+data class HouseTemplateItem(val title: String, val description: String, val days: Int?, val role: String, val points: Int?)
+
+/** A template of a house (6.34g); an empty [id] = a new one. */
+data class HouseTemplate(val id: String, val name: String, val description: String, val items: List<HouseTemplateItem>)
+
+data class HouseRoleMember(val id: String, val name: String, val role: String?)
+
+/** The templates and what they choose from; [points] = what the house gives per task, null without points. */
+data class HouseTemplates(val list: List<HouseTemplate>, val roles: List<String>, val members: List<HouseRoleMember>, val points: Int?)
+
 /** What the tab shows; [create] = I may make tasks here. */
-data class HouseTasksView(val open: Int, val total: Int, val create: Boolean, val tasks: List<HouseTaskItem>, val stage: HouseStage)
+data class HouseTasksView(val open: Int, val total: Int, val create: Boolean, val tasks: List<HouseTaskItem>, val templates: HouseTemplates, val stage: HouseStage)
+
+/**
+ * What „Neue Aufgabe" / „Aufgabe bearbeiten" shows for a task of [house] (its
+ * name): [of] = the task in the page's shape, [people] = the members it can be
+ * for, [visible] = everybody in the house sees it, [points] = what the house
+ * gives per task (null = none), [reward] = the task's own count.
+ */
+data class HouseTaskEditing(val house: String, val of: TaskEditing, val people: InvitePeople, val visible: Boolean, val points: Int?, val reward: Int?)
 
 /** Reads and presses block on the core's store: off the main thread. */
 class HouseTaskPage(private val core: AppCore, private val page: HousePage, private val line: HouseLine, private val outbox: HouseTaskOutbox, internal val day: DayView) {
     private val own = OwnFacts(core)
+    internal val paint = DayPaint(core)
 
     /** Null = this device does not hold the house. */
     fun read(house: String): HouseTasksView? {
@@ -75,9 +103,23 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
             total = v.getInt("total"),
             create = v.getBoolean("create"),
             tasks = (0 until tasks.length()).map { item(tasks.getJSONObject(it), name, children) },
+            templates = templates(v.getJSONObject("templates"), name),
             stage = (core.askDay("layout", "houseStage", JSONObject().put("house", house)) as? String).let { w -> HouseStage.entries.firstOrNull { it.wire == w } ?: HouseStage.NONE },
         )
     }
+
+    private fun templates(t: JSONObject, name: (String) -> String): HouseTemplates = HouseTemplates(
+        list = objects(t.getJSONArray("list")).map { o ->
+            HouseTemplate(o.getString("id"), o.getString("name"), o.getString("description"), objects(o.getJSONArray("items")).map { i ->
+                HouseTemplateItem(i.getString("title"), i.getString("description"), (i.member("days") as? Number)?.toInt(), i.getString("role"), (i.member("points") as? Number)?.toInt())
+            })
+        },
+        roles = t.getJSONArray("roles").let { a -> (0 until a.length()).map(a::getString) },
+        members = objects(t.getJSONArray("members")).map { m -> m.getString("id").let { HouseRoleMember(it, name(it), m.member("role") as? String) } },
+        points = (t.member("points") as? Number)?.toInt(),
+    )
+
+    private fun objects(a: JSONArray): List<JSONObject> = (0 until a.length()).map(a::getJSONObject)
 
     private fun item(t: JSONObject, name: (String) -> String, children: Set<String>): HouseTaskItem {
         val people = t.getJSONArray("people").let { a -> (0 until a.length()).map(a::getString) }
@@ -108,6 +150,30 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
             },
         )
     }
+
+    /** The page of [task], or of a new one (null): every member is ticked. Null = the house or the task is gone. */
+    fun editing(house: String, task: String?): HouseTaskEditing? {
+        val v = editorOf(house) ?: return null
+        val name = page.namesIn(house)
+        val ids = v.getJSONArray("people").let { a -> (0 until a.length()).map(a::getString) }
+        val of = day.tasks.editing(task, v.getJSONArray("tasks")) ?: return null
+        return HouseTaskEditing(
+            house = v.getString("name"),
+            of = of.copy(people = if (task == null) ids.associateWith(name) else of.people.mapValues { (id, _) -> name(id) }),
+            // A member stands in the house under one id.
+            people = InvitePeople(ids.map { InvitePeople.Row(it, name(it), null) }, emptyMap()),
+            visible = of.task?.member("visibleToAll") != false,
+            points = (v.member("points") as? Number)?.toInt(),
+            reward = (of.task?.member("rewardPoints") as? Number)?.toInt(),
+        )
+    }
+
+    private fun editorOf(house: String): JSONObject? {
+        val me = core.myDeviceId() ?: return null
+        return JSONTokener(core.houseTaskEditing(house, me, line.side)).nextValue() as? JSONObject
+    }
+
+    fun subs(house: String, task: String): List<TaskSubLine> = editorOf(house)?.let { day.tasks.subs(task, it.getJSONArray("tasks")) }.orEmpty()
 
     fun picture(id: String): ByteArray? = day.tasks.photos.bytes(id)
 
@@ -141,6 +207,51 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
 
     fun comment(house: String, task: String, text: String): Boolean =
         stored("comment") { outbox.press(house, JSONObject().put("do", "comment").put("task", task).put("text", text).put("id", UUID.randomUUID().toString())) }
+
+    /**
+     * The page's fields onto [task], or a new one (null); its people get it.
+     * [fields] as `DayTasks.save` takes them, [points] = the task's own count
+     * (null = what the house gives).
+     */
+    fun save(
+        house: String, task: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean,
+        whom: TaskFor, visible: Boolean, points: Int?,
+    ): Boolean {
+        val due = fields.member("dueDate") as? String
+        val switched = day.tasks.ask("switchFields", JSONObject().put("switches", switches.json()).put("hasDue", !due.isNullOrEmpty()).put("repeats", repeats)) as? JSONObject ?: return false
+        val form = JSONObject()
+            .put("due", due ?: JSONObject.NULL)
+            .put("rows", day.tasks.rowsOf(reminders))
+            .put("priority", switched.member("priority") ?: JSONObject.NULL)
+            .put("approval", whom.approval).put("visible", visible)
+            .put("people", JSONArray(whom.ids)).put("withMe", whom.withMe)
+            .put("points", points ?: JSONObject.NULL)
+        for (k in listOf("title", "description", "recurrence", "color")) form.put(k, fields.member(k) ?: JSONObject.NULL)
+        val press = JSONObject().put("do", "save").put("form", form)
+        return press(house, if (task == null) press.put("id", UUID.randomUUID().toString()) else press.put("task", task))
+    }
+
+    fun addSub(house: String, parent: String, title: String): Boolean =
+        press(house, JSONObject().put("do", "add-sub").put("task", parent).put("text", title).put("id", UUID.randomUUID().toString()))
+
+    /** „Löschen": the task and its sub-tasks, for every member. */
+    fun remove(house: String, task: String): Boolean = press(house, JSONObject().put("do", "remove").put("task", task))
+
+    /** A template as it was typed; the core trims it and leaves out a task without a title. */
+    fun saveTemplate(house: String, t: HouseTemplate): Boolean {
+        val items = JSONArray()
+        t.items.forEach { i ->
+            items.put(JSONObject().put("title", i.title).put("description", i.description).put("days", i.days ?: JSONObject.NULL).put("role", i.role).put("points", i.points ?: JSONObject.NULL))
+        }
+        val form = JSONObject().put("name", t.name).put("description", t.description).put("items", items)
+        return press(house, JSONObject().put("do", "template-save").put("template", t.id.ifEmpty { null } ?: JSONObject.NULL).put("form", form))
+    }
+
+    fun removeTemplate(house: String, id: String): Boolean = press(house, JSONObject().put("do", "template-remove").put("template", id))
+
+    /** Makes the template's tasks: due from [anchor] on (`YYYY-MM-DD`), [people] = who gets each. */
+    fun applyTemplate(house: String, id: String, anchor: String, people: List<List<String>>): Boolean =
+        press(house, JSONObject().put("do", "template-apply").put("template", id).put("anchor", anchor).put("people", JSONArray(people.map { JSONArray(it) })))
 
     /** Where the house's tasks stand in my Alltag; it travels to my own devices. */
     fun stage(house: String, to: HouseStage): Boolean = stored("stage") {

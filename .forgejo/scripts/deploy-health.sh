@@ -182,6 +182,16 @@ esac
 grep -q '"package_name":"kz.aregoland.app","sha256_cert_fingerprints":\["[0-9A-F:]\{95\}"' <<<"$AL" \
   || { echo "aregoland.de/.well-known/assetlinks.json does not name kz.aregoland.app with a fingerprint"; exit 1; }
 echo "  ok: aregoland.de/.well-known/assetlinks.json names the KZ app"
+# 4478fm (card 6 6.14): the same file for the Aregoland app on app.aregoland.eu,
+# with both certificates; without it a tapped link opens the browser.
+AL=$(curl -sk -w "\n%{http_code} %{content_type}" https://app.aregoland.eu/.well-known/assetlinks.json)
+case "$(printf '%s' "$AL" | tail -1)" in
+  "200 application/json"*) ;;
+  *) echo "app.aregoland.eu/.well-known/assetlinks.json answers \"$(printf '%s' "$AL" | tail -1)\" — is its location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
+esac
+grep -q '"package_name":"eu.aregoland.app","sha256_cert_fingerprints":\["1C:BE:[0-9A-F:]\{89\}","06:2B:[0-9A-F:]\{89\}"\]' <<<"$AL" \
+  || { echo "app.aregoland.eu/.well-known/assetlinks.json does not name eu.aregoland.app with its two fingerprints"; exit 1; }
+echo "  ok: app.aregoland.eu/.well-known/assetlinks.json names the Aregoland app"
 # 3480 (card 2.3.10): „Schreib uns“ — aregoland.eu/support and /hilfe
 # answer the page; .de and .com go to .eu with 301.
 for P in support hilfe; do

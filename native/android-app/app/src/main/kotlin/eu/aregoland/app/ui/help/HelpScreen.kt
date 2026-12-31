@@ -242,7 +242,7 @@ fun HelpHost(
             if (kept != null && id != null) {
                 val back = { page = HelpPage.MORE }
                 BackHandler(onBack = back)
-                KeptReportScreen(kept, id, back, menu)
+                KeptReportScreen(kept, tickets, id, back, menu)
             } else {
                 LaunchedEffect(Unit) { page = HelpPage.MENU }
             }

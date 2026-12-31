@@ -94,8 +94,9 @@ pub enum ReportsAction {
     #[cfg(not(target_arch = "wasm32"))]
     PinClear,
     /// 6097n (native; the web keeps saved-reports.ts over IndexedDB): keep a
-    /// report — `input` as for `saved` `new` (JSON text, the platform draws
-    /// `id`), `now` is the core's clock. Answers the kept record (JSON text),
+    /// report — `input` as for `saved` `new`, or as for `saved` `page` where it
+    /// carries a `report` of a house's page (4478eo; JSON text, the platform
+    /// draws `id`), `now` is the core's clock. Answers the kept record (JSON text),
     /// null when the store refused.
     #[cfg(not(target_arch = "wasm32"))]
     KeptSave { input: String },
@@ -114,6 +115,11 @@ pub enum ReportsAction {
     /// is gone or its proof names another fingerprint.
     #[cfg(not(target_arch = "wasm32"))]
     KeptConfirm { id: String, fingerprint: String, confirmation: String },
+    /// 4478eo (native, `markSavedReportSent`): the kept report `id` went out
+    /// now, `ticket` (JSON text) its ticket or null. Answers the record (JSON
+    /// text), null when it is gone.
+    #[cfg(not(target_arch = "wasm32"))]
+    KeptSent { id: String, ticket: String },
 }
 
 /// What a reports action answers. `event`: the web fires the event of what
@@ -241,6 +247,8 @@ impl ReportsAction {
             "keptProof" => ReportsAction::KeptProof { id: m.string("id")?, signed: m.string("signed")? },
             #[cfg(not(target_arch = "wasm32"))]
             "keptConfirm" => ReportsAction::KeptConfirm { id: m.string("id")?, fingerprint: m.string("fingerprint")?, confirmation: m.string("confirmation")? },
+            #[cfg(not(target_arch = "wasm32"))]
+            "keptSent" => ReportsAction::KeptSent { id: m.string("id")?, ticket: m.string("ticket")? },
             other => return Err(format!("reports action: unknown variant `{other}`")),
         };
         m.done()?;
@@ -386,6 +394,14 @@ fn kept_proof_ask(r: &Jv, device_id: &str) -> Result<Value, CoreError> {
     if let Some(p) = r.get("proof").filter(|p| p.truthy()) {
         return Ok(json!({ "proof": serde_json::from_str::<Value>(&p.text()).unwrap_or(Value::Null) }));
     }
+    let asked = |c: &str| {
+        let fp = canonical::fingerprint_of(c);
+        json!({ "proof": Value::Null, "sign": canonical::proof_signed_string(device_id, &fp), "fingerprint": fp })
+    };
+    // 4478eo: a house's page has its own form (`fingerprintOf`).
+    if let Some(report) = r.get("page").and_then(|p| p.get("report")).filter(|p| p.truthy()) {
+        return Ok(asked(&crate::page_report::report_canonical(report)?));
+    }
     let messages = r.get("messages").cloned().unwrap_or(Jv::Arr(Vec::new()));
     let with_media = messages.iterate().unwrap_or_default().iter().any(|m| m.get("media").is_some_and(Jv::truthy));
     if with_media {
@@ -402,9 +418,7 @@ fn kept_proof_ask(r: &Jv, device_id: &str) -> Result<Value, CoreError> {
     let shells = items.as_array().cloned().unwrap_or_default();
     let items: Vec<Jv> = shells.iter().filter_map(|s| s.get("item").and_then(Value::as_str).and_then(Jv::parse)).collect();
     input.set("items", Jv::Arr(items));
-    let c = canonical::canonical(&Jv::Obj(input))?;
-    let fp = canonical::fingerprint_of(&c);
-    Ok(json!({ "proof": Value::Null, "sign": canonical::proof_signed_string(device_id, &fp), "fingerprint": fp }))
+    Ok(asked(&canonical::canonical(&Jv::Obj(input))?))
 }
 
 fn page_key(space: &str) -> LocalKey {
@@ -573,8 +587,12 @@ impl Reports {
             ReportsAction::KeptSave { input } => {
                 let mut i = arg(&input)?.spread();
                 i.set("now", Jv::Num(now));
-                let made = saved::query("new", &Jv::Obj(i).text())?;
-                let rec = made.get("report").and_then(Value::as_str).and_then(Jv::parse).ok_or_else(|| CoreError::Format("reports: kept report not made".into()))?;
+                let rec = if i.get("report").is_some_and(Jv::truthy) {
+                    saved_record("page", i)?
+                } else {
+                    let made = saved::query("new", &Jv::Obj(i).text())?;
+                    made.get("report").and_then(Value::as_str).and_then(Jv::parse).ok_or_else(|| CoreError::Format("reports: kept report not made".into()))?
+                };
                 let mut list = kept_list(cx);
                 list.push(rec.clone());
                 let ret = if kept_store(cx, list) { json!(rec.text()) } else { Value::Null };
@@ -607,6 +625,17 @@ impl Reports {
                     i.set("proof", proof.clone());
                     i.set("confirmation", confirmation.clone());
                     saved_record("proofConfirm", i).map(Some)
+                })?
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            ReportsAction::KeptSent { id, ticket } => {
+                let ticket = arg(&ticket)?;
+                kept_change(cx, &id, |r| {
+                    let mut i = Jv::obj();
+                    i.set("report", r.clone());
+                    i.set("ticket", ticket.clone());
+                    i.set("at", Jv::Num(now));
+                    saved_record("sent", i).map(Some)
                 })?
             }
             ReportsAction::TicketRecord { ticket, text, opts } => {

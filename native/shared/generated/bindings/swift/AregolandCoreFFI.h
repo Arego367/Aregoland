@@ -356,6 +356,11 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_invite(uint64_t ptr, Ru
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_join(uint64_t ptr, RustBuffer request, RustBuffer me, uint64_t session, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_JOIN_AGREED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_JOIN_AGREED
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_join_agreed(uint64_t ptr, RustBuffer frame, RustBuffer know, RustBuffer me, uint64_t session, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_JOIN_ANSWERS
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_JOIN_ANSWERS
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_join_answers(uint64_t ptr, RustBuffer me, uint64_t session, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
@@ -369,6 +374,26 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_joins_open(uint64_t ptr
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_SEARCH_HIDDEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_SEARCH_HIDDEN
 int8_t uniffi_aregoland_core_fn_method_appcore_house_search_hidden(uint64_t ptr, int8_t off, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_ASK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_ASK
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_key_ask(uint64_t ptr, RustBuffer space_id, RustBuffer channel, RustBuffer authors, RustBuffer me, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_FROM_NODE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_FROM_NODE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_key_from_node(uint64_t ptr, RustBuffer space_id, RustBuffer node, RustBuffer message, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEY_TAKEN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_key_taken(uint64_t ptr, RustBuffer payload, RustBuffer me, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_KEYS
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_keys(uint64_t ptr, RustBuffer why, RustBuffer space_id, RustBuffer channel, RustBuffer me, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_ASK
@@ -426,6 +451,26 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_opened(uint64_t pt
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_send(uint64_t ptr, RustBuffer space_id, RustBuffer message, RustBuffer me, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_AGAIN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_report_again(uint64_t ptr, RustBuffer id, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_OPEN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_report_open(uint64_t ptr, RustBuffer space_id, RustBuffer name, RustBuffer al_id, RustBuffer page_url, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_QUOTE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_QUOTE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_report_quote(uint64_t ptr, RustBuffer report, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_SEND
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_report_send(uint64_t ptr, RustBuffer opened, RustBuffer said, uint64_t session, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_SEARCH
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_search(uint64_t ptr, RustBuffer filter, uint64_t session, uint64_t side, RustCallStatus *_Nonnull out_status
@@ -459,6 +504,11 @@ int8_t uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(uint64_t ptr,
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_TASK_DO
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_TASK_DO
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_task_do(uint64_t ptr, RustBuffer space_id, RustBuffer press, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_TASK_EDITING
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_TASK_EDITING
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_task_editing(uint64_t ptr, RustBuffer space_id, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_TASK_TAKEN
@@ -1628,6 +1678,12 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_join(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_JOIN_AGREED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_JOIN_AGREED
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_join_agreed(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_JOIN_ANSWERS
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_JOIN_ANSWERS
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_join_answers(void
@@ -1643,6 +1699,30 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_joins_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_SEARCH_HIDDEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_SEARCH_HIDDEN
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_search_hidden(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_ASK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_ASK
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_key_ask(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_FROM_NODE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_FROM_NODE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_key_from_node(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEY_TAKEN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_key_taken(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_KEYS
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_keys(void
     
 );
 #endif
@@ -1712,6 +1792,30 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_node_send(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_AGAIN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_AGAIN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_report_again(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_OPEN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_report_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_QUOTE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_QUOTE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_report_quote(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_SEND
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_REPORT_SEND
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_report_send(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_SEARCH
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_search(void
@@ -1751,6 +1855,12 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_TASK_DO
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_TASK_DO
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_task_do(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_TASK_EDITING
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_TASK_EDITING
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_task_editing(void
     
 );
 #endif

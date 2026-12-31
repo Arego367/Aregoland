@@ -159,6 +159,8 @@ enum Gate {
 pub struct AskGates {
     next: u64,
     gates: HashMap<u64, Gate>,
+    /// The one pacer and the one limiter of a native app, once asked for.
+    own: [Option<u64>; 2],
 }
 
 fn args(m: &mut Members) -> Result<Jv, CoreError> {
@@ -346,6 +348,21 @@ impl AskGates {
                 let gate = if op == "pacerNew" { Gate::Pacer(Pacer::default()) } else { Gate::Limiter(Limiter::default()) };
                 self.gates.insert(self.next, gate);
                 json!(self.next)
+            }
+            // One for the life of this core: a native app has no module that would hold the number.
+            "pacerOwn" | "limiterOwn" => {
+                let pacer = op == "pacerOwn";
+                let slot = usize::from(!pacer);
+                let g = match self.own[slot] {
+                    Some(g) => g,
+                    None => {
+                        self.next += 1;
+                        self.gates.insert(self.next, if pacer { Gate::Pacer(Pacer::default()) } else { Gate::Limiter(Limiter::default()) });
+                        self.next
+                    }
+                };
+                self.own[slot] = Some(g);
+                json!(g)
             }
             "gateDrop" => {
                 self.gates.remove(&(to_num(a.get("g")) as u64));

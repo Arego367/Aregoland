@@ -8,9 +8,13 @@
 //! `nodeGrantsForJoinAnswer`), by the web's names.
 //!
 //! * [`AppCore::house_invite`] — what a code opens, or why it opens nothing.
-//! * [`AppCore::house_join`] — the request of an account that decides for
-//!   itself. The mark „I asked" lies here before the request leaves (3510gg)
-//!   and goes back when it did not.
+//! * [`AppCore::house_join`] — the request. The mark „I asked" lies here
+//!   before it leaves (3510gg) and goes back when it did not. Where the guardian
+//!   stands before the house (1129a: under 12; 2945ak: above the own level at
+//!   every age) his devices are asked instead, with my name sealed for the
+//!   founder.
+//! * [`AppCore::house_join_agreed`] — the guardian's signed yes: checked, then
+//!   my wish becomes the request the server already holds.
 //! * [`AppCore::house_join_answers`] — the answers waiting at the server for
 //!   this device, applied and acknowledged. Only what the server hands out on
 //!   the own signed question counts (1297): a frame of the line says that one
@@ -143,10 +147,21 @@ impl Host<'_> {
     }
 
     /// `spaceJoinGate`, `spaceJoinGateAboveLevel`, `houseJoinWalled`, `spaceJoinBlockedKey` over this account's facts.
-    fn gate(&mut self, op: &str) -> Result<Value, CoreFault> {
+    pub(crate) fn gate(&mut self, op: &str) -> Result<Value, CoreFault> {
+        self.gated(op, false)
+    }
+
+    /// `pruneSpaceJoinWishesIfSelfDetermined`: from 12 only the asks for a house above the own level stay.
+    pub(crate) fn wishes_pruned(&mut self) -> Result<(), CoreFault> {
+        self.gated("pruneSpaceJoinWishesIfSelfDetermined", true).map(|_| ())
+    }
+
+    fn gated(&mut self, op: &str, act: bool) -> Result<Value, CoreFault> {
         let mut answers = Map::new();
         for _ in 0..MAX_ROUNDS {
-            let out = self.ask(Card::House, "roles", json!({ "q": op, "clock": self.now().to_string(), "answers": answers }))?;
+            let mut body = json!({ "clock": self.now().to_string(), "answers": answers });
+            body[if act { "op" } else { "q" }] = json!(op);
+            let out = if act { self.tell(Card::House, "roles", body)? } else { self.ask(Card::House, "roles", body)? };
             let Some(need) = out.get("need").and_then(Value::as_array) else { return Ok(untext(out)) };
             for n in need {
                 let account = |q: &str| self.ask(Card::Account, "identity", json!({ "q": q }));
@@ -209,7 +224,7 @@ impl Host<'_> {
         asks(&body["joinIdentity"]).map(String::from)
     }
 
-    /// `submitPendingJoin` of an account that decides for itself, and `sendHouseJoin`.
+    /// `submitPendingJoin` and `sendHouseJoin`.
     fn join(&mut self, req: &Map<String, Value>, me: &str, session: &ServerSession) -> Result<Value, CoreFault> {
         let of = |k: &str| req.get(k).and_then(Value::as_str).unwrap_or_default();
         let (space, founder, wants) = (of("spaceId"), of("founderId"), asks(&req["joinIdentity"]).unwrap_or("displayName"));
@@ -217,12 +232,15 @@ impl Host<'_> {
         if let Some(now) = self.asked_now(space, session).filter(|now| now != wants) {
             return Ok(json!({ "ok": false, "reason": "changed", "joinIdentity": now }));
         }
-        let gate = self.gate(if req.get("needsGuardian") == Some(&json!(true)) { "spaceJoinGateAboveLevel" } else { "spaceJoinGate" })?;
-        if gate != json!("free") {
-            return Ok(match gate == json!("guardian") {
-                true => stop("needs_guardian"),
-                false => json!({ "ok": false, "reason": "blocked", "text": self.gate("spaceJoinBlockedKey")? }),
-            });
+        let above = req.get("needsGuardian") == Some(&json!(true));
+        let gate = self.gate(if above { "spaceJoinGateAboveLevel" } else { "spaceJoinGate" })?;
+        // 3329au: my own guardian's invitation is his consent; the request goes straight to him as founder.
+        let over_guardian = gate == json!("guardian") && {
+            let args = [("gate", text(&gate)), ("founderId", text(&json!(founder))), ("inviteCode", text(&json!(of("inviteCode"))))];
+            self.roles("joinGoesStraightToGuardian", &args)? != json!(true)
+        };
+        if gate != json!("free") && gate != json!("guardian") {
+            return Ok(json!({ "ok": false, "reason": "blocked", "text": self.gate("spaceJoinBlockedKey")? }));
         }
         let name = match wants {
             "none" => String::new(),
@@ -231,6 +249,9 @@ impl Host<'_> {
         };
         if wants == "fullName" && name.is_empty() {
             return Ok(stop("name"));
+        }
+        if over_guardian {
+            return self.guardians_asked((space, of("spaceName")), founder, (&name, wants), above, me, session);
         }
         let mark = json!({ "spaceId": space, "spaceName": of("spaceName"), "founderId": founder, "user_name": name, "name_kind": wants });
         let before = self.served("houseJoinMark", &[("req", text(&mark))], true, session)?;
@@ -250,6 +271,120 @@ impl Host<'_> {
             sent["text"] = self.gate("spaceJoinBlockedKey")?;
         }
         Ok(sent)
+    }
+
+    /// A house's join goes over my guardians: the wish is the anchor of their yes, so it lies here before they are asked (2158t).
+    fn guardians_asked(&mut self, (space, space_name): (&str, &str), founder: &str, (name, kind): (&str, &str), above: bool, me: &str, session: &ServerSession) -> Result<Value, CoreFault> {
+        let id = text(&json!(space));
+        let data = json!({ "user_name": name, "gruender_id": founder, "name_kind": kind, "name_verification": "self", "user_id": me });
+        let sealed = self.served("buildJoinSealed", &[("data", text(&data))], false, session)?;
+        let before = self.wishes()?.into_iter().find(|w| w["spaceId"] == json!(space)).unwrap_or(Value::Null);
+        let opts = text(&json!({ "aboveLevel": above }));
+        if self.roles_act("addSpaceJoinWish", &[("spaceId", id.clone()), ("opts", opts)])?["ret"] != json!(true) {
+            return Ok(json!({ "ok": false, "reason": "not_asked", "text": self.not_asked("nowhere")? }));
+        }
+        let mut req = json!({ "spaceId": space, "spaceName": space_name, "gruenderId": founder, "sealed": sealed });
+        // 1291: only this device holds its bundle; the guardian passes it on.
+        if let bundle @ Value::Object(_) = untext(self.own("ownOffer", &[text(&json!(me))])?) {
+            req["bundle"] = bundle;
+        }
+        if above {
+            req["aboveLevel"] = json!(true);
+        }
+        let ask = self.ask(Card::Account, "parentInbox", json!({ "q": "spaceJoinAsk", "req": req.to_string() }))?;
+        // Where it lies now, by the app's queue for the guardians; no word = nowhere.
+        let sent = self.side("askGuardians", json!([ask])).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "nowhere".into());
+        match self.not_asked(&sent)? {
+            Value::Null => Ok(json!({ "ok": true, "guardian": true })),
+            // 2158: no „waiting" stands for an ask that never left.
+            why => {
+                self.roles_act("restoreSpaceJoinWish", &[("spaceId", id), ("previous", text(&before))])?;
+                Ok(json!({ "ok": false, "reason": "not_asked", "text": why }))
+            }
+        }
+    }
+
+    /// `guardianAskReasonKey`: the sentence of an ask that did not go out.
+    fn not_asked(&self, sent: &str) -> Result<Value, CoreFault> {
+        self.ask(Card::Account, "parentInbox", json!({ "q": "reason", "sent": sent, "failure": null }))
+    }
+
+    fn wishes(&mut self) -> Result<Vec<Value>, CoreFault> {
+        Ok(self.roles("loadSpaceJoinWishes", &[])?.as_array().cloned().unwrap_or_default())
+    }
+
+    /// `handleChildSpaceJoinApproved` and what the listener does after it.
+    fn agreed(&mut self, msg: &Value, know: &Map<String, Value>, me: &str, session: &ServerSession) -> Result<Value, CoreFault> {
+        let of = |k: &str| msg[k].as_str().unwrap_or_default();
+        let knows = |k: &str| know.get(k) == Some(&json!(true));
+        let (space, founder, parent, signature, at) = (of("space_id"), of("gruender_id"), of("parent_id"), of("signature"), of("timestamp"));
+        let left = |act: &str, why: &str| json!({ "act": act, "why": why });
+        if space.is_empty() {
+            return Ok(left("none", "no_subject"));
+        }
+        let id = text(&json!(space));
+        // 987/2945ak: from 12 only for a house above the own level this device asked about.
+        if knows("selfDetermined") && self.roles("hasAboveLevelSpaceJoinWish", &[("spaceId", id.clone())])? != json!(true) {
+            return Ok(left(if knows("myGuardian") { "ack" } else { "none" }, "self_determined"));
+        }
+        if founder.is_empty() {
+            return Ok(left("none", "no_subject"));
+        }
+        if msg["child_id"].as_str().is_some_and(|c| c != me) {
+            return Ok(left("none", "not_for_me"));
+        }
+        if parent.is_empty() || signature.is_empty() || at.is_empty() {
+            return Ok(left("refuse", "unsigned"));
+        }
+        let parts = [me, space, founder, at, of("sealed"), of("space_name_encrypted")];
+        let signed = self.ask(Card::Account, "guardianNotes", json!({ "q": "signed", "kind": "spaceJoinApproval", "args": parts }))?;
+        let signed = signed.as_str().ok_or_else(|| bad("no signed string"))?;
+        if !knows("myGuardian") {
+            // 3356b: a device its roster names only is not proven yet, no stranger.
+            let mut out = left(if knows("claimed") { "none" } else { "refuse" }, "not_my_guardian");
+            out["proof"] = json!({ "jwk": msg["parent_public_key_jwk"], "signature": signature, "signedData": signed });
+            return Ok(out);
+        }
+        if !knows("confirmed") {
+            return Ok(left("none", "guardian_not_confirmed"));
+        }
+        let Some(key) = know.get("key").and_then(crate::formats::account::public_from_jwk) else { return Ok(left("none", "no_guardian_key")) };
+        if !crate::formats::account::verify_any_identity_signature(&key, signature, signed) {
+            return Ok(left("none", "bad_signature"));
+        }
+        // 835: only behind the signature.
+        let subject = self.ask(Card::People, "family", json!({ "q": "subject", "kind": "spacejoin", "id": space }))?;
+        if self.tell(Card::People, "family", json!({ "op": "admit", "subject": subject, "ts": at }))? != json!(true) {
+            return Ok(left("ack", "superseded"));
+        }
+        // 368c: the house's name is sealed for me; without it its id stands.
+        let name = self.name_sealed(of("space_name_encrypted"), me)?.unwrap_or_else(|| space.to_string());
+        let mark = json!({ "space_id": space, "space_name": name, "gruender_id": founder, "sent_at": crate::transport::sync::json::iso(self.now()) });
+        self.served("savePendingRequest", &[("req", text(&mark))], true, session)?;
+        // 1445: nothing is acknowledged that does not lie here.
+        if !self.marks(session)?.iter().any(|m| m["space_id"] == json!(space)) {
+            return Ok(left("none", "not_kept"));
+        }
+        self.roles_act("removeSpaceJoinWish", &[("spaceId", id.clone())])?;
+        let mut out = json!({ "act": "ack", "why": "applied", "applied": true });
+        // 1211: a yes that comes again may be about a house I am in by now; else a founder's answer may have waited for it.
+        let here = self.house(&json!(space))?.is_some();
+        if here {
+            self.served("removePendingRequest", &[("spaceId", id.clone())], true, session)?;
+        }
+        let held = self.served("takeHeldJoinResponse", &[("spaceId", id)], true, session)?;
+        if !here && !held.is_null() {
+            out["fetch"] = json!(true);
+        }
+        Ok(out)
+    }
+
+    /// A house's name a guardian sealed for this device.
+    fn name_sealed(&self, sealed: &str, me: &str) -> Result<Option<String>, CoreFault> {
+        let key = self.ask(Card::Account, "sealKeys", json!({ "q": "privateKey" }))?;
+        let (false, Some(key)) = (sealed.is_empty(), key.as_str().filter(|k| !k.is_empty())) else { return Ok(None) };
+        let open = json!({ "op": "open", "deviceId": me, "jwk": key, "payload": sealed });
+        Ok(self.tell(Card::Account, "guardianApply", open).ok().and_then(|n| n.as_str().filter(|n| !n.is_empty()).map(String::from)))
     }
 
     fn marks(&mut self, session: &ServerSession) -> Result<Vec<Value>, CoreFault> {
@@ -394,15 +529,30 @@ impl AppCore {
     }
 
     /// Asks to join. `request`: the `invite` as it was shown, with the typed
-    /// `fullName` where the house asks for one. `{ok: true}`, or `{ok: false,
+    /// `fullName` where the house asks for one. `{ok: true}`; with `guardian:
+    /// true` my guardians were asked instead: the app queued it for them when
+    /// `side` was asked `askGuardians` (the ask as JSON text) and answered where
+    /// it lies (`stored`, `nowhere`, `refused`, `silent`). Or `{ok: false,
     /// reason}`: `changed` (the house asks for `joinIdentity` now, nothing
-    /// went out), `name`, `needs_guardian`, `blocked` (`text`), `banned`
+    /// went out), `name`, `not_asked` (`text`: my guardians were not reached),
+    /// `needs_guardian` (the server's word), `blocked` (`text`), `banned`
     /// (`notice`), `space_closed`, `no_guardian` (`text`), `declined`, `identity`,
     /// `offline`, `server` (`code`). After a yes the founder is woken by the
     /// app. Blocking.
     pub fn house_join(&self, request: String, me: String, session: Arc<ServerSession>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let request = object(&request, "the request")?;
         Ok(host(self, None, side.as_ref()).join(&request, &me, &session)?.to_string())
+    }
+
+    /// A guardian's yes to a house I asked about (`frame`: `child_space_join_approved`).
+    /// `know`: what this device knows of who signed it — `{selfDetermined,
+    /// myGuardian, claimed, confirmed, key}`. `{act, why}`: `act` = `ack`,
+    /// `refuse` (`why` = the reason; `proof` with `not_my_guardian`) or `none`;
+    /// `applied` when my request stands now, `fetch` when an answer of the
+    /// house waited for it ([`AppCore::house_join_answers`]). Blocking.
+    pub fn house_join_agreed(&self, frame: String, know: String, me: String, session: Arc<ServerSession>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
+        let (frame, know) = (Value::Object(object(&frame, "the frame")?), object(&know, "what is known")?);
+        Ok(host(self, None, side.as_ref()).agreed(&frame, &know, &me, &session)?.to_string())
     }
 
     /// Is „Häuser entdecken" away here (1129b)? `off`: a guardian shut the

@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.GuardianRelay
+import eu.aregoland.app.account.GuardianReceipts
 import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.HeldCalendarInvites
 import eu.aregoland.app.account.OwnSession
@@ -147,8 +148,27 @@ class MainActivity : ComponentActivity() {
         AppLanguage.override(newBase)?.let(::applyOverrideConfiguration)
     }
 
+    /** 4478ei: a house invitation out of a tapped link, until its page opened; it waits through the first run (3312r). */
+    private var invite by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(LinkActivity.INVITE)?.let { invite = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        invite?.let { outState.putString(LinkActivity.INVITE, it) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Read once: a recreated activity, or one opened again from the recent apps, still carries the old intent.
+        invite = when {
+            savedInstanceState != null -> savedInstanceState.getString(LinkActivity.INVITE)
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+            else -> intent.getStringExtra(LinkActivity.INVITE)
+        }
         if (RootDetector.rooted) {
             leaveForBrowser()
             return
@@ -254,7 +274,8 @@ class MainActivity : ComponentActivity() {
             // 4478k: a guardian's contact revoke on a child account, through the own inbox room.
             val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
             // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
-            val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) { k, g -> settingNotice(core, k, g) } }
+            val receipts = remember(core) { GuardianReceipts(core, session, lineSelf::sign, lineSelf::publicJwk) }
+            val childSettings = remember(core) { ChildSettings(core, seal, { lineSelf.me() }, receipts) { k, g -> settingNotice(core, k, g) } }
             // 4478u: the child status of the sign-in answer, before every other listener.
             val childStatus = remember(core) { ChildStatus(core) { RequestAnswer(core, bans, pairing) } }
             // 4478m: a child account asks its guardians for what they hold, at sign-in and on a newly proven guardian device.
@@ -303,9 +324,12 @@ class MainActivity : ComponentActivity() {
             // 4477ew: the one reader for what the camera reads.
             val scan = remember(core) { ScanClassify(core, redeem) }
             val requestPolicy = remember(core) { RequestPolicy(core, keys, line) }
+            // The reports kept on this device (6097n); 4478eo: a house's page is reported, and a kept report of one sent later.
+            val kept = remember(core) { KeptReports(core) }
+            val houseReport = remember(core) { eu.aregoland.app.house.HouseReport(core, session, houseLine, kept, version).also { kept.houses = it } }
             // 4478dt: joining a house by invitation; every sign-in and every `join_response` fetches the answers.
             val houseJoin = remember(core) {
-                eu.aregoland.app.house.HouseJoin(core, lineSelf, session, houseLine, houseNodes, lineWake, scan, requestPolicy, context, ::notice).also { serverFrames.listen(it::onFrame) }
+                eu.aregoland.app.house.HouseJoin(core, lineSelf, session, houseLine, houseNodes, lineWake, scan, requestPolicy, guardianRelay, receipts, houseReport, context, ::notice).also { serverFrames.listen(it::onFrame) }
             }
             // 4478b: linking a child on the guardian's side — the code, the child's request, my yes, my card to the child.
             val childLink = remember(core) {
@@ -482,10 +506,9 @@ class MainActivity : ComponentActivity() {
                     delay(Diagnostics.AUTO_CHECK_EVERY_MS)
                 }
             }
-            // The reports kept on this device (6097n–p): their lock, the settings, the store, the copy from the report sheet.
+            // The reports kept on this device (6097n–p): their lock, the settings, the copy from the report sheet.
             val reportsLock = remember(core) { ReportsLock(core) }
             val reportSettings = remember(core) { ReportSettings(core) }
-            val kept = remember(core) { KeptReports(core) }
             // 6238: a kept report's fingerprint is signed here and confirmed by us (only the fingerprint leaves).
             remember(core) { ReportProof(kept, keys, session).also { p -> kept.prover = p::later } }
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
@@ -535,6 +558,8 @@ class MainActivity : ComponentActivity() {
                 childLink,
                 addDevice,
                 remember(core) { RestoreQuestion(core, ownDevices::resumeAfterChoice) },
+                invite = invite,
+                onInvite = { invite = null },
             )
             return
         }
@@ -608,16 +633,12 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(applicationContext, R.string.nativeApp__rootedBrowserOnly, Toast.LENGTH_LONG).show()
         } catch (_: Throwable) {
         }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BROWSER_ADDRESS)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (t: Throwable) {
-            Log.w("aregoland-start", "browser fallback failed", t)
-        }
+        LinkActivity.browse(this, Uri.parse(BROWSER_ADDRESS))
         finish()
     }
 
     private companion object {
-        const val BROWSER_ADDRESS = "https://app.aregoland.eu"
+        const val BROWSER_ADDRESS = "https://app.aregoland.eu/"
 
         /** 4478s: each category's notice (`guardianNotice.setting.*`); the rest says „a setting". */
         val SETTING_NOTICE = mapOf(

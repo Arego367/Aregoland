@@ -8,7 +8,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,8 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
@@ -145,7 +150,8 @@ internal fun SearchField(
                         }
                     }
                 },
-                modifier = Modifier.focusRequester(focus).semantics { contentDescription = spoken },
+                // Material ends the input at 720 dp by itself; the full width carries it to the end of its bar (4478fz).
+                modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = spoken },
             )
         },
         expanded = false,
@@ -186,14 +192,24 @@ internal fun CrisisHelpCard(onOpen: () -> Unit) {
     }
 }
 
+/** The frame of an empty state: on a short page (the phone lying across) it gives up its air, and it scrolls when that is not enough (4478fz). */
+@Composable
+internal fun EmptyFrame(air: Dp, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val room = if (maxHeight < 400.dp) 16.dp else air
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = room),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
+}
+
 /** `SearchResultsView`: the grouped hits, or „Nichts gefunden". */
 @Composable
 internal fun SearchResults(query: String, hits: SearchHits, onOpen: (PeopleRow) -> Unit = {}) {
     if (hits.total == 0) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 64.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        EmptyFrame(64.dp) {
             Box(Modifier.background(Aregoland.colors.surface, CircleShape).padding(20.dp)) {
                 Glyph(R.drawable.ic_search, contentDescription = null, tint = Aregoland.colors.textMuted, size = 32.dp)
             }

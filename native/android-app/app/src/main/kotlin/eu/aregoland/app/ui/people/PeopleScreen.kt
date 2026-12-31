@@ -239,15 +239,12 @@ fun PeopleScreen(
                     SearchToggle(search.barShown, onSearchToggle)
                     AvatarMenu(onMenu)
                 },
+                under = { if (search.barShown) SearchField(search.query, onQuery) },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-            if (search.barShown) {
-                SearchField(search.query, onQuery)
-                HorizontalDivider(color = Aregoland.colors.line)
-            }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 PeopleBody(rows, anyone, search, onEmergency, onOpen, onChat)
             }
@@ -274,10 +271,7 @@ private fun PeopleBody(rows: List<PeopleRow>?, anyone: Boolean, search: PeopleSe
 
 @Composable
 private fun EmptyState(glyph: Int, title: Int, line: Int) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 80.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    EmptyFrame(80.dp) {
         Box(Modifier.background(Aregoland.colors.surface, CircleShape).padding(20.dp)) {
             Glyph(glyph, contentDescription = null, tint = Aregoland.colors.textMuted, size = 36.dp)
         }

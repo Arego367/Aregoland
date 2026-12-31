@@ -292,23 +292,23 @@ internal fun TaskWaitPage(choices: List<TaskWaitRow>, listNames: Map<String, Str
 
 /** The sub-tasks of the stored task [id] ([typed] = the one being typed, asked anew after a refusal): a tap opens one in place of this page, a new one stands at once, a refused one stays in the field. */
 @Composable
-internal fun TaskSubsGroup(day: DayView, id: String, typed: () -> String, onTitle: (String) -> Unit, onOpen: (String) -> Unit) {
+internal fun TaskSubsGroup(day: DayView, id: String, read: (String) -> List<TaskSubLine>, onAdd: (String, String) -> Boolean, typed: () -> String, onTitle: (String) -> Unit, onOpen: (String) -> Unit) {
     val title = typed()
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
     var subs by remember { mutableStateOf<List<TaskSubLine>?>(null) }
-    LaunchedEffect(id) { subs = withContext(Dispatchers.Default) { runCatching { day.tasks.subs(id) }.getOrDefault(emptyList()) } }
+    LaunchedEffect(id) { subs = withContext(Dispatchers.Default) { runCatching { read(id) }.getOrDefault(emptyList()) } }
     val refusal = rememberRefusal(day)
     fun add() {
         val said = title.trim().ifEmpty { return }
         onTitle("")
         refusal.clear()
         scope.launch {
-            if (!withContext(Dispatchers.Default) { runCatching { day.tasks.addSub(id, said) }.getOrDefault(false) }) {
+            if (!withContext(Dispatchers.Default) { runCatching { onAdd(id, said) }.getOrDefault(false) }) {
                 if (typed().isEmpty()) onTitle(said)
                 return@launch refusal.tell(day)
             }
-            subs = withContext(Dispatchers.Default) { runCatching { day.tasks.subs(id) }.getOrDefault(emptyList()) }
+            subs = withContext(Dispatchers.Default) { runCatching { read(id) }.getOrDefault(emptyList()) }
         }
     }
     Group(label(R.string.day__editorSubtasks)) {

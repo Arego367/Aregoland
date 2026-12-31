@@ -33,7 +33,11 @@ import java.util.concurrent.Executors
  * `node_olm_from` is opened by the core only for a node the house's grant
  * names. A state it sends (`house_sync`) goes the way of a member's, with the
  * node as its proven sender; the tasks it kept (`room_tasks`) are the core's to
- * judge ([AppCore.houseTasksFromNode], 4478au).
+ * judge ([AppCore.houseTasksFromNode], 4478au), and so are the channel keys it
+ * hands on (`sender_key_from_node`).
+ *
+ * A member's channel key (`space_sender_key_share`, 4478ax) comes both ways too;
+ * the core opens and keeps it ([AppCore.houseKeyTaken]).
  */
 class HouseInbox(
     private val core: AppCore,
@@ -56,12 +60,13 @@ class HouseInbox(
             nodes.look()
             return line.signedIn()
         }
-        if (type == "space_sync_enc" || type == "space_sync_request" || type == "node_olm_from") take(type, frame, fromHouse = false)
+        if (type == "space_sync_enc" || type == "space_sync_request" || type == "space_sender_key_share" || type == "node_olm_from") take(type, frame, fromHouse = false)
     }
 
     /** Of an envelope that came both ways the later copy goes before it is opened: an Olm message opens once. */
     private fun take(type: String, frame: JSONObject, fromHouse: Boolean) {
-        val house = frame.opt("space_id") as? String ?: return
+        // A key's envelope names its house itself.
+        val house = (frame.opt("space_id") ?: frame.optJSONObject("payload")?.opt("space_id")) as? String ?: return
         if (!nodes.passes(fromHouse, frame)) return
         if (fromHouse) log(house, "$type over the house's line")
         when (type) {
@@ -74,6 +79,13 @@ class HouseInbox(
             "space_sync_request" -> {
                 val asker = (frame.opt("requester_id") as? String)?.takeIf { it.isNotEmpty() } ?: return
                 run(house) { answer(house, asker, JSONObject(core.houseAsked(house, asker, line.side))) }
+            }
+            "space_sender_key_share" -> {
+                val envelope = frame.optJSONObject("payload") ?: return
+                run(house) {
+                    val me = self.me() ?: return@run
+                    keyCame(house, JSONObject(core.houseKeyTaken(envelope.toString(), me, self.olm, line.side)))
+                }
             }
             "node_olm_from" -> run(house) { nodeSaid(house, frame) }
         }
@@ -126,6 +138,7 @@ class HouseInbox(
             val done = JSONObject(core.houseTasksFromNode(house, came.getString("message"), me, line.side))
             return log(house, "node ${node.takeLast(8)}: house tasks, taken ${done.opt("taken")}, waiting ${done.opt("waiting")}")
         }
+        if (kind == "sender_key_from_node") return keyCame(house, JSONObject(core.houseKeyFromNode(house, node, came.getString("message"), me, line.side)))
         if (kind != "house_sync") return log(house, "node ${node.takeLast(8)}: $kind, nobody takes it here yet")
         val state = JSONObject(came.getString("message")).optJSONObject("state") ?: return log(house, "node ${node.takeLast(8)}: $kind without a state")
         // Only the house it names crosses to the rule, never the whole state.
@@ -135,6 +148,10 @@ class HouseInbox(
         }
         apply(house, node, me, state.toString())
     }
+
+    /** What became of a channel key; never the key itself. */
+    private fun keyCame(house: String, came: JSONObject) =
+        log(house, "key of ${came.optString("sender").takeLast(8)} for channel ${came.optString("channel").takeLast(8)}: ${came.optString("how")}")
 
     /** The 1:1 open (`openOneToOne`); null when it stays shut. */
     private fun open(house: String, sender: String, envelope: JSONObject): String? {

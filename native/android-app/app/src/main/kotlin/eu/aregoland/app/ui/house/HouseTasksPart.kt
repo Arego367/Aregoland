@@ -75,9 +75,10 @@ import java.util.Date
 /*
  * „Aufgaben" of a house (card 6 6.34a, 6.34e, 6.34f; cover 4478au), the web's
  * `RoomTaskManagerSection`: the counter, the one task card per task, „+
- * Aufgabe hinzufügen" and where the house's tasks stand in my Alltag. Which
- * button stands follows from what the core says I am to a task; the editor,
- * the templates and the points are not native yet.
+ * Aufgabe hinzufügen", the templates (HouseTemplatesPart.kt) and where the
+ * house's tasks stand in my Alltag. Which button stands follows from what the
+ * core says I am to a task; its page is the one of Alltag (AlltagTaskForm.kt).
+ * The house's points line is not native yet.
  */
 
 /** The taps on a house's tasks; what carries typed text answers false when it was not stored. */
@@ -93,6 +94,7 @@ internal class HouseTaskActs(
     val onStage: (HouseStage) -> Unit,
     /** The bytes of a photo; null when it is not on this device. Called off the main thread. */
     val picture: (id: String) -> ByteArray?,
+    val templates: TemplateActs,
 )
 
 @Composable
@@ -115,6 +117,7 @@ internal fun HouseTasks(view: HouseTasksView?, refusal: Refusal, acts: HouseTask
         }
         view.tasks.forEach { key(it.id) { TaskCard(it, acts, if (it.under) Modifier.padding(start = 24.dp) else Modifier) } }
         if (view.create) AddRow(label(R.string.spaces__roomTasks__add), acts.onNew)
+        Templates(view.templates, view.create, refusal, acts.templates)
         AlltagCard(view.stage, acts.onStage)
     }
 }

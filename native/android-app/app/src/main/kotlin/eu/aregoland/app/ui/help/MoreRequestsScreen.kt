@@ -202,7 +202,15 @@ private fun ReportRows(reports: List<KeptReports.Kept>, onOpen: (String) -> Unit
         Column {
             for (rep in reports) {
                 // A native copy holds no messages yet (4477u): its line says „0 Nachrichten".
-                val sub = whenText(rep.savedAt) + " · " + pluralStringResource(R.plurals.help__reportCountMessages, 0, 0)
+                // A page report holds none either: its line names what was reported, and whether it was sent (4478eo).
+                val page = rep.page
+                val holds = when {
+                    page == null -> pluralStringResource(R.plurals.help__reportCountMessages, 0, 0)
+                    page.part == null -> label(R.string.pageReport__wholeHouse)
+                    else -> label(R.string.pageReport__bereich, page.part)
+                }
+                val sent = if (page == null) null else label(if (rep.sentAt != null) R.string.help__reportSent else R.string.help__reportNotSent)
+                val sub = listOfNotNull(whenText(rep.savedAt), holds, sent).joinToString(" · ")
                 ListItem(
                     headlineContent = { Text(label(R.string.help__reportRowTitle, rep.name), maxLines = 2) },
                     supportingContent = { Text(sub, color = c.textMuted) },

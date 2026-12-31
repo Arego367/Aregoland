@@ -2,7 +2,6 @@
 
 package eu.aregoland.app.ui.house
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.ConfigurationCompat
 import eu.aregoland.app.R
 import eu.aregoland.app.house.HouseJoin
+import eu.aregoland.app.house.HouseReport
 import eu.aregoland.app.house.HouseSearch
 import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.NoticeBox
@@ -62,8 +62,6 @@ import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.SelectField
 import eu.aregoland.app.ui.SelectOption
 import eu.aregoland.app.ui.dashboard.MenuEntry
-import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
-import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.day.Pill
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -80,8 +78,8 @@ import kotlinx.coroutines.withContext
  * „Häuser entdecken" (card 6 6.15, cover 4478at), the web's view `discover`
  * (SpacesScreen.tsx) through the Native-Bausteine mapping: the search field,
  * four selection fields (0.1.32), and a card per house with what I have to do
- * with it. Joining opens the sheet of JoinHouse.kt. Reporting a house leads to
- * the placeholder until the report of a page is native.
+ * with it. Joining opens the sheet of JoinHouse.kt, reporting a house the one of
+ * HouseReportSheet.kt.
  */
 
 /** [tick] moves on when a card the rows read changed. */
@@ -103,12 +101,9 @@ internal fun DiscoverHouses(join: HouseJoin, flow: JoinFlow, tick: () -> Int, on
     var found by remember { mutableStateOf<String?>(null) }
     var rows by remember { mutableStateOf<List<HouseSearch.Row>?>(null) }
     var refused by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var reporting by rememberSaveable { mutableStateOf(false) }
-    if (reporting) {
-        BackHandler { reporting = false }
-        ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__discoverReport), R.drawable.ic_flag, tone = null), { reporting = false }, onMenu)
-        return
-    }
+    var reporting by remember { mutableStateOf<HouseReport.Open?>(null) }
+    // The house whose page is being fetched from its node.
+    var fetching by remember { mutableStateOf<String?>(null) }
     val most = levels.lastOrNull()
     val upTo = chosen?.let { c -> most?.let { minOf(c, it) } ?: c }
 
@@ -169,12 +164,20 @@ internal fun DiscoverHouses(join: HouseJoin, flow: JoinFlow, tick: () -> Int, on
                             refused = null
                             scope.launch { if (!withContext(Dispatchers.Default) { find.withdraw(row.id) }) refused = row.id to notWithdrawn }
                         },
-                        onReport = { reporting = true },
+                        reports = fetching == null,
+                        onReport = {
+                            fetching = row.id
+                            scope.launch {
+                                reporting = withContext(Dispatchers.IO) { join.report.open(row) }
+                                fetching = null
+                            }
+                        },
                     )
                 }
             }
         }
     }
+    reporting?.let { open -> HouseReportSheet(join.report, open) { reporting = null } }
 }
 
 private val HouseSearch.Sort.word: Int
@@ -207,7 +210,7 @@ private fun Filters(all: List<Filter>) {
 
 /** One found house. */
 @Composable
-private fun Found(row: HouseSearch.Row, ban: String?, refused: String?, onJoin: () -> Unit, onWithdraw: () -> Unit, onReport: () -> Unit) {
+private fun Found(row: HouseSearch.Row, ban: String?, refused: String?, reports: Boolean, onJoin: () -> Unit, onWithdraw: () -> Unit, onReport: () -> Unit) {
     val c = Aregoland.colors
     val shape = RoundedCornerShape(16.dp)
     // Which house a button belongs to is said with it, as on the web.
@@ -234,7 +237,7 @@ private fun Found(row: HouseSearch.Row, ban: String?, refused: String?, onJoin: 
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val middle = Modifier.align(Alignment.CenterVertically)
-            TextButton(onClick = onReport, modifier = named) {
+            TextButton(onClick = onReport, enabled = reports, modifier = named) {
                 Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.textMuted, size = 16.dp)
                 Text(label(R.string.spaces__discoverReport), Modifier.padding(start = 6.dp), color = c.textMuted)
             }

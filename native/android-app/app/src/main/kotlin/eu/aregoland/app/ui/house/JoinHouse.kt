@@ -333,7 +333,7 @@ internal fun JoinSheet(join: HouseJoin, first: HouseJoin.Ask, onClose: () -> Uni
     var fullName by rememberSaveable(first.house) { mutableStateOf("") }
     var allow by rememberSaveable(first.house) { mutableStateOf(first.requests == true) }
     var sending by remember(first) { mutableStateOf(false) }
-    var sent by remember(first) { mutableStateOf(false) }
+    var sent by remember(first) { mutableStateOf<HouseJoin.Sent.Asked?>(null) }
     var refused by remember(first) { mutableStateOf<String?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !sending })
     ModalBottomSheet(onDismissRequest = { if (!sending) onClose() }, sheetState = sheet, containerColor = c.surface) {
@@ -348,16 +348,16 @@ internal fun JoinSheet(join: HouseJoin, first: HouseJoin.Ask, onClose: () -> Uni
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text,
                 )
             }
-            if (!sent) {
+            if (sent == null) {
                 if (ask.requests != null) RequestsRow(allow) { allow = it }
                 Asked(ask, fullName) { fullName = it }
                 // 7042: a house that asks nothing gets no detail, so there is nothing to agree to.
                 if (ask.wants != "none") Text(label(R.string.spaces__joinConsentNote), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (sent) NoticeBox(NoticeKind.SAFE, label(R.string.spaces__joinSentConfirm, ask.name))
+                sent?.let { NoticeBox(NoticeKind.SAFE, label(if (it.guardian) R.string.spaces__joinSentGuardianConfirm else R.string.spaces__joinSentConfirm, ask.name)) }
             }
-            if (sent) {
+            if (sent != null) {
                 Button(onClick = onClose, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label(R.string.common__close)) }
             } else {
                 ActionRow(Modifier.fillMaxWidth()) {
@@ -370,7 +370,7 @@ internal fun JoinSheet(join: HouseJoin, first: HouseJoin.Ask, onClose: () -> Uni
                                 val out = withContext(Dispatchers.IO) { join.send(ask, fullName.trim(), allow) }
                                 sending = false
                                 when (out) {
-                                    HouseJoin.Sent.Asked -> if (ask.found) onClose() else sent = true
+                                    is HouseJoin.Sent.Asked -> if (ask.found) onClose() else sent = out
                                     is HouseJoin.Sent.Changed -> {
                                         ask = out.ask
                                         refused = out.text

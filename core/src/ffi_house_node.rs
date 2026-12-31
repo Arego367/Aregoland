@@ -10,8 +10,8 @@
 //! * [`AppCore::house_lines_follow`] says which house dials which address, reads
 //!   the server's node list where one is missing, keeps the addresses the node
 //!   key signed and takes the founder's grant from the list (5530y).
-//! * The second way: what goes to a house by `/space-sync` and
-//!   `/space-sync-request` goes on its line too ([`HouseNodeLines::copy`]); of
+//! * The second way: what goes to a house by `/space-sync`,
+//!   `/space-sync-request` and `/space-sender-key-share` goes on its line too ([`HouseNodeLines::copy`]); of
 //!   an envelope that came over both ways the later one is dropped before it is
 //!   opened ([`HouseNodeLines::passes`]) — an Olm message opens once.
 //!
@@ -173,6 +173,7 @@ fn taken(space: &str, node: &str, f: Value) -> Option<Value> {
         "space_sync_request" if f["requester_id"].as_str().is_some_and(|r| !r.is_empty()) => {
             Some(json!({ "type": "space_sync_request", "space_id": space, "requester_id": f["requester_id"] }))
         }
+        "space_sender_key_share" if f["payload"]["space_id"] == json!(space) => Some(json!({ "type": "space_sender_key_share", "payload": f["payload"] })),
         // `nodeFrameFromLine`: the node is the line's, never what the frame names.
         "node_olm_from" if f["olm_message"].is_object() && f["target_device_id"].is_string() => Some(json!({
             "type": "node_olm_from", "space_id": space, "node_id": node, "target_device_id": f["target_device_id"],
@@ -202,12 +203,18 @@ struct Copied {
     still: bool,
 }
 
-/// `copySyncToHouseLine`, `copyOlmToHouseLine`.
+/// `copySyncToHouseLine`, `copyOlmToHouseLine`, `copyKeyShareToHouseLine`.
 fn copied(route: &str, body: &str) -> Option<Copied> {
     let fields: Map<String, Value> = serde_json::from_str::<Vec<(String, Value)>>(body).ok()?.into_iter().collect();
-    let space = fields.get("space_id")?.as_str().filter(|s| !s.is_empty())?;
+    let space = fields.get("space_id").or_else(|| fields.get("payload")?.get("space_id"))?.as_str().filter(|s| !s.is_empty())?;
     let yes = |k: &str| fields.get(k) == Some(&Value::Bool(true));
     match route {
+        // `copyKeyShareToHouseLine`: the house stands in the envelope.
+        "space-sender-key-share" => {
+            let target = fields.get("target_user_id")?.as_str().filter(|t| !t.is_empty())?;
+            let frame = json!({ "type": "space_sender_key_share", "space_id": space, "target": target, "payload": fields.get("payload")? });
+            Some(Copied { space: space.into(), node: None, frame: frame.to_string(), still: false })
+        }
         // The asker is the line itself.
         "space-sync-request" => Some(Copied { space: space.into(), node: None, frame: json!({ "type": "space_sync_request", "space_id": space }).to_string(), still: false }),
         "space-sync" => {
@@ -389,6 +396,7 @@ impl HouseNodeLines {
         let key = match f["type"].as_str() {
             Some("space_sync_enc") => f["enc"].to_string(),
             Some("space_sync_request") => json!([f["requester_id"], f["space_id"]]).to_string(),
+            Some("space_sender_key_share") => f["payload"].to_string(),
             Some("node_olm_from") => format!("olm|{}", f["olm_message"]["body"]),
             _ => return true,
         };

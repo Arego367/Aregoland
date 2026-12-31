@@ -23,7 +23,8 @@
 //!
 //! A sending is `{to, message | state, opts, undo?}`: `message` its JSON
 //! text; `state` a house id, its state built for the recipient at the moment
-//! it goes; `undo` what a failed sending takes back.
+//! it goes; `undo` what a failed sending takes back. Two more are the channel
+//! keys' (`ffi_house_keys`): `{to, key}` and `{keys}`.
 //!
 //! What a message brings belongs on ONE thread, one after the other: the
 //! brake of a repeated death answer is the core's memory of that thread.
@@ -69,6 +70,14 @@ pub(crate) trait Way {
     fn token(&self) -> Option<String>;
     /// Status and text; `None` without an answer.
     fn call(&self, route: &str, body: &str) -> Option<(u16, String)>;
+    /// The server's answer, and whether the house's own line took a copy.
+    fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
+        (self.call(route, body), false)
+    }
+    /// The way that also reaches the house's nodes.
+    fn house_way(&self) -> Option<&Carried<'_>> {
+        None
+    }
 }
 
 impl Way for ServerSession {
@@ -87,15 +96,6 @@ pub(crate) struct Carried<'a> {
     pub(crate) lines: Option<&'a HouseNodeLines>,
 }
 
-impl Carried<'_> {
-    /// The server's answer, and whether the house's line took a copy.
-    pub(crate) fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
-        let answer = Way::call(self.session, route, body);
-        let copied = self.lines.is_some_and(|l| l.copy(route, body, answer.as_ref().map(|a| a.0)));
-        (answer, copied)
-    }
-}
-
 impl Way for Carried<'_> {
     fn token(&self) -> Option<String> {
         self.session.token()
@@ -106,6 +106,16 @@ impl Way for Carried<'_> {
     /// line only then (6575). The caller reads the server's answer.
     fn call(&self, route: &str, body: &str) -> Option<(u16, String)> {
         self.carried(route, body).0
+    }
+
+    fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
+        let answer = Way::call(self.session, route, body);
+        let copied = self.lines.is_some_and(|l| l.copy(route, body, answer.as_ref().map(|a| a.0)));
+        (answer, copied)
+    }
+
+    fn house_way(&self) -> Option<&Carried<'_>> {
+        Some(self)
     }
 }
 
@@ -440,8 +450,9 @@ impl Host<'_> {
         let death = is("space-death") && kind("isSpaceDeathMessage", "payload")?;
         let removal = is("space-removal") && kind("isSpaceRemovalMessage", "payload")?;
         let leave = is("space-leave") && kind("isSpaceLeaveMessage", "p")?;
+        let ask = crate::cards::app::sender_key_ask::is_ask(Some(&m));
         // 2961an/2961ax: a mark passed a block on the server; out of a marked packet only what it stands for is taken.
-        if (notice && !death && !removal) || (report && !leave) {
+        if (notice && !death && !removal) || (report && !leave && !ask) {
             return Ok(Came::how("refused: under a mark"));
         }
         if death {
@@ -494,6 +505,17 @@ impl Host<'_> {
         }
         if m.get("kind").is_none() {
             return Ok(Came::how("state"));
+        }
+        // 2114d: who asks is the envelope's proven sender, the house the envelope's.
+        if ask {
+            return Ok(match self.key_ask(space, sender, me, &m)? {
+                Ok(channel) => {
+                    let mut came = Came::how("key asked");
+                    came.send.push(json!({ "to": sender, "key": channel }));
+                    came
+                }
+                Err(why) => Came::how(&format!("key asked, not given: {why}")),
+            });
         }
         let mut came = Came::how("taken");
         if is("space-wake-pref") {
@@ -550,7 +572,7 @@ impl Host<'_> {
     }
 
     /// What follows an applied leave: the version, the new roster to those who stay, the signed notice for
-    /// the leaver's other devices. The reader list, the sender keys and MLS follow with the native house chat.
+    /// the leaver's other devices, fresh channel keys. The reader list and MLS follow with the native house chat.
     fn after_leave(&mut self, space: &str, me: &str, d: &Jv, came: &mut Came) -> Result<(), CoreFault> {
         let (updated, row, mine) = (d.get("updated"), d.get("leftRow"), d.get("myRow"));
         let mut siblings = untext(self.ask(Card::Account, "roster", json!({ "q": "list" }))?);
@@ -571,6 +593,7 @@ impl Host<'_> {
         // Kept and sent as it was signed, its members in that order.
         let removal = self.roles("createSpaceRemoval", &[("args", json!(Jv::Obj(args).text()))])?;
         if !truthy(&removal) {
+            came.send.push(json!({ "keys": "rotate" }));
             return Ok(());
         }
         self.roles_act("rememberSpaceRemoval", &[("removal", text(&removal))])?;
@@ -582,6 +605,7 @@ impl Host<'_> {
         for t in to.as_array().into_iter().flatten() {
             came.send.push(removal_to(t, &removal));
         }
+        came.send.push(json!({ "keys": "rotate" }));
         Ok(())
     }
 
@@ -770,7 +794,10 @@ impl Host<'_> {
         Ok(h.go("server", "requestSpaceSyncFromFounder", &args, false)? == json!(true))
     }
 
-    fn send(&mut self, space: &str, item: &Value, me: &str, way: &dyn Way) -> Result<Value, CoreFault> {
+    pub(crate) fn send(&mut self, space: &str, item: &Value, me: &str, way: &dyn Way) -> Result<Value, CoreFault> {
+        if let Some(done) = self.key_sending(space, item, me, way)? {
+            return Ok(done);
+        }
         let to = item["to"].as_str().unwrap_or_default();
         let message = match item["message"].as_str() {
             Some(m) => m.to_string(),

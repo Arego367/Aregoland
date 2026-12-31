@@ -170,6 +170,18 @@ class GuardianRelay(
         return sendReport(JSONObject(inbox(false, JSONObject().put("q", "calendarInviteWithdrawal").put("id", eventId)) as String))
     }
 
+    /**
+     * `requestSpaceJoinApproval`: the guardians asked about a house ([payload]:
+     * the core's `space_join_request`), through the tier's gate into the queue.
+     * Answers where it lies, as [askForContact].
+     */
+    fun askHouse(payload: String): String {
+        if (inbox(false, JSONObject().put("q", "gate").put("payload", payload).put("tier", tier())) != true) return "silent"
+        val sent = queue(JSONObject(payload))
+        if (sent == "stored") runCatching { onQueued?.invoke() }
+        return sent
+    }
+
     /** `sendGuardianRelay`: a report through the tier's gate into the queue; true when it lies there. */
     private fun sendReport(payload: JSONObject): Boolean {
         if (inbox(false, JSONObject().put("q", "gate").put("payload", payload.toString()).put("tier", tier())) != true) return false

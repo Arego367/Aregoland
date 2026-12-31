@@ -145,6 +145,9 @@ private class BackCamera(
     private var reader: ImageReader? = null
     private var preview: Size? = null
 
+    /** The camera was asked for and has not answered yet; only on the camera thread. */
+    private var opening = false
+
     fun fit(view: TextureView) {
         val size = preview ?: return
         main.post { cropToSquare(view, size) }
@@ -153,6 +156,7 @@ private class BackCamera(
     @SuppressLint("MissingPermission")
     fun open(view: TextureView, texture: SurfaceTexture) {
         handler.post {
+            if (closed.get()) return@post
             try {
                 val manager = context.getSystemService(CameraManager::class.java) ?: return@post failed()
                 val id = manager.cameraIdList.firstOrNull {
@@ -167,22 +171,36 @@ private class BackCamera(
                 val frames = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2)
                 frames.setOnImageAvailableListener({ r -> frame(r) }, handler)
                 reader = frames
+                opening = true
                 manager.openCamera(id, object : CameraDevice.StateCallback() {
                     override fun onOpened(camera: CameraDevice) {
-                        if (closed.get()) return camera.close()
+                        if (answered()) return camera.close()
                         device = camera
                         start(camera, Surface(texture), frames.surface)
                     }
-                    override fun onDisconnected(camera: CameraDevice) = camera.close()
+                    override fun onDisconnected(camera: CameraDevice) {
+                        answered()
+                        camera.close()
+                    }
                     override fun onError(camera: CameraDevice, error: Int) {
+                        answered()
                         camera.close()
                         failed()
                     }
                 }, handler)
             } catch (_: Exception) {
+                opening = false
                 failed()
             }
         }
+    }
+
+    /** The camera answered; true when the view has gone meanwhile, and the thread that waited for the answer ends. */
+    private fun answered(): Boolean {
+        val waited = opening
+        opening = false
+        if (closed.get() && waited) handler.post { end() }
+        return closed.get()
     }
 
     @Suppress("DEPRECATION")
@@ -209,7 +227,7 @@ private class BackCamera(
     /** One frame: its Y plane copied and read in the background; dropped while the last one is still being read. */
     private fun frame(r: ImageReader) {
         val image = runCatching { r.acquireLatestImage() }.getOrNull() ?: return
-        if (done.get() || !busy.compareAndSet(false, true)) {
+        if (closed.get() || done.get() || !busy.compareAndSet(false, true)) {
             image.close()
             return
         }
@@ -251,9 +269,15 @@ private class BackCamera(
             session = null
             device = null
             reader = null
-            thread.quitSafely()
+            // A camera still on its way answers on this thread, which stays until then.
+            if (!opening) end()
         }
+    }
+
+    /** On the camera thread, after the reader: no frame reaches the reading once it is shut (4478fs). */
+    private fun end() {
         reading.shutdown()
+        thread.quitSafely()
     }
 
     /** The size closest to 1280×720 by its pixel count. */

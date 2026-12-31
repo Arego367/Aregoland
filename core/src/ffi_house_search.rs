@@ -65,6 +65,7 @@ impl Host<'_> {
 
     /// `loadDiscoverSpaces`.
     fn search(&mut self, filter: &Map<String, Value>, session: &ServerSession) -> Result<Vec<Value>, CoreFault> {
+        self.wishes_pruned()?;
         session.wait_token(TOKEN_WAIT_MS);
         let own = self.own_level()?;
         let up_to = filter.get("upTo").and_then(Value::as_i64).map_or(own, |l| l.min(own));

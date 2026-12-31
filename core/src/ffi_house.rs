@@ -179,6 +179,15 @@ impl Host<'_> {
             "dead" => json!(self.dead(&at(0))?),
             // The native app binds no profile to a house: this device's own id everywhere.
             "myDeviceId" | "hausDeviceId" | "hausDevice" => self.me()?,
+            // A template's day (6.34g), and the id of each task it makes.
+            "dueDate" => {
+                let days = Map::from_iter([("anchor".to_string(), at(0)), ("days".to_string(), at(1)), ("clock".to_string(), json!("0"))]);
+                match self.rule("roles", "roomTaskDueDate", &days, false)? {
+                    Said::Done(v) => untext(v),
+                    Said::Platform => return Ok(Said::Platform),
+                }
+            }
+            "uuid" => json!(crate::formats::device_sync::random_uuid().map_err(|e| bad(e.to_string()))?),
             "founder" => json!(self.house(&plain(0))?.and_then(|h| h.get("founderId").cloned()).map_or(Value::Null, |f| f.to_value())),
             "signer" | "sibling" | "cert" | "sign" | "ownOffer" | "rosterOffer" | "seal" | "fetch" | "post" if self.side.is_some() || self.out.is_some() => self.own(f, args)?,
             // `alId`, `dateParse`, `collate` — and what a rule not named here asks: the app's.

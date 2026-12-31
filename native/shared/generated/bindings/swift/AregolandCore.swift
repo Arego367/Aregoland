@@ -672,14 +672,28 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     
     /**
      * Asks to join. `request`: the `invite` as it was shown, with the typed
-     * `fullName` where the house asks for one. `{ok: true}`, or `{ok: false,
+     * `fullName` where the house asks for one. `{ok: true}`; with `guardian:
+     * true` my guardians were asked instead: the app queued it for them when
+     * `side` was asked `askGuardians` (the ask as JSON text) and answered where
+     * it lies (`stored`, `nowhere`, `refused`, `silent`). Or `{ok: false,
      * reason}`: `changed` (the house asks for `joinIdentity` now, nothing
-     * went out), `name`, `needs_guardian`, `blocked` (`text`), `banned`
+     * went out), `name`, `not_asked` (`text`: my guardians were not reached),
+     * `needs_guardian` (the server's word), `blocked` (`text`), `banned`
      * (`notice`), `space_closed`, `no_guardian` (`text`), `declined`, `identity`,
      * `offline`, `server` (`code`). After a yes the founder is woken by the
      * app. Blocking.
      */
     func houseJoin(request: String, me: String, session: ServerSession, side: HouseSide) throws  -> String
+    
+    /**
+     * A guardian's yes to a house I asked about (`frame`: `child_space_join_approved`).
+     * `know`: what this device knows of who signed it — `{selfDetermined,
+     * myGuardian, claimed, confirmed, key}`. `{act, why}`: `act` = `ack`,
+     * `refuse` (`why` = the reason; `proof` with `not_my_guardian`) or `none`;
+     * `applied` when my request stands now, `fetch` when an answer of the
+     * house waited for it ([`AppCore::house_join_answers`]). Blocking.
+     */
+    func houseJoinAgreed(frame: String, know: String, me: String, session: ServerSession, side: HouseSide) throws  -> String
     
     /**
      * Fetches the answers waiting for this device and applies them: a yes
@@ -701,6 +715,36 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * search (card 2 `guardianLock` gate `spaceSearch`).
      */
     func houseSearchHidden(off: Bool, side: HouseSide) throws  -> Bool
+    
+    /**
+     * Asks `authors` (devices whose messages in `channel` do not open) and the
+     * house's nodes for their keys, whoever is due: `{asked, nodes, next}` —
+     * `next` are the milliseconds until one of them may be asked again, null
+     * when nobody is left to ask. Blocking.
+     */
+    func houseKeyAsk(spaceId: String, channel: String, authors: [String], me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * The opened `sender_key_from_node` message of the house's node: as [`AppCore::house_key_taken`].
+     */
+    func houseKeyFromNode(spaceId: String, node: String, message: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * The `payload` of a `space_sender_key_share` frame, opened and kept:
+     * `{how, sender?, channel?}`, `how: "kept"` when messages of this sender
+     * can be read in that channel now.
+     */
+    func houseKeyTaken(payload: String, me: String, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * Gives my channel keys: `why` is `open` (`channel` of `space_id` opens:
+     * its key, made when there is none, to everybody who reads it), `rotate`
+     * (a fresh key for every channel of the house: somebody was taken out) or
+     * `left` (over all houses, only where a holder no longer reads; a house
+     * changed). `{held, missed, rotated: [channel…]}`: how many devices and
+     * nodes hold a key now, how many could not be reached. Blocking.
+     */
+    func houseKeys(why: String, spaceId: String?, channel: String?, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
     
     /**
      * An open house asks its founder for its state, when an ask is due:
@@ -779,6 +823,37 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseNodeSend(spaceId: String, message: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
     
     /**
+     * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
+     * answers it, `fields` = what was said then. None when it is no such report.
+     */
+    func houseReportAgain(id: String, side: HouseSide) throws  -> String?
+    
+    /**
+     * „Melden" on a found house: its page is fetched from its node first, so
+     * the report holds what the node serves; without a page or an answer the
+     * house alone is reported. `{fromNode, quote, reasons, noteMax, nameMax,
+     * house: {name, alHId, spaceId}, snapshot: {host, …}?, target, fields,
+     * keptId}`. Blocking.
+     */
+    func houseReportOpen(spaceId: String, name: String, alId: String?, pageUrl: String?) throws  -> String
+    
+    /**
+     * The words of the reported part of a kept report (`page.report`, JSON text) as its page showed them.
+     */
+    func houseReportQuote(report: String) throws  -> String
+    
+    /**
+     * Keeps, signs and sends what `opened` started. `said`: `{reasons, note,
+     * name, goodFaith, toFounder, toUs, keep, id, requestId, locale, system,
+     * version}`; `id` = the copy's, `requestId` the message's to us, both the
+     * same while one report is tried again. Nobody named = only kept.
+     * `{ok: true, kept, founder, us}` or `{ok: false, reason, kept?}`,
+     * `reason`: `save`, `page-limit`, `offline`, `rate-limited`,
+     * `no-session`, … Blocking.
+     */
+    func houseReportSend(opened: String, said: String, session: ServerSession, side: HouseSide) throws  -> String
+    
+    /**
      * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
      * may be missing; `upTo` = the chosen age, never above the own level).
      * The answer is for [`AppCore::house_search_rows`]; empty also when the
@@ -817,13 +892,24 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseWishWithdraw(spaceId: String, side: HouseSide) throws  -> Bool
     
     /**
-     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
-     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
-     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
+     * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
+     * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
+     * `template-save` (`template?`, `form`), `template-remove` and
+     * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
      * the changed task's id, null when nothing changed.
      */
     func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * What the page „Neue Aufgabe" needs for a house: `{name, people, points,
+     * tasks}` — the members' ids without me, the house's points per task (null
+     * = none), and its tasks in the shape card 5 `editing` takes as
+     * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
+     */
+    func houseTaskEditing(spaceId: String, me: String, side: HouseSide) throws  -> String
     
     /**
      * A member's packet (`room_task_upsert`, `room_task_remove`,
@@ -841,8 +927,9 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     /**
      * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
      * title, under, series, due, status, people, mine, creator, confirms,
-     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
-     * the house. `people` and `author` are ids; `child` = this is a child account.
+     * reported, photos, comments: [{id, author, at, text}]}], templates: {list:
+     * [{id, name, description, items: [{title, description, days, role,
+     * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
     func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSide) throws  -> String
     
@@ -1109,9 +1196,13 @@ open func houseInvite(code: String, session: ServerSession, side: HouseSide)thro
     
     /**
      * Asks to join. `request`: the `invite` as it was shown, with the typed
-     * `fullName` where the house asks for one. `{ok: true}`, or `{ok: false,
+     * `fullName` where the house asks for one. `{ok: true}`; with `guardian:
+     * true` my guardians were asked instead: the app queued it for them when
+     * `side` was asked `askGuardians` (the ask as JSON text) and answered where
+     * it lies (`stored`, `nowhere`, `refused`, `silent`). Or `{ok: false,
      * reason}`: `changed` (the house asks for `joinIdentity` now, nothing
-     * went out), `name`, `needs_guardian`, `blocked` (`text`), `banned`
+     * went out), `name`, `not_asked` (`text`: my guardians were not reached),
+     * `needs_guardian` (the server's word), `blocked` (`text`), `banned`
      * (`notice`), `space_closed`, `no_guardian` (`text`), `declined`, `identity`,
      * `offline`, `server` (`code`). After a yes the founder is woken by the
      * app. Blocking.
@@ -1121,6 +1212,27 @@ open func houseJoin(request: String, me: String, session: ServerSession, side: H
     uniffi_aregoland_core_fn_method_appcore_house_join(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(request),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A guardian's yes to a house I asked about (`frame`: `child_space_join_approved`).
+     * `know`: what this device knows of who signed it — `{selfDetermined,
+     * myGuardian, claimed, confirmed, key}`. `{act, why}`: `act` = `ack`,
+     * `refuse` (`why` = the reason; `proof` with `not_my_guardian`) or `none`;
+     * `applied` when my request stands now, `fetch` when an answer of the
+     * house waited for it ([`AppCore::house_join_answers`]). Blocking.
+     */
+open func houseJoinAgreed(frame: String, know: String, me: String, session: ServerSession, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_join_agreed(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(frame),
+        FfiConverterString.lower(know),
         FfiConverterString.lower(me),
         FfiConverterTypeServerSession_lower(session),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
@@ -1170,6 +1282,85 @@ open func houseSearchHidden(off: Bool, side: HouseSide)throws  -> Bool  {
     uniffi_aregoland_core_fn_method_appcore_house_search_hidden(
             self.uniffiCloneHandle(),
         FfiConverterBool.lower(off),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Asks `authors` (devices whose messages in `channel` do not open) and the
+     * house's nodes for their keys, whoever is due: `{asked, nodes, next}` —
+     * `next` are the milliseconds until one of them may be asked again, null
+     * when nobody is left to ask. Blocking.
+     */
+open func houseKeyAsk(spaceId: String, channel: String, authors: [String], me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_key_ask(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(channel),
+        FfiConverterSequenceString.lower(authors),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The opened `sender_key_from_node` message of the house's node: as [`AppCore::house_key_taken`].
+     */
+open func houseKeyFromNode(spaceId: String, node: String, message: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_key_from_node(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(node),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The `payload` of a `space_sender_key_share` frame, opened and kept:
+     * `{how, sender?, channel?}`, `how: "kept"` when messages of this sender
+     * can be read in that channel now.
+     */
+open func houseKeyTaken(payload: String, me: String, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_key_taken(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(payload),
+        FfiConverterString.lower(me),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Gives my channel keys: `why` is `open` (`channel` of `space_id` opens:
+     * its key, made when there is none, to everybody who reads it), `rotate`
+     * (a fresh key for every channel of the house: somebody was taken out) or
+     * `left` (over all houses, only where a holder no longer reads; a house
+     * changed). `{held, missed, rotated: [channel…]}`: how many devices and
+     * nodes hold a key now, how many could not be reached. Blocking.
+     */
+open func houseKeys(why: String, spaceId: String?, channel: String?, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_keys(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(why),
+        FfiConverterOptionString.lower(spaceId),
+        FfiConverterOptionString.lower(channel),
+        FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterOptionTypePeerOlm.lower(olm),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -1365,6 +1556,72 @@ open func houseNodeSend(spaceId: String, message: String, me: String, session: S
 }
     
     /**
+     * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
+     * answers it, `fields` = what was said then. None when it is no such report.
+     */
+open func houseReportAgain(id: String, side: HouseSide)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_report_again(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * „Melden" on a found house: its page is fetched from its node first, so
+     * the report holds what the node serves; without a page or an answer the
+     * house alone is reported. `{fromNode, quote, reasons, noteMax, nameMax,
+     * house: {name, alHId, spaceId}, snapshot: {host, …}?, target, fields,
+     * keptId}`. Blocking.
+     */
+open func houseReportOpen(spaceId: String, name: String, alId: String?, pageUrl: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_report_open(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(alId),
+        FfiConverterOptionString.lower(pageUrl),$0
+    )
+})
+}
+    
+    /**
+     * The words of the reported part of a kept report (`page.report`, JSON text) as its page showed them.
+     */
+open func houseReportQuote(report: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_report_quote(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(report),$0
+    )
+})
+}
+    
+    /**
+     * Keeps, signs and sends what `opened` started. `said`: `{reasons, note,
+     * name, goodFaith, toFounder, toUs, keep, id, requestId, locale, system,
+     * version}`; `id` = the copy's, `requestId` the message's to us, both the
+     * same while one report is tried again. Nobody named = only kept.
+     * `{ok: true, kept, founder, us}` or `{ok: false, reason, kept?}`,
+     * `reason`: `save`, `page-limit`, `offline`, `rate-limited`,
+     * `no-session`, … Blocking.
+     */
+open func houseReportSend(opened: String, said: String, session: ServerSession, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_report_send(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(opened),
+        FfiConverterString.lower(said),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
      * may be missing; `upTo` = the chosen age, never above the own level).
      * The answer is for [`AppCore::house_search_rows`]; empty also when the
@@ -1452,9 +1709,12 @@ open func houseWishWithdraw(spaceId: String, side: HouseSide)throws  -> Bool  {
 }
     
     /**
-     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
-     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
-     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
+     * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
+     * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
+     * `template-save` (`template?`, `form`), `template-remove` and
+     * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
      * the changed task's id, null when nothing changed.
      */
@@ -1464,6 +1724,23 @@ open func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSid
             self.uniffiCloneHandle(),
         FfiConverterString.lower(spaceId),
         FfiConverterString.lower(press),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * What the page „Neue Aufgabe" needs for a house: `{name, people, points,
+     * tasks}` — the members' ids without me, the house's points per task (null
+     * = none), and its tasks in the shape card 5 `editing` takes as
+     * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
+     */
+open func houseTaskEditing(spaceId: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_task_editing(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
         FfiConverterString.lower(me),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
@@ -1506,8 +1783,9 @@ open func houseTasksFromNode(spaceId: String, message: String, me: String, side:
     /**
      * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
      * title, under, series, due, status, people, mine, creator, confirms,
-     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
-     * the house. `people` and `author` are ids; `child` = this is a child account.
+     * reported, photos, comments: [{id, author, at, text}]}], templates: {list:
+     * [{id, name, description, items: [{title, description, days, role,
+     * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
 open func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -8658,7 +8936,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_invite() != 6137) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_join() != 18026) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_join() != 14253) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_join_agreed() != 21872) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_join_answers() != 52731) {
@@ -8668,6 +8949,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_search_hidden() != 46983) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_key_ask() != 43068) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_key_from_node() != 1468) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_key_taken() != 35608) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_keys() != 53984) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_ask() != 26757) {
@@ -8703,6 +8996,18 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_report_open() != 16209) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_report_quote() != 16935) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_report_send() != 1062) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_search() != 21954) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8721,7 +9026,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41390) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 61163) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876) {
@@ -8730,7 +9038,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node() != 4708) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 22005) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 42613) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

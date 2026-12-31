@@ -2,6 +2,7 @@
 
 package eu.aregoland.app.ui.house
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -35,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -62,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.house.HouseMember
 import eu.aregoland.app.day.HouseTaskState
 import eu.aregoland.app.house.HousePage
@@ -77,10 +81,12 @@ import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
-import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
-import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.day.AlltagDatePage
 import eu.aregoland.app.ui.day.AlltagPutOffPage
+import eu.aregoland.app.ui.day.AlltagTaskForm
+import eu.aregoland.app.ui.day.HouseTaskEdit
 import eu.aregoland.app.ui.day.LineGlyph
+import eu.aregoland.app.ui.day.TaskStart
 import eu.aregoland.app.ui.day.rememberRefusal
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -131,8 +137,10 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
     BackHandler(onBack = back)
     val scope = rememberCoroutineScope()
     var later by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var making by remember(id) { mutableStateOf<TemplateRun?>(null) }
     var editor by rememberSaveable(id) { mutableStateOf<String?>(null) }
     val refusal = rememberRefusal(tasks.day)
+    val context = LocalContext.current
     var pressed by remember(id) { mutableIntStateOf(0) }
     var list by remember(id) { mutableStateOf<HouseTasksView?>(null) }
     if (part == HousePart.TASKS) Reread(tasks, id, tick = { tick() + pressed }) { list = withContext(Dispatchers.Default) { tasks.read(id) } }
@@ -148,9 +156,15 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
     val kept = rememberSaveableStateHolder()
     when {
         part == HousePart.TASKS && editor != null -> {
-            val close = { editor = null }
-            BackHandler(onBack = close)
-            ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__tab_tasks), R.drawable.ic_list_checks, tone = null), close, onMenu)
+            val start = TaskStart(editor?.ifEmpty { null })
+            key(start) {
+                AlltagTaskForm(tasks.day, tasks.paint, start, onDone = { editor = null; pressed++ }, onOpen = { editor = it }, onMenu = onMenu, house = remember(tasks, id) { HouseTaskEdit(tasks, id) })
+            }
+        }
+        part == HousePart.TASKS && making?.picking == true -> {
+            val stay = { iso: String? -> making = making?.let { it.copy(anchor = iso ?: it.anchor, picking = false) } }
+            BackHandler { stay(null) }
+            AlltagDatePage(value = making?.anchor?.ifEmpty { null } ?: DayView.today(), pickMonth = false, onPick = { stay(it) }, onBack = { stay(null) }, onMenu = onMenu)
         }
         part == HousePart.TASKS && later != null -> {
             val task = later
@@ -178,8 +192,29 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
                         onNew = { editor = NEW_TASK },
                         onStage = { to -> scope.launch { act { tasks.stage(id, to) } } },
                         picture = tasks::picture,
+                        templates = TemplateActs(
+                            onSave = { t -> act { tasks.saveTemplate(id, t) } },
+                            onRemove = { t -> act { tasks.removeTemplate(id, t) } },
+                            onApply = { t ->
+                                refusal.clear()
+                                list?.let { making = TemplateRun.of(t, it.templates) }
+                            },
+                        ),
                     ),
                 )
+                val run = making
+                val from = list?.templates
+                if (run != null && from != null) {
+                    val made = pluralStringResource(R.plurals.spaces__taskTemplates__applied, run.template.items.size, run.template.items.size)
+                    TemplateSheet(run, from, refusal, onRun = { making = it }) {
+                        scope.launch {
+                            if (act { tasks.applyTemplate(id, run.template.id, run.anchor, run.people) }) {
+                                making = null
+                                Toast.makeText(context, made, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -419,7 +454,16 @@ private fun named(m: HouseMember): AnnotatedString {
     }
 }
 
-/** The role's word on its colour; a role of the house's own carries its name. */
+/** A role as it is called here; one the house made itself keeps its name. */
+@Composable
+internal fun roleWord(role: String): String = when (role) {
+    "founder" -> label(R.string.spaces__role_founder)
+    "admin" -> label(R.string.spaces__role_admin)
+    "guest" -> label(R.string.spaces__role_guest)
+    else -> role
+}
+
+/** The role's word on its colour. */
 @Composable
 private fun RoleSign(role: String) {
     val c = Aregoland.colors
@@ -428,13 +472,7 @@ private fun RoleSign(role: String) {
         "admin" -> c.dangerSoft to c.danger
         else -> c.surface2 to c.textMuted
     }
-    val word = when (role) {
-        "founder" -> label(R.string.spaces__role_founder)
-        "admin" -> label(R.string.spaces__role_admin)
-        "guest" -> label(R.string.spaces__role_guest)
-        else -> role
-    }
-    Text(word, Modifier.background(ground, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink)
+    Text(roleWord(role), Modifier.background(ground, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink)
 }
 
 @Composable

@@ -455,11 +455,11 @@ class DayTasks internal constructor(
     private fun ids(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String }
 
     /** What the page opens with: [id] = a stored task (an occurrence opens its series), null = a new one; null when it is gone or withdrawn ([opens]). */
-    fun editing(id: String?): TaskEditing? {
+    fun editing(id: String?, among: JSONArray? = null): TaskEditing? {
         val me = core.myDeviceId()
         val mineIds = ownIds(me)
         val own = JSONArray(mineIds)
-        val said = ask("editing", JSONObject().put("id", id ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", own)) as? JSONObject
+        val said = ask("editing", JSONObject().put("id", id ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", own).within(among)) as? JSONObject
             ?: return null
         val task = said.member("task") as? JSONObject
         if (task != null && !opens(task)) return null
@@ -500,12 +500,15 @@ class DayTasks internal constructor(
     }
 
     /** The sub-tasks of the stored task [id], the oldest first. */
-    fun subs(id: String): List<TaskSubLine> {
+    fun subs(id: String, among: JSONArray? = null): List<TaskSubLine> {
         val me = core.myDeviceId()
         val own = ownIds(me)
-        val said = ask("editing", JSONObject().put("id", id).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(own))) as? JSONObject
+        val said = ask("editing", JSONObject().put("id", id).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(own)).within(among)) as? JSONObject
         return records(said?.optJSONArray("subs")).map { TaskSubLine(it.optString("id"), title(it), it.member("status") == "done", opens(it)) }
     }
+
+    /** [among] = the tasks the id is looked for in (a house's), null = my own. */
+    private fun JSONObject.within(among: JSONArray?): JSONObject = apply { among?.let { put("allTasks", it) } }
 
     /** „+ Sub-Aufgabe": stands at once, before the page is saved. */
     fun addSub(parent: String, title: String): Boolean = withId("add", JSONObject().put("input", JSONObject().put("title", title).put("parentTaskId", parent))) != null
@@ -533,10 +536,7 @@ class DayTasks internal constructor(
         pictures: List<TaskPhoto>, picked: List<String>, whom: TaskFor,
     ) {
         val had = id?.let(photos::of).orEmpty()
-        val rows = reminders.map {
-            JSONObject().put("choice", it.choice).put("minutes", it.minutes).put("customN", it.n).put("customUnit", it.unit).put("date", it.date)
-        }
-        val patch = JSONObject(fields.toString()).put("reminderRows", JSONArray(rows))
+        val patch = JSONObject(fields.toString()).put("reminderRows", rowsOf(reminders))
         val hasDue = !(fields.member("dueDate") as? String).isNullOrEmpty()
         val switched = ask("switchFields", JSONObject().put("switches", switches.copy(timeBlockOn = depends.on && switches.timeBlockOn).json()).put("hasDue", hasDue).put("repeats", repeats)) as? JSONObject ?: return
         for (k in switched.keys()) patch.put(k, switched.get(k))
@@ -554,6 +554,11 @@ class DayTasks internal constructor(
         answers.saveTask(id, patch, whom.ids.map { it to day.inviteeName(it, whom.names[it]) }, whom.withMe.takeIf { whom.ids.isNotEmpty() }, whom.viewers)
         photos.sweep(had + picked)
     }
+
+    /** The reminder rows as the core reads them. */
+    internal fun rowsOf(reminders: List<TaskReminderRow>): JSONArray = JSONArray(
+        reminders.map { JSONObject().put("choice", it.choice).put("minutes", it.minutes).put("customN", it.n).put("customUnit", it.unit).put("date", it.date) },
+    )
 
     /** A new task: the core asks for its id first, then makes it; the task as stored. */
     internal fun withId(q: String, args: JSONObject): JSONObject? {

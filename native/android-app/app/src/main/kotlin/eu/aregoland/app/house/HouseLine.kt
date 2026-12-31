@@ -2,9 +2,11 @@ package eu.aregoland.app.house
 
 import android.util.Log
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.ChangeListener
 import eu.aregoland.core.HouseSide
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +24,11 @@ import java.util.concurrent.TimeUnit
  * house's own line ([HouseNodes]). A sending that finds no session is not kept
  * — the server keeps no house frame either; who missed one asks. Only a closed house is told again until every
  * member has acknowledged it.
+ *
+ * My channel keys follow the readers (4478ax, the web's
+ * `sender-key-reader-watch.ts`): after every change of the houses the core looks
+ * whether a device that holds one no longer reads there, and gives a fresh one to
+ * those who do ([AppCore.houseKeys]).
  */
 class HouseLine(
     private val core: AppCore,
@@ -39,6 +46,30 @@ class HouseLine(
     private var askNext: ScheduledFuture<*>? = null
     /** 4478cz: the houses' own lines — a sending goes there too. */
     var nodes: HouseNodes? = null
+
+    private var keysNext: ScheduledFuture<*>? = null
+    private val watch = core.subscribe(object : ChangeListener {
+        override fun changed(card: UByte) {
+            // Nothing may leave a callback the core calls (4477ay).
+            if (card == CARD_HOUSE) runCatching { keysSoon() }
+        }
+    })
+
+    /** Several changes in a row are one look. */
+    @Synchronized
+    private fun keysSoon() {
+        if (keysNext?.isDone == false) return
+        keysNext = later(KEYS_GAP_MS) { keysFollow() }
+    }
+
+    private fun keysFollow() {
+        val me = self.me() ?: return
+        val line = session.ensure() ?: return
+        line.waitToken(TOKEN_WAIT_MS.toULong())
+        val done = JSONObject(core.houseKeys("left", null, null, me, line, nodes?.current(), self.olm, side))
+        val fresh = done.optJSONArray("rotated")?.length() ?: 0
+        if (fresh > 0) Log.i(TAG, "fresh keys for $fresh channels: held ${done.opt("held")}, missed ${done.opt("missed")}")
+    }
 
     /** The answers the core asks of this device ([HouseSide]). */
     internal val side = object : HouseSide {
@@ -93,6 +124,7 @@ class HouseLine(
         owedWait = OWED_FIRST_MS
         owed()
         open?.let { ask(it, "back") }
+        keysSoon()
     }
 
     /**
@@ -149,6 +181,7 @@ class HouseLine(
 
     fun stop() {
         open = null
+        core.unsubscribe(watch)
         runner.shutdownNow()
     }
 
@@ -157,7 +190,7 @@ class HouseLine(
         val line = session.ensure() ?: return
         line.waitToken(TOKEN_WAIT_MS.toULong())
         val done = JSONObject(core.houseSend(house, sending.toString(), me, line, nodes?.current(), self.olm, side))
-        val what = if (sending.has("state")) "state" else (JSONObject(sending.optString("message", "{}")).optString("kind")).ifEmpty { "message" }
+        val what = if (sending.has("state")) "state" else if (sending.has("key") || sending.has("keys")) "channel key" else (JSONObject(sending.optString("message", "{}")).optString("kind")).ifEmpty { "message" }
         val how = if (done.optBoolean("ok")) "sent" else "not sent: ${done.optString("reason")} ${done.opt("status") ?: ""}"
         Log.i(TAG, "${house.takeLast(8)} $what to ${sending.optString("to").takeLast(8)} $how")
     }
@@ -206,6 +239,7 @@ class HouseLine(
         const val TAG = "HouseLine"
         const val TOKEN_WAIT_MS = 10_000L
         const val JOINED_ASK_MS = 4_000L
+        const val KEYS_GAP_MS = 500L
         /** `App.tsx`: a closing nobody acknowledged goes again after 30 s, doubling up to 17 min. */
         const val OWED_FIRST_MS = 30_000L
         const val OWED_LAST_MS = 17 * 60_000L

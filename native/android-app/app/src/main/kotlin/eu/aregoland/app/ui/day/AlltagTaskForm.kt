@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
@@ -61,9 +65,12 @@ import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.TaskTurns
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
+import eu.aregoland.app.house.HouseTaskPage
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.RefusedPress
@@ -112,7 +119,15 @@ import org.json.JSONObject
  * Somebody else's task (4477vw, 163b) opens to look at: every field shows its
  * value and takes nothing ([LocalLookOnly]), „Für wen" names who got it, and
  * only „Löschen" stands below — it leaves the task, its creator hears of it.
+ *
+ * A house's task (4478er, 0.1.119) is the same page with [HouseTaskEdit]: only
+ * the house's members, all ticked on a new one, „Für alle im Haus sichtbar",
+ * its points where the house has some, and of the switches the priority. It is
+ * read and saved in the house; „Löschen" takes it from every member.
  */
+
+/** The house a task on this page belongs to. */
+class HouseTaskEdit(internal val page: HouseTaskPage, internal val id: String)
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
 data class TaskStart(val id: String?, val due: String = "")
@@ -135,6 +150,9 @@ private data class TaskRead(
     /** The group's name when the task was made in one (empty = nothing names it), and whether all of it sees the task. */
     val group: String?,
     val visible: Boolean,
+    /** A house's task: what the house gives per task (null = no points) and the task's own count. */
+    val points: Int? = null,
+    val reward: Int? = null,
 ) {
     /** The group's people who do not get it when it is for [people]. */
     fun left(people: List<String>): List<String> = this.people.rows.map { it.id }.filter { row -> people.none { this.people.same(it, row) } }
@@ -159,15 +177,19 @@ private val TaskReminderSaver = Saver<List<TaskReminderRow>, String>(
 )
 
 @Composable
-fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit, house: HouseTaskEdit? = null) {
     var read by remember { mutableStateOf<TaskRead?>(null) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
         val r = withContext(Dispatchers.Default) {
             runCatching {
-                day.tasks.editing(start.id)?.let { of ->
+                val home = house?.let { it.page.editing(it.id, start.id) ?: return@runCatching null }
+                (home?.of ?: day.tasks.editing(start.id))?.let { of ->
                     val (repeat, locked) = ruleRepeat(day, of.task?.member("recurrence") as? String ?: "", of.task?.member("dueDate") as? String ?: start.due)
                     val color = (of.task?.member("color") as? String).orEmpty()
+                    if (home != null) return@let TaskRead(
+                        of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row(), home.people, day.ownName(), home.house, home.visible, home.points, home.reward,
+                    )
                     val known = day.invitePeople()
                     // Of somebody else's task the group's people are not mine to choose from.
                     val place = of.group?.takeIf { !of.locked }?.let { day.groupPlace(it, known) }
@@ -182,11 +204,11 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
     BackHandler { onDone() }
     // The task went meanwhile, or has no page here.
     if (gone) LaunchedEffect(Unit) { onDone() }
-    read?.let { TaskForm(day, paint, start, it, onDone, onOpen, onMenu) }
+    read?.let { TaskForm(day, paint, start, it, onDone, onOpen, onMenu, house) }
 }
 
 @Composable
-private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRead, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRead, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit, house: HouseTaskEdit?) {
     val colors = Aregoland.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -210,8 +232,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var turnsFirst by rememberSaveable { mutableStateOf(r.of.turns.firstOrNull().orEmpty()) }
     var oneEnough by rememberSaveable { mutableStateOf(r.of.oneEnough) }
     var visible by rememberSaveable { mutableStateOf(r.visible) }
+    var points by rememberSaveable { mutableStateOf(r.reward) }
     // Only a group's task is taken in turns.
-    val turns = remember(people, withMe, turnsFirst) { if (r.group == null) null else day.tasks.turns(people, withMe || people.isEmpty(), turnsFirst) }?.takeIf { it.offered }
+    val turns = remember(people, withMe, turnsFirst) { if (r.group == null || house != null) null else day.tasks.turns(people, withMe || people.isEmpty(), turnsFirst) }?.takeIf { it.offered }
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -417,7 +440,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         val repeat = rep
         val switches = sw
         val waitsFor = depends
-        val whom = TaskFor(people, r.people.rows.associate { it.id to it.snapshot }, withMe, approval, if (r.group == null) null else if (visible) r.left(people) else emptyList())
+        val whom = TaskFor(people, r.people.rows.associate { it.id to it.snapshot }, withMe, approval, if (r.group == null || house != null) null else if (visible) r.left(people) else emptyList())
         val order = turns?.order?.takeIf { turnsOn }
         val fields = JSONObject()
             .put("title", said)
@@ -434,6 +457,12 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             // A rule the fields cannot express is not named, so it stays.
             val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
+            if (house != null) {
+                // The house writes every field, so a rule the page cannot show is named too.
+                if (ruleLocked) fields.put("recurrence", task?.member("recurrence") ?: undefMark())
+                check(house.page.save(house.id, if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), whom, visible, points))
+                return@write
+            }
             // Without a repetition the core lets the turns go.
             if (r.group != null) fields.put("turns", order?.let { JSONObject().put("order", JSONArray(it)) } ?: undefMark())
                 // „Eine Person reicht" (6659l): from two people, not in turns.
@@ -444,7 +473,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
 
     fun duplicate() = make {
         refusal.clear()
-        val own = withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) } ?: return@make refusal.tell(day)
+        val own = if (house != null) emptyList() else withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) } ?: return@make refusal.tell(day)
         picked = picked + own.map { it.id }
         photos = own
         title = "${title.trim().ifEmpty { untitled }} ${context.getString(R.string.calendar__copySuffix)}"
@@ -474,8 +503,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                 final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
                                 refusal = refusal,
                                 onCancel = { ask(false) },
-                                onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
-                            ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
+                                onConfirm = { write { if (house != null) check(house.page.remove(house.id, task.optString("id"))) else day.tasks.remove(task.optString("id"), picked) } },
+                            ) { if (house != null) NoticeBox(NoticeKind.DANGER, label(R.string.day__editorHouseTaskDeleteHint)) else if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
                         } else {
                             if (editing) {
                                 ActionRow {
@@ -530,7 +559,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     Group(label(R.string.day__taskGroupFor)) {
                         val place = r.group?.ifEmpty { label(R.string.kreis__areaGroupTasks) }
                         if (!locked) Small(if (place == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, place))
-                        if (!locked) r.of.task?.optString("id")?.let { TaskSendingLine(day, false, it) }
+                        if (!locked && house == null) r.of.task?.optString("id")?.let { TaskSendingLine(day, false, it) }
                         WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
                         if (locked) LockedLine(label(R.string.day__editorMembersReadOnly))
                         if (turns != null && !turnsOn && !locked) {
@@ -538,7 +567,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         }
                         if (turns != null) TurnsPart(turnsOn, { turnsOn = it }, turns, hasDue && (ruleLocked || rep.on), { turnName(r, it, people) }) { turnsFirst = it }
                         if (place != null) {
-                            SwitchLine(label(R.string.day__taskVisibleGroup), if (visible) label(R.string.day__taskVisibleOn, place) else label(R.string.day__taskVisibleOff), visible) { visible = it }
+                            SwitchLine(label(if (house != null) R.string.day__taskVisibleHouse else R.string.day__taskVisibleGroup), if (visible) label(R.string.day__taskVisibleOn, place) else label(R.string.day__taskVisibleOff), visible) { visible = it }
                         }
                         val asksHint = if (locked) label(R.string.day__editorRequiresApprovalReadOnlyHint) else null
                         if (people.isNotEmpty() || (locked && approval)) SwitchLine(label(R.string.day__editorRequiresApproval), asksHint, approval) { approval = it }
@@ -553,7 +582,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         readOnly = locked,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
+                    if (house == null) TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
                         // A device without the system's picker and without a files app adds nothing.
                         runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     }
@@ -574,6 +603,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         },
                     )
                 }
+                if (r.points != null) HousePoints(r.points, points) { points = it }
                 val repeats = hasDue && (ruleLocked || rep.on)
                 val onUnfolded = {
                     if (stopWaits) stopped.tell()
@@ -591,10 +621,14 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     } else {
                         RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue, stopped = stopped) { rep = it }
                     }
-                    TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onNewBlock = { makingBlock = true }, onDepends = { depends = it }) { sw = it }
+                    TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onNewBlock = { makingBlock = true }, onDepends = { depends = it }, house = house != null) { sw = it }
                 }
                 if (task != null && editing && r.of.holdsSubs) {
-                    TaskSubsGroup(day, task.optString("id"), { subTitle }, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })
+                    TaskSubsGroup(
+                        day, task.optString("id"),
+                        read = { id -> if (house != null) house.page.subs(house.id, id) else day.tasks.subs(id) },
+                        onAdd = { id, said -> if (house != null) house.page.addSub(house.id, id, said) else day.tasks.addSub(id, said) },
+                        { subTitle }, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })
                 } else if (!editing && !(sw.listOn && sw.listId.isNotEmpty())) {
                     Small(label(R.string.day__editorSubtasksNeedSave))
                 }
@@ -603,6 +637,25 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         }
     }
 }
+
+/** „Punkte" of a house's task (6.142): empty = what the house gives, 0 = none. */
+@Composable
+private fun HousePoints(gives: Int, value: Int?, onChange: (Int?) -> Unit) {
+    val name = label(R.string.spaces__roomTasks__fieldReward)
+    Group(name) {
+        OutlinedTextField(
+            value = value?.toString().orEmpty(),
+            onValueChange = { t -> onChange(t.filter { it in '0'..'9' }.take(POINT_DIGITS).toIntOrNull()) },
+            placeholder = { Text(gives.toString()) },
+            suffix = { Text(label(R.string.spaces__roomTasks__fieldRewardSuffix)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.widthIn(max = 200.dp).fillMaxWidth().semantics { contentDescription = name },
+        )
+    }
+}
+
+private const val POINT_DIGITS = 4
 
 /** The people of the task: me first, then one row per contact; a member who is no contact any more keeps a row under the stored name. */
 @Composable

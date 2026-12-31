@@ -91,6 +91,13 @@ class SupportTickets(
     /** The requests the list shows (removed ones and reports left out), newest first (`newestFirst`). */
     fun list(): List<Ticket> = parseList(ask(JSONObject().put("q", "tickets"))).sortedByDescending { it.sentAt }
 
+    /** Our answer to the sent report [ticket], read from now on; null while there is none. */
+    fun reportAnswer(ticket: String): String? {
+        val t = parseList(ask(JSONObject().put("q", "reportTickets"))).firstOrNull { it.id == ticket } ?: return null
+        if (t.unread) markRead(ticket)
+        return t.answer?.text
+    }
+
     fun status(t: Ticket): Status = when (ask(JSONObject().put("q", "status").put("ticket", t.raw))) {
         "done" -> Status.DONE
         "answered" -> Status.ANSWERED

@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use crate::crypto::{b64, b64_decode};
 use crate::ffi::{AppCore, CoreFault};
 use crate::ffi_house::{items, object, Host};
-use crate::ffi_house_line::{host, part, text, Carried, HouseSide};
+use crate::ffi_house_line::{host, part, text, Carried, HouseSide, Way};
 use crate::ffi_house_node::{grant_house, HouseNodeLines};
 use crate::ffi_peer::PeerOlm;
 use crate::ffi_session::ServerSession;
@@ -41,7 +41,7 @@ impl Host<'_> {
     }
 
     /// `sendToNodeOverOlm` to one reader of the house.
-    fn node_send(&mut self, space: &str, house: &Jv, node: &str, me: &str, message: &str, way: &Carried<'_>) -> Result<bool, CoreFault> {
+    pub(crate) fn node_send(&mut self, space: &str, house: &Jv, node: &str, me: &str, message: &str, way: &Carried<'_>) -> Result<bool, CoreFault> {
         let Some(olm) = self.olm else { return Ok(false) };
         let who = self.side("identity", json!([]))?;
         if !who["publicKeyJwk"].is_object() {

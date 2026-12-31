@@ -103,9 +103,9 @@ import kotlinx.coroutines.withContext
  * (JoinHouse.kt).
  */
 
-/** [entered] = a house opened from outside (4478co): back from its page leaves with [onBack], as on the web (6050q). [invite] = an invitation read elsewhere (the QR screen), looked up once (328d). */
+/** [entered] = a house opened from outside (4478co): back from its page leaves with [onBack], as on the web (6050q). [invite] = an invitation read elsewhere (the QR screen), looked up once (328d) and once more with each new [inviteTurn]. */
 @Composable
-fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, entered: String? = null, invite: String? = null) {
+fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, entered: String? = null, invite: String? = null, inviteTurn: Int = 0) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(list) {
         val stop = list.subscribe { tick++ }
@@ -120,13 +120,31 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         view = withContext(Dispatchers.Default) { list.read(search, tag, sort) }
     }
     var emergency by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf(entered) }
+    var direct by rememberSaveable { mutableStateOf(entered != null) }
+    var making by rememberSaveable { mutableStateOf<NewHouse?>(null) }
+    val flow = rememberJoinFlow(list.join) {
+        making = null
+        opened = it
+    }
+    // Before every page that takes the list's place: below one of them it would leave with the list and ask again at each return (4478fw).
+    var invited by rememberSaveable { mutableIntStateOf(-1) }
+    var inviteRefused by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(invite, inviteTurn) {
+        if (invite != null && invited < inviteTurn) {
+            invited = inviteTurn
+            inviteRefused = null
+            emergency = false
+            opened = null
+            making = null
+            flow.open(invite) { inviteRefused = it }
+        }
+    }
     if (emergency) {
         BackHandler { emergency = false }
         EmergencyPanel(onBack = { emergency = false })
         return
     }
-    var opened by rememberSaveable { mutableStateOf(entered) }
-    var direct by rememberSaveable { mutableStateOf(entered != null) }
     opened?.let { what ->
         HousePageHost(list.page, list.tasks, what, { tick }, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
             direct = false
@@ -135,24 +153,11 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         })
         return
     }
-    var making by rememberSaveable { mutableStateOf<NewHouse?>(null) }
-    val flow = rememberJoinFlow(list.join) {
-        making = null
-        opened = it
-    }
     flow.ask?.let { JoinSheet(list.join, it, flow::close) }
     var fromList by rememberSaveable { mutableStateOf(false) }
     making?.let { at ->
         NewHouseHost(at, fromList, list.join, list.scan, flow, { tick }, onAt = { making = it }, onMenu = onMenu, onEmergency = { emergency = true })
         return
-    }
-    var invited by rememberSaveable { mutableStateOf(false) }
-    var inviteRefused by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(invite) {
-        if (invite != null && !invited) {
-            invited = true
-            flow.open(invite) { inviteRefused = it }
-        }
     }
     val scope = rememberCoroutineScope()
     // Shut until it is known: a guardian may have closed the search (1129b).

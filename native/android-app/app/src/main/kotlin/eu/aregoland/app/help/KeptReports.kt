@@ -3,6 +3,7 @@ package eu.aregoland.app.help
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.house.HouseReport
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -14,9 +15,10 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Saved reports of the native app — „Für mich speichern" / „Meldung
  * speichern" (card 0.1.104, the web's saved-reports.ts; cover 6097n). A report
  * kept on this device: who was reported, the reasons, the note, the device
- * and app state, when it was saved. It never goes to us (6137, Vision
- * 1B.2B.3G); a copy kept before 6137 may still name the ticket it was sent
- * with. The native report carries no chosen messages yet (4477u), so a kept
+ * and app state, when it was saved. A report about a person never goes to us
+ * (6137, Vision 1B.2B.3G); a copy kept before 6137 may still name the ticket it
+ * was sent with. A report of a house's page still can (4478eo, [HouseReport]):
+ * it says whether it went. The native report carries no chosen messages yet (4477u), so a kept
  * report holds none.
  *
  * „Echtheit" (6238, the web's `ensureSavedReportProof`): only the report's
@@ -47,6 +49,20 @@ class KeptReports(private val core: AppCore) {
         val device: String,
         /** „Echtheit" (3375bk, 6238): null while this device did not sign it yet. */
         val proof: Proof? = null,
+        /** The page of a house this report is about (4478eo); null for a person. */
+        val page: Page? = null,
+    )
+
+    /** What a kept report of a house's page names (the web's `rep.page`); its reasons may name `copyright` too. */
+    data class Page(
+        /** The reported part; null = the whole house. */
+        val part: String?,
+        val address: String,
+        /** Empty when the house had no page to be seen. */
+        val host: String,
+        /** Whether the node's signature over the page held; null = it carried none. */
+        val signed: Boolean?,
+        val quote: String,
     )
 
     /** The signed fingerprint and our confirmation (null while it did not reach us). */
@@ -71,7 +87,14 @@ class KeptReports(private val core: AppCore) {
         prover?.let { p -> runCatching { p(id) } }
     }
 
+    /** Set once by the app: sends a kept report of a house's page later („Jetzt senden …", 4478eo). */
+    @Volatile
+    var houses: HouseReport? = null
+
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** The core changed the list by itself. */
+    fun changed() = listeners.forEach { runCatching { it() } }
 
     /** Calls [onChange] after every change made here; returns the unsubscribe. */
     fun subscribe(onChange: () -> Unit): () -> Unit {
@@ -142,7 +165,7 @@ class KeptReports(private val core: AppCore) {
 
     private fun act(a: JSONObject): Any? = runCatching {
         val done = JSONTokener(core.act(CARD_APP, JSONObject().put("reports", a).toString())).nextValue() as? JSONObject
-        if (done?.optBoolean("event") == true) listeners.forEach { runCatching { it() } }
+        if (done?.optBoolean("event") == true) changed()
         done?.opt("ret").orNull()
     }.getOrNull()
 
@@ -150,7 +173,9 @@ class KeptReports(private val core: AppCore) {
         o ?: return null
         val target = o.optJSONObject("target") ?: JSONObject()
         val reporter = o.optJSONObject("reporter") ?: JSONObject()
-        val reasons = o.optJSONArray("reasons")
+        val page = o.optJSONObject("page")
+        val report = page?.optJSONObject("report")
+        val reasons = (report ?: o).optJSONArray("reasons")
         return Kept(
             id = o.optString("id").takeIf { it.isNotEmpty() } ?: return null,
             savedAt = o.optLong("savedAt"),
@@ -168,6 +193,20 @@ class KeptReports(private val core: AppCore) {
             proof = o.optJSONObject("proof")?.let { p ->
                 Proof(p.optString("fingerprint"), (p.opt("confirmedAt").orNull() as? Number)?.toLong())
             },
+            page = if (page == null || report == null) null else pageOf(report, page.opt("nodeOk").orNull() as? Boolean),
+        )
+    }
+
+    private fun pageOf(report: JSONObject, signed: Boolean?): Page {
+        val target = report.optJSONObject("target") ?: JSONObject()
+        val seen = report.optJSONObject("snapshot") ?: JSONObject()
+        val id = target.opt("id").orNull() as? String
+        return Page(
+            part = if (target.optString("kind") == "house") null else (target.opt("title").orNull() as? String) ?: id.orEmpty(),
+            address = seen.optString("url").let { if (it.isEmpty() || id.isNullOrEmpty()) it else "$it#$id" },
+            host = seen.optString("host"),
+            signed = signed,
+            quote = runCatching { core.houseReportQuote(report.toString()) }.getOrDefault(""),
         )
     }
 }

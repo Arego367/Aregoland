@@ -48,7 +48,7 @@ internal val TaskSwitchesSaver = Saver<TaskSwitches, String>(
     restore = { TaskSwitches.of(JSONObject(it)) },
 )
 
-/** The switches, each behind its line; [repeats] = the task has a repetition. */
+/** The switches, each behind its line; [repeats] = the task has a repetition. A house's task ([house]) holds only the priority (0.1.119). */
 @Composable
 internal fun TaskSwitchParts(
     v: TaskSwitches,
@@ -60,12 +60,13 @@ internal fun TaskSwitchParts(
     onNewList: () -> Unit,
     onNewBlock: () -> Unit,
     onDepends: (TaskDepends) -> Unit,
+    house: Boolean = false,
     onChange: (TaskSwitches) -> Unit,
 ) {
     val colors = Aregoland.colors
     val look = LocalLookOnly.current
     // On the due date, so only with one.
-    if (hasDue) {
+    if (hasDue && !house) {
         Part {
             SwitchLine(label(R.string.day__editorDueTimeSwitch), null, v.dueTimeOn) { onChange(v.copy(dueTimeOn = it)) }
             if (v.dueTimeOn) {
@@ -82,11 +83,12 @@ internal fun TaskSwitchParts(
         if (v.priorityOn) {
             PickSelect(PRIORITIES.map { it.toString() to priorityName(it) }, v.priority.toString(), name, Modifier.fillMaxWidth()) { onChange(v.copy(priority = it.toInt())) }
             of.raised?.let { Text(label(R.string.day__editorPriorityEscalatedHint, it), style = MaterialTheme.typography.bodySmall, color = colors.warning) }
-            if (repeats) {
+            if (repeats && !house) {
                 SwitchLine(label(R.string.day__editorPriorityRises), label(R.string.day__editorPriorityRisesHint), v.rises) { onChange(v.copy(rises = it)) }
             }
         }
     }
+    if (house) return
     Part {
         SwitchLine(label(R.string.day__editorMultiDay), label(R.string.day__editorMultiDayHint), v.multiOn) { onChange(v.copy(multiOn = it)) }
         if (v.multiOn) {

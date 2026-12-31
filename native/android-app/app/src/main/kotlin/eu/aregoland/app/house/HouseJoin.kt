@@ -3,8 +3,12 @@ package eu.aregoland.app.house
 import android.content.Context
 import android.util.Log
 import eu.aregoland.app.R
+import eu.aregoland.app.account.GuardianFacts
+import eu.aregoland.app.account.GuardianReceipts
+import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.day.DayTasks
@@ -15,6 +19,7 @@ import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.ui.legal.LegalPages
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.HouseSide
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -31,6 +36,11 @@ import java.util.concurrent.TimeUnit
  * here they are carried and get their words. The answers are fetched at every
  * sign-in and when a `join_response` says that one waits — never read from
  * that frame (1297).
+ *
+ * Where a guardian stands before the house (under 12, or above the own level;
+ * 6.91 „Native", cover 4478du) the same press asks the guardians: the core
+ * hands the ask to [GuardianRelay], and their signed yes
+ * `child_space_join_approved` comes into the own inbox room ([agreed]).
  */
 class HouseJoin(
     private val core: AppCore,
@@ -41,12 +51,28 @@ class HouseJoin(
     private val wake: LineWake,
     private val scan: ScanClassify,
     private val requests: RequestPolicy,
+    private val relay: GuardianRelay,
+    private val receipts: GuardianReceipts,
+    /** „Melden" on a found house. */
+    val report: HouseReport,
     /** The app's own resources, in its language. */
     private val context: Context,
     /** A passing notice over whatever page stands. */
     private val notice: (String) -> Unit,
 ) {
     private val own = OwnFacts(core)
+    private val guardians = GuardianFacts(core)
+
+    /** [HouseLine.side], and what only a join asks: my guardians. */
+    private val side = object : HouseSide {
+        override fun answer(rule: String, args: String): String? = when (rule) {
+            "myGuardian" -> runCatching { guardians.myGuardian(told(args) as? String ?: "").toString() }.getOrDefault("false")
+            "askGuardians" -> runCatching { houseText(relay.askHouse(JSONArray(args).getString(0))) }.getOrNull()
+            else -> line.side.answer(rule, args)
+        }
+
+        private fun told(args: String): Any? = (JSONArray(args).opt(0) as? String)?.let { JSONTokener(it).nextValue() }
+    }
     private val runner = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "house-join").apply { isDaemon = true } }
     private var pulling = false
     private var again = false
@@ -74,7 +100,8 @@ class HouseJoin(
     }
 
     sealed interface Sent {
-        data object Asked : Sent
+        /** [guardian]: my guardians were asked, not the house yet. */
+        data class Asked(val guardian: Boolean) : Sent
         /** The house asks for something else by now; [ask] shows it, nothing went out (5925). */
         data class Changed(val ask: Ask, val text: String) : Sent
         data class Refused(val text: String) : Sent
@@ -140,16 +167,17 @@ class HouseJoin(
         val out = try {
             val request = JSONObject(ask.invite).put("spaceName", ask.name)
             if (ask.wants == "fullName") request.put("fullName", fullName)
-            JSONObject(core.houseJoin(request.toString(), me, line, this.line.side))
+            JSONObject(core.houseJoin(request.toString(), me, line, side))
         } catch (e: Exception) {
             Log.w(TAG, "not asked: ${e.javaClass.simpleName}")
             return Sent.Refused(context.getString(R.string.spaces__joinFailedIdentity))
         }
         Log.i(TAG, "${ask.house.takeLast(8)} asked to join: ${if (out.optBoolean("ok")) "sent" else out.optString("reason")}")
         if (out.optBoolean("ok")) {
-            runCatching { wakeFounder(JSONObject(ask.invite), me) }
+            val guardian = out.optBoolean("guardian")
+            if (!guardian) runCatching { wakeFounder(JSONObject(ask.invite), me) }
             if (ask.requests != null) runCatching { requests.noteHouse(ask.house, allow) }
-            return Sent.Asked
+            return Sent.Asked(guardian)
         }
         return when (out.optString("reason")) {
             "changed" -> Sent.Changed(
@@ -157,7 +185,7 @@ class HouseJoin(
                 context.getString(R.string.spaces__joinRequirementChanged),
             )
             "banned" -> Sent.Refused(banned(out.optJSONObject("notice")))
-            "blocked", "no_guardian" -> Sent.Refused(said(out.optString("text")))
+            "blocked", "no_guardian", "not_asked" -> Sent.Refused(said(out.optString("text")))
             "space_closed" -> Sent.Refused(context.getString(R.string.spaces__joinFailedClosed))
             "needs_guardian" -> Sent.Refused(context.getString(R.string.spaces__joinFailedNeedsGuardian))
             "declined" -> Sent.Refused(context.getString(R.string.spaces__joinFailedDeclined))
@@ -180,8 +208,36 @@ class HouseJoin(
     }
 
     /** The line's roomless frames. */
-    fun onFrame(type: String, @Suppress("UNUSED_PARAMETER") frame: JSONObject) {
-        if (type == "auth_ok" || type == "join_response") pull()
+    fun onFrame(type: String, frame: JSONObject) {
+        when (type) {
+            "auth_ok", "join_response" -> pull()
+            "child_space_join_approved" -> later(0) { agreed(frame) }
+        }
+    }
+
+    /** `handleChildSpaceJoinApproved`: a guardian's yes; the server holds my request already. */
+    private fun agreed(frame: JSONObject) {
+        val me = self.me() ?: return
+        val session = session.ensure() ?: return
+        val guardian = frame.opt("parent_id") as? String ?: ""
+        val mine = guardians.myGuardian(guardian)
+        val confirmed = guardians.confirmed()
+        val know = JSONObject().put("selfDetermined", own.selfDetermined()).put("myGuardian", mine).put("claimed", guardians.claimed(guardian)).put("confirmed", confirmed)
+        if (mine && confirmed) guardians.resolveKey(guardian, frame.optJSONObject("parent_public_key_jwk"))?.let { know.put("key", it) }
+        val out = JSONObject(core.houseJoinAgreed(frame.toString(), know.toString(), me, session, side))
+        val why = out.optString("why")
+        Log.i(TAG, "a guardian's yes: $why")
+        val key = core.ask(CARD_ACCOUNT, "guardianOutbox", JSONObject().put("q", "key").put("kind", "spaceJoin").put("id", frame.optString("space_id"))) as? String ?: ""
+        if (out.optBoolean("applied")) receipts.recordVerified(guardian, "space_join_approval", "approve_space_join", frame.getString("timestamp"))
+        when (out.optString("act")) {
+            "ack" -> receipts.ack(me, guardian, key, frame.opt("delivery_at"), frame.opt("via"), why)
+            "refuse" -> receipts.refuse(me, guardian, key, frame.opt("delivery_at"), why, out.optJSONObject("proof"))
+        }
+        if (out.optBoolean("applied")) {
+            val who = NameFacts(core).peerLabel(guardian, context.getString(R.string.guardianNotice__someone))
+            notice(context.getString(R.string.guardianNotice__joinRequestApproved, who))
+        }
+        if (out.optBoolean("fetch")) pull()
     }
 
     fun stop() {

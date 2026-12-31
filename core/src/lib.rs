@@ -80,12 +80,18 @@ pub mod ffi_house_node_olm;
 // A house's tasks: a change made here with its sendings, what others send, and the page's rows (4478au).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_tasks;
+// The channel keys of a house's chat: given, taken, asked for (4478ax).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_keys;
 // Joining a house by invitation (4478as).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_join;
 // „Häuser entdecken": the public house search (4478at).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_search;
+// „Melden" on a found house: the report of a page (4478eo).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_report;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

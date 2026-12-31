@@ -192,21 +192,7 @@ private fun Form(
                     onChange(state.copy(reasons = if (r in state.reasons) state.reasons - r else state.reasons + r))
                 }
             }
-            Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (THREAT in state.reasons) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp).background(c.warningSoft, RoundedCornerShape(12.dp))
-                            .border(1.dp, c.warning.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = c.warning, size = 16.dp)
-                        Column {
-                            Text(label(R.string.chat__report__dangerTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(label(R.string.chat__report__dangerBody), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
+            DangerNotice(state.reasons)
         }
         OutlinedTextField(
             value = state.note,
@@ -219,9 +205,30 @@ private fun Form(
     }
 }
 
+/** Said at once where „Drohung oder Gefahr" is among the [reasons]. */
+@Composable
+internal fun DangerNotice(reasons: Set<String>) {
+    val c = Aregoland.colors
+    Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (THREAT in reasons) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp).background(c.warningSoft, RoundedCornerShape(12.dp))
+                    .border(1.dp, c.warning.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = c.warning, size = 16.dp)
+                Column {
+                    Text(label(R.string.chat__report__dangerTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    Text(label(R.string.chat__report__dangerBody), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
 /** A 0.1.38 row: the whole row taps, the square check at the end (several at once). */
 @Composable
-private fun CheckRow(text: String, on: Boolean, onToggle: () -> Unit) {
+internal fun CheckRow(text: String, on: Boolean, hint: String? = null, onToggle: () -> Unit) {
     val c = Aregoland.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp)
@@ -232,9 +239,12 @@ private fun CheckRow(text: String, on: Boolean, onToggle: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
         Box(
-            Modifier.size(20.dp).background(if (on) c.accent else c.surface, RoundedCornerShape(6.dp))
+            Modifier.padding(start = 8.dp).size(20.dp).background(if (on) c.accent else c.surface, RoundedCornerShape(6.dp))
                 .border(1.dp, if (on) c.accent else c.lineStrong, RoundedCornerShape(6.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -243,9 +253,9 @@ private fun CheckRow(text: String, on: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** „<Vorname> auch blockieren": the web's ReportSwitchRow, danger tile with the Ban glyph. */
+/** The web's ReportSwitchRow: „<Vorname> auch blockieren" with the danger tile and the Ban glyph; [keeps] = „Für mich speichern", the warning tile and the lock. */
 @Composable
-private fun SwitchRow(text: String, on: Boolean, onToggle: () -> Unit) {
+internal fun SwitchRow(text: String, on: Boolean, hint: String? = null, keeps: Boolean = false, onToggle: () -> Unit) {
     val c = Aregoland.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -256,10 +266,13 @@ private fun SwitchRow(text: String, on: Boolean, onToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).background(c.dangerSoft, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Glyph(R.drawable.ic_ban, contentDescription = null, tint = c.danger, size = 18.dp)
+        Box(Modifier.size(36.dp).background(if (keeps) c.warningSoft else c.dangerSoft, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Glyph(if (keeps) R.drawable.ic_lock else R.drawable.ic_ban, contentDescription = null, tint = if (keeps) c.warning else c.danger, size = 18.dp)
         }
-        Text(text, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.weight(1f)) {
+            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+        }
         Switch(checked = on, onCheckedChange = null)
     }
 }
@@ -267,25 +280,34 @@ private fun SwitchRow(text: String, on: Boolean, onToggle: () -> Unit) {
 /** „Gespeichert, nur bei dir" with where it lies, the lock line when one stands, the block said, „Fertig". */
 @Composable
 private fun Saved(name: String, blocked: Boolean, locked: Boolean, onFinish: () -> Unit) {
+    val muted = Aregoland.colors.textMuted
+    ReportEnd(sent = false, label(R.string.chat__report__savedTitle), onFinish) {
+        Text(label(R.string.chat__report__savedWhereAmend), style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
+        if (locked) Text(label(R.string.chat__report__savedLock), style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center)
+        if (blocked) Text(label(R.string.chat__report__sentBlocked, name), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+    }
+}
+
+/** How a report window ends: kept (the lock) or [sent] (the check), what became of it, „Fertig". */
+@Composable
+internal fun ReportEnd(sent: Boolean, title: String, onFinish: () -> Unit, lines: @Composable () -> Unit) {
     val c = Aregoland.colors
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp).navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(56.dp).background(c.warningSoft, CircleShape), contentAlignment = Alignment.Center) {
-            Glyph(R.drawable.ic_lock, contentDescription = null, tint = c.warning, size = 28.dp)
+        Box(Modifier.size(56.dp).background(if (sent) c.safeSoft else c.warningSoft, CircleShape), contentAlignment = Alignment.Center) {
+            Glyph(if (sent) R.drawable.ic_circle_check else R.drawable.ic_lock, contentDescription = null, tint = if (sent) c.safe else c.warning, size = 28.dp)
         }
         Text(
-            label(R.string.chat__report__savedTitle),
+            title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
-        Text(label(R.string.chat__report__savedWhereAmend), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-        if (locked) Text(label(R.string.chat__report__savedLock), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
-        if (blocked) Text(label(R.string.chat__report__sentBlocked, name), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        lines()
         Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp), colors = ButtonDefaults.buttonColors()) {
             Text(label(R.string.chat__report__done))
         }
@@ -301,6 +323,7 @@ internal fun reasonText(r: String): String = when (r) {
     "threat" -> label(R.string.chat__report__reason__threat)
     "mobbing" -> label(R.string.chat__report__reason__mobbing)
     "other" -> label(R.string.chat__report__reason__other)
+    "copyright" -> label(R.string.pageReport__reasonCopyright)
     else -> r
 }
 

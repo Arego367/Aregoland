@@ -23,14 +23,22 @@ use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
+use crate::cards::day::task_editor;
 use crate::ffi::{AppCore, CoreFault};
 use crate::ffi_house::{bad, object, Host};
 use crate::ffi_house_line::{host, part, text, truthy, HouseSide};
 use crate::jsv::jv::{lossy, Jv};
+use crate::viewmodel::Card;
 
 /// `WAITING_COMMENT_MS`, `WAITING_COMMENT_MAX`.
 const WAITING_MS: f64 = 2.0 * 60_000.0;
 const WAITING_MAX: usize = 300;
+
+/// What the page shows of a house's task as it is stored.
+const SHOWN: [&str; 14] = [
+    "id", "title", "description", "dueDate", "recurrence", "reminders", "priority", "color", "requiresApproval", "photos",
+    "parentTaskId", "createdAt", "rewardPoints", "visibleToAll",
+];
 
 struct Waiting {
     comment: Jv,
@@ -147,7 +155,7 @@ impl Host<'_> {
         let words = press.get("text").and_then(Value::as_str).unwrap_or_default();
         let fresh = text(press.get("id").unwrap_or(&Value::Null));
         // Without an id every other member would refuse what is new here.
-        if matches!(press.get("do").and_then(Value::as_str), Some("add" | "comment")) && !press.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
+        if matches!(press.get("do").and_then(Value::as_str), Some("add" | "add-sub" | "comment")) && !press.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
             return Err(bad("something new without its id"));
         }
         let mut kept = Value::Null;
@@ -167,6 +175,41 @@ impl Host<'_> {
                 if let Some(task) = self.task_act(space, "updateRoomTask", &[("taskId", json!(id.text())), ("patch", text(&patch))])? {
                     self.task_changed(space, &me, &task, &mut out)?;
                     kept = part(task.get("id"));
+                }
+            }
+            // `form`: the page „Neue Aufgabe" as it stands; `task`: the one it changes, none = a new one named `id`.
+            "save" => {
+                let form = press.get("form").unwrap_or(&Value::Null);
+                let fields = self.task_fields(space, &me, form)?;
+                let saved = if id.truthy() {
+                    let entries: Vec<Value> = fields.iter().map(|(k, v)| json!([k, v.as_ref().map(Jv::text)])).collect();
+                    self.task_act(space, "updateRoomTask", &[("taskId", json!(id.text())), ("patch", text(&json!({ "entries": entries })))])?
+                } else {
+                    if !press.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
+                        return Err(bad("something new without its id"));
+                    }
+                    let given = fields.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
+                    self.new_task(space, &me, given, fresh)?
+                };
+                if let Some(task) = saved {
+                    self.task_changed(space, &me, &task, &mut out)?;
+                    kept = part(task.get("id"));
+                }
+            }
+            // 4894: a sub-task has its task's people and visibility; one level only.
+            "add-sub" => {
+                let parent = self.task(space, &id)?.filter(|p| !yes(p.get("parentTaskId")));
+                if let (Some(parent), false) = (parent, words.trim().is_empty()) {
+                    let given = vec![
+                        ("title", Jv::s(words.trim())),
+                        ("assignedTo", Jv::Arr(list(parent.get("assignedTo")).to_vec())),
+                        ("parentTaskId", id.clone()),
+                        ("visibleToAll", Jv::Bool(parent.get("visibleToAll") != Some(&Jv::Bool(false)))),
+                    ];
+                    if let Some(task) = self.new_task(space, &me, given, fresh)? {
+                        self.task_changed(space, &me, &task, &mut out)?;
+                        kept = part(task.get("id"));
+                    }
                 }
             }
             // 1172b: a series moves on to its next day.
@@ -189,6 +232,36 @@ impl Host<'_> {
                     self.to_nodes(space, obj(vec![("op", Jv::s("remove")), ("taskId", id.clone()), ("removedAt", at.clone())]), &mut out)?;
                     let msg = obj(vec![("_t", Jv::s("room_task_remove")), ("spaceId", Jv::s(space)), ("taskId", id.clone()), ("removedAt", at)]);
                     self.push_send(space, &me, msg, Some(&id), None, &everyone, &mut out);
+                }
+            }
+            // `template`: the one that changes, none = a new one; `form`: what was typed.
+            "template-save" => {
+                let at = press.get("template").filter(|t| t.is_string()).cloned();
+                let fields = template_fields(press.get("form").unwrap_or(&Value::Null)).ok_or_else(|| bad("a template without a name or a task"))?;
+                let saved = match &at {
+                    Some(t) => {
+                        let entries: Vec<Value> = ["name", "description", "items"].iter().map(|k| json!([k, part(fields.get(k)).as_str()])).collect();
+                        self.task_act(space, "updateTemplate", &[("templateId", text(t)), ("patch", text(&json!({ "entries": entries })))])?
+                    }
+                    None => {
+                        let Jv::Obj(mut input) = fields else { return Err(bad("a template without its fields")) };
+                        input.set("createdBy", me.id.clone());
+                        self.task_act(space, "createTemplate", &[("input", json!(Jv::Obj(input).text())), ("id", text(&json!(new_id()?)))])?
+                    }
+                };
+                kept = saved.as_ref().map_or(Value::Null, |t| part(t.get("id")));
+            }
+            "template-remove" => {
+                self.task_act(space, "deleteTemplate", &[("templateId", text(press.get("template").unwrap_or(&Value::Null)))])?;
+            }
+            // `anchor`: the day the days count from; `people`: who gets each task, in the template's order.
+            "template-apply" => {
+                let chosen: Map<String, Value> = press.get("people").and_then(Value::as_array).into_iter().flatten().enumerate().map(|(i, p)| (i.to_string(), p.clone())).collect();
+                let options = json!({ "anchorDate": press.get("anchor"), "assigneeOverrides": chosen, "createdBy": me.id.to_value() });
+                let made = self.task_act(space, "instantiateTemplate", &[("templateId", text(press.get("template").unwrap_or(&Value::Null))), ("options", text(&options))])?;
+                for task in list(made.as_ref().and_then(|m| m.get("tasks"))) {
+                    self.task_changed(space, &me, task, &mut out)?;
+                    kept = part(task.get("id"));
                 }
             }
             other => return Err(bad(format!("no press {other:?} on a house's task"))),
@@ -244,6 +317,35 @@ fn yes(v: Option<&Jv>) -> bool {
     v.is_some_and(Jv::truthy)
 }
 
+fn new_id() -> Result<String, CoreFault> {
+    crate::formats::device_sync::random_uuid().map_err(|e| bad(e.to_string()))
+}
+
+/// `itemsFromForm` and the form's name: every text trimmed, a task without a
+/// title left out. None without a name or without a task.
+fn template_fields(form: &Value) -> Option<Jv> {
+    let said = |v: &Value| v.as_str().map(str::trim).filter(|t| !t.is_empty()).map(Jv::s);
+    let tasks: Vec<Jv> = form["items"]
+        .as_array()?
+        .iter()
+        .filter_map(|i| {
+            let mut one = vec![("title", said(&i["title"])?)];
+            one.extend(said(&i["description"]).map(|d| ("description", d)));
+            one.extend(i["days"].as_f64().map(|n| ("relativeDueDays", Jv::Num(n))));
+            one.extend(said(&i["role"]).map(|r| ("defaultAssigneeRole", r)));
+            one.extend(i["points"].as_f64().filter(|n| *n >= 0.0).map(|n| ("defaultRewardPoints", Jv::Num(n))));
+            Some(obj(one))
+        })
+        .collect();
+    if tasks.is_empty() {
+        return None;
+    }
+    let mut fields = vec![("name", said(&form["name"])?)];
+    fields.extend(said(&form["description"]).map(|d| ("description", d)));
+    fields.push(("items", Jv::Arr(tasks)));
+    Some(obj(fields))
+}
+
 /// A text that says something.
 fn word(v: Option<&Jv>) -> Option<String> {
     match v {
@@ -253,6 +355,85 @@ fn word(v: Option<&Jv>) -> Option<String> {
 }
 
 impl Host<'_> {
+    /// A task of my own making. CEO 4698v: no proof is asked for any more, tags and guest visibility are not written.
+    fn new_task(&mut self, space: &str, me: &Me, given: Vec<(&str, Jv)>, id: Value) -> Result<Option<Jv>, CoreFault> {
+        let mut input = given;
+        input.extend([
+            ("proofRequired", Jv::Bool(false)),
+            ("proofVisibility", Jv::s("requester_and_assignee")),
+            ("tags", Jv::Arr(Vec::new())),
+            ("createdBy", me.id.clone()),
+        ]);
+        self.task_act(space, "addRoomTask", &[("input", json!(obj(input).text())), ("id", id)])
+    }
+
+    /// What the page saves (`handleSave`, `houseTaskFields`), every member as
+    /// it stands: one that is empty is cleared on the task (None). `form`:
+    /// `{title, description, due, recurrence, rows, priority, color, approval,
+    /// visible, people, withMe, points}`; `points` counts only where the house
+    /// has points, else what the task carries stays.
+    fn task_fields(&mut self, space: &str, me: &Me, form: &Value) -> Result<Vec<(&'static str, Option<Jv>)>, CoreFault> {
+        let said = |k: &str| form[k].as_str().map(str::trim).filter(|t| !t.is_empty()).map(Jv::s);
+        let title = said("title").ok_or_else(|| bad("a task without a title"))?;
+        let due = said("due");
+        let rows = Jv::from_value(&form["rows"]);
+        let rules = task_editor::saved_rules(Some(&rows).filter(|r| r.truthy()), due.is_some()).map_err(|e| bad(e.to_string()))?;
+        let mut people: Vec<Jv> = form["people"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|p| !p.is_empty()).map(Jv::s).filter(|p| !me.ids.contains(p)).collect();
+        // „Erledigung muss ich bestätigen" stands only with somebody else.
+        let approval = form["approval"] == json!(true) && !people.is_empty();
+        if !people.is_empty() && form["withMe"] != json!(false) {
+            people.push(me.id.clone());
+        }
+        let mut fields = vec![
+            ("title", Some(title)),
+            ("description", said("description")),
+            ("assignedTo", Some(Jv::Arr(people))),
+            // Without a day nothing repeats.
+            ("recurrence", said("recurrence").filter(|_| due.is_some())),
+            ("dueDate", due),
+            ("visibleToAll", Some(Jv::Bool(form["visible"] != json!(false)))),
+            ("reminders", rules.get("reminders").filter(|r| matches!(r, Jv::Arr(_))).cloned()),
+            ("priority", form["priority"].as_f64().map(Jv::Num)),
+            ("color", said("color")),
+            ("requiresApproval", approval.then_some(Jv::Bool(true))),
+        ];
+        if self.house_points(space)?.is_number() {
+            fields.push(("rewardPoints", form["points"].as_f64().filter(|n| *n >= 0.0).map(Jv::Num)));
+        }
+        Ok(fields)
+    }
+
+    /// What the house gives per task (6.142), null without points.
+    fn house_points(&mut self, space: &str) -> Result<Value, CoreFault> {
+        let points = self.ask(Card::Circle, "points", json!({ "q": "system", "scope": format!("house:{space}") }))?;
+        Ok(points["versions"].as_array().and_then(|v| v.last()).map(|v| v["task"].clone()).unwrap_or(Value::Null))
+    }
+
+    /// The house's tasks as the page of the Alltag knows a task (`asTask`),
+    /// and whom one can be for: every member but me.
+    fn task_editing(&mut self, space: &str, me: &str) -> Result<Jv, CoreFault> {
+        let Some(house) = self.house(&json!(space))? else { return Ok(Jv::Null) };
+        let who = self.task_me(space, me)?;
+        let stored = self.crossed("loadRoomTasks", &[("spaceId", text(&json!(space)))])?;
+        let tasks = list(stored.as_ref())
+            .iter()
+            .map(|t| {
+                let ended = matches!(word(t.get("status")).as_deref(), Some("done" | "rejected"));
+                let mut one: Vec<(&str, Jv)> = SHOWN.iter().filter_map(|k| Some((*k, t.get(k)?.clone()))).collect();
+                one.push(("status", Jv::s(if ended { "done" } else { "open" })));
+                one.push(("invitedBy", Jv::s(me)));
+                // The page asks for this device.
+                let people = list(t.get("assignedTo")).iter().map(|id| obj(vec![("deviceId", if who.ids.contains(id) { Jv::s(me) } else { id.clone() }), ("status", Jv::s("open"))]));
+                one.push(("invitedMembers", Jv::Arr(people.collect())));
+                obj(one)
+            })
+            .collect();
+        let people = list(house.get("members")).iter().filter_map(|m| m.get("deviceId")).filter(|id| id.truthy() && !who.ids.contains(id)).cloned().collect();
+        let name = house.get("name").filter(|n| n.truthy()).cloned().unwrap_or_else(|| Jv::s(space));
+        let points = Jv::from_value(&self.house_points(space)?);
+        Ok(obj(vec![("name", name), ("people", Jv::Arr(people)), ("points", points), ("tasks", Jv::Arr(tasks))]))
+    }
+
     /// The list of `RoomTaskManagerSection.tsx`: a guest sees the public tasks only, the open ones
     /// stand first by their day, a sub-task right under its task.
     fn tasks_page(&mut self, space: &str, me: &str, child: bool) -> Result<Value, CoreFault> {
@@ -304,7 +485,40 @@ impl Host<'_> {
                 })
             })
             .collect();
-        Ok(json!({ "open": open, "total": rows.len(), "create": create == json!(true), "tasks": rows }))
+        let templates = self.templates(space, &house)?;
+        Ok(json!({ "open": open, "total": rows.len(), "create": create == json!(true), "tasks": rows, "templates": templates }))
+    }
+
+    /// The templates (6.34g), and what their form and their window choose from:
+    /// the roles, the members with theirs, what the house gives per task.
+    fn templates(&mut self, space: &str, house: &Jv) -> Result<Value, CoreFault> {
+        let stored = self.crossed("loadTemplatesForSpace", &[("spaceId", text(&json!(space)))])?;
+        let num = |v: Option<&Jv>| match v {
+            Some(Jv::Num(n)) if n.is_finite() => json!(*n as i64),
+            _ => Value::Null,
+        };
+        let rows: Vec<Value> = list(stored.as_ref())
+            .iter()
+            .map(|t| {
+                let tasks: Vec<Value> = list(t.get("items"))
+                    .iter()
+                    .map(|i| json!({
+                        "title": word(i.get("title")).unwrap_or_default(), "description": word(i.get("description")).unwrap_or_default(),
+                        "days": num(i.get("relativeDueDays")), "role": word(i.get("defaultAssigneeRole")).unwrap_or_default(), "points": num(i.get("defaultRewardPoints")),
+                    }))
+                    .collect();
+                json!({ "id": word(t.get("id")).unwrap_or_default(), "name": word(t.get("name")).unwrap_or_default(), "description": word(t.get("description")).unwrap_or_default(), "items": tasks })
+            })
+            .collect();
+        let mut roles: Vec<String> = ["founder", "admin", "guest"].map(String::from).to_vec();
+        for r in list(house.get("customRoles")).iter().filter_map(|r| word(r.get("name"))) {
+            if !roles.contains(&r) {
+                roles.push(r);
+            }
+        }
+        let members: Vec<Value> = list(house.get("members")).iter().filter_map(|m| Some(json!({ "id": word(m.get("deviceId"))?, "role": word(m.get("role")) }))).collect();
+        let points = self.house_points(space)?;
+        Ok(json!({ "list": rows, "roles": roles, "members": members, "points": points }))
     }
 }
 
@@ -312,15 +526,27 @@ impl Host<'_> {
 impl AppCore {
     /// The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
     /// title, under, series, due, status, people, mine, creator, confirms,
-    /// reported, photos, comments: [{id, author, at, text}]}]}`, null without
-    /// the house. `people` and `author` are ids; `child` = this is a child account.
+    /// reported, photos, comments: [{id, author, at, text}]}], templates: {list:
+    /// [{id, name, description, items: [{title, description, days, role,
+    /// points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
     pub fn house_tasks_page(&self, space_id: String, me: String, child: bool, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         Ok(host(self, None, side.as_ref()).tasks_page(&space_id, &me, child)?.to_string())
     }
 
-    /// One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
-    /// (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
-    /// null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+    /// What the page „Neue Aufgabe" needs for a house: `{name, people, points,
+    /// tasks}` — the members' ids without me, the house's points per task (null
+    /// = none), and its tasks in the shape card 5 `editing` takes as
+    /// `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
+    pub fn house_task_editing(&self, space_id: String, me: String, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
+        Ok(host(self, None, side.as_ref()).task_editing(&space_id, &me)?.text())
+    }
+
+    /// One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
+    /// (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
+    /// `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+    /// null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
+    /// `template-save` (`template?`, `form`), `template-remove` and
+    /// `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
     /// The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
     /// the changed task's id, null when nothing changed.
     pub fn house_task_do(&self, space_id: String, press: String, me: String, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {

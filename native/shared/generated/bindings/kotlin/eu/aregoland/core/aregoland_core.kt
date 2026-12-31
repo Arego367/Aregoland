@@ -748,11 +748,21 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_invite(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_join(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_join_agreed(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_join_answers(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_joins_open(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_search_hidden(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_key_ask(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_key_from_node(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_key_taken(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_keys(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_ask(
 ): Short
@@ -776,6 +786,14 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_node_opened(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_node_send(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_report_again(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_report_open(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_report_quote(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_report_send(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_search(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_search_levels(
@@ -789,6 +807,8 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_search_tags(
 external fun uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_task_do(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_task_editing(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_task_taken(
 ): Short
@@ -1071,12 +1091,22 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_invite(`ptr`: Long,`c
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_join(`ptr`: Long,`request`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_join_agreed(`ptr`: Long,`frame`: RustBuffer.ByValue,`know`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_join_answers(`ptr`: Long,`me`: RustBuffer.ByValue,`session`: Long,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_joins_open(`ptr`: Long,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_search_hidden(`ptr`: Long,`off`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_house_key_ask(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`channel`: RustBuffer.ByValue,`authors`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_key_from_node(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`node`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_key_taken(`ptr`: Long,`payload`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_keys(`ptr`: Long,`why`: RustBuffer.ByValue,`spaceId`: RustBuffer.ByValue,`channel`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_ask(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`cause`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_asked(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`requester`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1099,6 +1129,14 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_node_opened(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_node_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_report_again(`ptr`: Long,`id`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_report_open(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`alId`: RustBuffer.ByValue,`pageUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_report_quote(`ptr`: Long,`report`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_report_send(`ptr`: Long,`opened`: RustBuffer.ByValue,`said`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_search(`ptr`: Long,`filter`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_search_levels(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1112,6 +1150,8 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_search_tags(`ptr`: Lo
 external fun uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_house_task_do(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`press`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_task_editing(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_task_taken(`ptr`: Long,`packet`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1604,7 +1644,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_invite() != 6137.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_join() != 18026.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_join() != 14253.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_join_agreed() != 21872.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_join_answers() != 52731.toShort()) {
@@ -1614,6 +1657,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search_hidden() != 46983.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_key_ask() != 43068.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_key_from_node() != 1468.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_key_taken() != 35608.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_keys() != 53984.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_ask() != 26757.toShort()) {
@@ -1649,6 +1704,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_open() != 16209.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_quote() != 16935.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_send() != 1062.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_search() != 21954.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1667,7 +1734,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41390.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 61163.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876.toShort()) {
@@ -1676,7 +1746,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node() != 4708.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 22005.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 42613.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -2610,14 +2680,28 @@ public interface AppCoreInterface {
     
     /**
      * Asks to join. `request`: the `invite` as it was shown, with the typed
-     * `fullName` where the house asks for one. `{ok: true}`, or `{ok: false,
+     * `fullName` where the house asks for one. `{ok: true}`; with `guardian:
+     * true` my guardians were asked instead: the app queued it for them when
+     * `side` was asked `askGuardians` (the ask as JSON text) and answered where
+     * it lies (`stored`, `nowhere`, `refused`, `silent`). Or `{ok: false,
      * reason}`: `changed` (the house asks for `joinIdentity` now, nothing
-     * went out), `name`, `needs_guardian`, `blocked` (`text`), `banned`
+     * went out), `name`, `not_asked` (`text`: my guardians were not reached),
+     * `needs_guardian` (the server's word), `blocked` (`text`), `banned`
      * (`notice`), `space_closed`, `no_guardian` (`text`), `declined`, `identity`,
      * `offline`, `server` (`code`). After a yes the founder is woken by the
      * app. Blocking.
      */
     fun `houseJoin`(`request`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A guardian's yes to a house I asked about (`frame`: `child_space_join_approved`).
+     * `know`: what this device knows of who signed it — `{selfDetermined,
+     * myGuardian, claimed, confirmed, key}`. `{act, why}`: `act` = `ack`,
+     * `refuse` (`why` = the reason; `proof` with `not_my_guardian`) or `none`;
+     * `applied` when my request stands now, `fetch` when an answer of the
+     * house waited for it ([`AppCore::house_join_answers`]). Blocking.
+     */
+    fun `houseJoinAgreed`(`frame`: kotlin.String, `know`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
     
     /**
      * Fetches the answers waiting for this device and applies them: a yes
@@ -2639,6 +2723,36 @@ public interface AppCoreInterface {
      * search (card 2 `guardianLock` gate `spaceSearch`).
      */
     fun `houseSearchHidden`(`off`: kotlin.Boolean, `side`: HouseSide): kotlin.Boolean
+    
+    /**
+     * Asks `authors` (devices whose messages in `channel` do not open) and the
+     * house's nodes for their keys, whoever is due: `{asked, nodes, next}` —
+     * `next` are the milliseconds until one of them may be asked again, null
+     * when nobody is left to ask. Blocking.
+     */
+    fun `houseKeyAsk`(`spaceId`: kotlin.String, `channel`: kotlin.String, `authors`: List<kotlin.String>, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The opened `sender_key_from_node` message of the house's node: as [`AppCore::house_key_taken`].
+     */
+    fun `houseKeyFromNode`(`spaceId`: kotlin.String, `node`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The `payload` of a `space_sender_key_share` frame, opened and kept:
+     * `{how, sender?, channel?}`, `how: "kept"` when messages of this sender
+     * can be read in that channel now.
+     */
+    fun `houseKeyTaken`(`payload`: kotlin.String, `me`: kotlin.String, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * Gives my channel keys: `why` is `open` (`channel` of `space_id` opens:
+     * its key, made when there is none, to everybody who reads it), `rotate`
+     * (a fresh key for every channel of the house: somebody was taken out) or
+     * `left` (over all houses, only where a holder no longer reads; a house
+     * changed). `{held, missed, rotated: [channel…]}`: how many devices and
+     * nodes hold a key now, how many could not be reached. Blocking.
+     */
+    fun `houseKeys`(`why`: kotlin.String, `spaceId`: kotlin.String?, `channel`: kotlin.String?, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
     
     /**
      * An open house asks its founder for its state, when an ask is due:
@@ -2717,6 +2831,37 @@ public interface AppCoreInterface {
     fun `houseNodeSend`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
     
     /**
+     * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
+     * answers it, `fields` = what was said then. None when it is no such report.
+     */
+    fun `houseReportAgain`(`id`: kotlin.String, `side`: HouseSide): kotlin.String?
+    
+    /**
+     * „Melden" on a found house: its page is fetched from its node first, so
+     * the report holds what the node serves; without a page or an answer the
+     * house alone is reported. `{fromNode, quote, reasons, noteMax, nameMax,
+     * house: {name, alHId, spaceId}, snapshot: {host, …}?, target, fields,
+     * keptId}`. Blocking.
+     */
+    fun `houseReportOpen`(`spaceId`: kotlin.String, `name`: kotlin.String, `alId`: kotlin.String?, `pageUrl`: kotlin.String?): kotlin.String
+    
+    /**
+     * The words of the reported part of a kept report (`page.report`, JSON text) as its page showed them.
+     */
+    fun `houseReportQuote`(`report`: kotlin.String): kotlin.String
+    
+    /**
+     * Keeps, signs and sends what `opened` started. `said`: `{reasons, note,
+     * name, goodFaith, toFounder, toUs, keep, id, requestId, locale, system,
+     * version}`; `id` = the copy's, `requestId` the message's to us, both the
+     * same while one report is tried again. Nobody named = only kept.
+     * `{ok: true, kept, founder, us}` or `{ok: false, reason, kept?}`,
+     * `reason`: `save`, `page-limit`, `offline`, `rate-limited`,
+     * `no-session`, … Blocking.
+     */
+    fun `houseReportSend`(`opened`: kotlin.String, `said`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String
+    
+    /**
      * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
      * may be missing; `upTo` = the chosen age, never above the own level).
      * The answer is for [`AppCore::house_search_rows`]; empty also when the
@@ -2755,13 +2900,24 @@ public interface AppCoreInterface {
     fun `houseWishWithdraw`(`spaceId`: kotlin.String, `side`: HouseSide): kotlin.Boolean
     
     /**
-     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
-     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
-     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
+     * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
+     * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
+     * `template-save` (`template?`, `form`), `template-remove` and
+     * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
      * the changed task's id, null when nothing changed.
      */
     fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * What the page „Neue Aufgabe" needs for a house: `{name, people, points,
+     * tasks}` — the members' ids without me, the house's points per task (null
+     * = none), and its tasks in the shape card 5 `editing` takes as
+     * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
+     */
+    fun `houseTaskEditing`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
     
     /**
      * A member's packet (`room_task_upsert`, `room_task_remove`,
@@ -2779,8 +2935,9 @@ public interface AppCoreInterface {
     /**
      * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
      * title, under, series, due, status, people, mine, creator, confirms,
-     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
-     * the house. `people` and `author` are ids; `child` = this is a child account.
+     * reported, photos, comments: [{id, author, at, text}]}], templates: {list:
+     * [{id, name, description, items: [{title, description, days, role,
+     * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
     fun `houseTasksPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `child`: kotlin.Boolean, `side`: HouseSide): kotlin.String
     
@@ -3108,9 +3265,13 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     
     /**
      * Asks to join. `request`: the `invite` as it was shown, with the typed
-     * `fullName` where the house asks for one. `{ok: true}`, or `{ok: false,
+     * `fullName` where the house asks for one. `{ok: true}`; with `guardian:
+     * true` my guardians were asked instead: the app queued it for them when
+     * `side` was asked `askGuardians` (the ask as JSON text) and answered where
+     * it lies (`stored`, `nowhere`, `refused`, `silent`). Or `{ok: false,
      * reason}`: `changed` (the house asks for `joinIdentity` now, nothing
-     * went out), `name`, `needs_guardian`, `blocked` (`text`), `banned`
+     * went out), `name`, `not_asked` (`text`: my guardians were not reached),
+     * `needs_guardian` (the server's word), `blocked` (`text`), `banned`
      * (`notice`), `space_closed`, `no_guardian` (`text`), `declined`, `identity`,
      * `offline`, `server` (`code`). After a yes the founder is woken by the
      * app. Blocking.
@@ -3122,6 +3283,28 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_join(
         it,
         FfiConverterString.lower(`request`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A guardian's yes to a house I asked about (`frame`: `child_space_join_approved`).
+     * `know`: what this device knows of who signed it — `{selfDetermined,
+     * myGuardian, claimed, confirmed, key}`. `{act, why}`: `act` = `ack`,
+     * `refuse` (`why` = the reason; `proof` with `not_my_guardian`) or `none`;
+     * `applied` when my request stands now, `fetch` when an answer of the
+     * house waited for it ([`AppCore::house_join_answers`]). Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseJoinAgreed`(`frame`: kotlin.String, `know`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_join_agreed(
+        it,
+        FfiConverterString.lower(`frame`),FfiConverterString.lower(`know`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -3179,6 +3362,84 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_search_hidden(
         it,
         FfiConverterBoolean.lower(`off`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Asks `authors` (devices whose messages in `channel` do not open) and the
+     * house's nodes for their keys, whoever is due: `{asked, nodes, next}` —
+     * `next` are the milliseconds until one of them may be asked again, null
+     * when nobody is left to ask. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseKeyAsk`(`spaceId`: kotlin.String, `channel`: kotlin.String, `authors`: List<kotlin.String>, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_key_ask(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`channel`),FfiConverterSequenceString.lower(`authors`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The opened `sender_key_from_node` message of the house's node: as [`AppCore::house_key_taken`].
+     */
+    @Throws(CoreFault::class)override fun `houseKeyFromNode`(`spaceId`: kotlin.String, `node`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_key_from_node(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`node`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The `payload` of a `space_sender_key_share` frame, opened and kept:
+     * `{how, sender?, channel?}`, `how: "kept"` when messages of this sender
+     * can be read in that channel now.
+     */
+    @Throws(CoreFault::class)override fun `houseKeyTaken`(`payload`: kotlin.String, `me`: kotlin.String, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_key_taken(
+        it,
+        FfiConverterString.lower(`payload`),FfiConverterString.lower(`me`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Gives my channel keys: `why` is `open` (`channel` of `space_id` opens:
+     * its key, made when there is none, to everybody who reads it), `rotate`
+     * (a fresh key for every channel of the house: somebody was taken out) or
+     * `left` (over all houses, only where a holder no longer reads; a house
+     * changed). `{held, missed, rotated: [channel…]}`: how many devices and
+     * nodes hold a key now, how many could not be reached. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseKeys`(`why`: kotlin.String, `spaceId`: kotlin.String?, `channel`: kotlin.String?, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_keys(
+        it,
+        FfiConverterString.lower(`why`),FfiConverterOptionalString.lower(`spaceId`),FfiConverterOptionalString.lower(`channel`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -3394,6 +3655,85 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
+     * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
+     * answers it, `fields` = what was said then. None when it is no such report.
+     */
+    @Throws(CoreFault::class)override fun `houseReportAgain`(`id`: kotlin.String, `side`: HouseSide): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_report_again(
+        it,
+        FfiConverterString.lower(`id`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * „Melden" on a found house: its page is fetched from its node first, so
+     * the report holds what the node serves; without a page or an answer the
+     * house alone is reported. `{fromNode, quote, reasons, noteMax, nameMax,
+     * house: {name, alHId, spaceId}, snapshot: {host, …}?, target, fields,
+     * keptId}`. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseReportOpen`(`spaceId`: kotlin.String, `name`: kotlin.String, `alId`: kotlin.String?, `pageUrl`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_report_open(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`name`),FfiConverterOptionalString.lower(`alId`),FfiConverterOptionalString.lower(`pageUrl`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The words of the reported part of a kept report (`page.report`, JSON text) as its page showed them.
+     */
+    @Throws(CoreFault::class)override fun `houseReportQuote`(`report`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_report_quote(
+        it,
+        FfiConverterString.lower(`report`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Keeps, signs and sends what `opened` started. `said`: `{reasons, note,
+     * name, goodFaith, toFounder, toUs, keep, id, requestId, locale, system,
+     * version}`; `id` = the copy's, `requestId` the message's to us, both the
+     * same while one report is tried again. Nobody named = only kept.
+     * `{ok: true, kept, founder, us}` or `{ok: false, reason, kept?}`,
+     * `reason`: `save`, `page-limit`, `offline`, `rate-limited`,
+     * `no-session`, … Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseReportSend`(`opened`: kotlin.String, `said`: kotlin.String, `session`: ServerSession, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_report_send(
+        it,
+        FfiConverterString.lower(`opened`),FfiConverterString.lower(`said`),FfiConverterTypeServerSession.lower(`session`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * The public houses for `filter` (`{sprache, sort, tag, q, upTo}`, each
      * may be missing; `upTo` = the chosen age, never above the own level).
      * The answer is for [`AppCore::house_search_rows`]; empty also when the
@@ -3503,9 +3843,12 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
-     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
-     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
-     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
+     * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
+     * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
+     * `template-save` (`template?`, `form`), `template-remove` and
+     * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
      * the changed task's id, null when nothing changed.
      */
@@ -3516,6 +3859,26 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_do(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`press`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What the page „Neue Aufgabe" needs for a house: `{name, people, points,
+     * tasks}` — the members' ids without me, the house's points per task (null
+     * = none), and its tasks in the shape card 5 `editing` takes as
+     * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
+     */
+    @Throws(CoreFault::class)override fun `houseTaskEditing`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_editing(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -3563,8 +3926,9 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     /**
      * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
      * title, under, series, due, status, people, mine, creator, confirms,
-     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
-     * the house. `people` and `author` are ids; `child` = this is a child account.
+     * reported, photos, comments: [{id, author, at, text}]}], templates: {list:
+     * [{id, name, description, items: [{title, description, days, role,
+     * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
     @Throws(CoreFault::class)override fun `houseTasksPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `child`: kotlin.Boolean, `side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(

@@ -31,6 +31,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 4478ei: a tapped Aregoland link (App Links; aregoland.conf names this app for the host). It shows
+             nothing itself: what the app opens goes to MainActivity, every other address to the browser. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="app.aregoland.eu" />
+                <data android:path="/" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

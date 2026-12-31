@@ -3,6 +3,7 @@ package eu.aregoland.app.account
 import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.house.askHouse
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairSend
 import org.json.JSONArray
@@ -291,21 +292,31 @@ class GuardianRelaySend(
 
     /**
      * `pruneGoneRelays`: entries whose object is gone (q `gone`). Where the
-     * core asks for a fact of another store, the native app holds none of
-     * them yet, so the entry is kept — keeping costs an envelope, dropping
-     * could mean a guardian never learns of it (P16).
+     * core asks for a fact this phone does not hold ([gone]), the entry is
+     * kept — keeping costs an envelope, dropping could mean a guardian never
+     * learns of it (P16).
      */
     private fun pruneGone() {
         val items = relay.items()
         val at = JSONArray()
         for (n in 0 until items.length()) {
             val payload = items.optJSONObject(n)?.optJSONObject("payload") ?: continue
-            val out = relay.ask(JSONObject().put("q", "gone").put("payload", payload).put("facts", JSONObject())) as? JSONObject ?: continue
+            val out = relay.ask(JSONObject().put("q", "gone").put("payload", payload).put("facts", gone(payload))) as? JSONObject ?: continue
             if (!out.has("ask") && out.optBoolean("gone")) at.put(n)
         }
         if (at.length() == 0) return
         Log.i(TAG, "dropped_object_gone ${at.length()}")
         relay.act(JSONObject().put("op", "pruneGone").put("at", at).put("count", items.length()))
+    }
+
+    /** What this phone knows of the object: a house the child asked about (4478du); the others stay asked. */
+    private fun gone(payload: JSONObject): JSONObject {
+        val facts = JSONObject()
+        if (payload.optString("t") != "space_join_request") return facts
+        val told = core.askHouse("roles", "loadSpaceJoinWishes")
+        val wishes = (if (told is String) JSONArray(told) else told as? JSONArray) ?: return facts
+        val wish = (0 until wishes.length()).mapNotNull(wishes::optJSONObject).firstOrNull { it.opt("spaceId") == payload.opt("space_id") }
+        return facts.put("wish", wish ?: JSONObject.NULL)
     }
 
     /**

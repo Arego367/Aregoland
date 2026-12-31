@@ -147,6 +147,12 @@ class PlaceStack(keys: List<String> = emptyList()) {
         if (places.lastOrNull() != place) places += place
     }
 
+    /** [place] on top, taken out from further down: a page stands in the stack once, so its kept state is one. */
+    fun raise(place: Place) {
+        places.remove(place)
+        places += place
+    }
+
     /** Takes the top page off; false on the start page (the system's back then leaves the app). */
     fun back(): Boolean = places.removeLastOrNull() != null
 
@@ -181,6 +187,9 @@ fun AppHome(
     family: ChildLink? = null,
     devices: AddDevice? = null,
     restore: RestoreQuestion? = null,
+    /** 4478ei: a house invitation out of a tapped link; [onInvite] once its page stands. */
+    invite: String? = null,
+    onInvite: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -241,6 +250,18 @@ fun AppHome(
     }
     val onMenu = { entry: MenuEntry -> open(Place.Menu(entry)) }
 
+    // After the start screen, so the invitation stands over it (support #91). The same link tapped again asks again, wherever its page stands.
+    var inviteTurn by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(invite, booted) {
+        if (invite == null || !booted) return@LaunchedEffect
+        val at = Place.Invite(invite)
+        inviteTurn++
+        LoadTimes.asked()
+        stack.raise(at)
+        keep()
+        onInvite()
+    }
+
     when (val top = saved.lastOrNull()?.let(Place::of)) {
         null -> DashboardHome(
             model = model,
@@ -249,7 +270,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.KeptPage(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, inviteTurn, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
     // 869: over whatever stands there, until it is answered.
@@ -279,6 +300,7 @@ private fun PlaceView(
     houses: HouseList?,
     family: ChildLink?,
     devices: AddDevice?,
+    inviteTurn: Int,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -313,7 +335,7 @@ private fun PlaceView(
         return
     }
     if (place is Place.Invite && houses != null) {
-        HouseHost(houses, onBack, onMenu, invite = place.code)
+        HouseHost(houses, onBack, onMenu, invite = place.code, inviteTurn = inviteTurn)
         return
     }
     if (place == Place.Module("kreis") && family != null) {

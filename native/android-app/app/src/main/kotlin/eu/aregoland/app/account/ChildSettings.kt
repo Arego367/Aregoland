@@ -5,15 +5,10 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
-import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /**
@@ -33,7 +28,7 @@ import java.util.concurrent.Executors
  *    device's seal key ([DeviceSealKey.openingKey], 6331);
  *  * the take-over (`guardianApply` op `apply`, then q `settle`) and the lock
  *    hint (`guardianLock` op `record`);
- *  * the receipts (card 2 `guardianOutbox`): the signed ack
+ *  * the receipts ([GuardianReceipts], card 2 `guardianOutbox`): the signed ack
  *    `guardian_delivery_ack` (q `deliveryAt`, `ackData`, `ackFrame`, also to the
  *    delivering sister device when it is one of my guardians') and the signed
  *    refusal `guardian_delivery_refused` (op `mayRefuse`, q `refusalData`,
@@ -65,19 +60,15 @@ import java.util.concurrent.Executors
  * child's notice with the guardian's name ([notice]).
  *
  * After a real take-over (4478t, the web's 1375h/1707): the child's history
- * entry of the verified action ([recordVerified]) and the setting recorded
+ * entry of the verified action ([GuardianReceipts.recordVerified]) and the setting recorded
  * for the state the guardians are shown ([recordSetting], reported by [ChildGuardianState]).
  */
 class ChildSettings(
     private val core: AppCore,
-    private val session: OwnSession,
     private val seal: DeviceSealKey,
     /** This device's id (the child's), null before an identity stands. */
     private val me: () -> String?,
-    /** `signData` by the device key; null when it would not sign. */
-    private val sign: (String) -> String?,
-    /** The device's public identity key, null before sign-in. */
-    private val publicJwk: () -> JSONObject?,
+    private val receipts: GuardianReceipts,
     /** The child's notice of a changed setting: the category and the guardian's id (`childSettingToastText`). */
     private val notice: (kategorie: String, guardianId: String) -> Unit,
 ) {
@@ -137,7 +128,7 @@ class ChildSettings(
             // guardian's row ends; the frozen head proved it is his.
             if (selfDeterminedCategory(kategorie)) {
                 Log.i(TAG, "setting ignored: self-determined")
-                ack(child, guardianId, key, deliveryAt, via, "acked")
+                receipts.ack(child, guardianId, key, deliveryAt, via, "acked")
                 return
             }
             keepUnreadable(kategorie, guardianId, timestamp, msg, reason)
@@ -146,8 +137,8 @@ class ChildSettings(
         if (verdict?.optBoolean("ok") != true) {
             Log.i(TAG, "setting refused: $reason")
             when (reason) {
-                "no-signature" -> refuse(child, guardianId, key, deliveryAt, "unsigned", null)
-                "replay" -> ack(child, guardianId, key, deliveryAt, via, "superseded")
+                "no-signature" -> receipts.refuse(child, guardianId, key, deliveryAt, "unsigned", null)
+                "replay" -> receipts.ack(child, guardianId, key, deliveryAt, via, "superseded")
                 "not-a-guardian" -> if (guardians.claimed(guardianId)) {
                     Log.i(TAG, "setting not_my_guardian: roster_unproven")
                 } else {
@@ -159,7 +150,7 @@ class ChildSettings(
                     if (signed != null) {
                         val proof = JSONObject().put("jwk", msg.opt("guardian_public_key_jwk") ?: JSONObject.NULL)
                             .put("signature", msg.opt("signature") ?: JSONObject.NULL).put("signedData", signed)
-                        refuse(child, guardianId, key, deliveryAt, "not_my_guardian", proof)
+                        receipts.refuse(child, guardianId, key, deliveryAt, "not_my_guardian", proof)
                     }
                 }
                 // The others (unconfirmed guardian, no key, bad signature …) can still turn.
@@ -169,7 +160,7 @@ class ChildSettings(
         val plain = open(child, payload)
         if (plain == null) {
             Log.i(TAG, "setting apply_null · unopened")
-            refuse(child, guardianId, key, deliveryAt, "unreadable", null)
+            receipts.refuse(child, guardianId, key, deliveryAt, "unreadable", null)
             return
         }
         val result = apply(kategorie, plain, guardianId) ?: return
@@ -184,10 +175,10 @@ class ChildSettings(
         val stands = result.optBoolean("applied") && !result.optBoolean("ignored")
         if (stands) {
             // 1375h: the child's history entry — only now, where the setting really holds (1979f).
-            recordVerified(guardianId, kategorie, timestamp)
+            receipts.recordVerified(guardianId, kategorie, AKTION, timestamp)
             lockAct(JSONObject().put("op", "drop").put("kategorie", kategorie))
         }
-        if (result.optBoolean("applied")) ack(child, guardianId, key, deliveryAt, via, "acked")
+        if (result.optBoolean("applied")) receipts.ack(child, guardianId, key, deliveryAt, via, "acked")
         // 1707: what really took effect, every guardian gets to see (an ignored order does not hold here).
         if (stands) recordSetting(kategorie, plain, timestamp)
         // Forgejo #51: the child hears of it only when the value really changed.
@@ -230,27 +221,6 @@ class ChildSettings(
             actOf("guardianLock", JSONObject().put("op", "record").put("kategorie", kategorie).put("guardianId", guardianId))
         }
         return JSONObject(settled.getString("result"))
-    }
-
-    /**
-     * `recordVerifiedGuardianAction`: the child's history entry of a verified
-     * guardian action (card 2 `guardianAudit` q `admits`, op `recordVerified`),
-     * a new entry noted for the account's other devices (`sync` `upsert` of
-     * the pot `child_guardian_audit`, as the web's `syncUpsert`).
-     */
-    private fun recordVerified(guardianId: String, kategorie: String, timestamp: String) {
-        val audit = { q: JSONObject -> core.ask(CARD_ACCOUNT, "guardianAudit", q) }
-        if (audit(JSONObject().put("q", "admits").put("guardian", guardianId).put("kategorie", kategorie).put("aktion", AKTION)) != true) return
-        val out = actOf(
-            "guardianAudit",
-            JSONObject().put("op", "recordVerified").put("guardian", guardianId).put("kategorie", kategorie).put("aktion", AKTION).put("timestamp", timestamp),
-        ) as? JSONObject ?: return
-        if (!out.optBoolean("inserted")) return
-        val entry = JSONTokener(out.opt("entry") as? String ?: return).nextValue() as? JSONObject ?: return
-        val id = audit(JSONObject().put("q", "potId").put("entry", entry)) as? String ?: return
-        val at = audit(JSONObject().put("q", "potAt").put("entry", entry)) as? String ?: ""
-        core.syncChanged(POT_CHILD_AUDIT, id, at)
-        Log.i(TAG, "setting history entry")
     }
 
     /**
@@ -378,49 +348,6 @@ class ChildSettings(
     private fun deliveryKey(kategorie: String): String =
         core.ask(CARD_ACCOUNT, "guardianOutbox", JSONObject().put("q", "key").put("kind", "setting").put("id", kategorie)) as? String ?: ""
 
-    /** `sendGuardianDeliveryAck`: signed, to the guardian's device and its delivering sister when that is one of my guardians'. */
-    private fun ack(child: String, guardianId: String, key: String, deliveryAt: Any?, via: Any?, why: String) {
-        if (guardianId.isEmpty() || key.isEmpty()) return
-        val ts = iso(System.currentTimeMillis())
-        val forPackage = core.ask(CARD_ACCOUNT, "guardianOutbox", JSONObject().put("q", "deliveryAt").apply { if (deliveryAt != null) put("value", deliveryAt) }) as? String ?: return
-        val data = core.ask(
-            CARD_ACCOUNT, "guardianOutbox",
-            JSONObject().put("q", "ackData").put("child", child).put("key", key).put("timestamp", ts).put("deliveryAt", forPackage),
-        ) as? String ?: return
-        val signature = sign(data) ?: return
-        val q = JSONObject().put("q", "ackFrame").put("child", child).put("key", key).put("signature", signature).put("timestamp", ts)
-            .put("deliveryAt", forPackage).put("guardian", guardianId)
-        publicJwk()?.let { q.put("jwk", it.toString()) }
-        if (via != null) q.put("via", via)
-        val out = core.ask(CARD_ACCOUNT, "guardianOutbox", q) as? JSONObject ?: return
-        val message = out.getString("message")
-        if (!session.relayToInbox(guardianId, message)) Log.w(TAG, "setting ack not sent: no line")
-        val sister = out.optString("sister")
-        if (sister.isNotEmpty() && guardians.myGuardian(sister)) session.relayToInbox(sister, message)
-        Log.i(TAG, "setting $why")
-    }
-
-    /** `refuseGuardianDelivery`: only what the core lets through, once a minute per package and reason. */
-    private fun refuse(child: String, guardianId: String, key: String, deliveryAt: Any?, reason: String, proof: JSONObject?) {
-        if (guardianId.isEmpty() || key.isEmpty()) return
-        val a = JSONObject().put("op", "mayRefuse").put("guardianId", guardianId).put("key", key).put("reason", reason)
-            .put("myGuardian", guardians.myGuardian(guardianId)).put("claimed", guardians.claimed(guardianId)).put("confirmed", guardians.confirmed())
-        if (deliveryAt != null) a.put("deliveryAt", deliveryAt)
-        if (proof != null) a.put("proof", proof)
-        val may = (actOf("guardianOutbox", a) as? JSONObject)?.opt("answer") as? JSONObject ?: return
-        val stamp = may.getString("deliveryAt")
-        val ts = iso(System.currentTimeMillis())
-        val data = core.ask(
-            CARD_ACCOUNT, "guardianOutbox",
-            JSONObject().put("q", "refusalData").put("child", child).put("key", key).put("timestamp", ts).put("deliveryAt", stamp).put("reason", reason),
-        ) as? String ?: return
-        val signature = sign(data) ?: return
-        actOf("guardianOutbox", JSONObject().put("op", "refusalSent").put("once", may.getString("once")))
-        val frame = JSONObject().put("type", "guardian_delivery_refused").put("child_id", child).put("key", key).put("reason", reason)
-            .put("child_public_key_jwk", publicJwk() ?: JSONObject.NULL).put("signature", signature).put("timestamp", ts).put("delivery_at", stamp)
-        if (session.relayToInbox(guardianId, frame.toString())) Log.i(TAG, "setting refused back: $reason") else Log.w(TAG, "setting refusal not sent: no line")
-    }
-
     private fun actOf(part: String, action: JSONObject): Any? =
         JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put(part, action).toString())).nextValue()
 
@@ -428,10 +355,7 @@ class ChildSettings(
         const val TAG = "ChildSettings"
         const val TYPE = "child_settings_update"
         const val AKTION = "update"
-        const val POT_CHILD_AUDIT = "child_guardian_audit"
         val FACTS = setOf("self", "languages", "blockedScreens", "quiet", "fsk")
 
-        /** `new Date().toISOString()` (no java.time: minSdk 24). */
-        fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))
     }
 }
