@@ -196,7 +196,7 @@ class JoinAccount(
         // guardian's own device, before the first `auth_ok` names them.
         val guardians = anchor.optJSONArray("guardianIds") ?: JSONArray()
         for (i in 0 until guardians.length()) {
-            act("family", JSONObject().put("op", "addAnchor").put("id", guardians.getString(i)).put("now", now()), CARD_PEOPLE)
+            GuardianAnchors(core).add(guardians.getString(i), now())
         }
         // 2942c: the secret stands before the link; the other way round a crash
         // in between leaves a linked phone with a wrong secret of its own.

@@ -564,6 +564,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
         ("family", "addAnchor") => PeopleAction::Family(family::FamilyAction::AddAnchor { id: m.string("id")?, now: num(&mut m, "now")? }),
         ("family", "revokeAnchor") => PeopleAction::Family(family::FamilyAction::RevokeAnchor { id: m.string("id")?, guardian: m.bool("guardian")? }),
+        ("family", "takeAnchor") => PeopleAction::Family(family::FamilyAction::TakeAnchor { entry: m.string("entry")? }),
         ("family", "admit") => PeopleAction::Family(family::FamilyAction::Admit { subject: m.string("subject")?, ts: m.string("ts")? }),
         ("family", "writeProfile") => PeopleAction::Family(family::FamilyAction::WriteProfile { id: m.string("id")?, patch: m.string("patch")?, keys: opt_strings(&mut m, "keys")?, now: num(&mut m, "now")? }),
         ("family", "mergeProfile") => PeopleAction::Family(family::FamilyAction::MergeProfile { id: m.string("id")?, entry: m.string("entry")? }),

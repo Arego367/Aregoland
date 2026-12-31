@@ -1,5 +1,8 @@
 package eu.aregoland.app.live
 
+import eu.aregoland.app.account.AccountDevices
+import eu.aregoland.app.account.AccountKey
+import eu.aregoland.app.account.GuardianAnchors
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.people.ContactBlock
@@ -19,7 +22,8 @@ import org.json.JSONObject
  * card 2 (4476bz).
  */
 internal object SyncPots {
-    fun of(core: AppCore): List<SyncPot> = listOf(contacts(core), blocked(core), personRemoved(core))
+    fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices))
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
@@ -68,5 +72,46 @@ internal object SyncPots {
         override fun take(item: JSONObject) = false
 
         override fun drop(id: String) = purge.sister(id)
+    }
+
+    /** `guardian_anchor` (`lib/guardian-anchors.ts`, 834c): the guardians somebody witnessed on one of my devices. */
+    private fun guardianAnchors(core: AppCore) = object : SyncPot(GuardianAnchors.POT) {
+        private val anchors = GuardianAnchors(core)
+
+        override fun idOf(item: JSONObject) = item.opt("id") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+        override fun read() = anchors.list()
+
+        override fun take(item: JSONObject) = anchors.take(item)
+
+        override fun drop(id: String) = anchors.drop(id)
+    }
+
+    /** `account_key` (635): the one key that stands for the person; never deleted over the line. */
+    private fun accountKey(key: AccountKey) = object : SyncPot(AccountKey.POT) {
+        override fun idOf(item: JSONObject) = AccountKey.ENTRY
+
+        override fun stampOf(item: JSONObject) = item.opt("createdAt") as? String ?: ""
+
+        override fun read() = listOfNotNull(key.record())
+
+        override fun take(item: JSONObject) = key.take(item)
+
+        override fun drop(id: String) = false
+    }
+
+    /** `account_device`: a device leaves the list by the server's list ([AccountDevices.prune]), never over the line. */
+    private fun accountDevices(devices: AccountDevices) = object : SyncPot(AccountDevices.POT) {
+        override fun idOf(item: JSONObject) = item.opt("deviceId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+        override fun read() = devices.list()
+
+        override fun take(item: JSONObject) = devices.take(item)
+
+        override fun drop(id: String) = false
     }
 }

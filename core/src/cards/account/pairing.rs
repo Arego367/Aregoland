@@ -478,8 +478,10 @@ fn jwk_from_raw(raw: &[u8]) -> Option<Jv> {
 /// hardware (no ECDH with it — the anchor is sealed to the seal key). The
 /// self-certification checks EXACTLY the identity key (the device id is its
 /// fingerprint, so no foreign key can be slipped under an id); the seal key
-/// is envelope material and proves nothing. A broken seal part is dropped
-/// rather than the whole, validly self-certified code.
+/// is envelope material and proves nothing. A third part that is there but
+/// empty, unreadable or no point of P-256 refuses the whole code (4476eu): the
+/// code was cut off while copying, and without its seal key the anchor would
+/// be sealed to a key the device cannot open.
 fn device_code(body: &str) -> Option<String> {
     let parts: Vec<&str> = body.split(':').collect();
     if parts.len() != 2 && parts.len() != 3 {
@@ -496,7 +498,14 @@ fn device_code(body: &str) -> Option<String> {
     if !device_id_self_certifies(&device_id(&public), id) {
         return None;
     }
-    let seal = parts.get(2).filter(|s| !s.is_empty()).and_then(|s| atob_url(s)).and_then(|r| jwk_from_raw(&r));
+    let seal = match parts.get(2) {
+        None => None,
+        Some(part) => {
+            let raw = atob_url(part)?;
+            P256Public::from_raw(&raw).ok()?;
+            Some(jwk_from_raw(&raw)?)
+        }
+    };
     let mut o = JsObject::new();
     o.set("deviceId", Jv::s(id));
     o.set("publicKeyJwk", jwk);

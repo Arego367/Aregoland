@@ -1,0 +1,2 @@
+// 4476fe: 2.7.12 — what an own device sends: the newer state counts, an older one changes nothing, a deleted entry does not come back; 0.1.72 — the choice made on reconnecting stands in its card and „Holen" widens it. A made-up read mark and a made-up choice, both gone afterwards; nothing is sent.
+row("connection.shared-data", "connection", &[], &["2.7.12", "0.1.72"], &["newer", "deleted", "choice", "widened"], None)

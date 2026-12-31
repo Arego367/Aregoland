@@ -356,6 +356,10 @@ pub enum Action {
     /// 4476by: the first full state is in (`markInitialSnapshotReceived`): the
     /// marker of a freshly joined device goes.
     InitialDone,
+    /// TS `shouldAnnounceOwn(pot, entry)` in one act for a native caller
+    /// (4476fd): whether the own entry is new since the last announce; `true`
+    /// keeps its mark, the caller sends it then.
+    AnnounceOwn { pot: String, text: String },
     /// The registry part of `seedKnownDevices`: `{known, changed, brokenChanged}`.
     Reconcile { me: Option<String>, known: Vec<String>, allowed: Vec<String> },
     /// The manager's `noteDecryptFailure(sender)`: `{count, stored}` with
@@ -667,6 +671,7 @@ impl Action {
             "noteSealed" => Action::NoteSealed { id: m.string("id")? },
             "healKeep" => Action::HealKeep { text: m.string("text")? },
             "initialDone" => Action::InitialDone,
+            "announceOwn" => Action::AnnounceOwn { pot: m.string("pot")?, text: m.string("text")? },
             "reconcile" => Action::Reconcile { me: m.opt_string("me")?, known: m.strings("known")?, allowed: m.strings("allowed")? },
             "fail" => Action::Fail { sender: m.string("sender")? },
             "heal" => Action::Heal { sender: m.string("sender")? },
@@ -1226,6 +1231,15 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             (Value::Null, false)
         }
         Action::HealKeep { text } => (json!(cx.store.put(&keys::AREGOLAND_DEVICE_SYNC_HEAL_WAKES, text.as_bytes()).is_ok()), false),
+        Action::AnnounceOwn { pot, text } => {
+            let key = crate::doors::families::AREGOLAND_ANNOUNCED_OWN_.key(&pot);
+            let kept = cx.store.get(&key).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned());
+            let (send, mark) = pot::announce_mark(&text, kept.as_deref());
+            if send {
+                let _ = cx.store.put(&key, mark.as_bytes());
+            }
+            (json!(send), false)
+        }
         Action::InitialDone => (json!(cx.store.remove(&keys::AREGOLAND_DEVICE_SYNC_NEEDS_INITIAL).is_ok()), false),
         Action::Reconcile { me, known, allowed } => {
             let mut set: Vec<String> = Vec::new();

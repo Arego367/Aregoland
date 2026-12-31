@@ -216,8 +216,9 @@ export async function parseDeviceAddQrPayload(scanned: string): Promise<DeviceAd
  *  Rekonstruiert den Public-Key aus dem rohen EC-Punkt und prüft die
  *  Selbst-Zertifizierung. Geteilt von `AG1d:` (582c) und `ADP1:` (580).
  *  876y: zwei Teile = Software-Identität, drei = zusätzlich der öffentliche
- *  Siegel-Schlüssel eines Hardware-Geräts; ein kaputter Siegel-Teil fällt weg,
- *  der gültige Code bleibt. Seit 3642o im Kern (`device_code` in
+ *  Siegel-Schlüssel eines Hardware-Geräts; ist er da, aber unvollständig,
+ *  gilt der ganze Code nicht (4476eu: beim Kopieren abgeschnitten).
+ *  Seit 3642o im Kern (`device_code` in
  *  `core/src/cards/account/pairing.rs`), die Antwort als JSON-Text. */
 async function parseCompactDeviceAddBody(body: string): Promise<DeviceAddQr | null> {
   await whenCards();

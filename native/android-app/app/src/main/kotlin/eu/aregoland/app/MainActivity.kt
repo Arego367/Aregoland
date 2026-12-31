@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
             // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
             val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) { k, g -> settingNotice(core, k, g) } }
             // 4478u: the child status of the sign-in answer, before every other listener.
-            val childStatus = remember(core) { ChildStatus(core) }
+            val childStatus = remember(core) { ChildStatus(core) { RequestAnswer(core, bans, pairing) } }
             // 4478m: a child account asks its guardians for what they hold, at sign-in and on a newly proven guardian device.
             // 4478n: the child's report to its guardians — at sign-in, on their pull, after a recorded change.
             val childState = remember(core) {
@@ -385,7 +385,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // 4476by: what travels over it.
-            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core)) }
+            // 4476fd: the account key and the list of the person's own devices, each with its proof.
+            val accountDevices = remember(core) {
+                val key = eu.aregoland.app.account.AccountKey(core, keys)
+                val devices = eu.aregoland.app.account.AccountDevices(core, keys, seal, lineSelf, key) { ownDeviceFacts() }
+                ownDevices.onListed = { all, _ -> devices.prune(all) }
+                ownDevices.onInitial = devices::start
+                key to devices
+            }
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -406,6 +414,7 @@ class MainActivity : ComponentActivity() {
                             ownNestMail.poke()
                             relayMailbox.takeOnOpen()
                             relayMailbox.layHeld() // 6826: deposits an earlier run could not lay
+                            Thread({ accountDevices.second.start() }, "account-devices").start()
                             Thread({
                                 runCatching { shareConsent.reconcile() }.onFailure { Log.w("ShareConsent", "waiting shares not checked", it) }
                                 // 4477zj: what the meal plan needs stands on the shopping list, that of past days goes.
@@ -572,6 +581,15 @@ class MainActivity : ComponentActivity() {
     private fun contactNotice(name: String?) {
         val text = runCatching { getString(R.string.contactRequest__nowContactToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
         notice(text)
+    }
+
+    /** `detectOwnDeviceFacts`: how the person's other devices name this one (card 2 part `roster`). */
+    private fun ownDeviceFacts(): Pair<org.json.JSONObject, String> {
+        val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        @Suppress("DEPRECATION")
+        val code = info?.let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else it.versionCode.toLong() }
+        val facts = org.json.JSONObject().put("kind", "android").put("shell", "app").put("appVersion", info?.let { "${it.versionName} ($code)" }.orEmpty())
+        return facts to getString(R.string.deviceProfile__kind__android)
     }
 
     /** A passing notice over whatever screen stands; callable from any thread. */

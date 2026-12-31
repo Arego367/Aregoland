@@ -80,8 +80,11 @@ class OwnDeviceLine(
     /** A frame of the account-secret rotation (`_dsrot`, 685); its handling is 4476cb's. */
     @Volatile var onRotation: (raw: String, peer: String) -> Unit = { _, _ -> }
 
-    /** The server's list as it was taken: the ids of the account's devices without its Nests (`keepRotationTargets`). */
-    @Volatile var onListed: (devices: List<String>) -> Unit = {}
+    /** The server's list as it was taken, only when it names this device: all ids of the account, and those without its Nests (`keepRotationTargets`). */
+    @Volatile var onListed: (all: List<String>, devices: List<String>) -> Unit = { _, _ -> }
+
+    /** A freshly joined phone has the account's first full state: what waited for it can go on. */
+    @Volatile var onInitial: () -> Unit = {}
 
     /** A sibling's envelopes no longer open with this account's secret; said once per run. */
     @Volatile var onBroken: () -> Unit = {}
@@ -283,7 +286,7 @@ class OwnDeviceLine(
         val before = siblings()
         known = strings(done.opt("known"))
         if (siblings() != before) Log.i(TAG, "own devices known=${siblings().size} (before ${before.size})")
-        runCatching { onListed(ids(cluster.filter { !it.optBoolean("is_storage_device") })) }
+        runCatching { onListed(ids(cluster), ids(cluster.filter { !it.optBoolean("is_storage_device") })) }
         links?.start(siblings())
         if (siblings() != before) wake(heal = false)
     }
@@ -346,6 +349,7 @@ class OwnDeviceLine(
         needsInitial = false
         sync("op", "initialDone")
         Log.i(TAG, "first full state received")
+        runCatching { onInitial() }
     }
 
     /** `resumeAfterRestoreChoice`: the person chose what comes back; asked at once instead of at the next tick. */

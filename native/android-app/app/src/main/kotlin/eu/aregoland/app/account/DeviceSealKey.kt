@@ -5,10 +5,6 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import org.json.JSONObject
-import java.security.KeyPairGenerator
-import java.security.interfaces.ECPrivateKey
-import java.security.interfaces.ECPublicKey
-import java.security.spec.ECGenParameterSpec
 
 /**
  * This device's seal key and its certificate (card 2 „Seal certificate —
@@ -54,17 +50,8 @@ class DeviceSealKey(
     @Synchronized
     fun ensureKey(): String? {
         record()?.let { return it.get("publicKeyJwk").toString() }
-        val pair = KeyPairGenerator.getInstance("EC").run {
-            initialize(ECGenParameterSpec("secp256r1"))
-            generateKeyPair()
-        }
-        val pub = pair.public as ECPublicKey
-        val x = pub.w.affineX.toByteArray()
-        val y = pub.w.affineY.toByteArray()
-        val d = (pair.private as ECPrivateKey).s.toByteArray()
-        val public = KeyMath.jwkText(x, y)
-        val private = JSONObject(public).put("d", KeyMath.b64url(KeyMath.fixed32(d))).toString()
-        act(JSONObject().put("op", "lay").put("public", public).put("private", private))
+        val (public, private) = SoftKey.generate()
+        act(JSONObject().put("op", "lay").put("public", public.toString()).put("private", private.toString()))
         return record()?.get("publicKeyJwk")?.toString()
     }
 

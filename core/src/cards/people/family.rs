@@ -41,6 +41,8 @@ pub const SELF_DETERMINATION_FSK: f64 = 12.0;
 pub enum FamilyAction {
     AddAnchor { id: String, now: f64 },
     RevokeAnchor { id: String, guardian: bool },
+    /// An own device's anchor from the pot `guardian_anchor`, with its own time (4476el).
+    TakeAnchor { entry: String },
     Admit { subject: String, ts: String },
     /// `writeChildProfileEntry(id, patch)` — the patch as JSON text with its `Object.keys`.
     WriteProfile { id: String, patch: String, keys: Option<Vec<String>>, now: f64 },
@@ -580,6 +582,19 @@ pub fn act(cx: &Context, a: FamilyAction) -> Result<Value, CoreError> {
                 return Ok(json!(false));
             }
             json!(js::write(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS, &Jv::Arr(rest).text()))
+        }
+        FamilyAction::TakeAnchor { entry } => {
+            let entry = js::parse(&entry)?;
+            let Some(Jv::Str(_)) = entry.get("id").filter(|v| v.truthy()) else { return Ok(json!(false)) };
+            let mut list = anchors_to_save(cx);
+            let ms = |a: &Jv| js::date_ms(a.get("updatedAt")).filter(|n| n.is_finite()).unwrap_or(0.0);
+            // Newer wins, a tie keeps what is here — as every pot of a list.
+            match list.iter().position(|a| js::same(a.get("id"), entry.get("id"))) {
+                Some(at) if ms(&list[at]) >= ms(&entry) => return Ok(json!(false)),
+                Some(at) => list[at] = entry,
+                None => list.push(entry),
+            }
+            json!(js::write(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS, &Jv::Arr(list).text()))
         }
         FamilyAction::Admit { subject, ts } => json!(admit(cx, &subject, &ts)?),
         FamilyAction::WriteProfile { id, patch, keys, now } => {
