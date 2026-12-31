@@ -141,6 +141,9 @@
 //        request (handlers.js). Only while the call's server is THIS node's: our
 //        server named another one (3510ew, a traffic node) → `sfu_unavailable`,
 //        else one call would stand on two servers that do not know each other.
+//        5530dv: the house's other servers are on a line here (house-servers.js):
+//        the token then comes from the one that carries this participant.
+//   out: {type:'space_call_sfu_moved', spaceId, targetId, sfuUrl}            — 5530dv: that server went, ask anew
 //   in:  {type:'space_call_info_ask', spaceId}
 //   out: {type:'space_call_info', spaceId, participantCount}                — to the asking line
 //        (`GET /space-call/<house>/info`: a child's cap, looked at before the join)
@@ -215,13 +218,14 @@ function createRate(perMin, now) {
  *  - 5530aa `sfuToken({ identity, requestId, admission })`: this node's answer to a token request (handlers.js), or null;
  *  - 5686c `blockOf(deviceId, scope)`: the active house block (house-blocks.js `find`) or null.
  *  - 5530du `isBanned(deviceId)`; `houseLevels()`: the house's age levels; `onSeatsGone()`: guest seats ended, their lines may close.
+ *  - 5530dv `servers`: the house's servers for the call (house-servers.js), or null: this node's own SFU alone.
  *  - 5715 `capKeys`: the keys a cap ticket is checked against (the pinned admission keys of the server this node is hung on, `admissionKeysFor`).
  */
 export function createHouseCallLine({
   spaceId, linesOf, callRoster = () => null, note = () => {}, log = () => {}, now = Date.now,
   isMember = () => false, mayModerate = () => null, sfu = null, blockOf = () => null,
   capKeys = SPACE_ADMISSION_KEYS, sfuToken = async () => null,
-  isBanned = () => false, houseLevels = () => [18], onSeatsGone = () => {},
+  isBanned = () => false, houseLevels = () => [18], onSeatsGone = () => {}, servers = null,
 }) {
   const signalRate = createRate(SIGNALS_PER_MIN, now);
   const actionRate = createRate(MODERATION_PER_MIN, now);
@@ -289,6 +293,12 @@ export function createHouseCallLine({
       inServer: (id) => (m?.participants ?? []).some((p) => idHex(p) === idHex(id)),
       sfu: m?.sfu ?? null,
     };
+  }
+
+  /** 5530dv: the call's video server as our server names it while it holds the call, else as this node does. */
+  function sfuOf(roster) {
+    if (servers) return servers.info(roster?.sfu ?? null);
+    return roster?.sfu ?? (sfu ? { available: true, threshold: sfu.threshold ?? null, url: sfu.url ?? null } : null);
   }
 
   function sendTo(deviceId, text, line) {
@@ -362,6 +372,7 @@ export function createHouseCallLine({
     own = null;
     questions = null;
     dropGuestSeats();
+    servers?.over();
   }
 
   /**
@@ -439,7 +450,7 @@ export function createHouseCallLine({
     if (k !== null && seats.get(k) === line) { error({ error: 'already_joined' }); return false; }
     const before = view();
     const seated = !!before && before.participants.some((p) => idHex(p) === idHex(deviceId));
-    let cap = sfu || before?.sfu?.available ? SFU_CAP : MESH_CAP;
+    let cap = sfu || sfuOf(before)?.available ? SFU_CAP : MESH_CAP;
     if (childCap !== null && childCap < MESH_CAP) cap = Math.min(cap, childCap);
     if (before && !seated && before.participants.length >= cap) { error({ error: 'call_full', cap }); return false; }
     if (guest) {
@@ -451,7 +462,7 @@ export function createHouseCallLine({
     if (k !== null) seats.delete(k);
     seats.set(String(deviceId), line);
     const v = view();
-    const sfuInfo = v.sfu ?? (sfu ? { available: true, threshold: sfu.threshold ?? null, url: sfu.url ?? null } : null);
+    const sfuInfo = sfuOf(v);
     const sets = { moderatorIds: v.moderatorIds ?? (v.moderatorId ? [v.moderatorId] : []), guestIds: v.guestIds };
     try {
       line.send(JSON.stringify({
@@ -521,6 +532,7 @@ export function createHouseCallLine({
       const n = sendTo(target, JSON.stringify(frame), line);
       noteSafely(frame);
       noteSafely({ type: 'space_call_sfu_mute', spaceId, identity: target, track });
+      servers?.moderate({ type: 'space_call_sfu_mute', spaceId, identity: target, track });
       return n;
     }
     const kicked = { type: 'space_call_kicked', spaceId, targetId: target, moderatorId: from };
@@ -530,6 +542,7 @@ export function createHouseCallLine({
     dropGuestSeats([idHex(target)]); // 5530du: no walking back in on the ring
     n += leftToOthers(roster, target, line, 'kicked');
     noteSafely({ type: 'space_call_sfu_kick', spaceId, identity: target });
+    servers?.moderate({ type: 'space_call_sfu_kick', spaceId, identity: target });
     return n;
   }
 
@@ -540,7 +553,10 @@ export function createHouseCallLine({
     if (!me || !actionRate.take(idHex(deviceId))) return;
     const requestId = typeof msg.requestId === 'string' || typeof msg.requestId === 'number' ? String(msg.requestId).slice(0, 128) : null;
     const foreign = roster.sfu?.available && roster.sfu.url && roster.sfu.url !== sfu?.url;
-    const got = sfu && !foreign ? await sfuToken({ identity: me, requestId, admission: msg.admission, callGuest: !!guestSeatOf(deviceId)?.passed }) : null;
+    const ask = { identity: me, requestId, admission: msg.admission, callGuest: !!guestSeatOf(deviceId)?.passed };
+    const got = servers
+      ? await servers.token({ ...ask, participants: roster.participants, serverSfu: roster.sfu })
+      : sfu && !foreign ? await sfuToken(ask) : null;
     // Kicked or gone while the ticket was checked: no token any more.
     const still = view();
     if (!still || !seated(still, deviceId) || (line.readyState !== undefined && line.readyState !== OPEN)) return;
@@ -702,6 +718,14 @@ export function createHouseCallLine({
         else seats.delete(id);
       }
       if (seats.size === 0 && !callRoster(spaceId)) callOver();
+    },
+    /** 5530dv: does the call go on, as this node knows it. */
+    running: () => view() !== null,
+    /** 5530dv: the video server of these participants went; another one is ready at `url` (our server's `space_call_sfu_moved`). */
+    moved(deviceIds, url) {
+      const roster = view();
+      if (!roster) return;
+      for (const id of deviceIds) if (seated(roster, id)) sendTo(id, JSON.stringify({ type: 'space_call_sfu_moved', spaceId, targetId: id, sfuUrl: url }), null);
     },
     /** 5530du: may `deviceId` log in as a guest of the running call? `{ levels }` its ticket has to name, or null. */
     guestSeat: (deviceId) => (guestSeatOf(deviceId) && !isBanned(deviceId) ? { levels: houseLevels() } : null),

@@ -36,7 +36,7 @@ import { createChatCatchup } from './chat-catchup.js';
 /** 6525cp: admission outcomes that log nothing themselves (node-admission.js `receive`). */
 const JOIN_SILENT_REASONS = new Set(['bad_request', 'wrong_house', 'not_to_founder', 'issuer_not_admin', 'already_member', 'answering', 'no_line']);
 
-export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBans = null, houseBlocks = null, mlsEpoch = null }) {
+export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBans = null, houseBlocks = null, mlsEpoch = null, housePeers = null }) {
   const catchup = createChatCatchup({ posts, spaceId: ownSpaceId, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
@@ -75,7 +75,7 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
      * (der sie an den anfragenden Client relayt). Optional — Tests rufen
      * `dispatch(msg)` ohne send.
      */
-    async dispatch(msg, send = null, { callGuest = false } = {}) {
+    async dispatch(msg, send = null, { callGuest = false, origin = 'server' } = {}) {
       // 3510cq: the copy of a frame of the house's `space-mls:` room — a
       // commit or application message of the house's MLS group (no `type`,
       // the app sends it bare; the server names the room). Only this house's.
@@ -105,6 +105,12 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 5686a: the house's posting and call blocks, from our server (house-blocks.js).
       if (type === 'node_soft_blocks') {
         houseBlocks?.take(msg);
+        return true;
+      }
+
+      // 5530dv: the house's other servers, from our server (house-servers.js).
+      if (type === 'node_house_peers') {
+        housePeers?.take(msg);
         return true;
       }
 
@@ -141,9 +147,9 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         return true;
       }
       // 3510fl: the house's servers linked in one call (callNet, call-net.js).
-      if (type === 'node_call_link') { callNet?.onLink(msg); return true; }
-      if (type === 'node_call_unlink') { callNet?.onUnlink(msg); return true; }
-      if (type === 'node_call_forward_token_request') { callNet?.answerTokenRequest(msg); return true; }
+      if (type === 'node_call_link') { callNet?.onLink(msg, send, origin); return true; }
+      if (type === 'node_call_unlink') { callNet?.onUnlink(msg, origin); return true; }
+      if (type === 'node_call_forward_token_request') { callNet?.answerTokenRequest(msg, send); return true; }
       if (type === 'node_call_forward_token') { callNet?.onToken(msg); return true; }
 
       // 3510dd: the server's answer whether a founder device is online.

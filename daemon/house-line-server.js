@@ -38,6 +38,11 @@
 // the members' (`guestLinesOf`; none of the house's kinds reaches it), its
 // frames go to `onGuestFrame` alone, and it closes with his seat.
 //
+// 5530dv: ANOTHER SERVER OF THIS HOUSE (house-peer-line.js) proves itself with
+// its node key: `{type:'auth_node', node_id, signature}` over the line's nonce
+// (`nodeBindText`), checked against the key in the house's node list
+// (`peerNode`). Its line is no member's: its frames go to `onPeerFrame` alone.
+//
 // 5530v: a notice that waited for its person (`waiting`, house-held.js) goes
 // out at the next proven login — behind `auth_ok` to a member, before
 // `not_member` to somebody the house let go. It counts as read when the ping
@@ -55,6 +60,7 @@ import { WebSocketServer, OPEN } from './websocket-server.js';
 import { isKeySelfCertifying, verifyAnyIdentitySignature } from './member-bundle.js';
 import { verifyData } from './house-keys.js';
 import { findSpaceMember } from './house-view.js';
+import { nodeBindText } from './house-servers.js';
 
 /** The session certificate's age window — the server's (4117, `wsSessionCertInWindow`). */
 export const SESSION_CERT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -158,6 +164,7 @@ export function startHouseLineServer({
   houseState = () => null, anchor = () => null,
   isBanned = () => false, waiting = () => null, onFrame = () => {},
   guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onLines = () => {},
+  peerNode = () => null, onPeer = () => {}, onPeerFrame = () => {}, onPeerClose = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
 }) {
@@ -222,13 +229,21 @@ export function startHouseLineServer({
     }
   }
 
+  /** 5530dv: the proof of another server of this house; its node or null. */
+  async function provenPeer(msg, nonce) {
+    const id = typeof msg.node_id === 'string' ? msg.node_id.slice(0, 80) : '';
+    const peer = id && url && nonce ? peerNode(id) : null;
+    if (!peer || typeof msg.signature !== 'string' || msg.signature.length > 200) return null;
+    return await verifyData(peer.key, msg.signature, nodeBindText(id, nodeId, url, nonce)) ? peer : null;
+  }
+
   wss.on('connection', (ws) => {
     if (lineCount + wss.clients.size > LINES_MAX * 2) { ws.close(CLOSE_FULL, 'full'); return; }
     ws._nonce = null;
     ws._houseDevice = null;
     ws._alive = true;
     ws._checking = false;
-    const loginTimer = setTimeout(() => { if (!ws._houseDevice) ws.close(CLOSE_NO_PROOF, 'no proof'); }, loginWindowMs);
+    const loginTimer = setTimeout(() => { if (!ws._houseDevice && !ws._peerNode) ws.close(CLOSE_NO_PROOF, 'no proof'); }, loginWindowMs);
     loginTimer.unref?.();
     const send = (obj) => { if (ws.readyState === OPEN) ws.send(JSON.stringify(obj)); };
 
@@ -254,7 +269,7 @@ export function startHouseLineServer({
 
     ws.on('pong', () => { ws._alive = true; });
     ws.on('error', () => {}); // the close below tidies up
-    ws.on('close', () => { clearTimeout(loginTimer); forget(ws); });
+    ws.on('close', () => { clearTimeout(loginTimer); if (ws._peerNode) onPeerClose(ws._peerNode, ws); else forget(ws); });
     ws.on('message', async (data) => {
       let msg;
       const text = typeof data === 'string' ? data : data.toString('utf8');
@@ -264,6 +279,23 @@ export function startHouseLineServer({
       if (msg.type === 'auth_challenge_request') {
         ws._nonce = randomBytes(18).toString('base64url');
         send({ type: 'auth_challenge', nonce: ws._nonce });
+        return;
+      }
+      if (ws._peerNode) {
+        if (msg.type === 'ping') { send({ type: 'pong' }); return; }
+        try { onPeerFrame(ws._peerNode, msg, ws); } catch (err) { log(`[server] Rahmen nicht verarbeitet: ${err.message}`); }
+        return;
+      }
+      if (msg.type === 'auth_node') {
+        if (ws._houseDevice || ws._checking) return;
+        ws._checking = true;
+        const peer = await provenPeer(msg, ws._nonce).catch(() => null);
+        if (ws.readyState !== OPEN) return;
+        if (!peer) { send({ type: 'auth_error', error: 'unknown_node' }); ws.close(CLOSE_NO_PROOF, 'unknown node'); return; }
+        clearTimeout(loginTimer);
+        ws._peerNode = peer.nodeId;
+        send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId });
+        onPeer(peer, ws);
         return;
       }
       if (msg.type === 'auth' || msg.type === 'auth_guest') {
@@ -380,6 +412,10 @@ export function startHouseLineServer({
           try { ws.close(CLOSE_NOT_MEMBER, 'no call seat'); } catch { /* gone */ }
         }
       }
+    },
+    /** 5530dv: closes the lines of servers the house no longer names. */
+    dropPeers() {
+      for (const ws of wss.clients) if (ws._peerNode && !peerNode(ws._peerNode)) { try { ws.close(CLOSE_NOT_MEMBER, 'unknown node'); } catch { /* gone */ } }
     },
     /** The devices with at least one open line. */
     devices: () => [...lines.keys()],

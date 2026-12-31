@@ -107,6 +107,8 @@ export const CALL_FRAMES_IN: ReadonlySet<string> = new Set([
   'space_call_joined', 'space_call_participant_joined', 'space_call_error',
   // 5530aa: a token for the node's own SFU
   'space_call_sfu_token',
+  // 5530dv: the video server this device sat on went, the node names the next
+  'space_call_sfu_moved',
   // 5530du: no member is left in the call
   'space_call_ended',
 ]);
@@ -233,6 +235,9 @@ export function callFrameKey(msg: { type?: unknown; [k: string]: unknown }): str
       return `kicked|${idHex(msg.targetId)}|${idHex(msg.moderatorId)}`;
     case 'space_call_muted_by_moderator':
       return `muted|${idHex(msg.targetId)}|${idHex(msg.moderatorId)}|${String(msg.track ?? 'audio')}`;
+    // 5530dv: our server and the node may both say it.
+    case 'space_call_sfu_moved':
+      return `moved|${String(msg.sfuUrl ?? '')}`;
     // 5658a: one manager, one device — the first joined either way is taken.
     case 'space_call_joined':
       return 'joined';

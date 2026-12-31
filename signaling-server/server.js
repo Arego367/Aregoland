@@ -5435,6 +5435,35 @@ function sendSoftBlocksToNodes(spaceId, { only = null } = {}) {
   return n;
 }
 
+// 5530dv — A HOUSE'S SERVERS KNOW EACH OTHER (card 6.73). The pairing lives
+// here (who connected which server); which of them carries whom in a big call
+// is the main node's to decide, over a line its other servers open to it. So
+// every node for the whole house gets the others as `node_house_peers`: id,
+// kind, public key, house line address — nothing of a call, nothing of a
+// member. At its login, and to all of them when one is connected, removed, or
+// names another address.
+function housePeersOf(spaceId) {
+  if (!db || !spaceId) return [];
+  try {
+    const res = db.exec(`SELECT id, kind, public_key, house_line, scoped_rooms FROM space_nodes WHERE space_id = ? AND status = 'active'`, [String(spaceId)]);
+    if (!res.length) return [];
+    return res[0].values.filter(([, , , , scoped]) => { try { return JSON.parse(scoped || '[]').length === 0; } catch { return false; } })
+      .map(([id, kind, key, line]) => {
+        let house_line = null;
+        try { house_line = line ? JSON.parse(line).url ?? null : null; } catch {}
+        return { node_id: String(id), kind: parseNodeKind(kind), public_key: JSON.parse(key), house_line };
+      });
+  } catch { return []; }
+}
+function sendHousePeersToNodes(spaceId) {
+  const peers = housePeersOf(spaceId);
+  for (const ws of nodeSocketsBySpaceId.get(String(spaceId)) ?? []) {
+    const session = wsNodeSessions.get(ws);
+    if (!session || ws.readyState !== 1 || (session.scoped_rooms?.length ?? 0) > 0 || String(session.space_id) !== String(spaceId)) continue;
+    try { ws.send(JSON.stringify({ type: 'node_house_peers', space_id: String(spaceId), peers: peers.filter((p) => p.node_id !== String(session.node_id)) })); } catch {}
+  }
+}
+
 // 5530x — THE HOUSE'S BANS TO ITS NODE (card 6.73, 6.71). A banned person stays
 // in the house's roster, which is all the node asks; so it needs the bans too.
 // They hang on the person's anchor here (`findActiveSpaceBan`), and that never
@@ -22955,6 +22984,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       );
       cutRevokedNodeLines(nodeId);
       nodeHealthById.delete(String(nodeId)); // 5528b
+      sendHousePeersToNodes(String(node.space_id)); // 5530dv: the others let it go
       // Live-Update für den Setzer: UI in den Haus-Einstellungen zieht die
       // Liste sofort nach. Anderen Admins ihres Haus reicht der nächste Tab-
       // Open — Haus-weiter Broadcast kostet zu viel Last für so eine seltene
@@ -33686,6 +33716,8 @@ const NODE_LINE_SERVER_TYPES = new Set([
   'node_soft_blocks',
   // 5530x: … and its bans.
   'node_house_bans',
+  // 5530dv: the house's other servers.
+  'node_house_peers',
 ]);
 
 function refillBucket(ws, key, burst, perSecond, now) {
@@ -35617,6 +35649,7 @@ wss.on('connection', (ws, req) => {
                 db.run(`UPDATE space_nodes SET status = 'revoked', revoked_at = ?, revoked_by = NULL, olm_bundle = NULL, grant_json = NULL, grant_active = 0 WHERE id = ? AND status = 'active'`,
                   [revokedAt, node.id]);
               } catch {}
+              sendHousePeersToNodes(String(node.space_id)); // 5530dv
               // 3278o: the founder's open node list takes it off now, not at
               // its next 30 s read — as the removal tells its remover.
               const founder = getSpaceFounderId(node.space_id);
@@ -35696,7 +35729,10 @@ wss.on('connection', (ws, req) => {
         // none named (or a broken one) takes the old one away.
         {
           const line = parseNodeHouseLine(msg.house_line);
-          const keep = (value) => { try { db.run(`UPDATE space_nodes SET house_line = ? WHERE id = ?`, [value, node.id]); } catch {} };
+          const keep = (value) => {
+            try { db.run(`UPDATE space_nodes SET house_line = ? WHERE id = ?`, [value, node.id]); } catch {}
+            sendHousePeersToNodes(String(node.space_id)); // 5530dv
+          };
           if (!line) keep(null);
           else {
             verifyNodeSignature(node.id, line.sig, nodeHouseLineString(node.id, line.url))

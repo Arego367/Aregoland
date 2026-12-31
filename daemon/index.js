@@ -53,6 +53,8 @@ import { createNodeRoomTasks } from './node-room-tasks.js';
 import { createNodeHousePoints } from './node-house-points.js';
 import { createNodeMlsCommitter, RECONCILE_EVERY_MS } from './node-mls-committer.js';
 import { createCallNet } from './call-net.js';
+import { createHousePeers, createHouseServers, readServerAdvert } from './house-servers.js';
+import { startPeerLines } from './house-peer-line.js';
 import { createForwardProcess } from './forward-process.js';
 import { revokedMark, wipeNodeKeys } from './revocation.js';
 import { createDiag } from './diag.js';
@@ -271,7 +273,13 @@ async function main() {
   // 3510cu: … and the house state, checked as a member device checks it and
   // kept sealed (house-state.js). Before its first state the node knows the
   // founder only as the server names it at login.
+  // 5530dv: kept on disk with its house, so a node that starts while our server
+  // is away still knows the founder of a house whose state it does not hold yet.
   let houseAnchor = null;
+  try {
+    const kept = JSON.parse(store.getPairing('house_anchor') ?? 'null');
+    if (kept?.space === store.getPairing('space_id') && typeof kept.founder === 'string' && kept.founder) houseAnchor = kept.founder;
+  } catch { /* none kept */ }
   // 5523a: the house line (started further down, once the house state stands).
   let houseLine = null;
   // 5530w: … or, once the house is closed, the same door for the waiting notices alone.
@@ -426,6 +434,23 @@ async function main() {
 
   // 5523a: the node's own door for the house's members — a main node for the
   // whole house only (it holds the house state that says who is a member).
+  // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
+  // 3510fm: with the forwarder program each link carries the other server's authors here.
+  const forwarder = createForwardProcess({ livekit: cfg.livekit, log });
+  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, forwarder, log }) : null;
+  // 5530dv: the house's other servers and this one's video address, as the main node hears it (house-servers.js).
+  const wholeHouse = pairing.scoped_rooms.length === 0;
+  const housePeers = wholeHouse ? createHousePeers({ store, spaceId: pairing.space_id, nodeId: pairing.node_id, log }) : null;
+  const ownAdvert = cfg.livekit && wholeHouse ? readServerAdvert({
+    url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold, capacity: cfg.livekit.capacity || undefined, forward: cfg.livekit.forward === true,
+  }) : null;
+  let houseServers = null;
+  // 5530aa: a token for this node's SFU, as for our server's request.
+  const sfuToken = ({ identity: who, requestId, admission: ticket, callGuest }) => new Promise((resolve) => {
+    if (!handlersRef) { resolve(null); return; }
+    handlersRef.dispatch({ type: 'space_call_sfu_token_request', spaceId: pairing.space_id, identity: who, requestId, admission: ticket }, resolve, { callGuest })
+      .then(() => resolve(null), () => resolve(null));
+  });
   if (cfg.houseLine && houseState) {
     houseRooms = createHouseRooms({
       spaceId: pairing.space_id, computeRestrictedChannelAcls,
@@ -479,6 +504,11 @@ async function main() {
         if (houseCallLine?.guestSeat(deviceId)) houseRelay.onFrame(deviceId, msg, line);
       },
       onClose: (line) => { houseRooms.onClose(line); houseCallLine?.onClose(line); },
+      // 5530dv: another server of this house, for the video of a big call.
+      peerNode: (id) => housePeers?.get(id) ?? null,
+      onPeer: (peer, line) => houseServers?.onLine(peer.nodeId, peer.kind, line),
+      onPeerFrame: (id, msg) => houseServers?.onFrame(id, msg),
+      onPeerClose: (id, line) => houseServers?.offLine(id, line),
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
@@ -506,6 +536,15 @@ async function main() {
     // 5658a: … and the call itself: joins over the line, the house's moderator list, this node's SFU.
     let modListOf = null;
     let modList = null;
+    // 5530dv: … and which of the house's servers carries whom, without our server (house-servers.js).
+    houseServers = createHouseServers({
+      store, spaceId: pairing.space_id, nodeId: pairing.node_id, callNet, log,
+      own: ownAdvert,
+      ownToken: (q) => sfuToken(q),
+      callRunning: () => houseCallLine?.running() ?? false,
+      onMoved: (ids, url) => houseCallLine?.moved(ids, url),
+    });
+    housePeers?.onChange(() => { houseLine.dropPeers(); for (const id of houseServers.state().servers) if (id !== pairing.node_id && !housePeers.get(id)) houseServers.remove(id); });
     houseCallLine = createHouseCallLine({
       spaceId: pairing.space_id, linesOf: (id) => [...houseLine.linesOf(id), ...houseLine.guestLinesOf(id)], log,
       // 5530du: guests of the call.
@@ -528,11 +567,8 @@ async function main() {
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
       // 5530aa: a token for this node's SFU, as for our server's request.
-      sfuToken: ({ identity: who, requestId, admission: ticket, callGuest }) => new Promise((resolve) => {
-        if (!handlersRef) { resolve(null); return; }
-        handlersRef.dispatch({ type: 'space_call_sfu_token_request', spaceId: pairing.space_id, identity: who, requestId, admission: ticket }, resolve, { callGuest })
-          .then(() => resolve(null), () => resolve(null));
-      }),
+      sfuToken,
+      servers: houseServers,
       blockOf, // 5686c
       capKeys: admissionKeysFor(cfg.serverUrl), // 5661ag
     });
@@ -558,10 +594,6 @@ async function main() {
     log('[daemon] HOUSE_LINE_PORT set, but this node holds no house state (scoped or traffic) — no house line');
   }
 
-  // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
-  // 3510fm: with the forwarder program each link carries the other server's authors here.
-  const forwarder = createForwardProcess({ livekit: cfg.livekit, log });
-  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, forwarder, log }) : null;
   const handlers = createHandlers({
     store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm, callNet,
     admissionKeys: admissionKeysFor(cfg.serverUrl), // 5661ag: dev's node trusts dev's key, a live node only live's
@@ -589,8 +621,14 @@ async function main() {
     mlsCommitter,
     houseBlocks,
     houseBans,
+    housePeers,
   });
   handlersRef = handlers;
+  // 5530dv: this server's line to the house's main node, for big calls without our server.
+  const peerLines = housePeers && ownAdvert ? startPeerLines({
+    peers: housePeers, identity, nodeId: pairing.node_id, spaceId: pairing.space_id, advert: ownAdvert, callNet, log,
+    dispatch: (msg, send, opts) => handlers.dispatch(msg, send, opts),
+  }) : null;
   // 6643: the deleted chats of the state held from before the start.
   if (houseState) void houseState.current().then((s) => (s ? handlers.dropDeletedChats(s) : 0)).catch((err) => log(`[catchup] ${err.message}`));
 
@@ -607,6 +645,8 @@ async function main() {
       try { keepClosedNotices({ dataDir: cfg.dataDir, spaceId: pairing.space_id, nodeId: pairing.node_id, held: houseHeld }); } catch (err) { log(`[held] Hinweise nicht aufgehoben: ${err.message}`); }
     }
     wsClientRef?.stop();
+    peerLines?.stop();
+    houseServers?.stop();
     callNet?.stop();
     stopUpkeep?.();
     health.stop();
@@ -661,7 +701,11 @@ async function main() {
     // keeps for him — the Wünsche, and the house's public page.
     onAuthOk: wishes || publicPage || nodeOlm
       ? async (auth) => {
-          if (typeof auth?.founder_id === 'string' && auth.founder_id) houseAnchor = auth.founder_id;
+          if (typeof auth?.founder_id === 'string' && auth.founder_id && auth.founder_id !== houseAnchor) {
+            houseAnchor = auth.founder_id;
+            try { store.setPairing('house_anchor', JSON.stringify({ space: store.getPairing('space_id'), founder: houseAnchor })); }
+            catch (err) { log(`[daemon] Gründer des Hauses nicht gespeichert: ${err.message}`); }
+          }
           await publishOlmBundle();
           void mlsCommitter?.catchUp(); // 6832: a commit relayed while the line was down
           houseLists?.republish(); // 3510db: what changed while the line was down
@@ -705,6 +749,8 @@ async function main() {
   const shutdown = (signal, code = 0) => {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
+    peerLines?.stop();
+    houseServers?.stop();
     callNet?.stop();
     stopUpkeep?.();
     health.stop();

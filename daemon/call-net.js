@@ -20,6 +20,12 @@
 //    subscribe-only, under the identity `fwd-<asking node>` — the forwarder
 //    can neither publish nor be seen as a participant there.
 //
+// 5530dv: the same frames come from the house's main node over this node's line
+// to it (house-peer-line.js), and on the main node itself from its own word
+// (house-servers.js) — our server's part until the cut. Each link remembers who
+// asked for it (`origin`) and stands while one of them does; a link's token is
+// asked of the one who linked last.
+//
 // Nothing of a call's content passes here; tokens live in memory only.
 
 import { randomUUID } from 'node:crypto';
@@ -33,13 +39,14 @@ export const FORWARD_RETRY_MS = 10_000;
  * → `{ stop() }`; null = this node runs no forwarder (no binary).
  */
 export function createCallNet({ livekit = null, spaceId, send, forwarder = null, now = () => Date.now(), log = () => {}, retryMs = FORWARD_RETRY_MS }) {
-  const links = new Map(); // peer node id → { url, room, token?, tokenUrl?, running?, retry? }
+  const links = new Map(); // peer node id → { url, room, origins, reply, token?, tokenUrl?, running?, retry? }
   const asked = new Map(); // request id → peer node id
 
   const askToken = (peerId) => {
     const requestId = randomUUID();
     asked.set(requestId, peerId);
-    send({ type: 'node_call_forward_token_request', space_id: spaceId, peer_node_id: peerId, request_id: requestId });
+    const reply = links.get(peerId)?.reply ?? send;
+    reply({ type: 'node_call_forward_token_request', space_id: spaceId, peer_node_id: peerId, request_id: requestId });
   };
   const stopLink = (link) => {
     if (link.retry) { clearTimeout(link.retry); link.retry = null; }
@@ -62,28 +69,41 @@ export function createCallNet({ livekit = null, spaceId, send, forwarder = null,
     link.running = handle;
   };
 
+  /** `origin` (all of its links, or one) no longer asks for the link; without anybody it stops. */
+  const letGo = (peerId, origin) => {
+    const link = links.get(peerId);
+    if (!link?.origins.delete(origin)) return false;
+    if (link.origins.size === 0) { links.delete(peerId); stopLink(link); return true; }
+    link.reply = [...link.origins.values()].at(-1).reply;
+    return true;
+  };
+
   return {
-    /** `node_call_link`: a linked server; asks for the token of its room. */
-    onLink(frame) {
+    /** `node_call_link`: a linked server; asks for the token of its room. `reply` answers the one who linked. */
+    onLink(frame, reply = send, origin = 'server') {
       const peer = frame?.peer;
       if (frame?.space_id !== spaceId || !peer || typeof peer.node_id !== 'string' || typeof peer.url !== 'string') return false;
       const old = links.get(peer.node_id);
+      const by = { reply, at: now() };
+      // Said again, or by the other one too, while it runs: it goes on as it is.
+      if (old?.running && old.url === peer.url) { old.origins.set(origin, by); old.reply = reply; return true; }
       if (old) stopLink(old);
-      links.set(peer.node_id, { url: peer.url, room: String(frame.room ?? `space-call:${spaceId}`) });
+      links.set(peer.node_id, { url: peer.url, room: String(frame.room ?? `space-call:${spaceId}`), origins: new Map([...(old?.origins ?? []), [origin, by]]), reply });
       askToken(peer.node_id);
       log(`[anruf] mit Server ${peer.node_id.slice(0, 12)}… verbunden (großer Anruf)`);
       return true;
     },
     /** `node_call_unlink`: the other server left the call — its forwarder stops. */
-    onUnlink(frame) {
+    onUnlink(frame, origin = 'server') {
       if (frame?.space_id !== spaceId) return false;
-      const peerId = String(frame.peer_node_id ?? '');
-      const link = links.get(peerId);
-      if (!link) return false;
-      links.delete(peerId);
-      stopLink(link);
-      return true;
+      return letGo(String(frame.peer_node_id ?? ''), origin);
     },
+    /** 5530dv: what `origin` has not said again since `since` is over. */
+    dropOlder(origin, since) {
+      for (const [peerId, link] of [...links]) if ((link.origins.get(origin)?.at ?? Infinity) < since) letGo(peerId, origin);
+    },
+    /** 5530dv: the links `origin` asked for, to tell it after it started anew. */
+    heldFor: (origin) => [...links].filter(([, l]) => l.origins.has(origin)).map(([nodeId, l]) => ({ node_id: nodeId, url: l.url })),
     /** `node_call_forward_token`: the answer to our ask — kept for the forwarder. */
     onToken(frame) {
       const peerId = asked.get(String(frame?.request_id ?? ''));
@@ -97,10 +117,10 @@ export function createCallNet({ livekit = null, spaceId, send, forwarder = null,
       return true;
     },
     /** `node_call_forward_token_request` from our server for a linked server's forwarder. */
-    answerTokenRequest(frame) {
+    answerTokenRequest(frame, reply = send) {
       const requestId = String(frame?.request_id ?? '');
       const forNode = typeof frame?.for_node_id === 'string' ? frame.for_node_id : '';
-      const answer = (o) => send({ type: 'node_call_forward_token', request_id: requestId, ...o });
+      const answer = (o) => reply({ type: 'node_call_forward_token', request_id: requestId, ...o });
       if (!requestId || frame.space_id !== spaceId || !/^node-[A-Za-z0-9_-]{8,64}$/.test(forNode)) return answer({ error: 'bad_request' });
       if (!livekit) return answer({ error: 'sfu_unavailable' });
       const token = issueLiveKitToken({
