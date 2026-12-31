@@ -1,0 +1,2 @@
+// 7277: the founder of a group left — the members who stay hear each other though they are no contacts: a signed handover is checked, the new owner and every member stay vouched and may ring, over a second handover too; a forged or foreign chain opens nothing (4.12, 11.49).
+row("family.founder-left", "family", &[], &["4.12", "11.41", "11.49"], &["before", "handover", "ring", "second", "ownerless", "stranger"], None)

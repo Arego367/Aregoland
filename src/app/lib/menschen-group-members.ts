@@ -345,7 +345,10 @@ export function groupRosterNameOf(deviceId: string): string | null {
  * counts here only when
  *  - I still stand in it myself (a group I was taken out of vouches nothing),
  *  - and its owner — in MY mirror, the role a bound group takes from the
- *    founder's signed list — is me or somebody `isKnown` says I know.
+ *    founder's signed list — is me or somebody `isKnown` says I know. An owner
+ *    who took the group over counts by the one who handed it to him (7277, the
+ *    stored handover chain): the members who stay are often no contacts of
+ *    each other.
  * So a stranger passes only on the word of the owner of a group I am in and
  * whom I know myself; hearsay from a member, or from another stranger
  * (a chain of unknown owners), does not open the wall. The rule is the core's;

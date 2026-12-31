@@ -6,7 +6,8 @@
 //!
 //! * **Is a circle group really mine** (3509g/3509s): it stands here, I did
 //!   not remove it, my membership has not ended, I am in its list — and a
-//!   contact brought me in, or I or a contact founded it. A stranger who knew
+//!   contact brought me in, or I or a contact founded it (also when its owner
+//!   took it over from me or a contact, 7277). A stranger who knew
 //!   my Arego-ID can found a real, signed group and write me in; his group
 //!   fails here.
 //! * **Does a ring pass**: never from a blocked person, only for a group that
@@ -154,8 +155,14 @@ fn not_mine(r: &mut Run, group: Option<&Jv>, me: Option<&Jv>, meta: Option<&Jv>,
     }
     // Every owner is asked in one batch: a missing answer reads „unknown", so
     // the walk goes on to the next owner instead of asking one per round.
+    // 7277: an owner before this one counts too — his signed handover carries
+    // the group on (`former_owners`).
+    let mut ids = Vec::new();
     for o in &owners {
-        let id = dot(Some(o), "deviceId")?;
+        ids.push(dot(Some(o), "deviceId")?);
+    }
+    ids.extend(crate::cards::circle::groups::former_owners(meta, &list).into_iter().map(Some));
+    for id in ids {
         if has(&set, id.as_ref()) || matches!(r.ask.rule("unknown", vec![arg_text(id.as_ref()), arg_text(me)]), Some(Value::Bool(false))) {
             return Ok(None);
         }

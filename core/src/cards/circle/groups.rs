@@ -825,7 +825,8 @@ fn delete_from(cx: &Context, key: &LocalKey, id: &str) -> Result<bool, CoreError
 /// `isVouchedGroupCoMember` (2950e): `None` until the web said which ids are
 /// mine and known — then a co-member counts only in a group I still stand in,
 /// whose membership did not end, and whose owner is me or someone I know, or
-/// whose owner brought me into it while he was my contact (`arrival`, 6510).
+/// whose owner brought me into it while he was my contact (`arrival`, 6510) —
+/// or whose owner took it over from such a one ([`former_owners`], 7277).
 fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[String]>) -> Result<Result<bool, Vec<String>>, CoreError> {
     if device.is_empty() {
         return Ok(Ok(false));
@@ -836,13 +837,17 @@ fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[
         // round reads the record exactly).
         let mut ids: Vec<String> = Vec::new();
         if let Ok(groups) = entries(&all) {
-            for (_, members) in groups {
+            let metas = meta_all(cx);
+            for (gid, members) in groups {
                 let Jv::Arr(list) = members else { continue };
                 if !list.iter().any(|m| m.get("deviceId").is_some_and(|d| d.is_str(device))) {
                     continue;
                 }
-                for m in &list {
-                    if let Some(Jv::Str(d)) = m.get("deviceId") {
+                // 7277: a former owner stands in no roster any more, but he
+                // vouches for the one who took over.
+                let former = former_owners(get(&metas, &gid).ok().flatten().as_ref(), &list);
+                for id in list.iter().filter_map(|m| m.get("deviceId")).chain(former.iter()) {
+                    if let Jv::Str(d) = id {
                         let d = crate::jsv::jv::lossy(d);
                         if !ids.contains(&d) {
                             ids.push(d);
@@ -864,7 +869,8 @@ fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[
 
 /// One group's answer to the vouch (2950e, 6510): `device` stands in the
 /// roster, I stand in it too, my membership did not end — and the owner is me
-/// or someone I know, or the owner brought me into it while he was my contact.
+/// or someone I know, or the owner brought me into it while he was my contact,
+/// or one of these holds for an owner before him in the checked handover chain.
 /// Pure over the roster and the meta (read only once both roster checks
 /// passed, as before), so the scenario asks exactly this rule with example
 /// records (`vouchedRule`, nothing stored).
@@ -903,6 +909,14 @@ fn group_vouches(list: &[Jv], meta_of: &dyn Fn() -> Result<Jv, CoreError>, devic
     let arrival = chain(Some(&meta), "arrival")?;
     let brought_by_contact = matches!(chain(arrival.as_ref(), "byContact")?, Some(Jv::Bool(true)));
     let by = chain(arrival.as_ref(), "by")?.filter(|b| matches!(b, Jv::Str(_)));
+    // 7277: the owner left and handed the group over. Whoever vouched for the
+    // roster before vouches for the owner his signed handover names — the
+    // members who stay are often no contacts of each other, and everything
+    // between them was acknowledged and dropped from that moment on.
+    let former = former_owners(Some(&meta), list);
+    if former.iter().any(|d| is(mine, Some(d)) || is(known, Some(d)) || (brought_by_contact && by.as_ref().is_some_and(|b| d.strict_eq(b)))) {
+        return Ok(true);
+    }
     if let (true, Some(b)) = (brought_by_contact, &by) {
         if some(list, &|m| Ok(js::is_text(member(m, "role")?.as_ref(), "owner") && member(m, "deviceId")?.is_some_and(|d| d.strict_eq(b))))? {
             return Ok(true);
@@ -915,6 +929,39 @@ fn group_vouches(list: &[Jv], meta_of: &dyn Fn() -> Result<Jv, CoreError>, devic
         let d = member(m, "deviceId")?;
         Ok(is(mine, d.as_ref()) || is(known, d.as_ref()))
     })
+}
+
+/// The owners this group had before the one its roster names (7277), from the
+/// stored handover chain — checked when it arrived (2950n), so no member can
+/// write himself or a friend into it. Walked back from the current owner link
+/// by link: a chain that does not end at him says nothing about him. A roster
+/// without an owner (the owner left and could not sign a handover) keeps the
+/// last one it had: the end of the chain, or the founder its checked proof
+/// names — nobody can change such a roster any more.
+pub(crate) fn former_owners(meta: Option<&Jv>, list: &[Jv]) -> Vec<Jv> {
+    let text = |v: Option<&Jv>| v.filter(|x| matches!(x, Jv::Str(t) if !t.is_empty())).cloned();
+    let proof = meta.and_then(|m| m.get("founderProof"));
+    let links = match proof.and_then(|p| p.get("owner_handover")).or_else(|| meta.and_then(|m| m.get("ownerHandover"))) {
+        Some(Jv::Arr(a)) => a.as_slice(),
+        _ => &[],
+    };
+    let owners: Vec<&Jv> = list.iter().filter(|m| js::is_text(m.get("role"), "owner")).filter_map(|m| m.get("deviceId")).collect();
+    let end = links.last().and_then(|l| text(l.get("to_member_id")));
+    let mut out = Vec::new();
+    if owners.is_empty() {
+        out.extend(end.clone().or_else(|| text(proof.and_then(|p| p.get("founder_member_id")))));
+    } else if !end.as_ref().is_some_and(|e| owners.iter().any(|o| o.strict_eq(e))) {
+        return out;
+    }
+    let mut to = end;
+    for l in links.iter().rev() {
+        if !matches!((text(l.get("to_member_id")), &to), (Some(a), Some(b)) if a.strict_eq(b)) {
+            break;
+        }
+        to = text(l.get("from_member_id"));
+        out.extend(to.clone());
+    }
+    out
 }
 
 /// `groupRosterNameOf(deviceId)` (2943cz): the first real name a roster holds.
