@@ -197,7 +197,7 @@ impl Host<'_> {
     }
 
     /// `learnPeerBundleOffer(id, offer)`: checked against its key and kept; a bundle that says no counts as none.
-    fn learn(&mut self, id: &str, offer: &str) -> Result<Value, CoreFault> {
+    pub(crate) fn learn(&mut self, id: &str, offer: &str) -> Result<Value, CoreFault> {
         let none = json!({ "ok": false, "learned": false });
         let offered = Jv::parse(offer);
         let part = |k: &str| offered.as_ref().and_then(|o| o.get(k)).filter(|v| matches!(v, Jv::Obj(_) | Jv::Arr(_))).map(Jv::text);

@@ -247,7 +247,7 @@ pub struct SignalLine {
     notes: Vec<LineNote>,
 }
 
-fn jitter(base: Millis, unit: f64) -> Millis {
+pub(crate) fn jitter(base: Millis, unit: f64) -> Millis {
     // `baseMs / 2 + Math.random() * (baseMs / 2)`
     base / 2 + ((base as f64 / 2.0) * unit.clamp(0.0, 1.0)) as Millis
 }

@@ -15,7 +15,8 @@ import java.util.concurrent.Executors
  * web's `space_sync_enc` and `space_sync_request` (`use-inbox-listener.ts`).
  *
  * An envelope is sealed for this device in the 1:1 session and laid into its
- * own inbox. The order is the web's: open (card 6 `line`
+ * own inbox — by the server and, where the house's line stands, by its node
+ * ([HouseNodes]). The order is the web's: open (card 6 `line`
  * `spaceSyncEnvelopeSender`, `spaceSyncOpened`), the sender counts as awake,
  * then the core says what the message is ([AppCore.houseMessage]): a closing
  * and its receipt, a removal, a leave and its answer, a member's name, AL-ID
@@ -34,13 +35,29 @@ class HouseInbox(
     /** Something of this sender arrived just now: it is awake. */
     private val alive: (String) -> Unit,
     private val line: HouseLine,
+    /** 4478cz: the houses' own lines — the second way in. */
+    private val nodes: HouseNodes,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "house-inbox").apply { isDaemon = true } }
 
+    init {
+        nodes.onFrame = { frame -> take(frame.optString("type"), frame, fromHouse = true) }
+    }
+
     /** The line's roomless frames. */
     fun onFrame(type: String, frame: JSONObject) {
-        if (type == "auth_ok") return line.signedIn()
+        if (type == "auth_ok") {
+            nodes.look()
+            return line.signedIn()
+        }
+        if (type == "space_sync_enc" || type == "space_sync_request") take(type, frame, fromHouse = false)
+    }
+
+    /** Of an envelope that came both ways the later copy goes before it is opened: an Olm message opens once. */
+    private fun take(type: String, frame: JSONObject, fromHouse: Boolean) {
         val house = frame.opt("space_id") as? String ?: return
+        if (!nodes.passes(fromHouse, frame)) return
+        if (fromHouse) log(house, "$type over the house's line")
         when (type) {
             "space_sync_enc" -> {
                 val envelope = frame.optJSONObject("enc") ?: return

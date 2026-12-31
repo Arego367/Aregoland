@@ -81,6 +81,8 @@ import org.json.JSONObject
  *    scannen");
  *  * a contact code the server refused: the warning card with its reason and
  *    „Weiteren Code scannen";
+ *  * a house invitation: „Haus-Einladung erkannt", the question and
+ *    „Beitreten", which leads to the page „Haus" (4478dt);
  *  * a new device: [DeviceResult] (4476bw);
  *  * every other kind: the web's generic „Gescannter Inhalt" card naming the
  *    kind (`scan.kind…`); its text with „Kopieren" only where the text holds
@@ -89,7 +91,7 @@ import org.json.JSONObject
  * Cancel and „Weiteren Code scannen" stand the camera anew (a new key).
  */
 @Composable
-internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem, devices: AddDevice?) {
+internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem, devices: AddDevice?, onInvite: ((String) -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var round by remember { mutableIntStateOf(0) }
     var reading by remember { mutableStateOf(false) }
@@ -134,6 +136,7 @@ internal fun ScanPane(scan: ScanClassify, redeem: ShortCodeRedeem, devices: AddD
             }
             is ScanClassify.Scan.Contact -> ContactResult(r, redeem, again)
             is ScanClassify.Scan.ContactFailed -> FailedResult(r.text, again)
+            is ScanClassify.Scan.SpaceInvite -> if (onInvite != null) InviteResult(r, onInvite, again) else ScannedContent(r, again)
             is ScanClassify.Scan.Device -> if (devices != null) DeviceResult(r, devices, again) else ScannedContent(r, again)
             else -> ScannedContent(r, again)
         }
@@ -260,6 +263,39 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                     error?.let { ErrorLine(it, Modifier.padding(top = 12.dp)) }
                 }
             }
+        }
+    }
+}
+
+/** A house invitation (328d): named, asked, handed to the page „Haus", which looks it up. */
+@Composable
+private fun InviteResult(found: ScanClassify.Scan.SpaceInvite, onInvite: (String) -> Unit, again: () -> Unit) {
+    val c = Aregoland.colors
+    val detected = label(R.string.qrScreen__spaceInviteDetected)
+    ResultCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(56.dp).background(c.iconVioletSolid, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                Glyph(R.drawable.ic_house, contentDescription = null, tint = Color.White, size = 26.dp)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(found.spaceName.ifEmpty { detected }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.text)
+                if (found.spaceName.isNotEmpty()) Text(detected, style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+            }
+        }
+        Text(
+            if (found.spaceName.isNotEmpty()) label(R.string.qrScreen__spaceInviteConfirm, found.spaceName) else label(R.string.qrScreen__spaceInviteConfirmNoName),
+            style = MaterialTheme.typography.bodyMedium, color = c.textMuted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { onInvite(found.raw) },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg),
+            ) {
+                Glyph(R.drawable.ic_house, contentDescription = null, size = 18.dp)
+                Text(label(R.string.qrScreen__spaceInviteJoin), modifier = Modifier.padding(start = 8.dp))
+            }
+            OutlinedIconButton(onClick = again, modifier = Modifier.size(48.dp)) { Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp) }
         }
     }
 }

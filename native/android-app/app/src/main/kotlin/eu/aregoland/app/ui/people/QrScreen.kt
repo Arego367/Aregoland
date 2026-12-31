@@ -220,9 +220,11 @@ fun QrHost(
     startOnScan: Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    /** A scanned house invitation (4478dt). */
+    onInvite: ((String) -> Unit)? = null,
 ) {
     val own = if (showOwn) rememberOwnCode(my) else null
-    QrScreen(own, scanner, devices, startOnScan, onBack, onMenu)
+    QrScreen(own, scanner, devices, startOnScan, onBack, onMenu, onInvite)
 }
 
 /** `SHARE_LINK_BASE` (share-link.ts): the share link always points at the live app. */
@@ -253,6 +255,7 @@ private fun QrScreen(
     startOnScan: Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    onInvite: ((String) -> Unit)? = null,
 ) {
     // Each visit starts with the QR card open, as the web (4477fq).
     var open by remember { mutableStateOf<String?>("qr") }
@@ -284,7 +287,7 @@ private fun QrScreen(
                 }
             }
             if (scanning && scanner != null) {
-                Box(Modifier.widthIn(max = 576.dp).fillMaxWidth()) { ScanPane(scanner.first, scanner.second, devices) }
+                Box(Modifier.widthIn(max = 576.dp).fillMaxWidth()) { ScanPane(scanner.first, scanner.second, devices, onInvite) }
             } else if (ui != null) {
                 OwnCodeCards(ui, open) { open = it }
             }

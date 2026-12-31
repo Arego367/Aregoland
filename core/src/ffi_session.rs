@@ -70,7 +70,7 @@ use crate::formats::account;
 use crate::transport::api::{self, Answer, ApiCall, Call, Refusal, SessionTokens, Step};
 use crate::transport::line::{IdentitySigner, LineNote, LoginFields, Mode, Prover, SignalLine, Signer};
 use crate::transport::net::{now_ms, LineJob, Net};
-use crate::transport::{LineCommand, LineEvent, LineMachine, Millis};
+use crate::transport::{HttpRequest, LineCommand, LineEvent, LineMachine, Method, Millis};
 
 /// The server's signaling path (server-base.ts `wsUrl('/ws-signal')`).
 pub const LINE_PATH: &str = "/ws-signal";
@@ -304,6 +304,8 @@ impl LineMachine for SessionMachine {
             out.extend(self.line.relogin(now));
         }
         self.read_notes(now);
+        // The house lines ping in the same second (7184).
+        crate::transport::house::note_beat(now, &out);
         out
     }
 }
@@ -375,6 +377,22 @@ impl ServerSession {
             self.relogin();
         }
         answer
+    }
+
+    /// `text` signed by this device's key.
+    pub(crate) fn sign(&self, text: &str) -> Option<String> {
+        sign_with(self.signer.as_ref(), text)
+    }
+
+    /// A request a card built and signed itself (`{method, path, headers, body}`), sent as it stands; none without an answer.
+    pub(crate) fn raw(&self, request: &str) -> Option<(u16, String)> {
+        let r: serde_json::Value = serde_json::from_str(request).ok()?;
+        let method = [Method::Get, Method::Post, Method::Put, Method::Delete].into_iter().find(|m| Some(m.as_str()) == r["method"].as_str())?;
+        let headers = r["headers"].as_array().into_iter().flatten().filter_map(|h| Some((h[0].as_str()?.to_string(), h[1].as_str()?.to_string()))).collect();
+        let req = HttpRequest { method, path: r["path"].as_str()?.into(), headers, body: r["body"].as_str().unwrap_or_default().as_bytes().to_vec() };
+        let rt = self.rt.lock().unwrap_or_else(|p| p.into_inner());
+        let resp = rt.block_on(self.http.request(req)).ok()?;
+        Some((resp.status, String::from_utf8_lossy(&resp.body).into_owned()))
     }
 
     fn job(&self, job: LineJob<SessionMachine>) {

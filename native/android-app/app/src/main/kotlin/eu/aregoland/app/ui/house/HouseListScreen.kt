@@ -37,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,10 +54,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,11 +74,10 @@ import eu.aregoland.app.house.HouseSort
 import eu.aregoland.app.house.HouseState
 import eu.aregoland.app.house.HouseTile
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.MenuEntry
-import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
-import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.day.SortColumn
 import eu.aregoland.app.ui.day.toneOf
 import eu.aregoland.app.ui.gallery.Glyph
@@ -97,15 +99,13 @@ import kotlinx.coroutines.withContext
  * 0.1.1 header with „Neues Haus", the search and the sorting in its menu, the
  * search field with the tags under it, one tile per house in its own colour,
  * the empty states (0.1.58). In my own order a tile has a grip (0.1.44). A
- * house opens its page (HousePageScreen.kt); „Neues Haus" leads to the
- * placeholder page until it is native.
+ * house opens its page (HousePageScreen.kt), „Neues Haus" the ways to one
+ * (JoinHouse.kt).
  */
 
-/** Beside a house's id in `opened`; no id is empty. */
-private const val NEW_HOUSE = ""
-
+/** [entered] = a house opened from outside (4478co): back from its page leaves with [onBack], as on the web (6050q). [invite] = an invitation read elsewhere (the QR screen), looked up once (328d). */
 @Composable
-fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, entered: String? = null, invite: String? = null) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(list) {
         val stop = list.subscribe { tick++ }
@@ -125,19 +125,37 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         EmergencyPanel(onBack = { emergency = false })
         return
     }
-    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    var opened by rememberSaveable { mutableStateOf(entered) }
+    var direct by rememberSaveable { mutableStateOf(entered != null) }
     opened?.let { what ->
-        if (what != NEW_HOUSE) {
-            HousePageHost(list.page, what, { tick }, onBack = { opened = null }, onMenu = onMenu, onSearch = { opened = null; searching = true })
-            return
-        }
-        BackHandler { opened = null }
-        ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__newSpace), R.drawable.ic_plus, tone = null), onBack = { opened = null }, onMenu = onMenu)
+        HousePageHost(list.page, what, { tick }, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
+            direct = false
+            opened = null
+            searching = true
+        })
         return
+    }
+    var making by rememberSaveable { mutableStateOf<NewHouse?>(null) }
+    val flow = rememberJoinFlow(list.join) {
+        making = null
+        opened = it
+    }
+    flow.ask?.let { JoinSheet(list.join, it, flow::close) }
+    making?.let { at ->
+        NewHouseHost(at, list.join, list.scan, flow, onAt = { making = it }, onMenu = onMenu)
+        return
+    }
+    var invited by rememberSaveable { mutableStateOf(false) }
+    var inviteRefused by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(invite) {
+        if (invite != null && !invited) {
+            invited = true
+            flow.open(invite) { inviteRefused = it }
+        }
     }
     val scope = rememberCoroutineScope()
     HouseListScreen(
-        view, search, searching, tag, sort, onBack, onMenu,
+        view, search, searching, tag, sort, inviteRefused, onBack, onMenu,
         onSearch = { search = it },
         onSearching = {
             searching = it
@@ -149,7 +167,7 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         onTag = { tag = it },
         onSort = { sort = it },
         onEmergency = { emergency = true },
-        onNew = { opened = NEW_HOUSE },
+        onNew = { making = NewHouse.WAYS },
         onHouse = { opened = it.id },
         onPlace = { ids, refused -> scope.launch { if (withContext(Dispatchers.Default) { runCatching { list.place(ids) } }.isFailure) refused() } },
     )
@@ -163,6 +181,8 @@ private fun HouseListScreen(
     searching: Boolean,
     tag: String?,
     sort: HouseSort,
+    /** Why an invitation from elsewhere opens nothing. */
+    inviteRefused: String?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onSearch: (String) -> Unit,
@@ -199,6 +219,7 @@ private fun HouseListScreen(
                 Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { seen = it.boundsInWindow() }.verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) { inviteRefused?.let { ErrorLine(it) } }
                 if (searching && view.tags.isNotEmpty()) TagRow(view.tags, tag, onTag)
                 when {
                     view.crisis -> CrisisHelpCard(onEmergency)

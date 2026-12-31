@@ -44,6 +44,8 @@ data class PeopleRow(
     val requestId: String = id,
     /** A house row's look; null for a person. */
     val house: HouseLook? = null,
+    /** The house a house row stands for (`roomId ?? id`). */
+    val houseId: String = id,
 ) {
     /**
      * The avatar opens the contact detail (4.23, the web's avatar click): a
@@ -61,13 +63,17 @@ data class PeopleRow(
     val opensShare: Boolean
         get() = !room && !bitte && mark == RowMark.PENDING_SHARE
 
-    /** The row's middle opens the person's 1:1 chat (4.41, the web's `handleMenschenOpenChat`, 4477ce). */
+    /** A house row (4478co): the avatar opens the house's page, the row the house at its newest message. */
+    val opensHouse: Boolean
+        get() = room
+
+    /** The row's middle opens the person's 1:1 chat or the house (4.41, the web's `handleMenschenOpenChat`, 4477ce). */
     val opensChat: Boolean
-        get() = opensDetail
+        get() = opensDetail || opensHouse
 
     /** Whether a tap on this row's avatar opens anything yet. */
     val opens: Boolean
-        get() = opensDetail || opensRequest || opensShare
+        get() = opensDetail || opensRequest || opensShare || opensHouse
 
     companion object {
         /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker), [house] a house row's look. */
@@ -103,6 +109,7 @@ data class PeopleRow(
                 bitte = bitte,
                 requestId = e.optString("requestId").ifEmpty { id },
                 house = house,
+                houseId = e.optString("roomId").ifEmpty { id },
             )
         }
 

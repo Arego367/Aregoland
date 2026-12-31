@@ -107,13 +107,14 @@ import java.util.Locale
  * row itself opens the 1:1 chat, read only (4.41, 4477ce, [ChatHost]) — its
  * name leads on to the contact detail and back returns to the chat; a row
  * with something shared (avatar or row) opens „Mit dir geteilt" (4.81,
- * 4477pi, [ShareDialogHost]). Not yet on this screen: the recommendation
+ * 4477pi, [ShareDialogHost]); a house's avatar, row and search hit open the
+ * house (4478co). Not yet on this screen: the recommendation
  * dialog; the call buttons (calls are cover 4481).
  */
 
 /** The screen with its data: reads the list off the main thread and again on every change. */
 @Composable
-fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onTask: (task: String, message: String) -> Unit) {
+fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onTask: (task: String, message: String) -> Unit, onHouse: (String) -> Unit) {
     val detail = remember(people) { people.detail() }
     val answer = remember(people) { people.requestAnswer() }
     val chat = remember(people) { people.chat() }
@@ -186,10 +187,12 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
             when {
                 r.opensRequest -> requestOpen = r.requestId
                 r.opensShare -> shareOpen = r.id
+                r.opensHouse -> onHouse(r.houseId)
                 else -> contactOpen = r.id
             }
         },
-        onChat = { r -> chatOpen = r.id to r.name },
+        // A house opens on its page until its channels are native (4478ax: at the entry's `roomChannelId`).
+        onChat = { r -> if (r.opensHouse) onHouse(r.houseId) else chatOpen = r.id to r.name },
     )
     requestOpen?.let { id -> RequestDialogHost(answer, id, tick, onClose = { requestOpen = null }) }
     if (consent != null) shareOpen?.let { id -> ShareDialogHost(consent, id, tick, onClose = { shareOpen = null }) }
@@ -220,7 +223,7 @@ fun PeopleScreen(
     onQuery: (String) -> Unit = {},
     onEmergency: () -> Unit = {},
     onOpen: (PeopleRow) -> Unit = {},
-    /** A person's row tapped: their chat (4477ce). */
+    /** A row tapped: the person's chat (4477ce), the house (4478co). */
     onChat: (PeopleRow) -> Unit = {},
 ) {
     Scaffold(
@@ -320,7 +323,7 @@ internal fun PeopleRowView(row: PeopleRow, onAvatar: (PeopleRow) -> Unit = {}, o
         Modifier.fillMaxWidth().then(
             when {
                 row.opensRequest || row.opensShare -> Modifier.clickable { onAvatar(row) }
-                // 4477ce: a person's row opens the chat with them (the avatar keeps the detail).
+                // 4477ce: a person's row opens the chat with them (the avatar keeps the detail), a house's row the house.
                 row.opensChat -> Modifier.clickable(onClickLabel = label(R.string.menschen__openChat, row.name), role = Role.Button) { onChat(row) }
                 else -> Modifier
             },

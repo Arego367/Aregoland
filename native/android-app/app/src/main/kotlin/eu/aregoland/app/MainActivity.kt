@@ -277,8 +277,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // 4478cy: what this device sends into a house; 4478cw/cx: what a house's members send me, sealed into my own inbox.
-            val houseLine = remember(core) { eu.aregoland.app.house.HouseLine(core, lineSelf, session) }
-            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine).also { serverFrames.listen(it::onFrame) } }
+            val houseLine = remember(core) { eu.aregoland.app.house.HouseLine(core, lineSelf, session, context.getString(R.string.spaces__unnamedHouse)) }
+            // 4478cz: this device's own lines to its houses' nodes, beside the server for the same frames.
+            val houseNodes = remember(core) { eu.aregoland.app.house.HouseNodes(core, keys, session, houseLine).also { houseLine.nodes = it } }
+            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine, houseNodes).also { houseNodes.look() }.also { serverFrames.listen(it::onFrame) } }
+            // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
+            val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
+            // 4477ew: the one reader for what the camera reads.
+            val scan = remember(core) { ScanClassify(core, redeem) }
+            val requestPolicy = remember(core) { RequestPolicy(core, keys, line) }
+            // 4478dt: joining a house by invitation; every sign-in and every `join_response` fetches the answers.
+            val houseJoin = remember(core) {
+                eu.aregoland.app.house.HouseJoin(core, lineSelf, session, houseLine, houseNodes, lineWake, scan, requestPolicy, context, ::notice).also { serverFrames.listen(it::onFrame) }
+            }
             // 4478b: linking a child on the guardian's side — the code, the child's request, my yes, my card to the child.
             val childLink = remember(core) {
                 eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(R.string.guardianNotice__childLinkedParent)) }
@@ -331,6 +342,8 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(serverFrames) {
                 onDispose {
                     serverFrames.stop()
+                    houseJoin.stop()
+                    houseNodes.stop()
                     houseLine.stop()
                     pairing.stop()
                     session.shut()
@@ -350,6 +363,7 @@ class MainActivity : ComponentActivity() {
                     when (event) {
                         Lifecycle.Event.ON_START -> {
                             wishes.front(true)
+                            houseNodes.front()
                             lineWake.resume()
                             lineInbox.start()
                             lineOutbox.start()
@@ -389,7 +403,10 @@ class MainActivity : ComponentActivity() {
                         // 6775b: another network — every own Nest is asked and looked for anew.
                         ownNest.resetReachability()
                         pairLine.wake()
+                        houseNodes.back()
                     }
+
+                    override fun onLost(network: Network) = houseNodes.offline()
                 }
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
                 onDispose {
@@ -427,8 +444,6 @@ class MainActivity : ComponentActivity() {
             // 6238: a kept report's fingerprint is signed here and confirmed by us (only the fingerprint leaves).
             remember(core) { ReportProof(kept, keys, session).also { p -> kept.prover = p::later } }
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
-            // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
-            val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
             // 6463j: a proven end covers the app (2.4.27a); its recheck alone takes it back.
             if (accountEnd.ended) {
                 eu.aregoland.app.ui.start.AccountEndedScreen(accountEnd::recheck)
@@ -456,10 +471,9 @@ class MainActivity : ComponentActivity() {
                 // 4477dm: my own contact code registers over the same session (route code-create).
                 remember(core) { MyCode(core, OwnContactCode(core, keys, seal) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
                 // 6515: with the switches for contact requests (signed push and fetch over the line).
-                remember(core) { SettingsFacts(core, RequestPolicy(core, keys, line)) },
+                remember(core) { SettingsFacts(core, requestPolicy) },
                 redeem,
-                // 4477ew: the one reader for what the camera reads.
-                remember(core) { ScanClassify(core, redeem) },
+                scan,
                 // 6422f: „App Einstellungen" — language and start screen.
                 remember(core) { AppSettings(core) },
                 // 4477ha: Alltag's read model (the core's day map) and its colours.
@@ -470,7 +484,7 @@ class MainActivity : ComponentActivity() {
                 // 4478a: the list of my houses.
                 remember(core) {
                     val paint = DayPaint(core)
-                    HouseList(core, paint, eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel)))
+                    HouseList(core, paint, eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel)), houseJoin, scan)
                 },
                 childLink,
                 addDevice,

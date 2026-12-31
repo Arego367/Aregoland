@@ -69,7 +69,7 @@ Haus (its list) since
  * above the start page when the gate lets it through.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `contact:<person id>`, `comment:<list id>|<message id>`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `contact:<person id>`, `comment:<list id>|<message id>`, `house:<id>`, `invite:<code>`. */
 sealed interface Place {
     val key: String
 
@@ -105,6 +105,16 @@ sealed interface Place {
         override val key get() = "comment:$list|$message"
     }
 
+    /** The house [id] — from its row in Menschen (4478co); back leads there, not into a list never seen (6050q). */
+    data class House(val id: String) : Place {
+        override val key get() = "house:$id"
+    }
+
+    /** The page „Haus" with an invitation read on the QR screen (4478dt). */
+    data class Invite(val code: String) : Place {
+        override val key get() = "invite:$code"
+    }
+
     companion object {
         /** The place behind a saved key; null for a key no place has (an older app's). */
         fun of(key: String): Place? = when {
@@ -112,6 +122,8 @@ sealed interface Place {
             key == "qr:scan" -> QrScan
             key.startsWith("chat:") -> key.removePrefix("chat:").ifEmpty { null }?.let(::Chat)
             key.startsWith("contact:") -> key.removePrefix("contact:").ifEmpty { null }?.let(::Contact)
+            key.startsWith("house:") -> key.removePrefix("house:").ifEmpty { null }?.let(::House)
+            key.startsWith("invite:") -> key.removePrefix("invite:").ifEmpty { null }?.let(::Invite)
             key.startsWith("comment:") && '|' in key -> Comment(key.removePrefix("comment:").substringBeforeLast('|'), key.substringAfterLast('|'))
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
             key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
@@ -140,7 +152,7 @@ class PlaceStack(keys: List<String> = emptyList()) {
      * drop, the world switched off, the last house left) — the web's
      * `isTileReachable` for an open screen. True when something was dropped.
      */
-    fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { (it is Place.Module && !shown(it.id)) || (it is Place.Comment && !shown("calendar")) }
+    fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { (it is Place.Module && !shown(it.id)) || (it is Place.Comment && !shown("calendar")) || ((it is Place.House || it is Place.Invite) && !shown("community")) }
 }
 
 @Composable
@@ -207,7 +219,7 @@ fun AppHome(
     LaunchedEffect(topKey) {
         withFrameMillis { }
         // Whose chat and which comment stay on the device: the recording names only the kind of place.
-        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("contact:") || it.startsWith("comment:")) it.substringBefore(':') else it }
+        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("contact:") || it.startsWith("comment:") || it.startsWith("house:") || it.startsWith("invite:")) it.substringBefore(':') else it }
         LoadTimes.standing(named ?: "dashboard")
     }
 
@@ -270,14 +282,14 @@ private fun PlaceView(
     if ((place == Place.Menu(MenuEntry.QR_CODE) || place == Place.QrScan) && myCode != null) {
         val showOwn = remember(myCode) { myCode.mayShow() }
         if (showOwn || scanner != null) {
-            QrHost(myCode, showOwn, scanner, devices, startOnScan = place == Place.QrScan, onBack = onBack, onMenu = onMenu)
+            QrHost(myCode, showOwn, scanner, devices, startOnScan = place == Place.QrScan, onBack = onBack, onMenu = onMenu, onInvite = houses?.let { { code: String -> onOpen(Place.Invite(code)) } })
             return
         }
     }
     // 4477ye: a discussion's pill in a chat leads to its comment in Alltag.
     val onTask = { task: String, message: String -> onOpen(Place.Comment(task, message)) }
     if (place == Place.Module("menschen") && people != null) {
-        PeopleHost(people, onBack, onMenu, onTask)
+        PeopleHost(people, onBack, onMenu, onTask, onHouse = { onOpen(Place.House(it)) })
         return
     }
     if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
@@ -288,6 +300,14 @@ private fun PlaceView(
     }
     if (place == Place.Module("community") && houses != null) {
         HouseHost(houses, onBack, onMenu)
+        return
+    }
+    if (place is Place.House && houses != null) {
+        HouseHost(houses, onBack, onMenu, entered = place.id)
+        return
+    }
+    if (place is Place.Invite && houses != null) {
+        HouseHost(houses, onBack, onMenu, invite = place.code)
         return
     }
     if (place == Place.Module("kreis") && family != null) {
@@ -320,6 +340,7 @@ private fun PlaceView(
         Place.QrScan -> placeholderFor(MenuEntry.QR_CODE)
         is Place.Chat, is Place.Contact -> placeholderFor("menschen")
         is Place.Comment -> placeholderFor("calendar")
+        is Place.House, is Place.Invite -> placeholderFor("community")
     }
     ModulePlaceholderScreen(page, onBack, onMenu)
 }

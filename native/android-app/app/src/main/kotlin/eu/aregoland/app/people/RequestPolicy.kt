@@ -55,6 +55,17 @@ class RequestPolicy(
         return true
     }
 
+    /**
+     * `noteHouseRequestChoice(spaceId, p)` (6660w): the choice made while
+     * joining [house]. It lies ready here and goes to the server with the next
+     * [push], once I am in the house.
+     */
+    fun noteHouse(house: String, allow: Boolean) {
+        val at = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+        act(JSONObject().put("op", "setHouse").put("space", house).put("p", if (allow) ALLOW else BLOCK).put("self", own.selfDetermined()).put("at", at))
+    }
+
     /** `pushContactRequestPolicyToServer()`: this device's stored values to its server row; a failure is marked. */
     fun push(): Boolean {
         if (keys.current() == null) return false

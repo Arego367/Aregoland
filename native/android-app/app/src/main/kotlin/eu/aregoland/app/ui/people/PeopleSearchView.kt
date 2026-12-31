@@ -224,7 +224,7 @@ internal fun SearchResults(query: String, hits: SearchHits, onOpen: (PeopleRow) 
     val callsSaid = label(R.string.menschen__search__sectionCount, hits.calls.size.toString(), calls)
     LazyColumn(Modifier.fillMaxSize()) {
         section(people, peopleSaid, hits.people, { "p-" + it.optString("id") }) { EntryHit(it, query, onOpen = onOpen) }
-        section(rooms, roomsSaid, hits.rooms, { "r-" + it.optString("id") }) { EntryHit(it, query, hits.houses[it.optString("id")]) }
+        section(rooms, roomsSaid, hits.rooms, { "r-" + it.optString("id") }) { EntryHit(it, query, hits.houses[it.optString("id")], onOpen) }
         section(messages, messagesSaid, hits.messages, { "m-" + it.optString("entryId") + "-" + it.optString("messageId") }) { MessageHit(it, query) }
         section(calls, callsSaid, hits.calls.withIndex().toList(), { "c-" + it.index }) { CallHit(it.value, query) }
     }

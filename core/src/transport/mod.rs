@@ -117,6 +117,11 @@ pub trait LineMachine {
 /// auth_v 3 proofs, attested server frames, keepalive, reconnect.
 pub mod line;
 
+/// The line to a house's own node (4478cz): login, ping, redial — sans-IO,
+/// for the native apps; the web keeps `house-line.ts`. Never on wasm32.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod house;
+
 /// Own-device sync (3642l): outbox, receipts, meetings, the mesh frame level.
 pub mod sync;
 

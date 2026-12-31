@@ -124,6 +124,7 @@ pub static ROUTES: &[Route] = &[
     r("desktop-update", Get, "/api/desktop-update", Session),
     r("spaces-tags", Get, "/spaces/tags", Session),
     r("spaces-search", Get, "/spaces", Session),
+    r("space-join-identity", Get, "/spaces/join-identity/{}", Session),
     r("delete-space", Delete, "/spaces/{}", Signed(pipe("delete-space", &[P(0), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
     r("space-purge", Post, "/spaces/{}/purge", Signed(pipe("space-purge", &[P(0), Id, Ts], "gruender_id", "gruender_public_key_jwk"))),
     r("space-alive", Post, "/spaces/{}/alive", Signed(body(Canon::Pipe("space-alive", &[P(0), Id, Ts]), "by", None, Stamp::Ms, WINDOW_5M))),

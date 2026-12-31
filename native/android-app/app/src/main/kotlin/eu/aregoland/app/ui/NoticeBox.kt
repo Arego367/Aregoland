@@ -29,6 +29,7 @@ internal enum class NoticeKind(@DrawableRes val sign: Int, @StringRes val word: 
     INFO(R.drawable.ic_info, R.string.common__noticeKindInfo),
     WARNING(R.drawable.ic_triangle_alert, R.string.common__noticeKindWarning),
     DANGER(R.drawable.ic_octagon_alert, R.string.common__noticeKindDanger),
+    SAFE(R.drawable.ic_circle_check, R.string.common__noticeKindConfirmed),
 }
 
 /**
@@ -43,6 +44,7 @@ internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modi
         NoticeKind.INFO -> c.surface2 to c.textMuted
         NoticeKind.WARNING -> c.warningSoft to c.warning
         NoticeKind.DANGER -> c.dangerSoft to c.danger
+        NoticeKind.SAFE -> c.safeSoft to c.safe
     }
     val word = label(kind.word)
     Row(modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

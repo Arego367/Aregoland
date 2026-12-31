@@ -125,6 +125,9 @@ class ScanClassify(private val core: AppCore, private val redeem: ShortCodeRedee
         return type to body
     }
 
+    /** The bare code of a house invitation: a stamped one (`AG1s:…`, 599i) without its stamp. */
+    fun houseCode(raw: String): String = parseStamp(raw.trim())?.takeIf { it.first == "space" }?.second?.trim() ?: raw.trim()
+
     /** `parseDeviceAddQrPayload` (card 2 `pairing` `deviceCode`): null when the key is not the id's own. */
     private fun deviceCode(body: String): JSONObject? =
         (core.ask(CARD_ACCOUNT, "pairing", JSONObject().put("q", "deviceCode").put("body", body)).orNull() as? String)?.let(::JSONObject)

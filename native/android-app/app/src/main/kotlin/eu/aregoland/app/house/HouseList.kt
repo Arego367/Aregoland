@@ -11,6 +11,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.member
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.myDeviceId
+import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -55,7 +56,14 @@ data class HouseTile(
 data class HouseListView(val tiles: List<HouseTile>, val any: Boolean, val tags: List<String>, val crisis: Boolean)
 
 /** Reads block on the core's store: off the main thread. [page] = the page of one of them. */
-class HouseList(private val core: AppCore, private val paint: DayPaint, internal val page: HousePage) {
+class HouseList(
+    private val core: AppCore,
+    private val paint: DayPaint,
+    internal val page: HousePage,
+    /** 4478dt: joining by invitation, and the reader for what the camera sees. */
+    internal val join: HouseJoin,
+    internal val scan: ScanClassify,
+) {
     private val own = OwnFacts(core)
 
     fun read(search: String, tag: String?, sort: HouseSort): HouseListView {

@@ -38,6 +38,7 @@ use serde_json::{json, Map, Value};
 use crate::doors::{LocalKey, ALL_FAMILIES};
 use crate::ffi::{AppCore, CoreFault};
 use crate::ffi_house::{bad, items, object, parse, untext, Host, Said};
+use crate::ffi_house_node::HouseNodeLines;
 use crate::ffi_peer::PeerOlm;
 use crate::ffi_session::ServerSession;
 use crate::jsv::jv::Jv;
@@ -49,6 +50,9 @@ use crate::viewmodel::Card;
 /// * `identity` — `{deviceId, publicKeyJwk}` of this device;
 /// * `bundle` — its signed live bundle;
 /// * `signDevice` — a text signed by the device key;
+/// * `ownName` — the name I send as this device (`ownShareableNameAs`); `listName` — it, or none when a
+///   list these ids read may not carry it (`memberListMayCarryMyName`); `unnamedHouse` — the word for a
+///   house whose name nobody told (all three only while joining);
 /// * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
 #[uniffi::export(callback_interface)]
 pub trait HouseSide: Send + Sync {
@@ -77,6 +81,29 @@ impl Way for ServerSession {
     }
 }
 
+/// The signed-in session with the house's own line beside it.
+struct Carried<'a> {
+    session: &'a ServerSession,
+    lines: Option<&'a HouseNodeLines>,
+}
+
+impl Way for Carried<'_> {
+    fn token(&self) -> Option<String> {
+        self.session.token()
+    }
+
+    /// `withHouseLineCopy`: the server first; what it did not refuse goes on the house's line too, and that
+    /// line alone carries it when the server gave no answer. A repeat that wakes nobody (`still`) takes the
+    /// line only then (6575). The caller reads the server's answer.
+    fn call(&self, route: &str, body: &str) -> Option<(u16, String)> {
+        let answer = Way::call(self.session, route, body);
+        if let Some(lines) = self.lines {
+            lines.copy(route, body, answer.as_ref().map(|a| a.0));
+        }
+        answer
+    }
+}
+
 pub(crate) struct Outgoing<'a> {
     way: &'a dyn Way,
     me: String,
@@ -91,12 +118,19 @@ fn memory() -> MutexGuard<'static, Option<HashMap<String, f64>>> {
     LAST.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn last(key: &str) -> Option<f64> {
+pub(crate) fn last(key: &str) -> Option<f64> {
     memory().as_ref()?.get(key).copied()
 }
 
-fn note(key: &str, at: f64) {
+pub(crate) fn note(key: &str, at: f64) {
     memory().get_or_insert_with(HashMap::new).insert(key.into(), at);
+}
+
+/// Drops the entries of `kind` whose rest of the key does not hold.
+pub(crate) fn forget_other(kind: &str, holds: impl Fn(&str) -> bool) {
+    if let Some(m) = memory().as_mut() {
+        m.retain(|k, _| k.strip_prefix(kind).is_none_or(&holds));
+    }
 }
 
 /// Takes the entry back when it is still the one made at `at`.
@@ -119,16 +153,16 @@ const SHOWN_GAP_MS: f64 = 60_000.0;
 /// … and a kept own field edit to a house's members once in this (`OWN_FIELDS_SHOW_GAP_MS`).
 const OWN_FIELDS_SHOWN_GAP_MS: f64 = 20_000.0;
 
-fn text(v: &Value) -> Value {
+pub(crate) fn text(v: &Value) -> Value {
     Value::String(v.to_string())
 }
 
-fn truthy(v: &Value) -> bool {
+pub(crate) fn truthy(v: &Value) -> bool {
     Jv::from_value(v).truthy()
 }
 
 /// A JSON text's value as an op's argument, its members in their order.
-fn part(v: Option<&Jv>) -> Value {
+pub(crate) fn part(v: Option<&Jv>) -> Value {
     v.map_or(Value::Null, |v| Value::String(v.text()))
 }
 
@@ -160,7 +194,7 @@ impl Came {
 
 impl Host<'_> {
     /// One rule of `part` on its own: its questions are asked anew, its answer is a value.
-    fn go(&mut self, part: &str, op: &str, args: &[(&str, Value)], act: bool) -> Result<Value, CoreFault> {
+    pub(crate) fn go(&mut self, part: &str, op: &str, args: &[(&str, Value)], act: bool) -> Result<Value, CoreFault> {
         self.answers.clear();
         let mut m: Map<String, Value> = args.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.to_string(), v.clone())).collect();
         if part == "roles" {
@@ -172,15 +206,15 @@ impl Host<'_> {
         }
     }
 
-    fn roles(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Value, CoreFault> {
+    pub(crate) fn roles(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Value, CoreFault> {
         self.go("roles", op, args, false)
     }
 
-    fn roles_act(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Value, CoreFault> {
+    pub(crate) fn roles_act(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Value, CoreFault> {
         self.go("roles", op, args, true)
     }
 
-    fn now(&self) -> i64 {
+    pub(crate) fn now(&self) -> i64 {
         self.core.clock_ms()
     }
 
@@ -198,7 +232,7 @@ impl Host<'_> {
         Ok(dead? == json!(true))
     }
 
-    fn side(&self, f: &str, args: Value) -> Result<Value, CoreFault> {
+    pub(crate) fn side(&self, f: &str, args: Value) -> Result<Value, CoreFault> {
         self.side.map_or(Ok(Value::Null), |s| answered(s, f, &args))
     }
 
@@ -350,7 +384,7 @@ impl Host<'_> {
         Ok(Some(Jv::Obj(o).text()))
     }
 
-    fn stored(&self, key: &str) -> Result<Option<String>, CoreFault> {
+    pub(crate) fn stored(&self, key: &str) -> Result<Option<String>, CoreFault> {
         let Some(key) = LocalKey::known(key) else { return Ok(None) };
         Ok(self.core.store().get(&key)?.and_then(|b| String::from_utf8(b).ok()))
     }
@@ -552,6 +586,10 @@ impl Host<'_> {
         let houses = items(&self.ask(Card::House, "store", json!({ "q": "spaces" }))?);
         let key = Jv::s(space);
         let house = houses.iter().find(|h| h.get("id") == Some(&key)).cloned();
+        // A leave or the house's death may still have to go out after all of this (5530w).
+        if let Some(h) = &house {
+            self.keep_left_line(space, h)?;
+        }
         let steps = self.roles("purgeAfter", &[("keepDeletedMarker", json!(guard.to_string()))])?;
         if steps["markDeleted"] == json!(true) {
             self.roles_act("markSpaceDeleted", &[("spaceId", id.clone())])?;
@@ -664,6 +702,12 @@ impl Host<'_> {
         let now = self.now() as f64;
         let (open, back, arrived) = (format!("ask|{space}"), format!("return|{space}"), last(&format!("arrived|{space}")));
         let since = format!("back|{space}");
+        // 2957cl: just let in — the founder's own send after his yes may have missed this device; one ask if none came since.
+        if cause == "joined" {
+            let due = last(&format!("joined|{space}")).is_some_and(|at| arrived.is_none_or(|a| a < at));
+            let taken = due && self.request_state(space, &founder, me, way)?;
+            return Ok(json!({ "asked": due, "taken": taken }));
+        }
         let stump = self.go("sync", "spaceAwaitsFounder", &[("space", json!(house.text())), ("myDeviceId", text(&json!(me)))], false)? == json!(true);
         let version = untext(self.tell(Card::App, "gossip", json!({ "op": "versionGet", "a": json!({ "s": space }).to_string() }))?);
         // `houseStateMissing`: no version stored and none arrived in this run.
@@ -761,7 +805,7 @@ fn removal_to(to: &Value, removal: &Value) -> Value {
     sending(to, json!({ "kind": "space-removal", "space_id": removal["space_id"], "removal": removal }).to_string(), json!({ "notice": true }))
 }
 
-fn host<'a>(core: &'a AppCore, olm: Option<&'a PeerOlm>, side: &'a dyn HouseSide) -> Host<'a> {
+pub(crate) fn host<'a>(core: &'a AppCore, olm: Option<&'a PeerOlm>, side: &'a dyn HouseSide) -> Host<'a> {
     Host { core, olm, answers: Map::new(), need: Vec::new(), side: Some(side), out: None }
 }
 
@@ -854,21 +898,23 @@ impl AppCore {
         Ok(came.text())
     }
 
-    /// One sending, sealed and posted: `{ok, reason?, status?, softBlock?}`.
-    /// Blocking: off the main thread.
-    pub fn house_send(&self, space_id: String, sending: String, me: String, session: Arc<ServerSession>, olm: Option<Arc<PeerOlm>>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
+    /// One sending, sealed and posted, on the house's line in `lines` too:
+    /// `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+    #[allow(clippy::too_many_arguments)]
+    pub fn house_send(&self, space_id: String, sending: String, me: String, session: Arc<ServerSession>, lines: Option<Arc<HouseNodeLines>>, olm: Option<Arc<PeerOlm>>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let item = Value::Object(object(&sending, "the sending")?);
-        Ok(host(self, olm.as_deref(), side.as_ref()).send(&space_id, &item, &me, session.as_ref())?.to_string())
+        Ok(host(self, olm.as_deref(), side.as_ref()).send(&space_id, &item, &me, &Carried { session: session.as_ref(), lines: lines.as_deref() })?.to_string())
     }
 
     /// An open house asks its founder for its state, when an ask is due:
     /// `cause` is `open` (the house opens, or the time named by the answer
     /// before has come) or `back` (this device's line is up again — the
-    /// server keeps no house frame, so what was sent meanwhile is lost). The
+    /// server keeps no house frame, so what was sent meanwhile is lost) or
+    /// `joined` (a moment after the yes to my joining). The
     /// answer is `{asked, taken, next?}`: `next` are the milliseconds after
     /// which the page calls again with `open`, while it stands. Blocking.
-    pub fn house_ask(&self, space_id: String, me: String, cause: String, session: Arc<ServerSession>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
-        Ok(host(self, None, side.as_ref()).ask_founder(&space_id, &me, &cause, session.as_ref())?.to_string())
+    pub fn house_ask(&self, space_id: String, me: String, cause: String, session: Arc<ServerSession>, lines: Option<Arc<HouseNodeLines>>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
+        Ok(host(self, None, side.as_ref()).ask_founder(&space_id, &me, &cause, &Carried { session: session.as_ref(), lines: lines.as_deref() })?.to_string())
     }
 
     /// Clears the house from this device (`purgeSpaceData`); it does not come back with a member's next state.
