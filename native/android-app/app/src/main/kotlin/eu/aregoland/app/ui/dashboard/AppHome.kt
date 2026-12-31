@@ -27,10 +27,12 @@ import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.account.ChildLink
 import eu.aregoland.app.house.HouseList
+import eu.aregoland.app.ui.account.RestoreChoice
 import eu.aregoland.app.ui.circle.CircleHost
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.account.AddDevice
+import eu.aregoland.app.account.RestoreQuestion
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
@@ -177,6 +179,7 @@ fun AppHome(
     houses: HouseList? = null,
     family: ChildLink? = null,
     devices: AddDevice? = null,
+    restore: RestoreQuestion? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -248,6 +251,8 @@ fun AppHome(
             PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
+    // 869: over whatever stands there, until it is answered.
+    restore?.let { RestoreChoice(it) }
 }
 
 /** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), Einstellungen (4477el), Alltag (4477ha), else the placeholder page. */

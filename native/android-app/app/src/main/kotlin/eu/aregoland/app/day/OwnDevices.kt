@@ -1,8 +1,9 @@
 package eu.aregoland.app.day
 
 import eu.aregoland.app.core.CARD_ACCOUNT
-import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.syncChanged
+import eu.aregoland.app.live.syncRemoved
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,20 +24,10 @@ private const val VALUE_ID = "v"
 internal const val POT_EVENT = "cal_event"
 
 /** `syncUpsert`: the entry [id] of [pot] is new or changed, with its own [stamp] (`updatedAt`). */
-internal fun AppCore.noteChanged(pot: String, id: String, stamp: String) {
-    syncNote(
-        JSONObject().put("op", "upsert").put("pot", pot).put("id", id)
-            .put("stamp", stamp).put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false),
-    )
-}
+internal fun AppCore.noteChanged(pot: String, id: String, stamp: String) = syncChanged(pot, id, stamp)
 
-/** `syncRemove`: the entry [id] of [pot] is gone; the deletion note keeps every device from bringing it back. */
-internal fun AppCore.noteRemoved(pot: String, id: String) {
-    syncNote(
-        JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray().put(id)).put("many", false)
-            .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false)),
-    )
-}
+/** `syncRemove`: the entry [id] of [pot] is gone. */
+internal fun AppCore.noteRemoved(pot: String, id: String) = syncRemoved(pot, id)
 
 /** `syncValueChanged`: a setting that is one value of the account — its stamp under [key] when [text] is new, then the note. */
 internal fun AppCore.noteValue(pot: String, text: String, key: String = "aregoland_sync_at_$pot") {
@@ -54,8 +45,6 @@ internal fun AppCore.noteInvitation(inv: JSONObject) = noteChanged(POT_INVITATIO
 
 /** One action of card 2's `sync`; its answer as text. */
 internal fun AppCore.syncNote(note: JSONObject): String = act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
-
-private fun AppCore.deviceName(): String = ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
 
 /**
  * An own calendar written as the core planned it (`events` `upsertPlan`,

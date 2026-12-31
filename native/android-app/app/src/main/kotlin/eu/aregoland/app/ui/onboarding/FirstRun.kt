@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * The native first run (card 2 2.4.13a, cover 4476ap) — the web's
- * `OnboardingScreen`; the way back without another device is not built yet (4476ce):
+ * `OnboardingScreen`; the way back without another device is not built yet (7353a):
  *
  *  1. the privacy gate until consent is kept in the core (skipped when it is);
  *     the two read links open the legal pages full screen (4476ao);

@@ -7,6 +7,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.ReportKeep
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -240,13 +241,7 @@ class ContactDetail(
         val action = JSONObject().put("op", "toggleTab").put("id", id).put("tab", tab).put("at", iso(now))
         val text = act(CARD_PEOPLE, "categories", action) as? String ?: return false
         val entry = JSONTokener(text).nextValue() as? JSONObject ?: return false
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-        act(
-            CARD_ACCOUNT,
-            "sync",
-            JSONObject().put("op", "upsert").put("pot", POT_CONTACT_CATEGORY).put("id", id).put("stamp", entry.optString("updatedAt"))
-                .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
-        )
+        core.syncChanged(POT_CONTACT_CATEGORY, id, entry.optString("updatedAt"))
         return true
     }
 

@@ -5,6 +5,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -248,12 +249,7 @@ class ChildSettings(
         val entry = JSONTokener(out.opt("entry") as? String ?: return).nextValue() as? JSONObject ?: return
         val id = audit(JSONObject().put("q", "potId").put("entry", entry)) as? String ?: return
         val at = audit(JSONObject().put("q", "potAt").put("entry", entry)) as? String ?: ""
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-        actOf(
-            "sync",
-            JSONObject().put("op", "upsert").put("pot", POT_CHILD_AUDIT).put("id", id).put("stamp", at)
-                .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
-        )
+        core.syncChanged(POT_CHILD_AUDIT, id, at)
         Log.i(TAG, "setting history entry")
     }
 

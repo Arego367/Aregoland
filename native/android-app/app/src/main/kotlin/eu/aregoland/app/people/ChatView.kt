@@ -1,10 +1,10 @@
 package eu.aregoland.app.people
 
-import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.live.LineMedia
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -135,13 +135,7 @@ class ChatView(
         val answer = act(CARD_PEOPLE, "read", JSONObject().put("op", "mark").put("id", id).put("now", now)) as? JSONObject ?: return
         val markText = answer.opt("mark").orNull() as? String ?: return
         val mark = JSONTokener(markText).nextValue() as? JSONObject ?: return
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-        act(
-            CARD_ACCOUNT,
-            "sync",
-            JSONObject().put("op", "upsert").put("pot", POT_CHAT_READ).put("id", mark.optString("id")).put("stamp", mark.optString("updatedAt"))
-                .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
-        )
+        core.syncChanged(POT_CHAT_READ, mark.optString("id"), mark.optString("updatedAt"))
     }
 
     /**

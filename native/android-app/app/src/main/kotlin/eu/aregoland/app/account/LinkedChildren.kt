@@ -6,6 +6,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.myDeviceId
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -89,10 +90,5 @@ internal class LinkedChildren(private val core: AppCore) {
     }
 }
 
-/** `syncUpsert`: a changed record noted in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
-internal fun AppCore.noteForOwnDevices(pot: String, id: String, stamp: String) {
-    val origin = ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-    val note = JSONObject().put("op", "upsert").put("pot", pot).put("id", id).put("stamp", stamp)
-        .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false)
-    act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
-}
+/** `syncUpsert`: a changed record goes to the own devices. */
+internal fun AppCore.noteForOwnDevices(pot: String, id: String, stamp: String) = syncChanged(pot, id, stamp)

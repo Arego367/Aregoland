@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -123,7 +124,7 @@ class RequestAnswer(
         alId?.let { contact.put("alId", it) }
         val anchor = provenAnchor(share)
         for (k in anchor.keys()) contact.put(k, anchor.get(k))
-        if (!saveContact(contact, me)) return false
+        if (!saveContact(contact)) return false
         people("chats", JSONObject().put("op", "setStatus").put("id", id).put("status", MUTUAL))
         chatRow(id, me, share.opt("displayName").orNull() as? String ?: "", now)
         return true
@@ -156,31 +157,12 @@ class RequestAnswer(
         return JSONObject(text).optJSONObject("anchor") ?: JSONObject()
     }
 
-    /** `saveContact` (`saveThroughCore`): the core's save, asked again with the retired keys it names. */
-    private fun saveContact(contact: JSONObject, me: String): Boolean {
-        val own = JSONArray()
-        val roster = JSONArray(core.ask(CARD_ACCOUNT, "roster", JSONObject().put("q", "list")) as String)
-        for (i in 0 until roster.length()) own.put(roster.optJSONObject(i)?.opt("deviceId") ?: JSONObject.NULL)
-        val tomb = core.ask(CARD_ACCOUNT, "sync", JSONObject().put("q", "tombstonedAt").put("pot", POT_CONTACT).put("id", contact.getString("deviceId"))) as? Number
-        val base = JSONObject()
-            .put("op", "save")
-            .put("contact", contact.toString())
-            .put("keys", JSONArray(contact.keys().asSequence().toList()))
-            .put("me", me)
-            .put("own", own)
-            .put("tomb", tomb?.toDouble() ?: 0.0)
-        var r = people("contacts", base) as JSONObject
-        r.optJSONArray("need")?.let { need ->
-            val retired = JSONArray()
-            for (i in 0 until need.length()) {
-                val jwk = need.getString(i)
-                if (core.ask(CARD_ACCOUNT, "lineage", JSONObject().put("q", "retiredSync").put("jwk", jwk)) == true) retired.put(jwk)
-            }
-            r = people("contacts", JSONObject(base.toString()).put("retired", retired)) as JSONObject
-        }
-        val stored = r.optBoolean("stored")
-        if (stored) core.act(CARD_ACCOUNT, JSONObject().put("sync", JSONObject().put("op", "clear").put("pot", POT_CONTACT).put("id", contact.getString("deviceId"))).toString())
-        return stored
+    /** `saveContact`: stored, and the contact as it is stored goes to the own devices. */
+    private fun saveContact(contact: JSONObject): Boolean {
+        val r = core.storeContact(contact)
+        val clean = JSONObject(r.getString("clean"))
+        core.syncChanged(POT_CONTACT, clean.optString("deviceId"), clean.opt("addedAt") as? String ?: "", clean)
+        return r.optBoolean("stored")
     }
 
     /** The 1:1 row in our pair room, unless the person already has one. */

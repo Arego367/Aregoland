@@ -1,0 +1,72 @@
+package eu.aregoland.app.live
+
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.PersonPurge
+import eu.aregoland.app.people.RequestAnswer
+import eu.aregoland.app.people.dropContact
+import eu.aregoland.app.people.storeContact
+import eu.aregoland.core.AppCore
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The pot table: every kind of data that travels between the person's own
+ * devices, one row each (the web's `registerSyncPot` calls). A kind the native
+ * app keeps a store for gets its row here; what is still missing stands in
+ * card 2 (4476bz).
+ */
+internal object SyncPots {
+    fun of(core: AppCore): List<SyncPot> = listOf(contacts(core), blocked(core), personRemoved(core))
+
+    /** `contact` (`auth/contacts.ts` `initContactSync`). */
+    private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
+        private val facts = NameFacts(core)
+
+        override fun idOf(item: JSONObject) = item.opt("deviceId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("addedAt") as? String ?: ""
+
+        override fun read() = facts.contacts()
+
+        override fun take(item: JSONObject) = core.storeContact(item).optBoolean("stored")
+
+        override fun drop(id: String) = core.dropContact(id)
+    }
+
+    /** `blocked`: the store keeps no block times, so what lies here counts as the epoch and an unblock's note wins. */
+    private fun blocked(core: AppCore) = object : SyncPot(ContactBlock.POT_BLOCKED) {
+        private val blocks = ContactBlock(core)
+
+        override fun idOf(item: JSONObject) = item.opt("deviceId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("blockedAt") as? String ?: ""
+
+        override fun read(): List<JSONObject> {
+            val all = JSONArray(core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "state")) as String)
+            return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+        }
+
+        override fun take(item: JSONObject) = blocks.take(item)
+
+        override fun drop(id: String) = blocks.lift(id)
+    }
+
+    /** `person_removed` (3641): only its notes travel; its state is what this device still holds of a person. */
+    private fun personRemoved(core: AppCore) = object : SyncPot(PersonPurge.POT_PERSON_REMOVED) {
+        private val purge = PersonPurge(core)
+
+        override fun idOf(item: JSONObject) = item.opt("id") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("at") as? String ?: ""
+
+        override fun read() = purge.traces()
+
+        /** A trace is this device's own evidence, never taken over. */
+        override fun take(item: JSONObject) = false
+
+        override fun drop(id: String) = purge.sister(id)
+    }
+}

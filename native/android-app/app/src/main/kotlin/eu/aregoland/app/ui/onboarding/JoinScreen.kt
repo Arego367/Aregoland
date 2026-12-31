@@ -95,7 +95,7 @@ private class ShownCode(val text: String, val matrix: Array<BooleanArray>)
  * device sent the account's anchor, the short code field stands above the QR
  * (the QR stays: a stranger's anchor may have come first, 1301ab). While it
  * joins only the spinner line stands. „Kein anderes Gerät mehr?" comes with the
- * account rescue (4476ce). The steps themselves are [JoinAccount]'s.
+ * account rescue (7353a). The steps themselves are [JoinAccount]'s.
  */
 @Composable
 internal fun JoinScreen(door: JoinDoor, onBack: () -> Unit, onDone: () -> Unit) {

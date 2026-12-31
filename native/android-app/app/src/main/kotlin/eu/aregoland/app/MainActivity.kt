@@ -81,6 +81,9 @@ import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.live.NestLine
 import eu.aregoland.app.live.OwnDeviceLine
+import eu.aregoland.app.live.SyncEngine
+import eu.aregoland.app.live.SyncPots
+import eu.aregoland.app.account.RestoreQuestion
 import eu.aregoland.app.live.OwnNestLine
 import eu.aregoland.app.live.LineTransfers
 import eu.aregoland.app.live.NestMailRoute
@@ -368,6 +371,8 @@ class MainActivity : ComponentActivity() {
                     addDevice.onJoined = it::refresh
                 }
             }
+            // 4476by: what travels over it.
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -383,6 +388,7 @@ class MainActivity : ComponentActivity() {
                             peerLinks.start()
                             pairRooms.start()
                             ownNestLine.startAsync()
+                            syncEngine.start()
                             ownDevices.start()
                             ownNestMail.poke()
                             relayMailbox.takeOnOpen()
@@ -403,6 +409,7 @@ class MainActivity : ComponentActivity() {
                             nestLine.stop()
                             ownNestLine.stop()
                             ownDevices.stop()
+                            syncEngine.stop()
                             peerLinks.stop()
                             pairRooms.stop()
                         }
@@ -429,6 +436,7 @@ class MainActivity : ComponentActivity() {
                     lineInbox.stop()
                     lineOutbox.stop()
                     ownDevices.close()
+                    syncEngine.close()
                     peerLinks.stop()
                     pairRooms.stop()
                 }
@@ -503,6 +511,7 @@ class MainActivity : ComponentActivity() {
                 },
                 childLink,
                 addDevice,
+                remember(core) { RestoreQuestion(core, ownDevices::resumeAfterChoice) },
             )
             return
         }

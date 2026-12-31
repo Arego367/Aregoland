@@ -106,3 +106,15 @@ fun foreign(v: Any?, levels: Int): Any? = when (v) {
 /** `new Date().toISOString()`. */
 internal fun isoNow(): String =
     java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+
+/** An ISO time with seconds, any fraction and its zone. */
+private val ISO_TIME = Regex("""(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})""")
+
+/** `Date.parse(iso) || 0` for a stored or received time (no java.time: minSdk 24). */
+internal fun isoMs(iso: String): Long {
+    val (seconds, fraction, zone) = ISO_TIME.matchEntire(iso)?.destructured ?: return 0L
+    val whole = runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", java.util.Locale.ROOT).apply { isLenient = false }.parse(seconds + zone)?.time
+    }.getOrNull() ?: return 0L
+    return whole + fraction.take(3).padEnd(3, '0').toLong()
+}

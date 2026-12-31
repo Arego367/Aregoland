@@ -135,11 +135,11 @@ private fun Modifier.storageBox(): Modifier {
 }
 
 @Composable
-private fun StorageTitle(modifier: Modifier = Modifier) {
+private fun StorageTitle(modifier: Modifier = Modifier, title: Int = R.string.calendar__storageFullTitle) {
     val style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         LineGlyph(R.drawable.ic_hard_drive, 18.sp, style)
-        Text(label(R.string.calendar__storageFullTitle), style = style, color = Aregoland.colors.text)
+        Text(label(title), style = style, color = Aregoland.colors.text)
     }
 }
 
@@ -175,14 +175,15 @@ internal fun SignLine(id: Int, size: TextUnit, beside: TextStyle, tint: Color, g
     }
 }
 
+/** What the storage does not take: [title], and with a full one [body] and the way to make room. */
 @Composable
-private fun StorageCard(full: Boolean, modifier: Modifier) {
+internal fun StorageCard(full: Boolean, modifier: Modifier, title: Int = R.string.calendar__storageFullTitle, body: Int = R.string.calendar__storageFullBody) {
     Column(modifier.storageBox().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        StorageTitle()
+        StorageTitle(title = title)
         // Making room helps only where there is none left.
         if (full) {
             Column(Modifier.padding(start = glyphSize(18.sp) + 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(label(R.string.calendar__storageFullBody), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
+                Text(label(body), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
                 StorageButton()
             }
         }

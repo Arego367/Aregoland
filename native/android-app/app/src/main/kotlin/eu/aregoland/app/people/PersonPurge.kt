@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.syncRemoved
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,8 +36,9 @@ import org.json.JSONTokener
  *  * `roster` — card 2 `rosters` `remove`; `kids` — `persons` `kids`;
  *    `deviceNames` — card 2 `rosters` `forgetPeerNames`.
  *
- * A removal note is written to the core's history and its tombstone stands;
- * the native app links no second device yet (4476bq), so nothing travels.
+ * A removal note is written to the core's history, its tombstone stands, and
+ * it goes to the own devices where the kind has its row in the pot table
+ * ([eu.aregoland.app.live.SyncPots]).
  *
  * Not on Android, because the native app holds none of these stores yet (they
  * are the web's browser storage; the native store read, card 0 `local`, is
@@ -53,15 +55,36 @@ class PersonPurge(private val core: AppCore) {
     /** Purges [id] and every device of the same person. Returns the ids purged. */
     fun person(id: String): Set<String> {
         val ids = targets(id)
+        purge("person", ids)
+        return ids
+    }
+
+    /**
+     * `person_removed` `applyRemove`: an own device purged [id], this one clears
+     * its own traces. The contact itself and the lists came as removals of
+     * their own. True when something lay here.
+     */
+    fun sister(id: String): Boolean {
+        val held = traces().any { it.optString("id") == id }
+        purge("sister", setOf(id))
+        return held
+    }
+
+    /** `personTraces`: what this device still holds of people, each with its latest activity (no call log here yet). */
+    fun traces(): List<JSONObject> {
+        val all = JSONArray(core.ask(CARD_PEOPLE, "persons", JSONObject().put("q", "traces").put("calls", "[]")) as String)
+        return (0 until all.length()).map(all::getJSONObject)
+    }
+
+    private fun purge(mode: String, ids: Set<String>) {
         val me = core.myDeviceId()
-        val plan = people("purge", JSONObject().put("q", "plan").put("mode", "person").put("ids", JSONArray(ids)).put("me", me ?: JSONObject.NULL)) as JSONArray
+        val plan = people("purge", JSONObject().put("q", "plan").put("mode", mode).put("ids", JSONArray(ids)).put("me", me ?: JSONObject.NULL)) as JSONArray
         for (i in 0 until plan.length()) {
             val step = plan.getJSONArray(i)
             val op = step.getString(0)
             val target = step.opt(1).orNull() as? String
-            run(op, target, ids, me)
+            run(op, target, ids)
         }
-        return ids
     }
 
     /**
@@ -71,16 +94,16 @@ class PersonPurge(private val core: AppCore) {
      * row; not the person's other devices (the web removes only this one).
      */
     fun revoked(id: String) {
-        removeContact(id, core.myDeviceId())
+        removeContact(id)
         act(CARD_PEOPLE, "chats", JSONObject().put("op", "remove").put("id", id))
     }
 
-    private fun run(op: String, id: String?, ids: Set<String>, me: String?) {
+    private fun run(op: String, id: String?, ids: Set<String>) {
         when (op) {
-            "contact" -> removeContact(id!!, me)
-            "categories" -> if (act(CARD_PEOPLE, "categories", JSONObject().put("op", "removeLocal").put("id", id)) == true) syncRemove(POT_CONTACT_CATEGORY, id!!)
+            "contact" -> removeContact(id!!)
+            "categories" -> if (act(CARD_PEOPLE, "categories", JSONObject().put("op", "removeLocal").put("id", id)) == true) core.syncRemoved(POT_CONTACT_CATEGORY, id!!)
             "categoriesLocal" -> act(CARD_PEOPLE, "categories", JSONObject().put("op", "removeLocal").put("id", id))
-            "note" -> syncRemove(POT_PERSON_REMOVED, id!!)
+            "note" -> core.syncRemoved(POT_PERSON_REMOVED, id!!)
             "status" -> act(CARD_PEOPLE, "chats", JSONObject().put("op", "deleteStatus").put("id", id))
             "chat" -> act(CARD_PEOPLE, "chats", JSONObject().put("op", "remove").put("id", id))
             "roster" -> act(CARD_ACCOUNT, "rosters", JSONObject().put("op", "remove").put("contact", id))
@@ -92,24 +115,10 @@ class PersonPurge(private val core: AppCore) {
     }
 
     /** `removeContact(id, "purge")`: the contact, its note and device list, then its removal note. */
-    private fun removeContact(id: String, me: String?) {
-        if (act(CARD_PEOPLE, "contacts", JSONObject().put("op", "remove").put("id", id).put("me", me ?: JSONObject.NULL)) == true) {
-            act(CARD_PEOPLE, "notes", JSONObject().put("op", "delete").put("id", id))
-            act(CARD_ACCOUNT, "rosters", JSONObject().put("op", "remove").put("contact", id))
-        }
+    private fun removeContact(id: String) {
+        core.dropContact(id)
         // The removal note stands even when nothing lay here any more (`syncRemove` after the early return).
-        syncRemove(POT_CONTACT, id)
-    }
-
-    /** `syncRemove(pot, id)`: card 2 `sync` `remove` — the tombstone and the history row (nothing hidden: one identity). */
-    private fun syncRemove(pot: String, id: String) {
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-        act(
-            CARD_ACCOUNT,
-            "sync",
-            JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray(listOf(id))).put("many", false)
-                .put("origin", origin).put("at", System.currentTimeMillis()).put("hidden", JSONArray(listOf(false))),
-        )
+        core.syncRemoved(POT_CONTACT, id)
     }
 
     /** `purgeTargets(id, [], gatherPersonInputs())`: card 4 `persons` `targets` over the proven index. */
@@ -131,7 +140,7 @@ class PersonPurge(private val core: AppCore) {
     companion object {
         private const val POT_CONTACT = "contact"
         private const val POT_CONTACT_CATEGORY = "contact_category"
-        private const val POT_PERSON_REMOVED = "person_removed"
+        internal const val POT_PERSON_REMOVED = "person_removed"
 
         /** The plan's steps on stores the native app does not hold yet (see the head). */
         private val NOT_HELD = setOf("callLog", "callsSeen", "pairRoom", "sharedProfile", "guardianTarget", "lastSeen", "consents", "callGrants")

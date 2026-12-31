@@ -9,6 +9,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.NetProbe
+import eu.aregoland.app.day.isoNow
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.MeshLine
@@ -29,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * (Android), the own device line"; cover 4476, part 4476bx) — the web's
  * `DeviceSyncManager` (`device-sync.ts`) with its mesh. It carries events
  * between the devices of one account and knows no pot: what an event means is
- * the listener's ([listen], 4476by).
+ * the listener's ([listen], [SyncEngine]).
  *
  * * **Meeting.** A core [MeshLine] on the channel of the account anchor
  *   (prefix `dsrtc:`, the server's live relay allowed, as on the web), driven
@@ -70,7 +71,7 @@ class OwnDeviceLine(
         fun onEvent(event: JSONObject, from: String)
     }
 
-    /** `buildStateRequest`: what to ask a met sibling for; null = nothing (4476by gives it). */
+    /** `buildStateRequest`: what to ask a met sibling for; null = nothing ([SyncEngine] gives it). */
     @Volatile var stateRequest: (peer: String, forceFull: Boolean) -> JSONObject? = { _, _ -> null }
 
     /** A sibling was met (its channel opened). */
@@ -102,6 +103,7 @@ class OwnDeviceLine(
     private var fetchRetryAt = 0L
     private var brokenSaid = false
     private val askedAt = HashMap<String, Long>()
+    private val offerAskedAt = HashMap<String, Long>()
     private val sent = HashMap<String, HashMap<String, Long>>()
 
     /** The wake schedule outlives a stop: leaving and reopening the app is no new allowance. */
@@ -298,6 +300,7 @@ class OwnDeviceLine(
         runCatching { onMeeting(peer) }
         drain(peer)
         askState(peer)
+        if (questionOpen()) askOffer(peer)
         if (needsInitial) {
             initialAsks = 0
             askInitial()
@@ -329,14 +332,40 @@ class OwnDeviceLine(
         val l = links ?: return
         if (!needsInitial || sync("q", "initialMayAsk") { put("asks", initialAsks) } != true) return
         val there = siblings().filter(l::isReachable)
-        val request = there.firstOrNull()?.let { runCatching { stateRequest(it, true) }.getOrNull() } ?: return
+        if (there.isEmpty()) return
+        // The question is open: nothing is fetched, the offers are collected instead.
+        val request = runCatching { stateRequest(there.first(), true) }.getOrNull() ?: return there.forEach(::askOffer)
         initialAsks++
         val wire = envelope(request.toString(), null) ?: return
         for (peer in there) l.send(peer, wire)
     }
 
-    /** The first full state is in (4476by says so, once it was applied). */
-    fun initialReceived() = run { needsInitial = false }
+    /** The first full state is in ([SyncEngine] says so, once it was applied). */
+    fun initialReceived() = run {
+        if (!needsInitial) return@run
+        needsInitial = false
+        sync("op", "initialDone")
+        Log.i(TAG, "first full state received")
+    }
+
+    /** `resumeAfterRestoreChoice`: the person chose what comes back; asked at once instead of at the next tick. */
+    fun resumeAfterChoice() = run {
+        askedAt.clear()
+        offerAskedAt.clear()
+        initialAsks = 0
+        fetchRetryAt = now()
+        val l = links ?: return@run
+        if (needsInitial) askInitial() else siblings().filter(l::isReachable).forEach(::askState)
+    }
+
+    /** 869: while the question what to bring back is open, a sibling is asked for the amounts only. */
+    private fun askOffer(peer: String) {
+        if (offerAskedAt[peer]?.let { may("offer", it) } == false) return
+        offerAskedAt[peer] = now()
+        send(peer, JSONObject().put("type", "restore_offer_request").put("ts", isoNow()))
+    }
+
+    private fun questionOpen(): Boolean = core.ask(CARD_ACCOUNT, "restore", JSONObject().put("q", "open")) == true
 
     /** `periodicHeal`: while something is open, the line and the siblings are looked after. */
     private fun heal() {
