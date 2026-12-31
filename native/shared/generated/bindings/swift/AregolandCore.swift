@@ -817,6 +817,36 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseWishWithdraw(spaceId: String, side: HouseSide) throws  -> Bool
     
     /**
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
+     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
+     * the changed task's id, null when nothing changed.
+     */
+    func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * A member's packet (`room_task_upsert`, `room_task_remove`,
+     * `room_task_comment`), `sender` the device its line proves: taken in, or
+     * refused for good by the house's rules.
+     */
+    func houseTaskTaken(packet: String, sender: String, me: String, side: HouseSide) throws  -> Bool
+    
+    /**
+     * The node's `room_tasks` message: `{taken, waiting}` — how many changes
+     * were taken, how many comments wait for their task.
+     */
+    func houseTasksFromNode(spaceId: String, message: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
+     * title, under, series, due, status, people, mine, creator, confirms,
+     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
+     * the house. `people` and `author` are ids; `child` = this is a child account.
+     */
+    func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSide) throws  -> String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     func mediaDrop(mediaId: String) throws  -> Bool
@@ -1416,6 +1446,76 @@ open func houseWishWithdraw(spaceId: String, side: HouseSide)throws  -> Bool  {
     uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(spaceId),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
+     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
+     * the changed task's id, null when nothing changed.
+     */
+open func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_task_do(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(press),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A member's packet (`room_task_upsert`, `room_task_remove`,
+     * `room_task_comment`), `sender` the device its line proves: taken in, or
+     * refused for good by the house's rules.
+     */
+open func houseTaskTaken(packet: String, sender: String, me: String, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_task_taken(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(packet),
+        FfiConverterString.lower(sender),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The node's `room_tasks` message: `{taken, waiting}` — how many changes
+     * were taken, how many comments wait for their task.
+     */
+open func houseTasksFromNode(spaceId: String, message: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_tasks_from_node(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
+     * title, under, series, due, status, people, mine, creator, confirms,
+     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
+     * the house. `people` and `author` are ids; `child` = this is a child account.
+     */
+open func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_tasks_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterBool.lower(child),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -7535,7 +7635,7 @@ public func FfiConverterCallbackInterfaceChangeListener_lower(_ v: ChangeListene
  * * `ownName` — the name I send as this device (`ownShareableNameAs`); `listName` — it, or none when a
  * list these ids read may not carry it (`memberListMayCarryMyName`); `unnamedHouse` — the word for a
  * house whose name nobody told (all three only while joining);
- * * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+ * * `dateParse`, `collate`, `alId` as for [`AppCore::house_run`].
  */
 public protocol HouseSide: AnyObject, Sendable {
     
@@ -8619,6 +8719,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41390) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node() != 4708) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 22005) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

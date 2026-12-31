@@ -53,7 +53,7 @@ use crate::viewmodel::Card;
 /// * `ownName` — the name I send as this device (`ownShareableNameAs`); `listName` — it, or none when a
 ///   list these ids read may not carry it (`memberListMayCarryMyName`); `unnamedHouse` — the word for a
 ///   house whose name nobody told (all three only while joining);
-/// * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+/// * `dateParse`, `collate`, `alId` as for [`AppCore::house_run`].
 #[uniffi::export(callback_interface)]
 pub trait HouseSide: Send + Sync {
     fn answer(&self, rule: String, args: String) -> Option<String>;

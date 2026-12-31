@@ -35,10 +35,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,9 +63,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.house.HouseMember
+import eu.aregoland.app.day.HouseTaskState
 import eu.aregoland.app.house.HousePage
+import eu.aregoland.app.house.HouseTaskPage
+import eu.aregoland.app.house.HouseTasksView
 import eu.aregoland.app.house.HouseView
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.KeptPage
 import eu.aregoland.app.ui.NoticeBox
 import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageTop
@@ -71,7 +77,11 @@ import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
+import eu.aregoland.app.ui.dashboard.PlaceholderPage
+import eu.aregoland.app.ui.day.AlltagPutOffPage
 import eu.aregoland.app.ui.day.LineGlyph
+import eu.aregoland.app.ui.day.rememberRefusal
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -89,13 +99,19 @@ import java.util.Locale
 /*
  * The page of one house (card 6, cover 4478aq), the web's detail view: the
  * header in the house's colour, the states above it all, „Übersicht" with the
- * house's lines and its tiles, and „Mitglieder", read only. A tile stands only
- * for a page that is native; the others come with their parts.
+ * house's lines and its tiles, „Aufgaben" ([HouseTasks]), and „Mitglieder",
+ * read only. A tile stands only for a page that is native; the others come
+ * with their parts.
  */
+
+private enum class HousePart { OVERVIEW, TASKS, MEMBERS }
+
+/** A new task has no id yet; the editor is not native. */
+private const val NEW_TASK = ""
 
 /** [id] = the house; [onSearch] = back to the list with its search open. [tick] says that a card changed. */
 @Composable
-internal fun HousePageHost(page: HousePage, id: String, tick: () -> Int, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
+internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, tick: () -> Int, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
     var view by remember(id) { mutableStateOf<HouseView?>(null) }
     var gone by remember(id) { mutableStateOf(false) }
     Reread(page, id, tick = tick) {
@@ -108,26 +124,77 @@ internal fun HousePageHost(page: HousePage, id: String, tick: () -> Int, onBack:
         page.opened(id)
         onDispose { page.closed(id) }
     }
-    var members by rememberSaveable(id) { mutableStateOf(false) }
-    val back: () -> Unit = { if (members && view?.dead != true) members = false else onBack() }
+    var chosen by rememberSaveable(id) { mutableStateOf(HousePart.OVERVIEW) }
+    // Switched off or closed while it stood open: the page falls back by itself.
+    val part = if (chosen == HousePart.TASKS && view?.let { it.tasks == null } == true) HousePart.OVERVIEW else chosen
+    val back: () -> Unit = { if (part != HousePart.OVERVIEW && view?.dead != true) chosen = HousePart.OVERVIEW else onBack() }
     BackHandler(onBack = back)
     val scope = rememberCoroutineScope()
-    HousePageScreen(
-        view, members, back, onMenu, onSearch,
-        onMembers = { members = true },
-        onRemove = { scope.launch { withContext(Dispatchers.Default) { runCatching { page.remove(id) } } } },
-    )
+    var later by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var editor by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    val refusal = rememberRefusal(tasks.day)
+    var pressed by remember(id) { mutableIntStateOf(0) }
+    var list by remember(id) { mutableStateOf<HouseTasksView?>(null) }
+    if (part == HousePart.TASKS) Reread(tasks, id, tick = { tick() + pressed }) { list = withContext(Dispatchers.Default) { tasks.read(id) } }
+    /** One press: stored and sent off the main thread; a refusal says why. */
+    suspend fun act(what: () -> Boolean): Boolean {
+        refusal.clear()
+        val done = withContext(Dispatchers.Default) { runCatching(what).getOrDefault(false) }
+        pressed++
+        if (!done) refusal.tell(tasks.day)
+        return done
+    }
+    // What was typed and where the page stood is kept while one of its pages is open.
+    val kept = rememberSaveableStateHolder()
+    when {
+        part == HousePart.TASKS && editor != null -> {
+            val close = { editor = null }
+            BackHandler(onBack = close)
+            ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__tab_tasks), R.drawable.ic_list_checks, tone = null), close, onMenu)
+        }
+        part == HousePart.TASKS && later != null -> {
+            val task = later
+            AlltagPutOffPage(onPick = { to ->
+                later = null
+                val due = list?.tasks?.firstOrNull { it.id == task }?.due
+                scope.launch { act { tasks.putOff(id, task.orEmpty(), due, to) } }
+            }, onBack = { later = null }, onMenu)
+        }
+        else -> kept.KeptPage(part.name) {
+            HousePageScreen(
+                view, part, back, onMenu, onSearch,
+                onPart = { chosen = it },
+                onRemove = { scope.launch { withContext(Dispatchers.Default) { runCatching { page.remove(id) } } } },
+            ) {
+                HouseTasks(
+                    list, refusal,
+                    HouseTaskActs(
+                        onState = { t, to -> scope.launch { act { if (to == HouseTaskState.DONE) tasks.done(id, t) else tasks.state(id, t, to) } } },
+                        onDecline = { t, reason -> act { tasks.decline(id, t, reason) } },
+                        onReport = { t, on -> scope.launch { act { tasks.report(id, t, on) } } },
+                        onComment = { t, text -> act { tasks.comment(id, t, text) } },
+                        onLater = { later = it },
+                        onOpen = { editor = it },
+                        onNew = { editor = NEW_TASK },
+                        onStage = { to -> scope.launch { act { tasks.stage(id, to) } } },
+                        picture = tasks::picture,
+                    ),
+                )
+            }
+        }
+    }
 }
 
 @Composable
 private fun HousePageScreen(
     view: HouseView?,
-    members: Boolean,
+    part: HousePart,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onSearch: () -> Unit,
-    onMembers: () -> Unit,
+    onPart: (HousePart) -> Unit,
     onRemove: () -> Unit,
+    tasks: @Composable () -> Unit,
 ) {
     val ink = if (view == null) MaterialTheme.colorScheme.onSurface else if (view.lightInk) Color.White else Color.Black
     Scaffold(
@@ -153,8 +220,9 @@ private fun HousePageScreen(
                 if (view.founderGone) NoticeBox(NoticeKind.WARNING, view.goneAt?.let { label(R.string.spaces__founderGoneNotice, longDate(it)) } ?: label(R.string.spaces__founderGoneNoticeNoDate))
                 when {
                     view.dead -> Closed(onRemove)
-                    members -> Members(view.members)
-                    else -> Overview(view, onMembers)
+                    part == HousePart.TASKS -> tasks()
+                    part == HousePart.MEMBERS -> Members(view.members)
+                    else -> Overview(view, onPart)
                 }
             }
         }
@@ -213,7 +281,7 @@ private fun Closed(onRemove: () -> Unit) {
 }
 
 @Composable
-private fun Overview(view: HouseView, onMembers: () -> Unit) {
+private fun Overview(view: HouseView, onPart: (HousePart) -> Unit) {
     val c = Aregoland.colors
     Column(Modifier.fillMaxWidth().background(c.surface, CARD).border(1.dp, c.line, CARD).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (view.description.isNotEmpty()) Text(view.description, style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
@@ -230,10 +298,16 @@ private fun Overview(view: HouseView, onMembers: () -> Unit) {
             Text(label(R.string.spaces__houseAlIdHint), style = MaterialTheme.typography.labelSmall, color = c.textMuted)
         }
     }
+    view.tasks?.let { (open, total) ->
+        Tile(
+            R.drawable.ic_list_checks, c.solid(AccentTone.TEAL), label(R.string.spaces__tab_tasks),
+            if (total > 0) label(R.string.spaces__roomTasks__tileActivity, open.toString(), total.toString()) else label(R.string.spaces__roomTasks__tileDesc),
+        ) { onPart(HousePart.TASKS) }
+    }
     Tile(
         R.drawable.ic_users, c.solid(AccentTone.GREEN), label(R.string.spaces__tab_members),
-        pluralStringResource(R.plurals.spaces__tileMembersDesc, view.members.size, view.members.size), onMembers,
-    )
+        pluralStringResource(R.plurals.spaces__tileMembersDesc, view.members.size, view.members.size),
+    ) { onPart(HousePart.MEMBERS) }
 }
 
 @Composable

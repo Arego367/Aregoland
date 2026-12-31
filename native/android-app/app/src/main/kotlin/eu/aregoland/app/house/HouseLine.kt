@@ -71,6 +71,23 @@ class HouseLine(
         for (i in 0 until (sendings?.length() ?: 0)) sendings?.optJSONObject(i)?.let { one -> run { post(house, one) } }
     }
 
+    /**
+     * Each of [messages], the core's list, sealed to the nodes of [house]
+     * (4478au): they keep it for who is away. No node, or none that takes it:
+     * nothing is kept here, the members' own lines carry it.
+     */
+    fun toNodes(house: String, messages: JSONArray?) {
+        for (i in 0 until (messages?.length() ?: 0)) messages?.optJSONObject(i)?.let { one ->
+            run {
+                val me = self.me() ?: return@run
+                val line = session.ensure() ?: return@run
+                line.waitToken(TOKEN_WAIT_MS.toULong())
+                val done = JSONObject(core.houseNodeSend(house, one.toString(), me, line, nodes?.current(), self.olm, side))
+                Log.i(TAG, "${house.takeLast(8)} ${one.optString("kind")} to its nodes: ${done.opt("took")} of ${done.opt("nodes")}")
+            }
+        }
+    }
+
     /** The own line is signed in: what is owed goes, and the open house asks again. */
     fun signedIn() = run {
         owedWait = OWED_FIRST_MS

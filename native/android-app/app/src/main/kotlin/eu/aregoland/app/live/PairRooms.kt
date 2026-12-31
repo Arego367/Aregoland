@@ -33,8 +33,13 @@ import java.util.concurrent.TimeUnit
  * is joined or left at once ([refresh], on every change of card 4). [stop]
  * leaves them all, which closes the line (Vision rule 140): the app holds the
  * line while it is in front; a message to a phone in the background comes by
- * the wake (4480a, 6147q). Group rooms (one per member) come with the native
- * houses (4478).
+ * the wake (4480a, 6147q).
+ *
+ * Somebody who is no contact of mine, like a fellow member of a house, has no
+ * room standing (4478au). It opens when I have something for them ([reach],
+ * the web's `manager.connect` before a send) and stays while the app is in
+ * front; and when the server says they wait in it alone ([knock],
+ * `pair-knock.ts`): then for a moment, and the line's gate judges what comes.
  *
  * What each room's notes say is kept per room ([state]): joined or not, the
  * peers in it and whether the other side stands on its line, counted by the
@@ -61,6 +66,16 @@ class PairRooms(
     private var running = false
     private var stopHearing: (() -> Unit)? = null
     private var watch: ULong? = null
+
+    /** Rooms opened for a send, and those open for a knock with the timer that leaves them. */
+    private val reached = HashSet<String>()
+    private val knocked = HashMap<String, ScheduledFuture<*>>()
+    private val block = ContactBlock(core)
+    private val holdMs: Long by lazy { (deliveryAsk(JSONObject().put("q", "knockNames")) as JSONObject).getLong("holdMs") }
+
+    /** The rooms something of mine waits for; asked off the main thread at each [start]. */
+    @Volatile
+    var owed: () -> List<String> = { emptyList() }
 
     /** `PAIR_PEER_PRESENT_EVENT`: the other side stands in this room (4477aaq); called on the reader thread. */
     @Volatile
@@ -89,6 +104,58 @@ class PairRooms(
             rooms[room] = Room()
             pending += timer.schedule({ joinIfWanted(room) }, delayMs, TimeUnit.MILLISECONDS)
         }
+        timer.execute { runCatching { owed().forEach(::reach) }.onFailure { Log.w(TAG, "waiting rooms not joined: ${it::class.simpleName}") } }
+    }
+
+    /** Something goes to the other side of [room]: joined when it does not stand yet. */
+    @Synchronized
+    fun reach(room: String) {
+        if (!running || !room.contains(':')) return
+        reached += room
+        knocked.remove(room)?.cancel(false)
+        open(room, "to send")
+    }
+
+    /** The server's `pair_knock`: [peer] waits alone in the pair room with me. What it does is the core's (`knockVerdict`). */
+    fun knock(peer: String) = timer.execute {
+        runCatching { answer(peer) }.onFailure { Log.w(TAG, "knock not answered: ${it::class.simpleName}") }
+    }
+
+    @Synchronized
+    private fun answer(peer: String) {
+        if (!running) return
+        val me = core.myDeviceId() ?: return
+        val room = deliveryAsk(JSONObject().put("q", "knockRoom").put("me", me).put("peer", peer)) as? String ?: return
+        // Every room this device keeps by itself stands already or belongs to a chat; anybody else is unknown here.
+        val kept = deliveryAsk(JSONObject().put("q", "knockKept").put("chatRoom", room in reached || room in wanted()).put("unknown", true).put("vouched", false)) == true
+        val verdict = deliveryAsk(
+            JSONObject().put("q", "knockVerdict").put("blocked", block.isBlocked(peer)).put("held", room in knocked)
+                .put("connected", rooms[room]?.joined == true).put("kept", kept).put("open", knocked.size),
+        ) as? String
+        Log.i(TAG, "${room.takeLast(8)} knock: $verdict")
+        when (verdict) {
+            "refreshed" -> open(room, "after a knock")
+            "held", "opened" -> {
+                knocked.remove(room)?.cancel(false)
+                knocked[room] = timer.schedule({ release(room) }, holdMs, TimeUnit.MILLISECONDS)
+                open(room, "for a knock")
+            }
+        }
+    }
+
+    /** The knock's moment is over: the room goes, unless it became one this device keeps. */
+    @Synchronized
+    private fun release(room: String) {
+        knocked.remove(room) ?: return
+        if (!running || room in reached || runCatching { room in wanted() }.getOrDefault(true)) return
+        rooms.remove(room)
+        line.leave(room)
+    }
+
+    private fun open(room: String, why: String) {
+        if (rooms.putIfAbsent(room, Room()) != null) return
+        Log.i(TAG, "${room.takeLast(8)} join $why")
+        line.join(room)
     }
 
     /** Leaves every room (the last one gone closes the line). */
@@ -104,6 +171,9 @@ class PairRooms(
         watch = null
         for (room in rooms.keys) line.leave(room)
         rooms.clear()
+        reached.clear()
+        knocked.values.forEach { it.cancel(false) }
+        knocked.clear()
     }
 
     /** 4478ak: a child's round was taken (card 2, which [start] does not watch): its other guardian's room, on our own thread. */
@@ -121,7 +191,7 @@ class PairRooms(
             Log.i(TAG, "${room.takeLast(8)} new chat: join")
             line.join(room)
         }
-        for (room in rooms.keys - want) {
+        for (room in rooms.keys - want - reached - knocked.keys) {
             rooms.remove(room)
             line.leave(room)
         }
@@ -216,6 +286,9 @@ class PairRooms(
 
     /** One question to card 0's part `line`; its answer is JSON text, read once more. */
     private fun lineAsk(question: JSONObject): Any? = JSONArray("[${core.ask(CARD_APP, "line", question) as String}]").get(0)
+
+    /** The same for card 0's part `delivery`. */
+    private fun deliveryAsk(question: JSONObject): Any? = JSONArray("[${core.ask(CARD_APP, "delivery", question) as String}]").get(0)
 
     private companion object {
         const val TAG = "PairRooms"

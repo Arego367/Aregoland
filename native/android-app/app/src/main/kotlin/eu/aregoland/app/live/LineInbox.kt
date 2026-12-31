@@ -7,9 +7,11 @@ import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.house.houseText
 import eu.aregoland.app.people.ContactBlock
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.personInputs
@@ -109,10 +111,12 @@ class LineInbox(
      * reads from its tag and payload (card 0 part `nestin` `mail`) run through
      * the same readers as a line frame, in their order. Filed when every frame
      * gave a receipt verdict that lets the Nest drop it (`nestin` `filed`);
-     * a room with no contact files nothing. Call off the main thread.
+     * a room that is no pair room of mine files nothing. Who may write there is
+     * the sender gate's, as on the line: a fellow member of a house (4478au)
+     * has no chat row and still hands its tasks. Call off the main thread.
      */
     fun fromNest(room: String, tag: String, payload: String): Boolean {
-        if (row(room) == null) return nestNo("no-contact", tag)
+        if (self.me()?.let { peerOf(room, it) } == null) return nestNo("no-contact", tag)
         val taken = appText("nestin", "mail", JSONObject().put("tag", tag).put("payload", payload)) as? JSONObject
         if (taken?.optBoolean("take") != true) return nestNo("kind", tag)
         val frames = JSONArray(taken.getString("frames"))
@@ -140,7 +144,7 @@ class LineInbox(
      * Call off the main thread.
      */
     fun fromNestBody(room: String, form: JSONObject, size: Long, read: (Long, Int) -> ByteArray?): Boolean {
-        if (row(room) == null) return nestNo("no-contact", "nest:body")
+        if (self.me()?.let { peerOf(room, it) } == null) return nestNo("no-contact", "nest:body")
         val plan = appText("nestin", "body", JSONObject().put("form", form).put("size", size)) as? JSONObject
         if (plan?.optBoolean("take") != true) return nestNo("kind", "nest:body")
         val first = form.getJSONObject("first")
@@ -661,9 +665,11 @@ class LineInbox(
                     when (val n = need.getString(i)) {
                         "blocked" -> f.put(n, block.isBlocked(peer))
                         "unknownDrop" -> f.put(n, unknownDrop(peer, me))
-                        // 6838: the other guardian of a child of mine. No group rosters and no
-                        // houses on the native line yet (6147bm, 4478): nobody else is vouched.
+                        // 6838: the other guardian of a child of mine. No group rosters on the
+                        // native line yet (6147bm): nobody else is vouched.
                         "vouched" -> f.put(n, coGuardians.has(peer))
+                        // 4713e, `isHouseCoMember`: a member of a house I am in; only the houses' own packets pass.
+                        "house" -> f.put(n, core.ask(CARD_HOUSE, "store", JSONObject().put("q", "coMember").put("peer", houseText(peer)).put("me", houseText(me))) == true)
                         else -> f.put(n, false)
                     }
                 }

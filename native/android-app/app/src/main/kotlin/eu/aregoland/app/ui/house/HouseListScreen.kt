@@ -128,7 +128,7 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
     var opened by rememberSaveable { mutableStateOf(entered) }
     var direct by rememberSaveable { mutableStateOf(entered != null) }
     opened?.let { what ->
-        HousePageHost(list.page, what, { tick }, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
+        HousePageHost(list.page, list.tasks, what, { tick }, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
             direct = false
             opened = null
             searching = true

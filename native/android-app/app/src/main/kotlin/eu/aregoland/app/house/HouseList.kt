@@ -63,6 +63,8 @@ class HouseList(
     /** 4478dt: joining by invitation, and the reader for what the camera sees. */
     internal val join: HouseJoin,
     internal val scan: ScanClassify,
+    /** 4478au: the tasks of one of them. */
+    internal val tasks: HouseTaskPage,
 ) {
     private val own = OwnFacts(core)
 

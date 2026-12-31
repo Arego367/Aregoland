@@ -1,12 +1,13 @@
 //! „Aufgaben auf einmal" (4698, card 0 0.1.119; into the core with 4477ahg):
 //! how many tasks the Alltag card „Aufgaben" shows at once, the member
 //! `alltagAtOnce` of `aregoland_task_places` (value pot `setting_task_places`).
-//! Where a group's and a house's tasks stand is the rest of that value; the
-//! web keeps its rules (`task-places.ts`), this piece leaves it as it is.
+//! Beside it, for the native apps, the stage of one house's tasks (`houses`,
+//! 4478au). Where a group's tasks stand is the rest of that value; the web
+//! keeps its rules (`task-places.ts`), this piece leaves it as it is.
 
 use crate::doors::keys;
 use crate::js::JsObject;
-use crate::jsv::jv::Jv;
+use crate::jsv::jv::{lossy, Jv};
 use crate::viewmodel::Context;
 
 use super::js::def;
@@ -41,14 +42,51 @@ pub fn at_once(cx: &Context) -> Jv {
 /// Stores the number (one that is no choice = the default) and answers the
 /// whole value as stored, `null` where the store refused it.
 pub fn set_at_once(cx: &Context, n: Option<&Jv>) -> Jv {
+    let mut o = whole(cx);
+    o.set("alltagAtOnce", Jv::Num(choice(n).unwrap_or(DEFAULT)));
+    write(cx, o)
+}
+
+/// The value with every member it needs.
+fn whole(cx: &Context) -> JsObject<Jv> {
     let mut o = stored(cx).unwrap_or_default();
     for k in ["groups", "houses", "eventGroups"] {
         if !matches!(o.get(k), Some(Jv::Obj(_))) {
             o.set(k, Jv::Obj(JsObject::new()));
         }
     }
-    o.set("alltagAtOnce", Jv::Num(choice(n).unwrap_or(DEFAULT)));
+    o
+}
+
+fn write(cx: &Context, o: JsObject<Jv>) -> Jv {
     let next = Jv::Obj(o);
     let text = store::stringify(&next).unwrap_or_default();
     if store::write(cx, &keys::AREGOLAND_TASK_PLACES, &text) { next } else { Jv::Null }
+}
+
+const STAGES: [&str; 3] = ["none", "mine", "all"];
+
+/// Where a house's tasks stand in Alltag (`houseTaskStage`): `none` until the person chose.
+pub fn house_stage(cx: &Context, id: Option<&Jv>) -> Jv {
+    let all = stored(cx);
+    let stage = match (all.as_ref().and_then(|o| o.get("houses")), def(id)) {
+        (Some(Jv::Obj(houses)), Some(Jv::Str(id))) => houses.get(&lossy(id)).and_then(|h| h.get("stage")).cloned(),
+        _ => None,
+    };
+    stage.filter(|s| STAGES.iter().any(|w| *s == Jv::s(w))).unwrap_or_else(|| Jv::s("none"))
+}
+
+/// `setHouseTaskStage`: the whole value as stored, `null` where nothing was written.
+pub fn set_house_stage(cx: &Context, id: Option<&Jv>, stage: Option<&Jv>) -> Jv {
+    let (Some(Jv::Str(id)), Some(stage)) = (def(id), def(stage).filter(|s| STAGES.iter().any(|w| **s == Jv::s(w)))) else { return Jv::Null };
+    let mut o = whole(cx);
+    let mut houses = match o.get("houses") {
+        Some(Jv::Obj(h)) => h.clone(),
+        _ => JsObject::new(),
+    };
+    let mut place = JsObject::new();
+    place.set("stage", stage.clone());
+    houses.set(&lossy(id), Jv::Obj(place));
+    o.set("houses", Jv::Obj(houses));
+    write(cx, o)
 }

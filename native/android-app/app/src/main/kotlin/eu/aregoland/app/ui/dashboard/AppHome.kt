@@ -37,6 +37,7 @@ import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
+import eu.aregoland.app.ui.KeptPage
 import eu.aregoland.app.ui.day.AlltagHost
 import eu.aregoland.app.ui.day.CommentAt
 import eu.aregoland.app.ui.help.HelpDesk
@@ -247,7 +248,7 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> held.SaveableStateProvider(top.key) {
+        else -> held.KeptPage(top.key) {
             PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }

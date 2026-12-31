@@ -1,5 +1,6 @@
 package eu.aregoland.app.house
 
+import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
@@ -39,6 +40,8 @@ data class HouseView(
     val channels: Int,
     val tags: List<String>,
     val members: List<HouseMember>,
+    /** The house's tasks I see, open and all; null = the house has none switched on. */
+    val tasks: Pair<Int, Int>?,
 )
 
 /** Reads block on the core's store: off the main thread. */
@@ -55,11 +58,9 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
 
     /** Null = this device does not hold the house (any more). */
     fun read(id: String): HouseView? {
-        val text = core.ask(CARD_HOUSE, "store", JSONObject().put("q", "spaces")).orNull() as? String ?: return null
-        val all = JSONTokener(text).nextValue() as? JSONArray ?: return null
-        val h = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: return null
+        val h = stored(id) ?: return null
         val me = core.myDeviceId()
-        val rows = (h.optJSONArray("members") ?: JSONArray()).let { m -> (0 until m.length()).mapNotNull { m.optJSONObject(it) } }
+        val rows = rowsOf(h)
         val mine = rows.firstOrNull { has(it, me) }
         val roles = core.askHouse("sync", "memberRoleList", JSONObject().put("member", (mine ?: JSONObject().put("role", "guest")).toString())) ?: JSONArray().put("guest")
         val channels = (h.optJSONArray("channels") ?: JSONArray()).let { c -> (0 until c.length()).mapNotNull { c.optJSONObject(it) } }
@@ -87,7 +88,32 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
                 val joined = m.member("joinedAt") as? String ?: since
                 HouseMember(m.optString("deviceId"), nameOf(m, me), has(m, me), m.member("role") as? String ?: "guest", joined?.let(DayTasks::stampMs))
             },
+            // A house from before the switch has them all on.
+            tasks = if (dead || h.optJSONObject("features")?.optBoolean("tasks") == false) null else tasksOf(id)?.let { it.getInt("open") to it.getInt("total") },
         )
+    }
+
+    private fun stored(id: String): JSONObject? {
+        val text = core.ask(CARD_HOUSE, "store", JSONObject().put("q", "spaces")).orNull() as? String ?: return null
+        val all = JSONTokener(text).nextValue() as? JSONArray ?: return null
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("id") == id }
+    }
+
+    private fun rowsOf(house: JSONObject): List<JSONObject> =
+        (house.optJSONArray("members") ?: JSONArray()).let { m -> (0 until m.length()).mapNotNull { m.optJSONObject(it) } }
+
+    /** The house's tasks as the core lists them for me (4478au). */
+    internal fun tasksOf(id: String): JSONObject? {
+        val me = core.myDeviceId() ?: return null
+        return JSONTokener(core.houseTasksPage(id, me, OwnFacts(core).childAccount(), line.side)).nextValue() as? JSONObject
+    }
+
+    /** How the members of [id] are called, by their id; who is not in it (any more) by what this device knows. */
+    internal fun namesIn(id: String): (String) -> String {
+        val me = core.myDeviceId()
+        val names = HashMap<String, String>()
+        stored(id)?.let(::rowsOf)?.forEach { names[it.optString("deviceId")] = nameOf(it, me) }
+        return { who -> names.getOrPut(who) { nameOf(JSONObject().put("deviceId", who), me) } }
     }
 
     /** `memberHasDevice`: a member's row stands for each of its proven devices. */

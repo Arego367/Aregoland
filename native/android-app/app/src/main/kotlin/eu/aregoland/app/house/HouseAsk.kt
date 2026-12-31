@@ -92,8 +92,6 @@ internal fun houseRule(fn: String, args: JSONArray): Any? {
         "dateParse" -> (first as? String)?.let { DayTasks.stampMs(it) }
         "collate" -> DayView.collate(first as? JSONArray ?: JSONArray())
         "alId" -> LineProfile.alIdShape(first)
-        // The native app binds no profile to a house.
-        "hausDevice" -> null
         else -> throw IllegalStateException("house: no answer for $fn")
     }
 }

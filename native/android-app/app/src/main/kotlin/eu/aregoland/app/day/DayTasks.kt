@@ -644,9 +644,11 @@ class DayTasks internal constructor(
 
     /** „Verschieben" from the shown day [from]. */
     fun putOff(id: String, from: String, to: PutOff) {
-        val until = (ask("putOffDays", JSONObject().put("day", from)) as? JSONObject)?.member(to.key) as? String ?: return
-        answers.answer("putOff", id, until)
+        answers.answer("putOff", id, putOffDay(from, to) ?: return)
     }
+
+    /** The day „Verschieben" means, counted from [from]. */
+    internal fun putOffDay(from: String, to: PutOff): String? = (ask("putOffDays", JSONObject().put("day", from)) as? JSONObject)?.member(to.key) as? String
 
     /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */
     internal fun act(q: String, args: JSONObject): Any? = store.act(q, args)

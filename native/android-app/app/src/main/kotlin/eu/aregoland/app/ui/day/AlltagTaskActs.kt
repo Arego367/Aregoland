@@ -173,7 +173,7 @@ internal fun CardButton(text: Int, spoken: String, ink: Color, onClick: () -> Un
 }
 
 @Composable
-private fun ButtonText(text: Int) {
+internal fun ButtonText(text: Int) {
     Text(label(text), modifier = Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, maxLines = 1)
 }
 
@@ -275,4 +275,4 @@ private val PUT_OFF_ROWS = listOf(
     PutOff.WEEKEND to R.string.day__snoozeWeekend,
     PutOff.NEXT_WEEK to R.string.day__snoozeNextWeek,
 )
-private val BUTTON = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+internal val BUTTON = PaddingValues(horizontal = 14.dp, vertical = 4.dp)

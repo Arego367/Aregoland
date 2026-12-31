@@ -788,6 +788,14 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_search_tags(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_task_do(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_task_taken(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_tasks_page(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
@@ -1103,6 +1111,14 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_search_tags(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_house_task_do(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`press`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_task_taken(`ptr`: Long,`packet`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_house_tasks_from_node(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_tasks_page(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`child`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1649,6 +1665,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41390.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node() != 4708.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 22005.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -2727,6 +2755,36 @@ public interface AppCoreInterface {
     fun `houseWishWithdraw`(`spaceId`: kotlin.String, `side`: HouseSide): kotlin.Boolean
     
     /**
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
+     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
+     * the changed task's id, null when nothing changed.
+     */
+    fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A member's packet (`room_task_upsert`, `room_task_remove`,
+     * `room_task_comment`), `sender` the device its line proves: taken in, or
+     * refused for good by the house's rules.
+     */
+    fun `houseTaskTaken`(`packet`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.Boolean
+    
+    /**
+     * The node's `room_tasks` message: `{taken, waiting}` — how many changes
+     * were taken, how many comments wait for their task.
+     */
+    fun `houseTasksFromNode`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
+     * title, under, series, due, status, people, mine, creator, confirms,
+     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
+     * the house. `people` and `author` are ids; `child` = this is a child account.
+     */
+    fun `houseTasksPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `child`: kotlin.Boolean, `side`: HouseSide): kotlin.String
+    
+    /**
      * Removes the medium; true when there was one.
      */
     fun `mediaDrop`(`mediaId`: kotlin.String): kotlin.Boolean
@@ -3437,6 +3495,84 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * One press on a house's tasks: `{do, task?, …}` as JSON text — `add`
+     * (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
+     * null]…]`), `done`, `comment` (`text`, `id`), `remove`. `me` is this device.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
+     * the changed task's id, null when nothing changed.
+     */
+    @Throws(CoreFault::class)override fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_do(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`press`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A member's packet (`room_task_upsert`, `room_task_remove`,
+     * `room_task_comment`), `sender` the device its line proves: taken in, or
+     * refused for good by the house's rules.
+     */
+    @Throws(CoreFault::class)override fun `houseTaskTaken`(`packet`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_taken(
+        it,
+        FfiConverterString.lower(`packet`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The node's `room_tasks` message: `{taken, waiting}` — how many changes
+     * were taken, how many comments wait for their task.
+     */
+    @Throws(CoreFault::class)override fun `houseTasksFromNode`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_tasks_from_node(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The tab „Aufgaben" of a house: `{open, total, create, tasks: [{id,
+     * title, under, series, due, status, people, mine, creator, confirms,
+     * reported, photos, comments: [{id, author, at, text}]}]}`, null without
+     * the house. `people` and `author` are ids; `child` = this is a child account.
+     */
+    @Throws(CoreFault::class)override fun `houseTasksPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `child`: kotlin.Boolean, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_tasks_page(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`child`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -11630,7 +11766,7 @@ public object FfiConverterTypeChangeListener: FfiConverterCallbackInterface<Chan
  * * `ownName` — the name I send as this device (`ownShareableNameAs`); `listName` — it, or none when a
  * list these ids read may not carry it (`memberListMayCarryMyName`); `unnamedHouse` — the word for a
  * house whose name nobody told (all three only while joining);
- * * `dateParse`, `collate`, `alId`, `hausDevice` as for [`AppCore::house_run`].
+ * * `dateParse`, `collate`, `alId` as for [`AppCore::house_run`].
  */
 public interface HouseSide {
     

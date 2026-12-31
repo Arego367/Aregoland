@@ -8,7 +8,7 @@
 //!
 //! No rule stands here: an answer is the other card's, by its name. What only
 //! the platform knows (`alId`: NFC of a non-ASCII AL-ID; `dateParse` of a
-//! stamp that is no ISO text; `collate`; `hausDevice`) goes back to the app as
+//! stamp that is no ISO text; `collate`) goes back to the app as
 //! `{"need": [...], "answers": {...}}`; it adds its answers and calls again.
 //! Done is `{"ret": value}`.
 //!
@@ -178,10 +178,10 @@ impl Host<'_> {
             }
             "dead" => json!(self.dead(&at(0))?),
             // The native app binds no profile to a house: this device's own id everywhere.
-            "myDeviceId" | "hausDeviceId" => self.me()?,
+            "myDeviceId" | "hausDeviceId" | "hausDevice" => self.me()?,
             "founder" => json!(self.house(&plain(0))?.and_then(|h| h.get("founderId").cloned()).map_or(Value::Null, |f| f.to_value())),
             "signer" | "sibling" | "cert" | "sign" | "ownOffer" | "rosterOffer" | "seal" | "fetch" | "post" if self.side.is_some() || self.out.is_some() => self.own(f, args)?,
-            // `alId`, `dateParse`, `collate`, `hausDevice` — and what a rule not named here asks: the app's.
+            // `alId`, `dateParse`, `collate` — and what a rule not named here asks: the app's.
             _ => return Ok(Said::Platform),
         }))
     }

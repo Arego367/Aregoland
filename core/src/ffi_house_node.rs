@@ -489,10 +489,19 @@ pub(crate) enum Listed {
 impl Host<'_> {
     /// One rule of `roles`, its answer as it crossed (the members keep their order).
     pub(crate) fn crossed(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Option<Jv>, CoreFault> {
+        self.crossing(op, args, false)
+    }
+
+    /// [`Self::crossed`] for a rule that writes.
+    pub(crate) fn crossed_act(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Option<Jv>, CoreFault> {
+        self.crossing(op, args, true)
+    }
+
+    fn crossing(&mut self, op: &str, args: &[(&str, Value)], act: bool) -> Result<Option<Jv>, CoreFault> {
         self.answers.clear();
         let mut m: Map<String, Value> = args.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
         m.insert("clock".into(), json!(self.now().to_string()));
-        match self.rule("roles", op, &m, false)? {
+        match self.rule("roles", op, &m, act)? {
             Said::Done(v) => Ok(v.as_str().and_then(Jv::parse)),
             Said::Platform => Err(bad(format!("`roles.{op}` has nobody to ask"))),
         }

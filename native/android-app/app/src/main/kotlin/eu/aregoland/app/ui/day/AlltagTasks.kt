@@ -316,7 +316,7 @@ private fun DoneByLine(people: List<String>) {
 
 /** `PersonDueLine`: who does it · when it is due; too narrow, only the name gives way (6582bc). */
 @Composable
-private fun PersonLine(people: List<String>, due: String?) {
+internal fun PersonLine(people: List<String>, due: String?) {
     val colors = Aregoland.colors
     val first = people.firstOrNull().orEmpty()
     val more = if (people.size > 1) " " + label(R.string.day__taskPeopleMore, "", (people.size - 1).toString()).trim() else ""

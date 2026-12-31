@@ -77,6 +77,9 @@ pub mod ffi_house_node;
 // One sealed message between this device and its house's node (4478eb).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_node_olm;
+// A house's tasks: a change made here with its sendings, what others send, and the page's rows (4478au).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_tasks;
 // Joining a house by invitation (4478as).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_join;

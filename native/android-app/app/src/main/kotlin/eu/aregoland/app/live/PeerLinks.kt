@@ -256,6 +256,12 @@ class PeerLinks(
     /** `peerSupportsShoppingAck`: the same for the household's shopping list (`shoppingAckCapable`, 4350c). */
     fun shoppingAck(room: String): Boolean = claims(room, "shoppingAckCapable")
 
+    /** The room of somebody who may be no contact is joined before a send (`manager.connect`, 4478au). */
+    fun reach(room: String) = rooms.reach(room)
+
+    /** `peerSupportsRoomTaskAck`: the same for a house's task (`roomTaskAckCapable`, 4350b). */
+    fun roomTaskAck(room: String): Boolean = claims(room, "roomTaskAckCapable")
+
     private fun claims(room: String, capability: String): Boolean = onLinks(false) {
         links[room]?.caps?.let { runCatching { JSONObject(it).optBoolean(capability) }.getOrNull() } == true
     }

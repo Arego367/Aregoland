@@ -32,7 +32,8 @@ import java.util.concurrent.Executors
  * The house's node speaks too (4478eb, the web's `node-member-line.ts`): its
  * `node_olm_from` is opened by the core only for a node the house's grant
  * names. A state it sends (`house_sync`) goes the way of a member's, with the
- * node as its proven sender.
+ * node as its proven sender; the tasks it kept (`room_tasks`) are the core's to
+ * judge ([AppCore.houseTasksFromNode], 4478au).
  */
 class HouseInbox(
     private val core: AppCore,
@@ -121,6 +122,10 @@ class HouseInbox(
         if (how != "opened") return log(house, "node message not taken: $how")
         val node = came.getString("node")
         val kind = came.optString("kind")
+        if (kind == "room_tasks") {
+            val done = JSONObject(core.houseTasksFromNode(house, came.getString("message"), me, line.side))
+            return log(house, "node ${node.takeLast(8)}: house tasks, taken ${done.opt("taken")}, waiting ${done.opt("waiting")}")
+        }
         if (kind != "house_sync") return log(house, "node ${node.takeLast(8)}: $kind, nobody takes it here yet")
         val state = JSONObject(came.getString("message")).optJSONObject("state") ?: return log(house, "node ${node.takeLast(8)}: $kind without a state")
         // Only the house it names crosses to the rule, never the whole state.

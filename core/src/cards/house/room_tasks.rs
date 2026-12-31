@@ -63,13 +63,13 @@ use crate::js::JsObject;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 23] = [
+pub const OPS: [&str; 24] = [
     "loadRoomTasks", "getRoomTask", "roomTaskOccurrenceId", "isRoomTaskTombstoned", "loadRoomTaskComments", "roomTaskReminderItems",
     "roomEventReminderItems",
     "createAllowed", "loadRoomMemberIds", "roomTaskFanOut",
     "saveRoomTasks", "saveRoomTaskComments", "addRoomTask", "completeRoomTaskOccurrence", "updateRoomTask",
     "removeRoomTask", "applyIncomingRoomTask", "applyIncomingRoomTaskRemove", "addRoomTaskComment", "applyIncomingRoomTaskComment",
-    "takeOwnRoomTask", "takeOwnRoomTaskComment", "dropRoomTaskCopy",
+    "takeOwnRoomTask", "takeOwnRoomTaskComment", "dropRoomTaskCopy", "roomTaskMe",
 ];
 /// The writers: every round is an action; the store is written only in the
 /// round in which nothing is missing any more.
@@ -1072,6 +1072,33 @@ pub(super) fn member_ids(r: &Run, space_id: Option<&Jv>) -> S<Vec<Jv>> {
     Ok(ids)
 }
 
+/// Who I am in the house's tasks: `id`, the id the house knows me by (the member this device belongs to),
+/// and `ids`, every device of mine there. A change of mine goes to nobody of `ids` (7167).
+fn me_in(r: &Run, space_id: Option<&Jv>, me: Option<&Jv>) -> S<Jv> {
+    let Some(me) = me.filter(|m| m.truthy()) else { return Ok(Jv::Null) };
+    let mut ids: Vec<Jv> = Vec::new();
+    for id in with_siblings(r, space_id, vec![me.clone()])? {
+        if truthy(Some(&id)) && !ids.iter().any(|x| same(Some(x), Some(&id))) {
+            ids.push(id);
+        }
+    }
+    let mut id = me.clone();
+    if let Some(space) = space(r, space_id)? {
+        for m in &members_of(&space)? {
+            if has_device(m, Some(me))? {
+                if let Some(d) = dot(Some(m), "deviceId")?.filter(|d| d.truthy()) {
+                    id = d;
+                }
+                break;
+            }
+        }
+    }
+    let mut o = Jv::obj();
+    o.set("id", id);
+    o.set("ids", Jv::Arr(ids));
+    Ok(Jv::Obj(o))
+}
+
 /// The ids and every further device of the members they name.
 pub(super) fn with_siblings(r: &Run, space_id: Option<&Jv>, ids: Vec<Jv>) -> S<Vec<Jv>> {
     let Some(space) = space(r, space_id)? else { return Ok(ids) };
@@ -1270,6 +1297,7 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             let (user, child) = (a("userId")?, a("child")?);
             Ok(b(create_allowed(r, sp, user.as_ref(), truthy(child.as_ref()))?))
         }
+        "roomTaskMe" => Ok(Some(me_in(r, sp, a("me")?.as_ref())?)),
         "loadRoomMemberIds" => Ok(Some(Jv::Arr(member_ids(r, sp)?))),
         "roomTaskFanOut" => Ok(Some(fan_out(r, sp, a("task")?.as_ref())?)),
         "saveRoomTasks" => {

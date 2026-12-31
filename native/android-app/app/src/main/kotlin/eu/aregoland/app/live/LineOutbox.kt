@@ -106,6 +106,9 @@ class LineOutbox(
     /** `peerSupportsShoppingAck`: the same for the household's shopping list (4350c). */
     internal fun shoppingAck(room: String): Boolean = links.shoppingAck(room)
 
+    /** `peerSupportsRoomTaskAck`: the same for a house's task (4350b). */
+    internal fun roomTaskAck(room: String): Boolean = links.roomTaskAck(room)
+
     /** Whether [room]'s line takes content that waits for the proven line. */
     internal fun lineProven(room: String): Boolean = links.isProven(room)
 
@@ -183,6 +186,11 @@ class LineOutbox(
 
     /** A question to card 0's part `delivery`. */
     internal fun deliveryAsk(q: JSONObject): Any? = ask(q)
+
+    /** The pair rooms the house queues still have something for (4478au). */
+    internal fun houseRooms(): List<String> = read {
+        (queue(JSONObject().put("op", "qRoomsOf").put("family", "house")) as? JSONArray)?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }
+    }.orEmpty()
 
     /** Whether [room]'s line is open (a flush only sends there). */
     internal fun lineOpen(room: String): Boolean = links.isOpen(room)
@@ -283,7 +291,7 @@ class LineOutbox(
             val x = targets.getJSONObject(i)
             list.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
         }
-        val has = JSONObject().put("ensure", false).put("park", true).put("unpark", false).put("awaitSpread", false)
+        val has = JSONObject().put("ensure", true).put("park", true).put("unpark", false).put("awaitSpread", false)
             .put("note", p.notes).put("wake", waker != null && p.wakes).put("mirror", false).put("parkMany", false)
         var r = delivery(JSONObject().put("op", "doorStart").put("kind", p.kind).put("targets", list).put("same", JSONArray())
             .put("acknowledges", JSONArray()).put("receiptId", JSONObject.NULL).put("revoke", p.revoke).put("has", has).put("now", now())) as JSONObject
@@ -298,6 +306,8 @@ class LineOutbox(
                 var answer: Any = JSONObject.NULL
                 when (s.getString("do")) {
                     "mint" -> answer = "ob-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}"
+                    // 4478au: a fellow member of a house is mostly no contact, so no room stands yet.
+                    "ensure" -> links.reach(room)
                     "park" -> answer = p.park(room, ack)
                     "note" -> p.note(room, s.getString("phase"))
                     "send" -> answer = p.send(room, ack)
