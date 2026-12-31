@@ -53,9 +53,9 @@ export function joinAnswerHouse(spaceId: unknown): { space_name: string; space_t
  * Approve one join request. `false` = the server did not take the approval
  * (unknown, expired, foreign, banned) — nobody was put on the roster.
  * `frameBundle` is the bundle the wake-up frame carried, used only when the
- * server row has none.
+ * server row has none; `onRefused` as in `respondJoinRequest` (5530gp).
  */
-export async function approveJoinRequestFromStore(identity: UserIdentity, row: JoinRequest, frameBundle?: unknown): Promise<boolean> {
+export async function approveJoinRequestFromStore(identity: UserIdentity, row: JoinRequest, frameBundle?: unknown, onRefused?: () => void): Promise<boolean> {
   const reqSpaceId = row.space_id;
   const reqUserId = row.user_id;
   // Read only for the sealed names; the store is read AGAIN after the awaits
@@ -73,7 +73,7 @@ export async function approveJoinRequestFromStore(identity: UserIdentity, row: J
     // 3005ai: sealed for the applicant, a stranger until now — the send cascade
     // (a profile's nickname, never the raw blob name) behind the rule.
     gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [reqUserId], identity.deviceId),
-  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, onRefused);
   if (!approved) return false;
   // 1291: the requester's pre-key bundle, checked against the id being taken
   // in here — BEFORE the sync below, which would otherwise stop at `no_session`.

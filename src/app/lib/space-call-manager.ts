@@ -508,6 +508,11 @@ export function mediaMids(sdp: string): string[] {
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
+/** 5530fy: does this line carry nothing any more? One still being set up is not down. */
+function lineIsDown(pc: RTCPeerConnection): boolean {
+  return pc.signalingState === 'closed' || pc.connectionState === 'closed' || pc.connectionState === 'failed' || pc.connectionState === 'disconnected';
+}
+
 export class SpaceCallManager {
   /** N2 (3851k): every decision — state, roster, moderators, guests, mesh/SFU, reconnect — is the machine's. */
   private machine = new SpaceCallMachine();
@@ -1171,6 +1176,18 @@ export class SpaceCallManager {
     }
   }
 
+  /**
+   * 5530fy: a new offer is about to go to `peerId` — an answer or a candidate
+   * of theirs that still waits for their key belongs to the line before it.
+   * Opened later, that old answer was taken for the new offer's, and the right
+   * one came to a line that asked for none any more. An offer of theirs stays.
+   */
+  private dropSignalsOfOldLine(peerId: string): void {
+    const theirs = this.pendingSealedSignals.filter(({ msg }) => msg?.fromId === peerId);
+    if (!theirs.length || theirs.some(({ msg }) => msg.sdpType === 'offer')) return;
+    this.pendingSealedSignals = this.pendingSealedSignals.filter(({ msg }) => msg?.fromId !== peerId);
+  }
+
   /** Run SDP handling for one peer in arrival order (see `sdpChains`). */
   private queueSdp(msg: any): void {
     const fromId = typeof msg?.fromId === 'string' ? msg.fromId : '';
@@ -1678,13 +1695,20 @@ export class SpaceCallManager {
     this.act({ e: 'rosterDone', frame });
   }
 
-  /** The mesh offers a command list asks for: one after another, to peers without a connection. */
+  /**
+   * The mesh offers a command list asks for: one after another, to peers
+   * without a connection. 5530fy: a line that is down counts as none. After our
+   * network was away the others have dropped their end, and only this end
+   * offers: skipped because its dead line still lay here, nobody ever did.
+   */
   private async makeOffers(cmds: SpaceCallCommand[]): Promise<void> {
     for (const cmd of cmds) {
       if (cmd.c !== 'meshOffers') continue;
       for (const peerId of cmd.ids) {
-        if (this.meshPeers.has(peerId)) continue;
-        await this.createMeshOffer(peerId);
+        const held = this.meshPeers.get(peerId);
+        if (held && !lineIsDown(held.pc)) continue;
+        if (held) await this.rebuildLine(held, 'lag nach der Rückkehr am Boden');
+        else await this.createMeshOffer(peerId);
       }
     }
   }
@@ -2000,6 +2024,7 @@ export class SpaceCallManager {
    */
   private async createMeshOffer(peerId: string, again?: { receive: number; plain: boolean }) {
     const { config, relay, nest } = await this.meshConfig(peerId);
+    this.dropSignalsOfOldLine(peerId);
     const pc = new RTCPeerConnection(config);
     const remoteStream = new MediaStream();
 

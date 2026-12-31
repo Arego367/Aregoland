@@ -60,6 +60,9 @@ export default function JoinProfileChoice({ choice, onChange, alwaysMain, canCre
           )}
           {pick === "neu" && canCreate && (
             <TextField
+              id="join-nick"
+              required
+              hint={choice.nick.trim() ? undefined : t("ownProfiles.joinNickNeeded")}
               value={choice.nick}
               onChange={(v) => onChange({ ...choice, pick: "neu", nick: v })}
               label={t("ownProfiles.joinNickLabel")}

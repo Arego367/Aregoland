@@ -33272,13 +33272,23 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     // daneben. Fällt die Vorschau weg, geht nichts kaputt: der Client wertet
     // ein `!res.ok` als „keine Angabe" und lässt den Server-Riegel am Beitritt
     // entscheiden.
-    const callInfoCaller = provenSpaceInsider(req, spaceId);
+    // 5530hp: a guest of the running call asks too, after his app started anew:
+    // does it run, and does his seat stand? Only a seat holder gets an answer,
+    // everybody else the same 404. A caller without a valid session hears that
+    // of himself (401) — nothing about the house, but he knows to ask again.
+    const call = spaceCalls.get(spaceId);
+    const callInfoCaller = provenCallerFromSession(req);
     if (!callInfoCaller) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'not_found' }));
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'session_required' }));
       return;
     }
-    const call = spaceCalls.get(spaceId);
+    if (!idIsSpaceInsider(callInfoCaller, spaceId)) {
+      const seated = callGuestSeated(call, callInfoCaller);
+      res.writeHead(seated ? 200 : 404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(seated ? { guest: true, inCall: call.participants.has(callInfoCaller) } : { error: 'not_found' }));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ participantCount: call ? call.participants.size : 0 }));
     return;

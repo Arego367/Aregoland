@@ -213,6 +213,7 @@ import type { CameraProblem } from "@/app/lib/camera-problem";
 import type { MicLoss } from "@/app/lib/call-mic";
 import type { ScreenProblem } from "@/app/lib/screen-problem";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, maxGroupCallMembers } from "@/app/lib/group-call";
+import { forgetGuestCall, guestCallReturn, guestCallStillRuns, guestJoinUnanswered, inviterChat, noteGuestCall, setGuestCallHere, setGuestCallRefusal, startGuestCallReturn, useGuestCallReturn, type GuestCall } from "@/app/lib/guest-call-return";
 import { groupCallLiveMessage, groupCallLiveTeller, groupCallLiveSendTo, groupCallLiveTimes, groupCallLiveOf, groupCallLiveFull, setOwnGroupCallSpace } from "@/app/lib/group-call-live";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
@@ -3066,6 +3067,8 @@ export default function App() {
    */
   const [groupCallAsHouseGuest, setGroupCallAsHouseGuest] = useState(false);
   const groupCallAsHouseGuestRef = useRef(false);
+  /** 5530hp: the house call this device is a guest in, for the way back; `back`: joined from the card. */
+  const guestCallRef = useRef<{ call: GuestCall; back: boolean; stood: boolean; refused: string | null } | null>(null);
   /** Guests in the running call as the server reports them (house calls only). */
   const [groupCallGuestIds, setGroupCallGuestIds] = useState<string[]>([]);
   const groupCallManagerRef = useRef<SpaceCallManager | null>(null);
@@ -3191,6 +3194,12 @@ export default function App() {
         // dem vorigen Versuch vorbei (0.1.56: sie bleibt, bis er weg ist).
         if (st === "joining" || st === "idle") setGroupCallError(null);
         setGroupCallState(st);
+        // 5530hp: from now on a restart of the app finds the way back.
+        const guestCall = guestCallRef.current;
+        if (guestCall && st === "active" && !guestCall.stood) {
+          guestCall.stood = true;
+          noteGuestCall(guestCall.call);
+        }
         if (st !== "idle") return;
         groupCallLateReasonRef.current = null;
         groupCallRingAgainRef.current = null;
@@ -3245,6 +3254,12 @@ export default function App() {
         // 2956: a guest's house call is over — its keys went above, the names
         // and the guest line go now. Group calls used the same names.
         if (groupCallAsHouseGuestRef.current) setActiveHouseCall(null);
+        if (guestCall) {
+          // 5530hp: what is left of it is asked for: a call that goes on without me shows its card.
+          guestCallRef.current = null;
+          setGuestCallHere(false);
+          if (guestCall.back && !guestCall.stood) void guestJoinUnanswered(guestCall.call, guestCall.refused ?? i18n.t("spaceCall.error_join_failed"));
+        }
         groupCallAsHouseGuestRef.current = false;
         setGroupCallAsHouseGuest(false);
         setGroupCallGuestIds([]);
@@ -3318,7 +3333,9 @@ export default function App() {
         // Die Absage steht IM Anruf-Bild und bleibt, bis der nächste Versuch
         // läuft (`0 App Module.md` 0.1.56) — wer im Anruf ist, schaut auf das
         // Bild, nicht auf den oberen Bildschirmrand.
-        setGroupCallError(i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") }));
+        const reason = i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") });
+        setGroupCallError(reason);
+        if (guestCallRef.current) guestCallRef.current.refused = reason; // 5530hp: said on the card
       },
       onModeratorsChange: setGroupCallModeratorIds,
       onReconnectingChange: setGroupCallReconnecting,
@@ -3332,7 +3349,10 @@ export default function App() {
       // Beides tut ein ANDERER an mir (Moderator) — ein Ereignis von woanders,
       // und das darf ein Toast sein (0.1.20). Ein Ziel braucht er nicht: das
       // Anruf-Bild, um das es geht, steht bereits vor dem Nutzer.
-      onKicked: () => { showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" }); },
+      onKicked: () => {
+        if (guestCallRef.current) { guestCallRef.current = null; forgetGuestCall(); setGuestCallHere(false); }
+        showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" });
+      },
       onMutedByModerator: () => { showAppToast({ text: i18n.t("spaceCall.mutedByModerator"), type: "info" }); },
       onScreenShareChange: (sharing, deviceId) => {
         const me = loadIdentity();
@@ -3379,12 +3399,17 @@ export default function App() {
     // 6760: a house member's key to a guest repeats the same way (`lineStands`).
     const repeating = ownCall || !!lineStands;
     const peerConnected = () => lineStands?.() ?? (ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false));
+    // 5530fx: a line that stands already says nothing about THIS key: it is the
+    // new one after somebody left. Asked before the first send, the key never
+    // went out, and picture and sound froze between those who stayed. Now it
+    // goes three times, then the standing line ends the repeats as before.
+    const enough = peerConnected() ? 3 : 1;
     // A rotated key (someone left) has its own sender; the old one must not
     // overwrite it over there.
-    const stale = () => repeats > 0 && loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64;
+    const stale = () => attempts + repeats > 0 && loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64;
     const tryOnce = () => {
       if (!stillActive()) return; // Call vorbei
-      if (peerConnected() || stale()) return;
+      if ((repeats >= enough && peerConnected()) || stale()) return;
       manager.connect(rid);
       void manager.sendGroupCallKey(rid, msg).then((sent) => {
         if (sent) {
@@ -3416,7 +3441,7 @@ export default function App() {
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Module.md` 0.1.56).
-  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; houseDoor?: { nodeId: string; url: string }; self?: UserIdentity | null; groupId?: string; callKind?: CallMediaType; receiveVideo?: boolean }): string | null => {
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType; houseGuest?: boolean; guestCall?: GuestCall; guestBack?: boolean; self?: UserIdentity | null; groupId?: string; callKind?: CallMediaType; receiveVideo?: boolean }): string | null => {
     const me = args.self ?? identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
@@ -3438,20 +3463,27 @@ export default function App() {
     setGroupCallAsHouseGuest(houseGuest);
     if (houseGuest) {
       setActiveHouseCall({ spaceId: args.callSpaceId, guestIds: [], asGuest: true });
+      if (args.guestCall) {
+        guestCallRef.current = { call: args.guestCall, back: args.guestBack === true, stood: false, refused: null };
+        setGuestCallHere(true);
+      }
       // Was the call over before the answer (the seat died with it), the
       // server stays silent like for anyone outside the house — do not wait
       // in „joining" for ever.
       const joiningCallId = args.callSpaceId;
+      const thisJoin = guestCallRef.current;
       setTimeout(() => {
         const m = groupCallManagerRef.current;
+        if (guestCallRef.current !== thisJoin) return; // 5530hp: a second try from the card has its own limit
         if (groupCallSpaceIdRef.current !== joiningCallId || m?.getState() !== "joining") return;
-        showAppToast({ text: i18n.t("spaceCall.error_not_invited"), type: "warning" });
+        // 5530hp: on the way back the card says what is true — he was invited.
+        if (!args.guestBack) showAppToast({ text: i18n.t("spaceCall.error_not_invited"), type: "warning" });
         m.leave();
       }, 20_000);
     }
     const e2ee = buildGroupCallE2EE(args.callSpaceId, me.deviceId, sendGroupCallKeyWithRetry);
     if (houseGuest) {
-      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { guestDoor: args.houseDoor });
+      void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(me), { guestDoor: args.guestCall?.door, receiveVideo: args.receiveVideo === true });
       return null;
     }
     const allow = Array.from(new Set([...args.memberDeviceIds, me.deviceId]));
@@ -3683,6 +3715,35 @@ export default function App() {
       receiveVideo: video && !withCamera,
       self,
       groupId,
+    });
+  }, [beginGroupCall]);
+
+  // ── 5530hp (6.25): a guest's way back into the running house call ─────────
+  const guestReturn = useGuestCallReturn();
+  const guestReturnRuns = !!guestReturn && !guestReturn.ended;
+  const guestReturnToldRef = useRef(false);
+  useEffect(() => { if (identity) startGuestCallReturn(); }, [identity]);
+
+  /** „Beitreten" on the card: asked once more, then in on the seat that still stands. */
+  const rejoinHouseCallAsGuest = useCallback((withCamera: boolean) => {
+    const call = guestCallReturn()?.call;
+    if (!call) return;
+    if (groupCallStateRef.current !== "idle") { setGuestCallRefusal(i18n.t("groupCall.busy")); return; }
+    void guestCallStillRuns().then((runs) => {
+      if (!runs) return;
+      const video = call.callType === "video";
+      const why = beginGroupCall({
+        callSpaceId: call.callId,
+        memberDeviceIds: [],
+        contextName: call.houseName,
+        mediaType: video && withCamera ? "video" : "audio",
+        receiveVideo: video && !withCamera,
+        houseGuest: true,
+        guestCall: call,
+        guestBack: true,
+        self: ownIdentityForDevice(call.me),
+      });
+      if (why) setGuestCallRefusal(why);
     });
   }, [beginGroupCall]);
 
@@ -4288,13 +4349,16 @@ export default function App() {
       const gc = incomingCall.groupCall;
       const anruf = incomingCall;
       setIncomingCallError(null);
+      const guestAs = (ownIdentityForRoom(anruf.roomId) ?? loadIdentity())?.deviceId;
       const grund = beginGroupCall({
         callSpaceId: gc.callSpaceId,
         memberDeviceIds: gc.memberDeviceIds,
         contextName: gc.contextName,
         mediaType: anruf.callType,
         houseGuest: gc.houseGuest === true,
-        houseDoor: gc.houseDoor,
+        ...(gc.houseGuest === true && guestAs ? {
+          guestCall: { callId: gc.callSpaceId, houseName: gc.contextName, inviter: gc.initiatorDeviceId, callType: anruf.callType, door: gc.houseDoor, me: guestAs, at: Date.now() },
+        } : {}),
         // 3301 (H5c): answered as the identity the ring came to (its room).
         self: ownIdentityForRoom(anruf.roomId),
         // 5042: an answered group call tells its group it runs, like the caller.
@@ -5094,6 +5158,21 @@ export default function App() {
     deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason)
     || bootProblem !== null;
   answerLockedRef.current = lockOverlayCoversScreen;
+  // 5530hp: once per start, when the call I was a guest in still runs — never under a lock.
+  useEffect(() => {
+    if (!guestReturnRuns || lockOverlayCoversScreen || guestReturnToldRef.current) return;
+    guestReturnToldRef.current = true;
+    const call = guestCallReturn()?.call;
+    if (!call) return;
+    showAppToast({
+      text: i18n.t(call.callType === "video" ? "groupCall.live.titleVideo" : "groupCall.live.title"),
+      type: "info",
+      onClick: () => {
+        const chat = inviterChat(call.inviter);
+        if (chat) openChatRef.current?.(chat.id, chat);
+      },
+    });
+  }, [guestReturnRuns, lockOverlayCoversScreen]);
 
   // 2941j: Steht der Update-Zwang der Hülle (z-[81]), ist alles UNTER
   // ihm still — die App und die Sperren darunter. Vorher deckte der Zwang nur
@@ -5212,6 +5291,7 @@ export default function App() {
             runningGroupCall={activeChatData.isGroup && !groupMembershipEnded(activeChatData.id)
               ? { groupId: activeChatData.id, onJoin: (withCamera) => joinRunningGroupCall(activeChatData.id, withCamera) }
               : undefined}
+            guestCallReturn={activeChatData.isGroup ? undefined : { chatId: activeChatData.id, onJoin: rejoinHouseCallAsGuest }}
             // 4873m: in the Menschen frame „Zurück" also closes the contact details to its right (0.1.120).
             onBack={() => { if (chatInMenschen) setContactDetail(null); leaveChat(); }}
             onDeleteContact={(contactId) => {
@@ -6410,7 +6490,11 @@ export default function App() {
           return label && label !== deviceId ? label : i18n.t("call.unknownCaller");
         }}
         readAudioLevels={() => groupCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
-        onLeave={() => groupCallManagerRef.current?.leave()}
+        onLeave={() => {
+          // 5530hp: hung up myself — no way back.
+          if (guestCallRef.current) { guestCallRef.current = null; forgetGuestCall(); setGuestCallHere(false); }
+          void groupCallManagerRef.current?.leave();
+        }}
         onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
         onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}
         onSetCamera={(on) => groupCallManagerRef.current?.setCamera(on) ?? Promise.resolve(false)}

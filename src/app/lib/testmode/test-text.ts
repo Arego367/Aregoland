@@ -126,6 +126,11 @@ export function testHouseName(nonce: string): string {
   return askTestCore({ q: 'testHouseName', nonce });
 }
 
+// 5530dz: the test house a scenario closes for want of a server.
+let serverless: string | null = null;
+export function setServerlessTestHouse(spaceId: string | null): void { serverless = spaceId; }
+export function isServerlessTestHouse(spaceId: string): boolean { return serverless === spaceId; }
+
 export function isTestHouseName(name: string | undefined): boolean {
   return askTestCore({ q: 'isTestHouseName', name });
 }

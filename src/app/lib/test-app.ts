@@ -33,6 +33,7 @@ export interface TestHooks {
   onTestModeChange(fn: () => void): () => void;
   callsSilent(): boolean;
   isPartnerDevice(deviceId: string): Promise<boolean>;
+  houseStaysOpen(spaceId: string, name: string | undefined): boolean;
 }
 
 let hooks: TestHooks | null = null;
@@ -53,6 +54,14 @@ export function onTestModeChange(fn: () => void): () => void {
 /** 3489fg: a test device's calls run silent (microphone muted, the other side not played). */
 export function testCallsSilent(): boolean {
   return TEST_APP && hooks !== null && hooks.callsSilent();
+}
+
+/**
+ * 5530dz: a house a scenario makes up has no server and is still opened on the
+ * screen — it stays open without one, unless the scenario is about just that.
+ */
+export function testHouseStaysOpen(spaceId: string, name: string | undefined): boolean {
+  return TEST_APP && hooks !== null && hooks.houseStaysOpen(spaceId, name);
 }
 
 /** 3481: on a test device, another role's request is no stranger's. */

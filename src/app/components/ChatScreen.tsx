@@ -79,7 +79,7 @@ import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHand
 import Button from "./Button";
 import { CallRecordingResult } from "./CallRecordingResult";
 import { callRecordingsInRow, useCallRecordingResults } from "@/app/lib/call-recording-file";
-import GroupCallLiveCard from "./GroupCallLiveCard";
+import GroupCallLiveCard, { GuestCallReturnCard } from "./GroupCallLiveCard";
 import TextField from "./TextField";
 import HeaderTitle from "./HeaderTitle";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -149,6 +149,8 @@ interface ChatScreenProps {
    * `null` (joining) or the reason why not.
    */
   runningGroupCall?: { groupId: string; onJoin: (withCamera: boolean) => string | null };
+  /** 5530hp: back into the house call this person invited me to as a guest (the card shows only while it runs). */
+  guestCallReturn?: { chatId: string; onJoin: (withCamera: boolean) => void };
   chatId: string;
   chatName: string;
   chatAvatar: string;
@@ -563,7 +565,7 @@ const COMPOSER_CAP = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inse
 const COMPOSER_CAP_WITH_BAR = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inset,0px)_-_var(--vv-top,0px)_-_max(var(--banner-row-bottom,0px),env(safe-area-inset-top,0px))_-_env(safe-area-inset-bottom,0px)_-_13rem))]';
 
 export default function ChatScreen({
-  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall,
+  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall, guestCallReturn,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear,
   registerMessageHandler, unregisterMessageHandler,
@@ -3127,6 +3129,7 @@ export default function ChatScreen({
       <LiveRegion tone="polite" className="px-4 pt-3">
         {/* 5042: a call runs in this group without me — the same card as in the group window. */}
         {isGroup && runningGroupCall && <GroupCallLiveCard groupId={runningGroupCall.groupId} onJoin={runningGroupCall.onJoin} />}
+        {guestCallReturn && <GuestCallReturnCard chatId={guestCallReturn.chatId} onJoin={guestCallReturn.onJoin} />}
         {restoreRequest && (
           <NoticeBox tone="warning">
             <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>

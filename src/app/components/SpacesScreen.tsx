@@ -109,6 +109,9 @@ import { dropPendingHouse, keepPendingHouse, pendingHouse, pendingHouses, PENDIN
 import { purgeSpaceOnServer } from "@/app/lib/spaces-api";
 import HouseServerFlow from "./spaces/HouseServerFlow";
 import PendingHouseRow from "./spaces/PendingHouseRow";
+import { ServerlessHouseRow, ServerlessHouseWindow } from "./spaces/ServerlessHouse";
+import { HOUSE_SERVER_EVENT, housesWithoutServer, isHouseMainNode } from "@/app/lib/house-without-server";
+import { nodeListFor } from "@/app/lib/node-sender-keys";
 import NodeStoragePage from "./spaces/NodeStoragePage";
 import NodeReachNotice from "./spaces/NodeReachNotice";
 import { signedWithRetiredKey, retiredKeyRecords } from "@/app/lib/founder-record-currency";
@@ -1082,6 +1085,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("storage", refresh);
     };
   }, []);
+  // 5530dz: houses whose node list names no main node are closed; the window that says so.
+  const [serverlessHouses, setServerlessHouses] = useState<ReadonlySet<string>>(() => housesWithoutServer());
+  useEffect(() => {
+    const refresh = () => setServerlessHouses(housesWithoutServer());
+    refresh();
+    window.addEventListener(HOUSE_SERVER_EVENT, refresh);
+    const off = subscribeSpacesChanged(refresh);
+    return () => { window.removeEventListener(HOUSE_SERVER_EVENT, refresh); off(); };
+  }, []);
+  const [serverlessWindow, setServerlessWindow] = useState<{ spaceId: string; deleting?: boolean } | null>(null);
+  const openServerlessWindow = (spaceId: string) => {
+    setServerlessWindow({ spaceId });
+    const me = meIn(spaceId)?.deviceId;
+    if (me) void nodeListFor(spaceId, me, true); // it may have its server by now
+  };
   // 4873aj: what replaces an open column with unsaved input asks first (0.1.120).
   const houseReplace = useReplaceConfirm();
   // 4873am: from 800 px a channel or room stands beside the house (0.1.120).
@@ -1761,6 +1779,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // The join request whose answer the server refused (e.g. a banned applicant,
   // 403) or that did not go out — the line stands under that request.
   const [joinRespondErrorId, setJoinRespondErrorId] = useState<JoinRequest["id"] | null>(null);
+  const [joinRespondRefused, setJoinRespondRefused] = useState(false); // 5530gp: the server itself said no
   // Das Emoji-Bündel geht NACH dem Speichern in den Objekt-Speicher. Scheitert
   // das, ist das Formular längst leer und kein Knopf mehr im Spiel — die Meldung
   // gehört darum an den Abschnitt und bleibt dort stehen (0.1.56, „Zustand statt
@@ -5007,6 +5026,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Kein Erfolgs-Toast: die Ansicht steht danach IM neuen Haus.
   };
   /** 5527f: leaving the server pages — back to the form, or the house waits in the list. */
+  /** 5530dz: the server of a house that was closed for want of one is connected — the same house opens. */
+  const openHouseWithServer = (spaceId: string, node: SpaceNode) => {
+    setServerFlow(null);
+    const space = loadSpaces().find((s) => s.id === spaceId);
+    if (!space) { setView("list"); return; }
+    setSpaceNodes([node]);
+    const meHere = meIn(spaceId);
+    if (meHere && actsForFounder(space, meHere)) void maintainNodeGrants(spaceId, meHere, { force: true }).catch(() => {});
+    setEnteredHouse(null);
+    setSelectedSpace(space);
+    setActiveTab("overview");
+    setView("detail");
+  };
   const leaveServerFlow = () => {
     const flow = serverFlow;
     setServerFlow(null);
@@ -7855,6 +7887,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setView("list");
   }, [view, spaces, selectedSpace?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 5530dz: whatever way led into a house without a server (tile, notice,
+  // link, invitation) ends at its window; one that was open closes to the list.
+  const houseShown = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (view !== "detail" || !selectedSpace) { houseShown.current = null; return; }
+    const id = selectedSpace.id;
+    if (!serverlessHouses.has(id)) { houseShown.current = id; return; }
+    const wasOpen = houseShown.current === id;
+    closeChannelLine();
+    closeSpaceMeta();
+    if (spaceCallSpaceIdRef.current === id) void spaceCallManagerRef.current?.leave();
+    pendingCallJoinRef.current = null;
+    setPendingChannelOpenId(null);
+    setPendingWishOpenId(null);
+    setOpenChannel(null);
+    setOpenRoom(null);
+    setSelectedSpace(null);
+    setView("list");
+    if (!wasOpen) openServerlessWindow(id);
+  }, [view, selectedSpace?.id, serverlessHouses]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Space-Meta WebSocket verbinden wenn ein Space geöffnet wird
   useEffect(() => {
     if (view === "detail" && selectedSpace) {
@@ -9228,7 +9281,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               value={joinFullNameInput}
               onChange={setJoinFullNameInput}
               label={t('spaces.joinFullNameLabel')}
-              hint={t('spaces.joinReqFullNameHint')}
+              required
+              hint={fullNameMissing ? `${t('spaces.joinFullNameNeeded')} ${t('spaces.joinReqFullNameHint')}` : t('spaces.joinReqFullNameHint')}
               placeholder={t('spaces.joinFullNamePlaceholder')}
               maxLength={100}
               autoComplete="name"
@@ -9265,7 +9319,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             className="flex-1"
             onClick={submitPendingJoin}
             disabled={joinSubmitting || fullNameMissing || nickMissing}
-            aria-describedby={joinError ? "join-absage" : undefined}
+            // 5530gu: a grey button says which field it waits for.
+            aria-describedby={joinError ? "join-absage" : nickMissing ? "join-nick-hint" : fullNameMissing ? "join-full-name-hint" : undefined}
           >
             {t('spaces.joinConfirmButton')}
           </Button>
@@ -9317,6 +9372,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 196b: Karten-Inhalt einer Raum-Kachel — geteilt zwischen Zieh-Modus
   // (SortableTile) und statischer Liste (plain div).
   const renderSpaceCard = (space: Space) => {
+    if (serverlessHouses.has(space.id)) {
+      return <ServerlessHouseRow house={space} onOpen={() => { if (!isDragging.current) openServerlessWindow(space.id); }} />;
+    }
     // EIN Griff in den Erscheinungsbild-Speicher pro Kachel, nicht zwei. Dort
     // liegen auch die Bild-Icons als dataURL — jeder Griff parst den ganzen
     // Topf, und die Liste rendert ihn einmal pro Haus.
@@ -9422,6 +9480,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onDelete={() => deleteWaitingHouse(p)}
     />
   );
+  /** 5530dz: the window of a house without a server, and the founder's way to delete it. */
+  const renderServerlessWindow = () => {
+    const space = serverlessWindow && serverlessHouses.has(serverlessWindow.spaceId) ? spaces.find((s) => s.id === serverlessWindow.spaceId) : undefined;
+    const me = space ? meIn(space.id) : null;
+    const founder = !!space && isFounderDevice(space, me);
+    const mine = space?.members.find((m) => memberHasDevice(m, me?.deviceId));
+    const runs = founder || (!!mine && memberRoleList(mine).includes("admin"));
+    const close = () => { setServerlessWindow(null); setDeleteError(null); };
+    return (
+      <>
+        <ServerlessHouseWindow
+          house={space && !serverlessWindow?.deleting ? space : null}
+          onClose={close}
+          onConnect={space && runs ? () => { close(); setServerFlow({ spaceId: space.id, fromForm: false }); } : undefined}
+          onDelete={space && founder ? () => { setDeleteError(null); setServerlessWindow({ spaceId: space.id, deleting: true }); } : undefined}
+        />
+        <HouseDeleteDialog
+          open={!!space && founder && !!serverlessWindow?.deleting}
+          onOpenChange={(o) => { if (!o) close(); }}
+          error={deleteError}
+          onConfirm={() => { if (space) void handleDeleteSpace(space.id); }}
+        />
+      </>
+    );
+  };
   const renderClosingRow = (c: ClosingSpace) => (
     <ClosingSpaceRow
       space={c}
@@ -9630,7 +9713,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Home size={24} className="text-fg-muted" aria-hidden="true" />
                 </div>
                 <h3 className="text-sm font-bold mb-1">{t('spaces.emptyHeading')}</h3>
-                <p className="text-xs text-fg-muted leading-relaxed max-w-xs mx-auto">{t('spaces.emptyDesc')}</p>
+                <p className="text-xs text-fg-muted leading-relaxed max-w-xs mx-auto">{t(searchHidden ? 'spaces.emptyDescInviteOnly' : 'spaces.emptyDesc')}</p>
               </div>
             ) : (
               <div className="text-center py-12 text-fg-muted">
@@ -9788,6 +9871,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       />
       {houseReplace.dialog}
       {renderJoinConfirm()}
+      {renderServerlessWindow()}
       {renderHouseCall()}
     </>
   );
@@ -9808,6 +9892,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           onLeave={leaveServerFlow}
           anchor={async (id, houseName) => !!(await syncSpaceAnchor(id, houseName))?.ok}
           onFounded={(node) => foundHouseOnServer(pending, node)}
+          onOpenHelp={onOpenHelp}
+        />
+      ), "create", t('spaces.title'));
+    }
+    // 5530dz: the same pages for a house that lost its server — it opens again, it is not founded anew.
+    const house = spaces.find((s) => s.id === serverFlow.spaceId);
+    const me = house ? meIn(house.id) : null;
+    if (house && me) {
+      return houseFrame((
+        <HouseServerFlow
+          key={house.id}
+          pending={{ space: house, startedAt: 0 }}
+          identity={me}
+          signingKey={trySigningKey(me)}
+          header={(back) => renderHeader(house.name, back)}
+          onLeave={leaveServerFlow}
+          // The anchor stands since the founding; the founder renews it, an admin has none to write.
+          anchor={async (id, houseName) => {
+            if (isFounderDevice(house, me)) await syncSpaceAnchor(id, houseName).catch(() => null);
+            return true;
+          }}
+          onFounded={(node) => openHouseWithServer(house.id, node)}
           onOpenHelp={onOpenHelp}
         />
       ), "create", t('spaces.title'));
@@ -13545,7 +13651,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
-                                  setJoinRespondErrorId(null);
+                                  setJoinRespondErrorId(null); setJoinRespondRefused(false);
                                   // 3510eo: a request the node showed — the decision goes to the node,
                                   // which carries it out and sends every member the house.
                                   if (req.via_node) {
@@ -13563,7 +13669,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     space_description: selectedSpace.description || undefined,
                                     // 3005ai: sealed for the applicant, a stranger until now.
                                     gruender_name: ownNameTo(ownShareableNameAs(identity.deviceId), [req.user_id], identity.deviceId),
-                                  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                                  }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, () => setJoinRespondRefused(true));
                                   // The server refused (e.g. a banned applicant) or
                                   // the answer did not go out: say so, and leave the
                                   // roster untouched — nobody was admitted.
@@ -13677,7 +13783,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
-                                  setJoinRespondErrorId(null);
+                                  setJoinRespondErrorId(null); setJoinRespondRefused(false);
                                   if (req.via_node) {
                                     if (!(await decideJoinViaNode(req, 'reject', identity.deviceId))) { setJoinRespondErrorId(req.id); return; }
                                     setJoinRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'answered', response_action: 'reject' as const } : r));
@@ -13708,7 +13814,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             )}
                           </div>
                           {/* Refusal line stands always (1745), only the sentence is conditional. */}
-                          <InlineError className="mt-2">{joinRespondErrorId === req.id ? t('spaces.joinRespondFailed') : null}</InlineError>
+                          <InlineError className="mt-2">{joinRespondErrorId === req.id ? t(joinRespondRefused ? 'spaces.joinRespondRefused' : 'spaces.joinRespondFailed') : null}</InlineError>
                         </div>
                         );
                       })}
@@ -19364,7 +19470,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   setRevokeNodeError(t('spaces.nodesErrorNetwork'));
                 }
               }}
-            />
+            >
+              {node && isHouseMainNode(node) && spaceNodes.filter(isHouseMainNode).length === 1 && (
+                <NoticeBox tone="warning">{t('spaces.nodesRevokeOnlyMain')}</NoticeBox>
+              )}
+            </ConfirmDialog>
           );
         })()}
       </>

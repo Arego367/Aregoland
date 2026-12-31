@@ -16,7 +16,8 @@
  *    know his.
  *
  * Nothing in here is stored. The state is the running call, held in memory,
- * and it ends with it.
+ * and it ends with it. What the guest's device does keep for this one call, to
+ * find back into it after a restart of the app, is `guest-call-return.ts` (5530hp).
  *
  * Between the two screens (the house call lives in SpacesScreen, the ringing
  * and the guest's call in App.tsx) this module is the meeting point: App

@@ -2941,8 +2941,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 3329az: the approval itself lives in `space-join-approve.ts`
                 // (the same steps as before), so the guardian's own child can go
                 // in without this tap.
-                const approved = await approveJoinRequestFromStore(identity, reqRow, (msg as { user_bundle?: unknown }).user_bundle);
-                if (!approved) setToast({ text: i18n.t('spaceInbox.joinAcceptFailed'), type: 'danger' });
+                let refused = false; // 5530gp: the server itself said no — „try again" would lead nowhere
+                const approved = await approveJoinRequestFromStore(identity, reqRow, (msg as { user_bundle?: unknown }).user_bundle, () => { refused = true; });
+                if (!approved) setToast({ text: i18n.t(refused ? 'spaces.joinRespondRefused' : 'spaceInbox.joinAcceptFailed'), type: 'danger' });
               } catch (err) {
                 console.warn('[2945] join_request accept failed', err);
               }

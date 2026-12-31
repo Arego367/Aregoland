@@ -550,8 +550,14 @@ export function createHouseCallLine({
 
   /** 5530aa: how many sit in the call, to a member who asks. */
   function info(deviceId, line) {
-    if (!isMember(deviceId) || !actionRate.take(idHex(deviceId))) return;
-    try { line.send(JSON.stringify({ type: 'space_call_info', spaceId, participantCount: view()?.participants.length ?? 0 })); } catch { /* gone */ }
+    const guest = !isMember(deviceId);
+    // 5530hp: a guest of the running call asks after his app started anew: his
+    // seat stands, and is he in it — never how many are.
+    if (guest && (!guestSeatOf(deviceId) || isBanned(deviceId))) return;
+    if (!actionRate.take(idHex(deviceId))) return;
+    const roster = view();
+    const said = guest ? { guest: true, inCall: !!(roster && seated(roster, deviceId)) } : { participantCount: roster?.participants.length ?? 0 };
+    try { line.send(JSON.stringify({ type: 'space_call_info', spaceId, ...said })); } catch { /* gone */ }
   }
 
   /**
@@ -684,13 +690,15 @@ export function createHouseCallLine({
     },
     /**
      * 5658a: a line closed — the seat it held ends; the others hear it unless
-     * the server still seats the device (its line to us holds it).
+     * the server still seats the device (its line to us holds it). 5530fy: it
+     * says `disconnected`, as the server does, so the others keep a line that
+     * still carries; without it they took the person for one who hung up.
      */
     onClose(line) {
       for (const [id, l] of [...seats]) {
         if (l !== line) continue;
         const v = view();
-        if (v && !v.inServer(id)) leftToOthers(v, id, null, null);
+        if (v && !v.inServer(id)) leftToOthers(v, id, null, 'disconnected');
         else seats.delete(id);
       }
       if (seats.size === 0 && !callRoster(spaceId)) callOver();

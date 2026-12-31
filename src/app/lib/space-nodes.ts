@@ -22,6 +22,7 @@ import { sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
 import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
 import { copyPacketToHouseLine } from '@/app/lib/house-node-line';
+import { noteHouseNodeList } from '@/app/lib/house-without-server';
 
 /*
  * 4017c: what each call signs, the body it sends and what the server's answer
@@ -222,7 +223,9 @@ export async function readSpaceNodes(
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return houseRoles<SpaceNode[] | null>('nodeListAnswer', { data: T(data) });
+    const nodes = houseRoles<SpaceNode[] | null>('nodeListAnswer', { data: T(data) });
+    noteHouseNodeList(spaceId, nodes); // 5530dz: a house without a main node is closed
+    return nodes;
   } catch {
     return null;
   }

@@ -20,8 +20,8 @@ export interface HouseDeleteDialogProps {
   error: string | null;
   /** Stage 2's yes: delete the house. The dialog stays open until the caller closes it. */
   onConfirm: () => void;
-  /** „Ja, übertragen": hand the house over instead. */
-  onTransfer: () => void;
+  /** „Ja, übertragen": hand the house over instead. Absent where the house settings cannot be reached (5530dz). */
+  onTransfer?: () => void;
 }
 
 export default function HouseDeleteDialog({ open, onOpenChange, error, onConfirm, onTransfer }: HouseDeleteDialogProps) {
@@ -40,12 +40,12 @@ export default function HouseDeleteDialog({ open, onOpenChange, error, onConfirm
       error={error}
       onConfirm={onConfirm}
     >
-      <div className="rounded-xl bg-surface-2 p-3 space-y-2">
+      {onTransfer && <div className="rounded-xl bg-surface-2 p-3 space-y-2">
         <p className="text-sm text-fg">{t('spaces.deleteTransferTitle')}</p>
         <Button variant="secondary" size="sm" onClick={onTransfer}>
           {t('spaces.deleteTransferYes')}
         </Button>
-      </div>
+      </div>}
     </ConfirmDialog>
   );
 }

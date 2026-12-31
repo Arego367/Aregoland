@@ -46,6 +46,7 @@
 import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
 import { canProveSilently, getGuestLineProof, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
+import { housesWithoutServer } from '@/app/lib/house-without-server';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { onLineBeat } from '@/app/lib/line-beat';
 import { deviceOfLeftHouse, leftHouseLines } from '@/app/lib/house-line-left';
@@ -409,14 +410,16 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   // 5530y: a house that names no node yet (a newcomer's stump), or only one that
   // is gone, takes the founder's grant from the same list (node-grant-adopt.ts).
   for (const id of asked.keys()) if (!spaces.some((s) => s.id === id)) asked.delete(id); // left and joined again: asked anew
+  const closedForServer = housesWithoutServer();
   for (const space of spaces) {
     const readers = houseNodeReaders(space);
     if (readers.length && !houseLineMissing(space.id, readers)) continue;
+    const closed = closedForServer.has(space.id); // 5530dz: it waits for its server, the kept list is the old one
     const last = asked.get(space.id) ?? 0;
-    if (Date.now() - last < (readers.length ? HOUSE_LINE_ASK_EVERY_MS : HOUSE_LINE_NODELESS_ASK_MS)) continue;
+    if (Date.now() - last < (readers.length || closed ? HOUSE_LINE_ASK_EVERY_MS : HOUSE_LINE_NODELESS_ASK_MS)) continue;
     asked.set(space.id, Date.now());
     // Beside the round: houses without a node must not hold up the lines of the others.
-    if (!readers.length) { void takeListedNode(space.id, false); continue; }
+    if (!readers.length) { void takeListedNode(space.id, closed); continue; }
     const me = hausIdentity(space.id)?.deviceId;
     // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
     if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
@@ -466,6 +469,10 @@ export function startHouseLines(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void reconcileHouseLines(false);
   });
+  // 5530dz: our server says that a node came or went — the list says whether the house has a server.
+  const readAgain = (spaceId: unknown) => { if (typeof spaceId === 'string') void takeListedNode(spaceId, true).then(() => reconcileHouseLines(false)); };
+  window.addEventListener('aregoland-space-node-registered', (ev) => readAgain((ev as CustomEvent).detail?.node?.space_id));
+  window.addEventListener('aregoland-space-node-revoked', (ev) => readAgain((ev as CustomEvent).detail?.space_id));
   void reconcileHouseLines(false);
 }
 
@@ -595,6 +602,12 @@ export function closeGuestLine(spaceId: string): void {
 export function guestLineLevels(spaceId: string): readonly number[] | null {
   const line = lines.get(spaceId);
   return line?.guestAs && line.state === 'open' ? line.levels : null;
+}
+
+/** 5530hp: the node said no to this guest: no seat in a running call there. */
+export function guestLineRefused(spaceId: string): boolean {
+  const line = lines.get(spaceId);
+  return !!line?.guestAs && line.state === 'refused';
 }
 
 /** Is this device's line to `spaceId` a guest's? */

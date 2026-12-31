@@ -6,6 +6,7 @@ import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
   Search, UserPlus, Ban, Share2, Trash2, X, Home, PhoneIncoming, PhoneOutgoing, CalendarOff,
 } from "lucide-react";
+import { GuestCallReturnLine } from "@/app/components/GroupCallLiveCard";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { readUndeliveredChats } from "@/app/lib/sending-read";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -856,6 +857,7 @@ export function PeopleRow({
               ? <PersonStateLine callback={callback} absence={absence} t={t} twoLines={waitsForMe} />
               : entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} twoLines={waitsForMe} undelivered={entry.kind === "person" && undelivered} /> : <span className="text-fg-muted">—</span>}
         </div>
+        {entry.kind === "person" && <GuestCallReturnLine chatId={entry.id} />}
         </div>
       </button>
 

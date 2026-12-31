@@ -542,6 +542,10 @@ export async function fetchJoinRequests(
  * sich gefälschte Annahmen (Phishing-Platzhalter-Räume) oder Ablehnungen
  * einschleusen. Signatur über
  * `join-respond|<gruender_id>|<user_id>|<space_id>|<action>|<ts>`.
+ *
+ * 5530gp: `onRefused` hears that the server refused this approval itself — no
+ * lost connection, so trying again brings nothing. It never says why: the
+ * reason would give away the applicant's age (Aras 3404f).
  */
 export async function respondJoinRequest(data: {
   user_id: string;
@@ -555,9 +559,18 @@ export async function respondJoinRequest(data: {
 }, auth: {
   signingKey: SigningKey;
   publicKeyJwk: JsonWebKey;
-}): Promise<boolean> {
+}, onRefused?: () => void): Promise<boolean> {
+  const rules = joinRules(auth);
+  const { fetch: send } = rules as { fetch?: (text: string) => Promise<{ status: number; text: string } | null> };
   try {
-    return await houseServer<boolean>('respondJoinRequest', { ...serverArgs(auth), data: houseText(data) }, joinRules(auth));
+    return await houseServer<boolean>('respondJoinRequest', { ...serverArgs(auth), data: houseText(data) }, !send || !onRefused ? rules : {
+      ...rules,
+      fetch: async (text: string) => {
+        const res = await send(text);
+        if (res?.status === 403 && /"(join_not_possible|space_banned)"/.test(res.text)) onRefused();
+        return res;
+      },
+    });
   } catch {
     return false;
   }

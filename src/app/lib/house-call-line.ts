@@ -205,6 +205,21 @@ export function houseCallCount(spaceId: string): Promise<number | null> {
   });
 }
 
+/** 5530hp: does this guest's seat in the running call stand at the node? null without an answer (an older node gives none). */
+export function guestSeatAtNode(spaceId: string): Promise<{ inCall: boolean } | null> {
+  if (!isGuestLine(spaceId) || !houseLineOpen(spaceId)) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let off = () => { /* set below */ };
+    const done = (said: { inCall: boolean } | null) => { clearTimeout(timer); off(); resolve(said); };
+    const timer = setTimeout(() => done(null), CALL_COUNT_WAIT_MS);
+    off = onHouseLineFrame((lineSpace, frame) => {
+      if (lineSpace !== spaceId || frame.type !== 'space_call_info' || frame.spaceId !== spaceId || frame.guest !== true) return;
+      done({ inCall: frame.inCall === true });
+    });
+    if (!sendOnHouseLine(spaceId, { type: 'space_call_info_ask', spaceId })) done(null);
+  });
+}
+
 /** The key a call frame is known by in both ways, or null (not one of ours). */
 export function callFrameKey(msg: { type?: unknown; [k: string]: unknown }): string | null {
   switch (msg.type) {

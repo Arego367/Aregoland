@@ -29,7 +29,8 @@ import {
 import { HouseLettersCircle } from "../ClosingSpaceRow";
 import type { PendingHouse } from "@/app/lib/pending-houses";
 
-function WaitingLine({ className }: { className?: string }) {
+/** The Uhr and „Wartet auf seinen Server“ — also of a house that lost its server (`ServerlessHouse.tsx`). */
+export function WaitingForServerLine({ className }: { className?: string }) {
   const { t } = useTranslation();
   return (
     <span className={`flex items-center gap-1 text-xs text-fg-muted ${className ?? ""}`}>
@@ -68,7 +69,7 @@ export default function PendingHouseRow({
         <HouseLettersCircle id={space.id} name={space.name} size="row" />
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <h3 className="text-base font-bold truncate text-fg">{space.name}</h3>
-          <WaitingLine className="mt-1" />
+          <WaitingForServerLine className="mt-1" />
         </div>
       </button>
 
@@ -80,7 +81,7 @@ export default function PendingHouseRow({
           {space.name}
         </AlertDialogTitle>
         <AlertDialogDescription className="flex flex-col items-center gap-2 mb-5">
-          <WaitingLine />
+          <WaitingForServerLine />
           <span className="text-sm text-fg text-center leading-relaxed">{t("spaces.pendingHouseBody")}</span>
         </AlertDialogDescription>
         <div className="flex flex-col items-center gap-2 mb-5">

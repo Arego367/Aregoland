@@ -64,6 +64,7 @@ import {
   distributeDownloadEntitlements, requestDownloadEntitlements,
   ENTITLEMENTS_CHANGED_EVENT, DownloadKeyNotStoredError,
 } from '@/app/lib/space-download-entitlements';
+import { fetchSiteBlocks, imprintComplete, mergedImprint } from '@/app/lib/space-site-publish';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { broadcastPublicDownloads } from '@/app/lib/space-download-publish';
 import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
@@ -159,6 +160,17 @@ export default function SpaceDownloadsTab({
 
   // Öffentlich-Schalter und Berechtigungen
   const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
+  // 5530fz: does the legal notice hold what the page needs? null = not known (yet, or not on this device).
+  const [imprintThere, setImprintThere] = useState<boolean | null>(null);
+  useEffect(() => {
+    setImprintThere(null);
+    if (!publicTarget || publicTarget.publicListed) return;
+    let gone = false;
+    void fetchSiteBlocks(spaceId).then((own) => {
+      if (!gone && own) setImprintThere(imprintComplete(mergedImprint(own.blocks.impressum?.payload, own.impressumSnapshot)));
+    }).catch(() => {});
+    return () => { gone = true; };
+  }, [publicTarget, spaceId]);
   const [grantTarget, setGrantTarget] = useState<SpaceIndexDownloadRecord | null>(null);
   const [grantError, setGrantError] = useState(false);
 
@@ -789,7 +801,10 @@ export default function SpaceDownloadsTab({
                 Hilfe-Seite. Wer den Schalter umlegt, soll es vorher gelesen
                 haben. */}
             <NoticeBox tone="danger">{t('spaceDownloads.publicWarnReach')}</NoticeBox>
-            <NoticeBox tone="warning" className="mt-2">{t('spaceDownloads.publicWarnLiability')}</NoticeBox>
+            <NoticeBox tone="warning" className="mt-2">
+              {imprintThere ? t('spaceDownloads.publicWarnLiability')
+                : `${t('spaceDownloads.publicWarnLiabilityOnly')}${imprintThere === false ? ` ${t('spaces.siteImprintMissing')}` : ''}`}
+            </NoticeBox>
             {sealOk[publicTarget.id] !== true && (
               <NoticeBox tone="accent" className="mt-2">{t('spaceDownloads.publicNeedsSeal')}</NoticeBox>
             )}
