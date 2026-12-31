@@ -3889,7 +3889,7 @@ export function purgeSpaceBoundRows(spaceId) {
   // 3510al: and a proposal for this house no node has confirmed yet.
   try { db.run(`DELETE FROM space_node_pending_claims WHERE proposed_space_id = ?`, [sid]); } catch {}
   tellNodesHouseClosed(sid); // 5530iw: before their rows go
-  try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [sid]); } catch {}
+  keepClosedHouseNodeKeys(sid); // 5530jq: a node that logs in later still hears it
   mlsRoomEpochs.delete(sid); // 6832
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
@@ -5745,6 +5745,18 @@ export function runRetentionSweep1018() {
     console.error('[Retention-1018] Beitritts-Anfragen räumen fehlgeschlagen:', err.message);
   }
 
+  // ── 5530jq: the key of a closed house's node ───────────────────────────────
+  // A day after the node heard that its house is closed, at the latest after
+  // half a year. Only these rows carry no house (`space_id = ''`).
+  try {
+    db.run(
+      `DELETE FROM space_nodes WHERE space_id = '' AND (revoked_at < ? OR last_seen_at < ?)`,
+      [new Date(nowMs - CLOSED_HOUSE_NODE_KEY_MS).toISOString(), new Date(nowMs - CLOSED_HOUSE_NODE_HEARD_MS).toISOString()]
+    );
+  } catch (err) {
+    console.error('[Retention-5530jq] closed house nodes:', err.message);
+  }
+
   // KEIN Waisen-Lauf über `space_nodes`/`space_channel_acl` — bewusst nicht.
   // „Haus dem Server unbekannt" ist NICHT dasselbe wie „Haus gelöscht": die
   // Knoten-Kopplung (`POST /space-node/claim`) prüft gar nicht, ob die
@@ -6054,6 +6066,34 @@ function tellNodesHouseClosed(spaceId) {
       for (const ws of nodeSocketsByNodeId.get(nodeId) ?? []) { try { ws.close(4004, 'House closed'); } catch {} }
     }
   }, CLOSED_HOUSE_NODE_LINE_MS).unref?.();
+}
+
+// 5530jq: what stays of a node when its house is closed — its id and its public
+// key, nothing of the house or of a person. Its login is checked with that key;
+// with the row gone the node only ever heard `invalid_signature`, which says
+// nothing about the house, and it kept its keys and knocked for good. With this
+// it hears `node_revoked`, also when it was offline at the closing. The rest
+// goes one day after the node has heard it (`last_seen_at`, set at that login),
+// at the latest after CLOSED_HOUSE_NODE_KEY_MS (runRetentionSweep1018).
+const CLOSED_HOUSE_NODE_KEY_MS = 182 * 24 * 60 * 60 * 1000;
+const CLOSED_HOUSE_NODE_HEARD_MS = 24 * 60 * 60 * 1000;
+function keepClosedHouseNodeKeys(spaceId) {
+  const nowIso = new Date().toISOString();
+  try {
+    db.run(
+      `UPDATE space_nodes
+          SET space_id = '', label = '', scoped_rooms = '[]', status = 'revoked', registered_at = '',
+              last_seen_at = NULL, revoked_at = ?, revoked_by = NULL, claimed_by = '', page_url = NULL,
+              house_line = NULL, grant_json = NULL, grant_active = 0, grant_issued_at = NULL,
+              mls_epoch = NULL, olm_bundle = NULL
+        WHERE space_id = ?`,
+      [nowIso, String(spaceId)]
+    );
+  } catch (err) {
+    // Nothing of a closed house stays behind, whatever happens.
+    console.error('[Node-5530jq] closed house, node rows:', err?.message || err);
+    try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [String(spaceId)]); } catch {}
+  }
 }
 
 // 3510j: what an online node carries — the newest line's status plus the
@@ -35732,6 +35772,8 @@ wss.on('connection', (ws, req) => {
         }
         const node = findNodeById(nodeId);
         if (!node || node.status !== 'active') {
+          // 5530jq: a node of a closed house has heard it now — what is left of its row goes a day later.
+          try { db.run(`UPDATE space_nodes SET last_seen_at = ? WHERE id = ? AND space_id = '' AND last_seen_at IS NULL`, [new Date().toISOString(), nodeId]); } catch {}
           ws.send(JSON.stringify({ type: 'node_auth_error', error: 'node_revoked' }));
           ws.close(4004, 'Node revoked');
           return;
