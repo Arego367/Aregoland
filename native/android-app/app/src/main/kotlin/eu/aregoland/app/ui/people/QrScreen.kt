@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -82,6 +81,7 @@ import eu.aregoland.app.qr.QrEncode
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageTop
+import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -476,7 +476,7 @@ private fun QrCard(
                     Glyph(R.drawable.ic_share_2, contentDescription = null, size = 20.dp)
                     Text(label(R.string.common__share), modifier = Modifier.padding(start = 8.dp))
                 }
-                OutlinedIconButton(onClick = onSave, enabled = usable, modifier = Modifier.size(48.dp)) {
+                RoundButton(onClick = onSave, enabled = usable) {
                     Glyph(R.drawable.ic_download, label(R.string.qrScreen__saveAsImage), size = 20.dp)
                 }
             }

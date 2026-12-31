@@ -28,7 +28,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +68,7 @@ import eu.aregoland.app.ui.NoticeBox
 import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
+import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.day.LineGlyph
@@ -280,7 +280,7 @@ private fun Members(members: List<HouseMember>) {
             byName = it == 0
             up = true
         }
-        OutlinedIconButton(onClick = { up = !up }, modifier = Modifier.size(48.dp)) {
+        RoundButton(onClick = { up = !up }) {
             Glyph(if (up) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, label(if (up) R.string.spaces__sortDescending else R.string.spaces__sortAscending), size = 16.dp)
         }
     }

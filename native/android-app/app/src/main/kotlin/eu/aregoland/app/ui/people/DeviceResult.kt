@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +37,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.refusalInView
@@ -140,7 +140,7 @@ internal fun DeviceResult(found: ScanClassify.Scan.Device, devices: AddDevice, a
                             Glyph(R.drawable.ic_smartphone, contentDescription = null, size = 18.dp)
                             Text(label(R.string.qrScreen__deviceCoupleButton), modifier = Modifier.padding(start = 8.dp))
                         }
-                        OutlinedIconButton(onClick = again, border = ButtonDefaults.outlinedButtonBorder(), modifier = Modifier.size(48.dp)) {
+                        RoundButton(onClick = again) {
                             Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
                         }
                     }

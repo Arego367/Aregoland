@@ -21,7 +21,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +49,7 @@ import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
@@ -252,7 +252,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                         }
                         Text(label(if (childLocked) R.string.childLock__contactAskButton else R.string.people__addContact), modifier = Modifier.padding(start = 8.dp))
                     }
-                    OutlinedIconButton(onClick = again, enabled = !adding, border = ButtonDefaults.outlinedButtonBorder(enabled = !adding), modifier = Modifier.size(48.dp)) {
+                    RoundButton(onClick = again, enabled = !adding) {
                         Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
                     }
                 }
@@ -328,7 +328,7 @@ private fun ScannedContent(scan: ScanClassify.Scan, again: () -> Unit) {
                         if (copied) Glyph(R.drawable.ic_check, contentDescription = null, size = 18.dp)
                         Text(label(if (copied) R.string.money__copied else R.string.common__copy), modifier = Modifier.padding(start = if (copied) 8.dp else 0.dp))
                     }
-                    OutlinedIconButton(onClick = again, border = ButtonDefaults.outlinedButtonBorder(), modifier = Modifier.size(48.dp)) {
+                    RoundButton(onClick = again) {
                         Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)
                     }
                 } else {

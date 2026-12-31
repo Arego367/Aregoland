@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ChatView
 import eu.aregoland.app.ui.Reread
+import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -320,7 +320,7 @@ private fun Composer(onSend: (String) -> Unit, onRecord: () -> Unit) {
             }
         } else {
             // The web's secondary button with the microphone („Sprachnachricht aufnehmen", chat.startRecording).
-            OutlinedIconButton(onClick = onRecord, modifier = Modifier.size(48.dp)) {
+            RoundButton(onClick = onRecord) {
                 Glyph(R.drawable.ic_mic, label(R.string.chat__startRecording))
             }
         }
