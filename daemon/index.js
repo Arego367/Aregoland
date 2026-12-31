@@ -637,6 +637,11 @@ async function main() {
   let rotateTimer = null;
   let mlsTimer = null;
   let revoked = false;
+  // 3400: a node out of the house serves no page of it; 5530iw: nor of a closed house.
+  const closePage = () => {
+    pageServer?.close();
+    pageServer?.closeAllConnections?.();
+  };
   // 3510cn: the house took this node off — every key goes (revocation.js).
   const onRevoked = (how) => {
     if (revoked) return;
@@ -656,9 +661,7 @@ async function main() {
     clearInterval(reportPruneTimer);
     nodeMls?.wipe();
     wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
-    // 3400: a node out of the house serves no page of it any more — the
-    // listener goes with the keys, not only at the next start.
-    pageServer?.close();
+    closePage(); // the listener goes with the keys, not only at the next start
     // 5523a; 5530w: the same port opens again for the notices alone.
     Promise.resolve(houseLine?.close()).catch(() => {}).then(() => {
       if (how === 'login') closedLine = serveClosedNotices({ dataDir: cfg.dataDir, line: cfg.houseLine, log });
@@ -715,6 +718,7 @@ async function main() {
         }
       : null,
     onRevoked,
+    onHouseClosed: closePage,
   });
   wsClientRef = wsClient;
   wsClient.start();

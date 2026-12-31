@@ -74,7 +74,7 @@ export default scenarioOf({
           ['gesperrt bis', { why: 'banned', until }, i18n.t('spaces.banNoticeUntil', { date: formatSpaceBanDay(until) })],
         ] as const) {
           flushSync(() => root.render(createElement(RefusedHouseCard, { key: who, space, refusal })));
-          for (const text of [i18n.t('spaces.refusedTitle'), sentence]) {
+          for (const text of [i18n.t('spaces.refusedTitle'), sentence, i18n.t('spaces.refusedKeepHint')]) {
             if (!host.textContent?.includes(text)) throw new Error(`${who}: auf der Karte fehlt „${text}“`);
           }
           Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.trim() === leave)?.click();

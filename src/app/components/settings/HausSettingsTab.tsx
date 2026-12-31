@@ -50,6 +50,11 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import SpaceDeviceCertBanner from "./SpaceDeviceCertBanner";
 import SettingsCard from "../SettingsCard";
 import LeaveHouse from "../spaces/LeaveHouse";
+import ClosedHouseCard from "../spaces/ClosedHouseCard";
+import RefusedHouseCard from "../spaces/RefusedHouseCard";
+import { SPACE_TILE_STATES } from "../SpaceTileState";
+import { HOUSE_REFUSED_EVENT, refusedHouses } from "@/app/lib/house-refused";
+import { isSpaceDead, SPACE_DEATHS_CHANGED_EVENT } from "@/app/lib/space-death";
 import NoticeBox from "../NoticeBox";
 import SettingRow from "../SettingRow";
 import InlineError from "../InlineError";
@@ -113,6 +118,22 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
 
   useEffect(() => subscribeSpacesChanged(() => setSpaces(loadSpacesLocal())), []);
 
+  // 5530iv: a closed house and one whose server refuses this person show their
+  // card here too, in place of the member's own settings (kept, only hidden).
+  const [refusals, setRefusals] = useState(refusedHouses);
+  const [, setDeathsSeen] = useState(0);
+  useEffect(() => {
+    const refused = () => setRefusals(refusedHouses());
+    const died = () => { setDeathsSeen(n => n + 1); refused(); };
+    window.addEventListener(HOUSE_REFUSED_EVENT, refused);
+    window.addEventListener(SPACE_DEATHS_CHANGED_EVENT, died);
+    return () => {
+      window.removeEventListener(HOUSE_REFUSED_EVENT, refused);
+      window.removeEventListener(SPACE_DEATHS_CHANGED_EVENT, died);
+    };
+  }, []);
+  const shutState = (id: string) => (isSpaceDead(id) ? "dead" : refusals.has(id) ? "refused" : null);
+
   useEffect(() => {
     const sync = () => setLikesBlocked(areChildRoomLikesBlocked());
     window.addEventListener("aregoland-room-likes-changed", sync);
@@ -136,7 +157,8 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   // 3386: „me" per Haus is the identity that Haus knows (3301 H1) — a Haus
   // joined under a profile is listed (and can be left) too.
   const meIn = (spaceId: string) => hausDeviceId(spaceId) ?? myId;
-  const mySpaces = spaces.filter(s => s.members?.some(m => memberHasDevice(m, meIn(s.id))));
+  // 5530iv: a shut house stays listed even when its roster names this person no more — its card is the way out.
+  const mySpaces = spaces.filter(s => shutState(s.id) || s.members?.some(m => memberHasDevice(m, meIn(s.id))));
 
   const headerProps = { onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp };
 
@@ -146,12 +168,16 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const openSpace = openSpaceId ? mySpaces.find(s => s.id === openSpaceId) : undefined;
   if (openSpace) {
     const me = openSpace.members.find(m => memberHasDevice(m, meIn(openSpace.id)));
+    const shut = shutState(openSpace.id);
+    const refusal = shut === "refused" ? refusals.get(openSpace.id) : undefined;
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         <AppHeader title={openSpace.name} onBack={() => setOpenSpaceId(null)} {...headerProps} />
         <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="space-y-4 max-w-lg mx-auto">
-            <HouseEditor key={openSpace.id} space={openSpace} me={me} />
+            {shut === "dead" ? <ClosedHouseCard spaceId={openSpace.id} onRemoved={() => setOpenSpaceId(null)} />
+              : refusal ? <RefusedHouseCard space={openSpace} refusal={refusal} />
+                : <HouseEditor key={openSpace.id} space={openSpace} me={me} />}
           </div>
         </div>
       </div>
@@ -217,6 +243,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
                   initial={(space.name[0] ?? "?").toUpperCase()}
                   color={space.color}
                   title={space.name}
+                  state={shutState(space.id)}
                   onOpen={() => setOpenSpaceId(space.id)}
                 />
               ))}
@@ -441,13 +468,16 @@ function HouseRow({
   initial,
   color,
   title,
+  state,
   onOpen,
 }: {
   initial: string;
   color?: string;
   title: string;
+  state: "dead" | "refused" | null;
   onOpen: () => void;
 }) {
+  const { t } = useTranslation();
   const paint = spaceSurfacePaint(color, undefined);
   return (
     <button
@@ -462,7 +492,10 @@ function HouseRow({
       >
         {initial}
       </div>
-      <span className="flex-1 min-w-0 truncate text-sm font-medium text-fg">{title}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate text-sm font-medium text-fg">{title}</span>
+        {state && <span className="block text-xs text-fg-muted">{SPACE_TILE_STATES[state].text(t)}</span>}
+      </span>
       <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
     </button>
   );

@@ -3888,6 +3888,7 @@ export function purgeSpaceBoundRows(spaceId) {
   } catch {}
   // 3510al: and a proposal for this house no node has confirmed yet.
   try { db.run(`DELETE FROM space_node_pending_claims WHERE proposed_space_id = ?`, [sid]); } catch {}
+  tellNodesHouseClosed(sid); // 5530iw: before their rows go
   try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [sid]); } catch {}
   mlsRoomEpochs.delete(sid); // 6832
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
@@ -6029,6 +6030,30 @@ function cutRevokedNodeLines(nodeId) {
     try { if (nodeWs.readyState === 1) nodeWs.send(JSON.stringify({ type: 'space_node_revoked', node_id: String(nodeId) })); } catch {}
     try { nodeWs.close(4004, 'Node revoked'); } catch {}
   }
+}
+
+// 5530iw: the house is closed. Its nodes hear it on their open line and take the
+// public page down at once. The line itself stays a while: the death notices
+// for members who are away are still arriving at the node (daemon/house-held.js),
+// and a node turned away takes no more of them. Then the line is cut, the next
+// login answers `node_revoked`, and the node deletes its keys (house-closed.js).
+const CLOSED_HOUSE_NODE_LINE_MS = 10 * 60_000;
+function tellNodesHouseClosed(spaceId) {
+  const nodeIds = new Set();
+  for (const ws of nodeSocketsBySpaceId.get(String(spaceId)) ?? []) {
+    const session = wsNodeSessions.get(ws);
+    if (!session || String(session.space_id) !== String(spaceId)) continue;
+    nodeIds.add(String(session.node_id));
+    try { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'node_house_closed', space_id: String(spaceId) })); } catch {}
+  }
+  if (!nodeIds.size) return;
+  setTimeout(() => {
+    for (const nodeId of nodeIds) {
+      if (findNodeById(nodeId)?.status === 'active') continue; // paired anew meanwhile
+      nodeHealthById.delete(nodeId);
+      for (const ws of nodeSocketsByNodeId.get(nodeId) ?? []) { try { ws.close(4004, 'House closed'); } catch {} }
+    }
+  }, CLOSED_HOUSE_NODE_LINE_MS).unref?.();
 }
 
 // 3510j: what an online node carries — the newest line's status plus the
@@ -33778,6 +33803,8 @@ const NODE_LINE_SERVER_TYPES = new Set([
   'node_soft_blocks',
   // 5530x: … and its bans.
   'node_house_bans',
+  // 5530iw: the house is closed.
+  'node_house_closed',
   // 5530dv: the house's other servers.
   'node_house_peers',
 ]);

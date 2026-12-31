@@ -110,6 +110,7 @@ import { purgeSpaceOnServer } from "@/app/lib/spaces-api";
 import HouseServerFlow from "./spaces/HouseServerFlow";
 import PendingHouseRow from "./spaces/PendingHouseRow";
 import { ServerlessHouseRow, ServerlessHouseWindow } from "./spaces/ServerlessHouse";
+import ClosedHouseCard from "./spaces/ClosedHouseCard";
 import RefusedHouseCard from "./spaces/RefusedHouseCard";
 import { HOUSE_REFUSED_EVENT, isHouseRefused, refusedHouses } from "@/app/lib/house-refused";
 import { HOUSE_SERVER_EVENT, housesWithoutServer, isHouseMainNode } from "@/app/lib/house-without-server";
@@ -429,7 +430,7 @@ import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
 import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
-import { purgeSpaceData, purgeChannelData } from "@/app/lib/space-purge";
+import { purgeChannelData } from "@/app/lib/space-purge";
 import { noteListDeleted } from "@/app/lib/space-list-deleted";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
@@ -6315,21 +6316,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     leaveClosedSpaceView();
   };
 
-  /**
-   * 1097 / Card 6.98: Den lokalen Bestand eines Hauses wegräumen — ohne jede
-   * Wirkung nach außen. Drei Verwender: der Gründer nach dem Schließen (dort
-   * räumt `closeHouse` selbst, 3511b), ein MITGLIED, das ein totes Haus aus
-   * seiner Liste nimmt, und der Rausgeworfene (dort ruft der Empfangs-Pfad das
-   * Modul direkt, ohne Oberfläche).
-   *
-   * Das Räumen selbst liegt in `space-purge.ts` — eine Liste aller rund vierzig
-   * Haus-Töpfe an EINER Stelle (S12). Hier bleibt nur, was zur Oberfläche gehört:
-   * zurück in die Liste.
-   */
-  const purgeSpaceLocally = (id: string) => {
-    void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
-    leaveClosedSpaceView();
-  };
   /** After a house is cleared here: back to the list (`closeHouse` cleared it already). */
   const leaveClosedSpaceView = () => {
     // Die Lösch-Treppe zurück auf Stufe 0 — sonst stünde beim nächsten Haus,
@@ -11319,23 +11305,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 hier noch etwas erklärt. Der Knopf nimmt das Haus aus der eigenen
                 Liste; bis dahin bleibt alles lesbar (P11). */}
             {refusal && <RefusedHouseCard space={selectedSpace} refusal={refusal} />}
-            {spaceDead && (
-              <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
-                <Lock size={40} className="mx-auto text-fg-muted" aria-hidden="true" />
-                <p className="text-base font-semibold text-fg">{t('spaces.deadTitle')}</p>
-                <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.deadDesc')}</p>
-                <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.deadKeepHint')}</p>
-                <Button
-                  variant="soft"
-                  tone="danger"
-                  block
-                  onClick={() => purgeSpaceLocally(selectedSpace.id)}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                  {t('spaces.deadRemoveLocal')}
-                </Button>
-              </div>
-            )}
+            {spaceDead && <ClosedHouseCard spaceId={selectedSpace.id} onRemoved={leaveClosedSpaceView} />}
 
             {(() => {
               // 1168 Sub c: Wenn der Raum gesperrt ist UND ich kein Gründer

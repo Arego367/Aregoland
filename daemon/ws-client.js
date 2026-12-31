@@ -46,7 +46,7 @@ export function canonicalNodeHouseLineString(nodeId, url) {
   return `${nodeId}:node-house-line:v1:${url}`;
 }
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null, onLineDown = null }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, onHouseClosed = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null, onLineDown = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -197,6 +197,12 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
     if (msg.type === 'space_node_revoked' && msg.node_id === pairing.node_id) {
       log('[ws] Knoten wurde aus dem Haus entfernt');
       if (typeof onRevoked === 'function') onRevoked();
+      return;
+    }
+    // 5530iw: the house is closed; the line stays for the last notices, the page goes now.
+    if (msg.type === 'node_house_closed' && msg.space_id === pairing.space_id) {
+      log('[ws] Das Haus wurde geschlossen');
+      onHouseClosed?.();
       return;
     }
     if (msg.type === 'node_auth_ok') {

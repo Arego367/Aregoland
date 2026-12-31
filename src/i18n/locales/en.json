@@ -7500,6 +7500,7 @@
     "deadListLabel": "Space closed",
     "refusedTitle": "You don't have access to this Space",
     "refusedDesc": "The Space's server doesn't list you as a member. Nothing new arrives, and you can't write or call here. If that's wrong, contact the founder. You can join again with a new invitation.",
+    "refusedKeepHint": "What's already on your device is still there. You'll see it again as soon as the Space's server lets you in.",
     "refusedListLabel": "No access",
     "closingInDelivery": "Closure being delivered",
     "closingTeardownTouch": "Your Space still exists on the server. To clear it away, you need to confirm once.",

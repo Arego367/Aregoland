@@ -21,7 +21,7 @@ export default function RefusedHouseCard({ space, refusal }: { space: { id: stri
           ? spaceBanNoticeText(t, { bannedUntil: refusal.until, objectionContact: null })
           : t('spaces.refusedDesc')}
       </p>
-      <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.deadKeepHint')}</p>
+      <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.refusedKeepHint')}</p>
       <LeaveHouse space={space} refused={refusal.why} />
     </div>
   );

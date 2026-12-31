@@ -7401,6 +7401,7 @@
     "deadListLabel": "Haus geschlossen",
     "refusedTitle": "Du hast keinen Zugang zu diesem Haus",
     "refusedDesc": "Der Server des Hauses führt dich nicht als Mitglied. Neues kommt nicht an, und du kannst hier nicht schreiben oder anrufen. Stimmt das nicht, wende dich an den Gründer. Mit einer neuen Einladung kannst du wieder beitreten.",
+    "refusedKeepHint": "Was schon auf deinem Gerät liegt, ist noch da. Du siehst es wieder, sobald dich der Server des Hauses hereinlässt.",
     "refusedListLabel": "Kein Zugang",
     "closingInDelivery": "Schließung in Zustellung",
     "closingTeardownTouch": "Auf dem Server steht dein Haus noch. Zum Abräumen musst du einmal bestätigen.",
