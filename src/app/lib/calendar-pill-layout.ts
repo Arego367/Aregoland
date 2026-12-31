@@ -6,7 +6,6 @@
  * `calendar.pills` that reads them.
  */
 import { isRoomTaskEventId, parseRoomTaskChildEventId } from '@/app/lib/calendar-room-tasks-bridge';
-import { isDoneTaskEventId } from '@/app/lib/calendar-done-tasks-bridge';
 
 /** Height of one one-line Monat pill including its gap (`h-4` + `gap-0.5`), px. */
 export const MONTH_EVENT_H = 18;
@@ -62,7 +61,7 @@ export type MonthPillShape = { lines: number; time: 'none' | 'above' | 'before' 
  * the start time — on its own line above the name in a narrow cell, before it
  * in a wide one — while everything fits the cell; then fewer lines; then, as
  * before 4927, one line each without the time and „+N weitere" for the rest.
- * Birthdays (`birthdays`, counted as one line each), done tasks, withdrawn
+ * Birthdays (`birthdays`, counted as one line each), withdrawn
  * pills and a child's task stay one line. `null` = the cell falls back to the
  * old way.
  */
@@ -77,7 +76,7 @@ export function planMonthCell(
   const wide = textW >= MONTH_WIDE_CELL_W;
   const timeW = textWidthPx('00:00 ', font);
   const oneLine = (ev: MonthPillEvent) =>
-    !!ev.withdrawal || isDoneTaskEventId(ev.id) || !!parseRoomTaskChildEventId(ev.id);
+    !!ev.withdrawal || !!parseRoomTaskChildEventId(ev.id);
   for (let max = MONTH_NAME_LINES_MAX; max >= 1; max--) {
     const shapes = evs.map((ev): MonthPillShape => {
       if (oneLine(ev)) return { lines: 1, time: 'none' };

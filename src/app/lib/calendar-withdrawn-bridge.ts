@@ -2,7 +2,7 @@
  * The cancelled appointment as a calendar entry (2076, 0.1.68) — the Nachklang
  * at its day and time, until the cancellation is over there.
  *
- * Same form as the done-task bridge (`calendar-done-tasks-bridge.ts`): a
+ * A
  * display-only entry with its own id prefix, merged into the calendar's day map
  * and recognised by the views at that prefix. It is never stored as an event and
  * never takes part in anything an event does — no reminder, no conflict, no drag.

@@ -16,7 +16,7 @@ import NotificationsTab from "./settings/NotificationsTab";
 import FskTab from "./settings/FskTab";
 import ModulePlaceholderTab, { type ModuleSettingsId } from "./settings/ModulePlaceholderTab";
 import type { SettingsPageSpot } from "@/app/lib/screen-trail";
-import CalendarSettingsTab from "./settings/CalendarSettingsTab";
+import CalendarSettingsTab, { type AlltagSettingsPage } from "./settings/CalendarSettingsTab";
 import CookingSettingsTab from "./settings/CookingSettingsTab";
 import CloudSettingsTab from "./settings/CloudSettingsTab";
 import HausSettingsTab from "./settings/HausSettingsTab";
@@ -61,6 +61,8 @@ interface SettingsScreenProps {
   onOpenPageChange?: (open: SettingsPageSpot | null) => void;
   /** 4936n: „QR-Code scannen" on the add-contact page opened from Einstellungen › Menschen. */
   onScanQRCode?: () => void;
+  /** 7048: „Vergangenes ansehen" in Einstellungen › Alltag — the page stands in Alltag. */
+  onOpenPast?: () => void;
   /** 4936n: a contact was added from Einstellungen › Menschen — the lists reload. */
   onContactAdded?: () => void;
 }
@@ -80,7 +82,7 @@ type SettingsSubmenu = "main" | "app" | "appearance" | "notifications" | "fsk" |
 const PAGE_SUBMENUS: readonly string[] = ["app", "appearance", "notifications", "fsk", "module", "security", "rescue"];
 const MODULE_IDS: readonly string[] = ["menschen", "calendar", "kreis", "spaces", "world", "discover", "money", "cloud", "cooking"] satisfies readonly ModuleSettingsId[];
 
-export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, reopenPage = null, onReopenPageConsumed, onOpenPageChange, onScanQRCode, onContactAdded }: SettingsScreenProps) {
+export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed, reopenPage = null, onReopenPageConsumed, onOpenPageChange, onOpenPast, onScanQRCode, onContactAdded }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<SettingsSubmenu>("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
   // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
@@ -101,6 +103,10 @@ export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, on
   // 5812bw: the page the Menschen gear opened; it stands only while the
   // settings were entered directly — from the list a row opens its own.
   const [menschenGearPage, setMenschenGearPage] = useState<MenschenSettingsPage | null>(null);
+  // 7048: the open page of Einstellungen › Alltag, and the one to open again after leaving over it.
+  const [alltagPage, setAlltagPage] = useState<AlltagSettingsPage | null>(null);
+  const [alltagStart, setAlltagStart] = useState<AlltagSettingsPage | null>(null);
+  const [reopenedCount, setReopenedCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -160,6 +166,8 @@ export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, on
     if (reopenPage.submenu === "module") {
       if (!reopenPage.moduleId || !MODULE_IDS.includes(reopenPage.moduleId)) return;
       setModuleSubmenuId(reopenPage.moduleId as ModuleSettingsId);
+      setAlltagStart(reopenPage.page === "past" ? "past" : null);
+      setReopenedCount((n) => n + 1);
     } else {
       setModuleSubmenuId(null);
     }
@@ -168,10 +176,10 @@ export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, on
   }, [reopenPage, onReopenPageConsumed]);
   // 6050s: tell App which page is open, so leaving Settings notes it on the trail.
   useEffect(() => {
-    onOpenPageChange?.(activeSubmenu === "main" ? null : { submenu: activeSubmenu, moduleId: moduleSubmenuId, direct: enteredDirect });
-  }, [activeSubmenu, moduleSubmenuId, enteredDirect, onOpenPageChange]);
+    onOpenPageChange?.(activeSubmenu === "main" ? null : { submenu: activeSubmenu, moduleId: moduleSubmenuId, direct: enteredDirect, ...(moduleSubmenuId === "calendar" && alltagPage ? { page: alltagPage } : {}) });
+  }, [activeSubmenu, moduleSubmenuId, enteredDirect, alltagPage, onOpenPageChange]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setEnteredDirect(false); };
+  const goMain = () => { setAlltagStart(null); setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); setKreisInitial(null); setDiscoverInitial(null); setEnteredDirect(false); };
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); setEnteredDirect(false); };
   /** A page opened from the list: its back returns to the list. */
@@ -249,7 +257,7 @@ export default function SettingsScreen({ onBack, onOpenProfile, onOpenQRCode, on
   else if (activeSubmenu === "fsk") page = <FskTab onBack={pageBack} t={t} {...subHeaderProps} />;
   const moduleOpen = activeSubmenu === "module" && moduleSubmenuId !== null && moduleAllowed(moduleSubmenuId);
   if (moduleOpen && moduleSubmenuId === "menschen") page = <MenschenSettingsTab page={enteredDirect ? menschenGearPage : null} onBack={pageBack} t={t} onScanQRCode={onScanQRCode} onContactAdded={onContactAdded} {...subHeaderProps} />;
-  else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab onBack={pageBack} {...subHeaderProps} />;
+  else if (moduleOpen && moduleSubmenuId === "calendar") page = <CalendarSettingsTab key={reopenedCount} startPage={alltagStart} onListPageChange={setAlltagPage} onOpenPast={onOpenPast} onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cooking") page = <CookingSettingsTab onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "kreis") page = <KreisSettingsTab key={kreisInitial?.nonce ?? "kreis"} initialSection={kreisInitial?.section} onBack={pageBack} {...subHeaderProps} />;
   else if (moduleOpen && moduleSubmenuId === "cloud") page = <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={pageBack} {...subHeaderProps} />;

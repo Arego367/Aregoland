@@ -9,8 +9,8 @@ import { probeRoot } from '@/app/lib/testmode/probe-root';
  * 5812 (card 0.1.61 „Settings per page", 2.4.30, 5.3, 5.4): Einstellungen ›
  * Alltag is a list of pages, each gear opens only its page's settings. Renders
  * `CalendarSettingsTab` off-screen in this device's bundle. `list`: one card,
- * five rows in order — Tagesansicht, Wochenansicht, Monatsansicht, Neuer
- * Termin, Homescreen-Widget. `pages`: each page (as its gear opens it) carries
+ * six rows in order — Tagesansicht, Wochenansicht, Monatsansicht, Neuer
+ * Termin, Homescreen-Widget, Vergangenes (7048). `pages`: each page (as its gear opens it) carries
  * its title in the head and exactly its group heads. `back`: a row opens its
  * page, the back arrow returns to the list. `gear`: the page gear of „Neuer
  * Termin" is named „Neuer Termin einstellen", the Monat gear „Monatsansicht
@@ -21,7 +21,7 @@ export default scenarioOf({
   texts: {
     title: 'Alltag-Einstellungen je Seite',
     steps: {
-      list: 'Liste der fünf Seiten',
+      list: 'Liste der sechs Seiten',
       pages: 'Jede Seite nur mit ihren Gruppen',
       back: 'Zeile öffnet die Seite, Zurück zur Liste',
       gear: 'Zahnrad auf „Neuer Termin“ und Monat',
@@ -38,7 +38,7 @@ export default scenarioOf({
     const rows = (host: HTMLElement) => [...host.querySelectorAll('button')].filter((b) => !b.closest('header')).map((b) => (b.textContent ?? '').trim());
     const heads = (host: HTMLElement) => [...host.querySelectorAll('section h3')].map((h) => (h.textContent ?? '').trim());
     const tick = () => new Promise<void>((r) => setTimeout(r, 0));
-    const listWant = ['Tagesansicht', 'Wochenansicht', 'Monatsansicht', 'Neuer Termin', 'Homescreen-Widget'];
+    const listWant = ['Tagesansicht', 'Wochenansicht', 'Monatsansicht', 'Neuer Termin', 'Homescreen-Widget', 'Vergangenes'];
     await ctx.step('list', async () => {
       const { host, root, done } = probeRoot(ctx.signal, css);
       try {
@@ -50,14 +50,15 @@ export default scenarioOf({
       } finally { done(); }
     });
     await ctx.step('pages', async () => {
-      const want: Array<[('day' | 'week' | 'month' | 'newEvent' | 'widget'), string, string[]]> = [
+      const want: Array<[('day' | 'week' | 'month' | 'newEvent' | 'widget' | 'past'), string, string[]]> = [
         ['day', 'Tagesansicht', ['groupTasks', 'groupEvents', 'layoutTitle', 'cookingTitle']],
         ['week', 'Wochenansicht', ['weekTitle']],
         ['month', 'Monatsansicht', ['birthdaysTitle']],
         ['newEvent', 'Neuer Termin', ['groupEvents']],
         ['widget', 'Homescreen-Widget', ['widgetTitle']],
+        ['past', 'Vergangenes', ['autoTitle']],
       ];
-      const headText = (k: string) => i18n.t(k.startsWith('group') || k === 'widgetTitle' ? `calendarSettings.${k}` : `daySettings.${k}`);
+      const headText = (k: string) => i18n.t(k === 'autoTitle' ? 'past.autoTitle' : k.startsWith('group') || k === 'widgetTitle' ? `calendarSettings.${k}` : `daySettings.${k}`);
       for (const [page, name, groups] of want) {
         const { host, root, done } = probeRoot(ctx.signal, css);
         try {
