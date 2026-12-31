@@ -80,6 +80,7 @@ import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.live.NestLine
+import eu.aregoland.app.live.OwnDeviceLine
 import eu.aregoland.app.live.OwnNestLine
 import eu.aregoland.app.live.LineTransfers
 import eu.aregoland.app.live.NestMailRoute
@@ -357,6 +358,16 @@ class MainActivity : ComponentActivity() {
                     // 6591c: the account's device list, for the stand-ins of its Nests.
                     ownNest.listBody()?.let { body -> session.call("identity-list", emptyList(), "[]", body).takeIf { it.status.toInt() == 200 }?.body }
                 }.also { it.onReachable = ownNestMail::poke } }
+            // 4476bx: the line between the person's own devices.
+            val ownDevices = remember(core) {
+                OwnDeviceLine(context, core, keys, line, pairLine, iceServers, OwnAccount(core, keys, line)::ensureSecret) {
+                    ownNest.listBody()?.let { body -> session.call("identity-list", emptyList(), "[]", body) }
+                }.also {
+                    it.onBroken = { notice(getString(R.string.settings__deviceSyncBrokenToast)) }
+                    serverFrames.listen(it::onFrame)
+                    addDevice.onJoined = it::refresh
+                }
+            }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -372,6 +383,7 @@ class MainActivity : ComponentActivity() {
                             peerLinks.start()
                             pairRooms.start()
                             ownNestLine.startAsync()
+                            ownDevices.start()
                             ownNestMail.poke()
                             relayMailbox.takeOnOpen()
                             relayMailbox.layHeld() // 6826: deposits an earlier run could not lay
@@ -390,6 +402,7 @@ class MainActivity : ComponentActivity() {
                             lineTransfers.stop()
                             nestLine.stop()
                             ownNestLine.stop()
+                            ownDevices.stop()
                             peerLinks.stop()
                             pairRooms.stop()
                         }
@@ -400,6 +413,7 @@ class MainActivity : ComponentActivity() {
                 val net = context.getSystemService(ConnectivityManager::class.java)
                 val back = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
+                        ownDevices.nudge()
                         // 6775b: another network — every own Nest is asked and looked for anew.
                         ownNest.resetReachability()
                         pairLine.wake()
@@ -414,6 +428,7 @@ class MainActivity : ComponentActivity() {
                     if (watching) runCatching { net?.unregisterNetworkCallback(back) }
                     lineInbox.stop()
                     lineOutbox.stop()
+                    ownDevices.close()
                     peerLinks.stop()
                     pairRooms.stop()
                 }

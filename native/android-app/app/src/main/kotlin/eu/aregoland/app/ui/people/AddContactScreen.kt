@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -328,8 +329,9 @@ internal fun CodeField(value: String, name: String, hint: String, enabled: Boole
             },
             decorationBox = { inner ->
                 Box {
-                    // The real field stays under the boxes, invisible, so the caret and paste keep working.
-                    Box(Modifier.size(1.dp)) { inner() }
+                    // The real field stays under the boxes, so the caret and paste keep working. It draws nothing:
+                    // its text is larger than its place and showed in the first box's round corner (4476dp).
+                    Box(Modifier.size(1.dp).alpha(0f)) { inner() }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (i in 0 until ShortCodeRedeem.CODE_LENGTH) {
                             val ch = value.getOrNull(i)

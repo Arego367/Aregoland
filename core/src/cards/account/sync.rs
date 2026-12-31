@@ -350,6 +350,9 @@ pub enum Action {
     FlushSeen,
     /// The manager's `noteSealedPeer(id)`.
     NoteSealed { id: String },
+    /// 4476bx: the kept heal counts (`healText` of `wakePlan` / `healDrop`)
+    /// written — for a platform without a store door of its own.
+    HealKeep { text: String },
     /// The registry part of `seedKnownDevices`: `{known, changed, brokenChanged}`.
     Reconcile { me: Option<String>, known: Vec<String>, allowed: Vec<String> },
     /// The manager's `noteDecryptFailure(sender)`: `{count, stored}` with
@@ -659,6 +662,7 @@ impl Action {
             "remember" => Action::Remember { id: m.string("id")?, ob: m.opt_string("ob")?, sealed: m.bool("sealed")? },
             "flushSeen" => Action::FlushSeen,
             "noteSealed" => Action::NoteSealed { id: m.string("id")? },
+            "healKeep" => Action::HealKeep { text: m.string("text")? },
             "reconcile" => Action::Reconcile { me: m.opt_string("me")?, known: m.strings("known")?, allowed: m.strings("allowed")? },
             "fail" => Action::Fail { sender: m.string("sender")? },
             "heal" => Action::Heal { sender: m.string("sender")? },
@@ -1217,6 +1221,7 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
             let _ = sync.with_sealed(cx, |s| s.note(&id, cx.store.as_ref()));
             (Value::Null, false)
         }
+        Action::HealKeep { text } => (json!(cx.store.put(&keys::AREGOLAND_DEVICE_SYNC_HEAL_WAKES, text.as_bytes()).is_ok()), false),
         Action::Reconcile { me, known, allowed } => {
             let mut set: Vec<String> = Vec::new();
             for id in known {

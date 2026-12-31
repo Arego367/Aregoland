@@ -52,6 +52,9 @@ class AddDevice(
     private val random: SecureRandom = SecureRandom(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** The new device belongs to the account: the own-device line asks for the list at once (`refreshOwnDeviceList`, 4476bx). */
+    @Volatile var onJoined: () -> Unit = {}
+
     sealed interface Outcome {
         /** The new device proved that it belongs to the account now. */
         object Confirmed : Outcome
@@ -92,6 +95,7 @@ class AddDevice(
             val confirmed = waiter.done.await((until - now()).coerceAtLeast(0), TimeUnit.MILLISECONDS)
             if (confirmed) forgetHeld(id)
             Log.i(TAG, "device added confirmed=${if (confirmed) 1 else 0}")
+            if (confirmed) runCatching { onJoined() }
             if (confirmed) Outcome.Confirmed else Outcome.Unconfirmed
         } catch (_: HeldBack) {
             Log.i(TAG, "held for a guardian, nothing went out")

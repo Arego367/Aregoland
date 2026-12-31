@@ -49,6 +49,7 @@ class MeshLinks(
         var room: String? = null
         var pc: PeerConnection? = null
         var channel: DataChannel? = null
+        var saidOpen: DataChannel? = null
         var gen = 0
         var hasRemote = false
         val pendingIce = ArrayDeque<IceCandidate>()
@@ -230,7 +231,7 @@ class MeshLinks(
                 onThread(l, gen) {
                     if (l.channel !== ch) return@onThread
                     when (state) {
-                        DataChannel.State.OPEN -> step { mesh.take(MeshIn.DirectOpen(l.peer)) }
+                        DataChannel.State.OPEN -> opened(l, ch)
                         DataChannel.State.CLOSED -> {
                             l.channel = null
                             step { mesh.take(MeshIn.DirectClosed(l.peer)) }
@@ -247,12 +248,22 @@ class MeshLinks(
                 onThread(l, gen) { if (l.channel === ch) step { mesh.take(MeshIn.DirectFrame(l.peer, text)) } }
             }
         })
+        // 4476bx: the other side's channel can be open before this one listens; no state change comes any more then.
+        if (runCatching { ch.state() }.getOrNull() == DataChannel.State.OPEN) opened(l, ch)
+    }
+
+    /** The channel is open; said to the mesh once per channel. */
+    private fun opened(l: Link, ch: DataChannel) {
+        if (l.saidOpen === ch) return
+        l.saidOpen = ch
+        step { mesh.take(MeshIn.DirectOpen(l.peer)) }
     }
 
     private fun teardown(l: Link) {
         l.gen++
         l.channel?.let { runCatching { it.unregisterObserver(); it.close(); it.dispose() } }
         l.channel = null
+        l.saidOpen = null
         l.pc?.let { runCatching { it.close(); it.dispose() } }
         l.pc = null
         l.hasRemote = false
@@ -321,6 +332,8 @@ class MeshLinks(
         const val NEST_LINE_PREFIX = "ncl:"
         /** 6591b: the rooms of the own-device mesh to the own Nest (`ROOM_PREFIX` of the byte transport): the peer links leave them alone. */
         const val OWN_NEST_PREFIX = "nbrtc:"
+        /** 4476bx: the rooms of the own-device sync mesh (`ROOM_PREFIX` of `device-sync-mesh.ts`): the peer links leave them alone. */
+        const val OWN_DEVICE_PREFIX = "dsrtc:"
         const val CHANNEL_LABEL = "dsync"
         private const val TICK_MS = 1_000L
         private const val SEND_WAIT_MS = 5_000L
