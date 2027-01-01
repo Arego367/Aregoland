@@ -252,16 +252,16 @@ export const INBOX_PROOF_WHY = {
     why: 'Dieselbe Messung, derselbe Weckruf.',
   },
   node_report: {
-    why: '3400: a report about the house\'s public page, which the house\'s node sealed to this founder device. Only the server builds this frame (WS node_report_send of an authenticated, active, house-wide node socket, delivered only to the founder\'s proven sessions — node and house stamped by the server); on the relay it is refused. It is opened with the house identity\'s key and kept only for a house this device founded.',
-    where: 'node_report_send in server.js (sendToProvenSessions with attest, RELAY_SERVER_ONLY_TYPES); applyIncomingPageReport → isSpaceFounderDevice, readFounderPageReport (page-reports.ts)',
+    why: '3400: a report about the house\'s public page, which the house\'s node sealed to this founder device. Over our server the inbox takes none (5530ac): it comes on the line to the house\'s own node, stamped with that line\'s node. It is opened with the house identity\'s key and kept only for a house this device founded.',
+    where: 'wireHouseNodeLine (house-node-line.ts); applyIncomingPageReport → isSpaceFounderDevice, readFounderPageReport (page-reports.ts)',
   },
   node_olm_from: {
-    why: '3510cy: an Olm message the house\'s node wrote to this device (its house duties). Only the server builds this frame (WS node_olm_send of an authenticated main house-wide node with an active grant, to a device of the house — node and house stamped by the server); on the relay it is refused. The frame alone still decides nothing: it is opened only while the house\'s current grant names that node, a first message only from the Olm identity key of the node\'s bundle checked against that grant, and the content must name the same house.',
-    where: 'node_olm_send in server.js (sendToProvenSessions with attest, RELAY_SERVER_ONLY_TYPES); applyIncomingNodeOlm (node-member-line.ts): houseNodeReaders, verifyNodeOlmBundle, olmDecryptText with the checked key',
+    why: '3510cy: an Olm message the house\'s node wrote to this device (its house duties). Over our server the inbox takes none (5530ac): it comes on the line to the house\'s own node, stamped with that line\'s node. The frame alone still decides nothing: it is opened only while the house\'s current grant names that node, a first message only from the Olm identity key of the node\'s bundle checked against that grant, and the content must name the same house.',
+    where: 'wireHouseNodeLine (house-node-line.ts); applyIncomingNodeOlm (node-member-line.ts): houseNodeReaders, verifyNodeOlmBundle, olmDecryptText with the checked key',
   },
   node_wishes: {
-    why: '2702x/2702fh: a packet a house node that moderates the Wünsche sealed to this device. Only the server builds this frame (WS node_wishes_send of an authenticated, active, house-wide node socket — node and house stamped by the server); on the relay it is refused. The frame alone still decides nothing: it is opened only while the founder\'s grant for that node is on, and every record inside is checked against its own signer (a node\'s with the key from the grant, a member\'s with its account chain).',
-    where: 'node_wishes_send in server.js (sendToProvenSessions with attest, RELAY_SERVER_ONLY_TYPES); applyIncomingNodeWishes → activeWishNode, then applyIncomingSpaceWishes / verifyAnyWishProof (space-wishes.ts)',
+    why: '2702x/2702fh: a packet a house node that moderates the Wünsche sealed to this device. Over our server the inbox takes none (5530ac): it comes on the line to the house\'s own node, stamped with that line\'s node. The frame alone still decides nothing: it is opened only while the founder\'s grant for that node is on, and every record inside is checked against its own signer (a node\'s with the key from the grant, a member\'s with its account chain).',
+    where: 'wireHouseNodeLine (house-node-line.ts); applyIncomingNodeWishes → activeWishNode, then applyIncomingSpaceWishes / verifyAnyWishProof (space-wishes.ts)',
   },
 
   // ── Not measured in 1298 — classified later, each from a measurement ────

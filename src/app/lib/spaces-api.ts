@@ -5,7 +5,7 @@
  * Nginx proxied /spaces → 127.0.0.1:3001/spaces (wie /code).
  */
 
-import { hausIdentity, hausSessionToken, sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
+import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { type SpaceFskLevel } from '@/app/auth/fsk';
@@ -14,13 +14,13 @@ import type { SpaceBanNotice } from '@/app/lib/space-bans';
 import { loadAlId } from '@/app/auth/identity';
 import { ownAlIdAs } from '@/app/lib/app-helpers';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
-import { houseLineDevice } from '@/app/lib/house-line';
-import { withHouseLineCopy } from '@/app/lib/house-sync-line';
+import { houseLineDevice, whenHouseLine } from '@/app/lib/house-line';
+import { houseLineFetch } from '@/app/lib/house-sync-line';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
 import { getOwnSealCert } from '@/app/lib/device-seal-key';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { logDiag } from '@/app/lib/diagnostics';
+import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { SpaceVersionStore } from '@/app/lib/gossip';
 // 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
@@ -1138,27 +1138,16 @@ export interface SpaceSyncPayload {
   childScheduleConfigs?: import('@/app/types').ChildScheduleConfig[];
 }
 
-// 1176: Soft-Block kann ein Sync verweigern — diese Detail-Info bleibt erhalten,
-// damit Aufrufer dem Nutzer eine Inline-Meldung „gesperrt bis [Datum]" zeigen
-// können, statt eines technischen Fehlers. Ältere Aufrufer dürfen weiterhin
-// nur `ok` lesen.
 export interface SpaceSyncResult {
   ok: boolean;
-  // Warum es NICHT ok war — damit Aufrufer eine Server-ABLEHNUNG (rejected:
-  // der Server hat aktiv Nein gesagt, z.B. 413 body_too_large) von einem
-  // Netz-/Offline-Fehler (network: erneut versuchen lohnt) und einer fehlenden
-  // Olm-Sitzung (no_session: Meta-WS-Probe holt nach) unterscheiden
-  // können. Ein abgewiesener Sync war vorher von „gerade offline" nicht zu
-  // unterscheiden — deshalb fiel der stumm verworfene Voll-Sync nie auf.
+  // Why it did NOT go: `rejected` = too large (413) or too many at once (429)
+  // for the house's line, or the house is dead; `network` = no line to the
+  // house's node now, trying again is worth it; `no_session` = no Olm session
+  // with the target yet. What the node does not hand on (a posting block, a
+  // ban) it does not say (5530ac).
   reason?: 'rejected' | 'network' | 'no_session';
-  /** HTTP-Status bei reason 'rejected' (413 = zu groß, 401 = Session abgelaufen …). */
+  /** With `rejected`: 413 too large, 429 too many in this minute. */
   status?: number;
-  softBlock?: {
-    scope: string;
-    scope_target: string;
-    expires_at: string;
-    reason: string;
-  };
 }
 
 /**
@@ -1224,40 +1213,32 @@ export async function sendSpaceSync<T extends { space_id: string }>(
   // 4009c: decided on the core (`core/src/cards/house/server/traffic.rs`):
   // 1097 the dead house's bar (only the death notice itself passes,
   // `allowDead`), 1221 the fan-out, 366c no send without a seal, 2961an/ax the
-  // marks, the soft block's answer. The web keeps the 1:1 seal — the payload
-  // never enters the core —, the house's identity and session token (240e,
-  // 3301 H1) and the network.
+  // marks. The web keeps the 1:1 seal — the payload never enters the core —, the
+  // house's identity (3301 H1) and the line.
   try {
     // 5530w: a house already cleared here still hears of its death or a leave —
     // as the identity it knew, never as the page's (its binding is gone).
+    // 5530ac: the envelopes go on the line to the house's own node and nowhere
+    // else (house-sync-line.ts). Without one nothing is sealed: an Olm message
+    // that never leaves only tears a gap into the session.
+    if (!(await whenHouseLine(payload.space_id))) return { ok: false, reason: 'network' };
     const myId = houseLineDevice(payload.space_id) ?? '';
-    // Only that identity's token, or none (5530an): the page's under an envelope
-    // of a separate profile would show our server that the two are one person.
-    const token = sessionTokenOfOwnDevice(myId);
-    const rules = serverRules();
-    // 5643a: every envelope also over the house's node line (house-sync-line.ts),
-    // the addressed device's and each further device's — but only when our
-    // server did not refuse it: its ban, block and pause answers (1208, 1176,
-    // 1168c) hold for both ways while it stands. Unreachable (no answer), the
-    // node's way alone carries the house.
-    rules.fetch = withHouseLineCopy(rules.fetch as (t: string) => Promise<{ status: number; text: string } | null>);
     const result = await houseServer<SpaceSyncResult>('sendSpaceSync', {
-      ...serverArgs(undefined, token),
+      ...serverArgs(undefined, null),
       spaceId: houseText(payload.space_id),
       targetUserId: houseText(targetUserId),
       opts: houseText(opts),
       myId: houseText(myId),
     }, {
-      ...rules,
+      ...serverRules(),
+      fetch: houseLineFetch,
       seal: async (to: string) => (myId ? await encryptSpaceSync(myId, to, payload) : null),
       // A further device's post: best effort, never waited for.
-      post: (text: string) => { void (rules.fetch as (t: string) => Promise<unknown>)(text); return true; },
+      post: (text: string) => { void houseLineFetch(text); return true; },
     });
-    // 814: an active refusal stays loud (esbuild strips console.* in the
-    // production build; the network probe of diagnostics.ts records it there).
-    if (!result.ok && result.reason === 'rejected' && result.status && !result.softBlock) {
-      const shortSpace = payload.space_id.length > 12 ? `${payload.space_id.slice(0, 12)}…` : payload.space_id;
-      console.warn(`[space-sync] Server hat den Sync abgewiesen: HTTP ${result.status} (Ziel-Raum ${shortSpace})`);
+    // 814: what did not go for its size or its number stays loud.
+    if (!result.ok && result.reason === 'rejected' && result.status) {
+      logDiag('sync', 'house sync not sent', `space=${shortId(payload.space_id)} peer=${shortId(targetUserId)} why=${result.status === 413 ? 'too-large' : 'too-many'}`);
     }
     return result;
   } catch {
@@ -1277,24 +1258,20 @@ export async function sendSpaceSync<T extends { space_id: string }>(
  * request whenever his app runs (`space_sync_request` in
  * `use-inbox-listener.ts`, through `syncPayloadForRecipient`, sealed to us).
  *
- * Proven by the session token alone (`callerIsDevice`) — no fresh signature,
- * so no passkey touch on a repeated ask. Without a token nothing goes out.
- * `true` means taken by the server, not delivered (it relays only to a
- * founder online right now and answers the same either way).
+ * It goes on the line to the house's node (5530ac, house-sync-line.ts), which
+ * hands it to the founder's lines, or answers it itself when none is open.
+ * `true` means the line took it.
  */
 export async function requestSpaceSyncFromFounder(spaceId: string, founderId: string): Promise<boolean> {
   // 4009c: the request and its bars on the core (`traffic.rs`).
   try {
-    // 5644a: the ask also goes over the house's node to the founder's lines
-    // (house-sync-line.ts) — after the server took it, or alone when it is out of reach.
-    const rules = serverRules();
-    rules.fetch = withHouseLineCopy(rules.fetch as (t: string) => Promise<{ status: number; text: string } | null>);
     return await houseServer<boolean>('requestSpaceSyncFromFounder', {
-      ...serverArgs(undefined, hausSessionToken(spaceId)), // 3301 (H1)
+      // The core asks only with a proof; on the house's line that is its login.
+      ...serverArgs(undefined, 'house-line'),
       spaceId: houseText(spaceId),
       founderId: houseText(founderId),
       requesterId: houseText(hausIdentity(spaceId)?.deviceId ?? ''),
-    }, rules);
+    }, { ...serverRules(), fetch: houseLineFetch });
   } catch {
     return false;
   }

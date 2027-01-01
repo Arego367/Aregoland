@@ -27,9 +27,9 @@ import { standingTesthaus, testhausDiag, testhausHas, testhausLine, houseLineAns
  *    closing `space-chat-backfill-end` to this device — a node frame that
  *    never passed our server; the posts it brings are counted, not opened;
  *  - `sync` (5643a/5644a, house sync + sync ask): the ask for the house
- *    state (`requestSpaceSyncFromFounder`, copied onto the line) reaches the
+ *    state (`requestSpaceSyncFromFounder`, on the line) reaches the
  *    founder's lines through the node, edge-laptop answers with its sealed
- *    `/space-sync` copy, and the node hands it here as `space_sync_enc` for
+ *    envelope, and the node hands it here as `space_sync_enc` for
  *    the Testhaus. The ask goes out again every 15 s, as the app's own return
  *    asks do (`RETURN_ASK_RETRY_MS`): a delivery reloads all devices within
  *    seconds, and an ask that reaches the founder's page as it closes is gone

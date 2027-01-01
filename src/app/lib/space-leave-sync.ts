@@ -33,8 +33,9 @@
  */
 
 import { loadIdentity } from '@/app/auth/identity';
-import { hausIdentity, sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
-import { houseLineDevice, onLeftHouseLine, reconcileHouseLines, sendOnHouseLine } from '@/app/lib/house-line';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { houseLineDevice, onLeftHouseLine, reconcileHouseLines, whenHouseLine } from '@/app/lib/house-line';
+import { sendSyncOnHouseLine } from '@/app/lib/house-sync-line';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
 import { localKey, readLocal } from '@/app/lib/local-store';
@@ -64,7 +65,6 @@ import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 const T = houseText;
 
 
-const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
 // ── Messages ─────────────────────────────────────────────────────────────────
 
@@ -187,41 +187,33 @@ export function pendingLeaveOf(spaceId: string): PendingLeave | null {
 // ── Sending as the identity that signed ─────────────────────────────────────
 
 /**
- * One sealed envelope to one target, as the own device `fromDeviceId` — the
- * same post as `sendSpaceSync`, but with the sender named instead of read from
- * the Haus binding (which is gone once the house is cleared here). `true` =
- * the server or the house's own node took it; that says nothing about the
- * target (S2).
+ * One sealed envelope to one target, as the own device `fromDeviceId` — like
+ * `sendSpaceSync`, but with the sender named instead of read from the Haus
+ * binding (which is gone once the house is cleared here). `true` = the house's
+ * line took it; that says nothing about the target (S2).
  *
- * 5530w: the same envelope goes over the house's line too, under the rule of
- * `withHouseLineCopy` (`house-sync-line.ts`): not when the server refused it,
- * and alone when the server gives no answer or this identity has no token
- * there. The line stands also after the house was cleared here
- * (`house-line-left.ts`); it takes only the identity it is logged in as.
+ * 5530w/5530ac: it goes on the line to the house's node and nowhere else. The
+ * line stands also after the house was cleared here (`house-line-left.ts`); it
+ * takes only the identity it is logged in as.
  */
 async function postAs(fromDeviceId: string, target: string, payload: SpaceLeaveMessage): Promise<boolean> {
   try {
     // 4007u: each way it stays undelivered is said — the leave is the one
     // statement whose loss keeps a person in a house they left.
-    const token = sessionTokenOfOwnDevice(fromDeviceId);
+    if (!(await whenHouseLine(payload.space_id)) || houseLineDevice(payload.space_id) !== fromDeviceId) {
+      leaveDiag('house leave not sent', payload.space_id, target, 'no-line');
+      return false;
+    }
     const enc = await encryptSpaceSync(fromDeviceId, target, payload);
     if (!enc) { leaveDiag('house leave not sent', payload.space_id, target, 'no-seal'); return false; }
-    // 4015ah: marked like a report (`report: true`, 2961ax): a member the
-    // house soft-blocked may no longer post there, but may still leave it —
-    // unmarked, `/space-sync` refused the leave with 403 and the member stayed
-    // in everyone's members tab for good. The mark passes only encrypted and
-    // small, and the receiving app takes nothing out of a marked packet but a
-    // report, a sender-key ask or a leave (`reportMarkCarries`).
-    const res = token ? await fetch(`${BASE}/space-sync`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-token': token },
-      body: JSON.stringify({ target_user_id: target, space_id: payload.space_id, enc, report: true }),
-    }).catch(() => null) : null;
-    if (res && !res.ok) { leaveDiag('house leave not sent', payload.space_id, target, `status=${res.status}`); return false; }
-    const onLine = houseLineDevice(payload.space_id) === fromDeviceId
-      && sendOnHouseLine(payload.space_id, { type: 'space_sync', space_id: payload.space_id, target, enc, report: true });
-    if (!res && !onLine) leaveDiag('house leave not sent', payload.space_id, target, token ? 'network' : 'no-line-token');
-    return !!res || onLine;
+    // 4015ah: marked like a report (2961ax): a member the house soft-blocked may
+    // no longer post there, but may still leave it — unmarked, the node hands
+    // nothing of theirs on and the member stayed in everyone's members tab for
+    // good. The mark passes only small, and the receiving app takes nothing out
+    // of a marked packet but a report, a sender-key ask or a leave (`reportMarkCarries`).
+    const sent = await sendSyncOnHouseLine(payload.space_id, target, enc, { report: true });
+    if (sent !== 200) leaveDiag('house leave not sent', payload.space_id, target, sent === null ? 'no-line' : `status=${sent}`);
+    return sent === 200;
   } catch {
     leaveDiag('house leave not sent', payload.space_id, target, 'network');
     return false;
@@ -309,9 +301,9 @@ type LeavePlan =
  * applier binds it to the member's row). `null`: nobody of this device may.
  */
 export function leavePoster(p: { from: string; memberDevices?: string[] }): string | null {
-  // 5202c: the order is the core's; which ids are mine and hold a token is read here.
+  // 5202c: the order is the core's; which ids are mine is read here (a token no longer counts: the leave goes on the house's line, 5530ac).
   const own = [p.from, ...(p.memberDevices ?? [])].filter(isOwnDeviceId);
-  return houseRoles<string | null>('leavePoster', { from: T(p.from), memberDevices: T(p.memberDevices), fromToken: T(sessionTokenOfOwnDevice(p.from) !== null), own: T(own) });
+  return houseRoles<string | null>('leavePoster', { from: T(p.from), memberDevices: T(p.memberDevices), fromToken: T(false), own: T(own) });
 }
 
 function isOwnDeviceId(id: string): boolean {

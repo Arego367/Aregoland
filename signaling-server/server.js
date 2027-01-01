@@ -7111,6 +7111,14 @@ function hausZugehoerigkeitsPruefer(spaceId) {
   };
 }
 
+/** 5530ac: the devices of the founder's account, for the house's own node (at most 20). */
+function nodeFounderDevices(spaceId) {
+  try {
+    const founderId = getSpaceFounderId(spaceId);
+    return founderId ? [...new Set(collectPermittedAccountDeviceIds(founderId).map(String))].filter((id) => id !== founderId).slice(0, 20) : [];
+  } catch { return []; }
+}
+
 // 2945: Is this (already proven) id the founder of the house, or a device of
 // the founder's account? The same account rule as the session-proven founder
 // check (`collectPermittedAccountDeviceIds`), for
@@ -35870,6 +35878,9 @@ wss.on('connection', (ws, req) => {
           // takes its first house state only from that founder (it checks the
           // signatures itself, daemon/house-state.js).
           founder_id: getSpaceFounderId(node.space_id) || null,
+          // 5530ac: and that founder's further devices — while the node holds no
+          // state yet, one of them may bring the first one over the house's line.
+          founder_devices: nodeFounderDevices(node.space_id),
         }));
         // 5567: its house line address — kept only when the node key signed it;
         // none named (or a broken one) takes the old one away.

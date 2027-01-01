@@ -40,7 +40,6 @@ import { spaceJoinGate, spaceJoinGateAboveLevel } from '@/app/lib/space-join-gua
 import { joinGoesStraightToGuardian } from '@/app/lib/space-join-own-guardian';
 import { isMyGuardianDevice } from '@/app/lib/share-consent';
 import { isChildAccount, isChildSelfDetermined, loadFskLevel } from '@/app/lib/child-lock';
-import { getProbeText, isProbeEnabled, setProbeEnabled } from '@/app/lib/diagnostics';
 import { hasConfirmedVerwalter } from '@/app/auth/identity';
 import { holdForHouseCall, houseCallHeld, isRoundBusy } from '@/app/lib/testmode/partner-half';
 
@@ -116,35 +115,6 @@ export async function reportArrivals(): Promise<void> {
 }
 
 /**
- * 5063: the leave's own lines (`space-leave-sync.ts` leaveDiag: sent, not
- * sent, carried, decided, not applied, answer) stand only in the `sync` probe,
- * which no test run read — three reds of `house.family`/leave could not tell
- * „no leave reached the founder" from „it came and was not applied". Both
- * sides hold the probe on around the leave and the red carries their lines.
- */
-export const LEAVE_PROBE_HOLD_MS = 10 * 60_000;
-let leaveProbeOff: ReturnType<typeof setTimeout> | null = null;
-
-/** Switches the `sync` probe on for `ms` — back off afterwards only when it was off before. */
-export function holdLeaveProbe(ms: number = LEAVE_PROBE_HOLD_MS): void {
-  if (leaveProbeOff) clearTimeout(leaveProbeOff);
-  else if (isProbeEnabled('sync')) return;
-  else setProbeEnabled('sync', true);
-  leaveProbeOff = setTimeout(() => { leaveProbeOff = null; setProbeEnabled('sync', false); }, ms);
-}
-
-/** The `house leave` lines of the `sync` probe since `since`, the newest `max`, one line. */
-export function houseLeaveLines(since: number, max = 12): string {
-  const lines = getProbeText('sync', 'sync', since).split('\n').map((l) => l.trim()).filter((l) => l.includes('house leave') || l.includes('house sync not opened'));
-  return lines.length ? lines.slice(-max).join(' | ') : 'keine „house leave"-Zeile in der sync-Sonde';
-}
-
-/** `house.leave-trail` from `peer`: this device's leave lines of the last ten minutes. */
-export function leaveTrailReport(now = Date.now()): string {
-  return houseLeaveLines(now - LEAVE_PROBE_HOLD_MS).slice(0, 1500);
-}
-
-/**
  * 5930: the `house.leave` nonces whose leave began on this page's tab — so a
  * second handling of the same text answers the receipt, not „kein Testhaus".
  * Leaving hangs up the held house call (P152) and with it the hold that kept
@@ -192,7 +162,6 @@ export async function leaveTestHouses(peer: string, nonce: string): Promise<void
     return say(peer, nonce, 'kein Testhaus dieses Gründers auf dem Gerät');
   }
   markLeaveBegun(nonce);
-  holdLeaveProbe();
   for (const sp of houses) {
     if (held?.spaceId === sp.id) await releaseHouseCall();
     // No fingerprint dialog out of a background run: a touch account says so instead.

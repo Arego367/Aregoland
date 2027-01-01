@@ -156,7 +156,8 @@ export function isHouseDevice(state, anchor, deviceId) {
     return state.members.some((m) => idHex(m?.deviceId) === hex
       || m?.memberDevices?.devices?.some((d) => idHex(d?.deviceId) === hex));
   }
-  return !!anchor && idHex(anchor) === idHex(deviceId);
+  // No state yet: the founder's side as our server named it at login.
+  return (Array.isArray(anchor) ? anchor : [anchor]).some((id) => !!id && idHex(id) === idHex(deviceId));
 }
 
 /**
@@ -363,7 +364,7 @@ export function startHouseLineServer({
         ws._checking = false;
         ws._houseDevice = deviceId;
         keep(deviceId, ws);
-        send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, max_frame: MAX_PAYLOAD });
+        send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, max_frame: MAX_PAYLOAD, house_known: !!state }); // 5530ac: false → the founder's app brings the house
         void handOver(deviceId, true);
         return;
       }

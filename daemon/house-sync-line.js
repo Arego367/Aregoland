@@ -3,16 +3,13 @@
 // A house's state travels as sealed one-to-one envelopes: the house state,
 // folder keys, room rights, the cloud index, grants, removal and death
 // notices, reports and leaves (the app's `sendSpaceSync`, one envelope per
-// recipient device, each sealed with Olm to that device). Until here every
-// envelope went member → `POST /space-sync` at our server → the target's inbox
-// line. The node's house line (5523a, house-line-server.js) now carries it
-// too: the app sends each envelope a second time on its line, the node hands
-// it to the lines of the device it is sealed for. The server's way stays
-// beside it until the cut; the app drops what reaches it twice
-// (src/app/lib/house-sync-line.ts).
+// recipient device, each sealed with Olm to that device). The app puts each on
+// its house line (house-line-server.js), the node hands it to the lines of the
+// device it is sealed for. It is the envelope's only way: our server sees none
+// of it (5530ac, src/app/lib/house-sync-line.ts).
 //
 // THE FRAMES on the line:
-//   in:  {type:'space_sync', space_id, target, enc, notice?:true, report?:true}
+//   in:  {type:'space_sync', space_id, target, enc, notice?:true, report?:true, still?:true}
 //   out: {type:'space_sync_enc', space_id, enc, notice?:true, report?:true}
 // — the same frame the server writes, so the app reads both ways alike. The
 // node never opens `enc` (it is sealed to the target device; the node is a
@@ -45,14 +42,15 @@
 //   * 5686b: a member under the house's posting block (`space-post`, card
 //     6.65, house-blocks.js) gets no envelope through — but a report
 //     (`report:true` on a small envelope) passes, as at the server (2961ax).
-//     Dropped silently: the server's 403 reaches the app on its own way, and
-//     an answer here would tell the sender more than nothing.
+//     Dropped silently: an answer here would tell the sender more than nothing.
 // The house's paused subscription (1168c) is the server's matter: a node the
 // house runs itself carries on.
 //
 // 5526a: an envelope that found no open line of its target asks the
 // target's wake (`missed(target)`, house-wake.js) — the wake the server gave
-// on `/space-sync` until here (379a), now from the node that saw the miss.
+// on `/space-sync` until here (379a), now from the node that saw the miss. Not
+// for one marked `still` (6575): a repeat of something that waits without a
+// period must not knock on an absent member's phone again and again.
 //
 // What it keeps: per sending device the times of its last minute's frames,
 // in memory; nothing on disk, no envelope.
@@ -121,7 +119,7 @@ export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, mi
     if (n === 0) {
       const mark = out.notice ? 'notice' : out.report ? 'report' : null;
       if (mark) { try { held?.keep({ target: msg.target, sender: deviceId, mark, enc }); } catch (err) { log(`[line] Umschlag nicht aufgehoben: ${err.message}`); } }
-      try { missed(msg.target); } catch { /* best effort */ }
+      if (msg.still !== true) { try { missed(msg.target); } catch { /* best effort */ } }
     }
     return n;
   }

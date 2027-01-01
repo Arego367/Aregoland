@@ -37,9 +37,10 @@
  *  - WHAT TRAVELS is not decided here: the house kinds hang on
  *    {@link onHouseLineOpen} and
  *    {@link onHouseLineFrame} / {@link sendOnHouseLine} piece by piece (rooms
- *    5642, sync 5643, keys 5644, node frames 5645). Until the cut the old
- *    server path stays beside it, so `sendOnHouseLine` answering false is
- *    never a lost message — the caller still has its server way.
+ *    5642, sync 5643, keys 5644, node frames 5645). None of them has another
+ *    way (5530ac): `sendOnHouseLine` answering false is a message that did not
+ *    go — the caller keeps it or says so. {@link sendPacedOnHouseLine} waits for
+ *    a line on its way, and for what it sent to leave this device.
  *
  * What it keeps: the open lines in memory, nothing on disk. It reads the
  * addresses the node list already kept; a house without one asks the node
@@ -132,6 +133,8 @@ interface Line {
   ended: boolean;
   /** 5530ac: the largest frame this node takes ({@link HOUSE_LINE_FRAME_MAX}). */
   maxFrame: number;
+  /** 5530ac: the node said at login that it holds no house yet. */
+  withoutHouse: boolean;
   /** 5528c: what went wrong since the line was last open, told to the node at the next open. */
   trouble: LineTrouble | null;
 }
@@ -240,6 +243,8 @@ export function houseLineDetail(spaceId: string, nodeId: string, why?: string): 
 function setState(line: Line, state: HouseLineState, why?: string): void {
   const was = line.state;
   line.state = state;
+  if (state === 'open') settleWaiters(line.spaceId, !line.guestAs);
+  else if (wontOpenSoon(line)) settleWaiters(line.spaceId, false);
   if (was === 'open' && state !== 'open') tellClosed(line.spaceId);
   if (was !== state || why) logDiag('connection', `house-line:${state}`, houseLineDetail(line.spaceId, line.nodeId, why));
 }
@@ -329,6 +334,7 @@ function connect(line: Line, identity: UserIdentity): void {
         line.refusals = 0;
         line.banned = false;
         line.maxFrame = Number.isSafeInteger(msg.max_frame) ? msg.max_frame as number : HOUSE_LINE_FRAME_MAX;
+        line.withoutHouse = msg.house_known === false;
         if (!line.leftAs && !line.guestAs) askedMoved.delete(line.spaceId);
         if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
@@ -514,7 +520,7 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
       if (refusedToo && line.state === 'refused' && doorKey(held.find((s) => s.id === spaceId)) !== line.door) { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, banned: false, door: '', timer: null, ping: null, pongTimer: null, ended: false, maxFrame: HOUSE_LINE_FRAME_MAX, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, banned: false, door: '', timer: null, ping: null, pongTimer: null, ended: false, maxFrame: HOUSE_LINE_FRAME_MAX, withoutHouse: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
@@ -625,6 +631,12 @@ export function memberLineOpen(spaceId: string): boolean {
   return line?.state === 'open' && !line.leftAs && !line.guestAs;
 }
 
+/** 5530ac: the node at the other end said that it holds no house yet. */
+export function houseLineWithoutHouse(spaceId: string): boolean {
+  const line = lines.get(spaceId);
+  return line?.state === 'open' && line.withoutHouse;
+}
+
 /** 5530ac: what the house's line has not written out yet. */
 export function houseLineBuffered(spaceId: string): number {
   return lines.get(spaceId)?.ws?.bufferedAmount ?? 0;
@@ -641,7 +653,7 @@ export function houseLineDevice(spaceId: string): string | null {
   return lines.get(spaceId)?.leftAs ?? lines.get(spaceId)?.guestAs ?? deviceOfLeftHouse(spaceId) ?? hausIdentity(spaceId)?.deviceId ?? null;
 }
 
-/** Sends `frame` on the house's line; false when it is not open (the caller keeps its server way). */
+/** Sends `frame` on the house's line; false when it is not open (nothing went). */
 export function sendOnHouseLine(spaceId: string, frame: HouseLineFrame): boolean {
   return sendTextOnHouseLine(spaceId, JSON.stringify(frame));
 }
@@ -655,6 +667,65 @@ export function sendTextOnHouseLine(spaceId: string, text: string): boolean {
     return false;
   }
   try { line.ws.send(text); return true; } catch { return false; }
+}
+
+// ── 5530ac: a send that waits for the line ───────────────────────────────────
+
+/** A send waits this long for a line that is not open yet. */
+export const HOUSE_LINE_SEND_WAIT_MS = 6_000;
+/** After a wait in vain the next sends say at once that there is no line, this long. */
+const HOUSE_LINE_NO_WAIT_MS = 30_000;
+/** More than this unsent on the line: the next send waits until it has left. */
+const HOUSE_LINE_PACE_BYTES = 1024 * 1024;
+
+const waiters = new Map<string, { promise: Promise<boolean>; settle: (open: boolean) => void }>();
+const waitedInVain = new Map<string, number>();
+
+/** Shut out more often than a newcomer's first knocks explain: nothing to wait for. */
+function wontOpenSoon(line: Line): boolean {
+  return line.state === 'refused' && (line.banned || line.refusals >= HOUSE_LINE_MOVED_AFTER);
+}
+
+function settleWaiters(spaceId: string, open: boolean): void {
+  if (open) waitedInVain.delete(spaceId);
+  waiters.get(spaceId)?.settle(open);
+}
+
+/**
+ * Is the house's line open — or does it open within {@link HOUSE_LINE_SEND_WAIT_MS}?
+ * All sends of a house share one wait. A guest's line to a call is none to send
+ * house frames on; the line of a cleared house is (a leave, a death).
+ */
+export function whenHouseLine(spaceId: string): Promise<boolean> {
+  const line = lines.get(spaceId);
+  if (line?.state === 'open') return Promise.resolve(!line.guestAs);
+  if (!spaceId || line?.guestAs || (line && wontOpenSoon(line)) || navigator.onLine === false) return Promise.resolve(false);
+  const waiting = waiters.get(spaceId);
+  if (waiting) return waiting.promise;
+  if (Date.now() - (waitedInVain.get(spaceId) ?? 0) < HOUSE_LINE_NO_WAIT_MS) return Promise.resolve(false);
+  let settle: (open: boolean) => void = () => {};
+  const promise = new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => { waitedInVain.set(spaceId, Date.now()); settle(false); }, HOUSE_LINE_SEND_WAIT_MS);
+    settle = (open) => { clearTimeout(timer); waiters.delete(spaceId); resolve(open); };
+  });
+  waiters.set(spaceId, { promise, settle });
+  return promise;
+}
+
+/**
+ * Sends a house frame (as text) on the line, waiting for one on its way, and
+ * answers when it has left this device but for {@link HOUSE_LINE_PACE_BYTES} —
+ * so a large file's pieces follow each other instead of piling up. False: no
+ * line, or it ended before all had left.
+ */
+export async function sendPacedOnHouseLine(spaceId: string, text: string): Promise<boolean> {
+  if (!(await whenHouseLine(spaceId)) || !sendTextOnHouseLine(spaceId, text)) return false;
+  const ws = lines.get(spaceId)?.ws;
+  while (ws && ws.bufferedAmount > HOUSE_LINE_PACE_BYTES) {
+    if (ws.readyState !== WebSocket.OPEN) return false;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return true;
 }
 
 /** 5645a: the node at the other end of the house's open line, or null. */

@@ -1,14 +1,13 @@
 // 5644a — THE HOUSE'S KEYS AND SYNC ASKS ON THE NODE'S LINE (card 6.73, plan 4724p/x piece 2d).
 //
-// Two more house frames that went member → our server → member only:
+// Two more house frames from member to member:
 //   * a channel's sender key, Olm-sealed to one reader device
-//     (`POST /space-sender-key-share`, the app's sender-key-distribution.ts);
-//   * a member's ask for the house state (`POST /space-sync-request`), which
-//     the server hands to the founder's devices, else to the house's node.
-// The node's house line (5523a, house-line-server.js) now carries both too:
-// the app sends each a second time on its line, the node hands it to the
-// lines it is for. The server's way stays beside it until the cut; the app
-// drops what reaches it twice (src/app/lib/house-sync-line.ts).
+//     (the app's sender-key-distribution.ts);
+//   * a member's ask for the house state, for the founder's devices, else for
+//     the node itself.
+// The app puts both on its house line (house-line-server.js), the node hands
+// each to the lines it is for. It is their only way: our server sees none of
+// it (5530ac, src/app/lib/house-sync-line.ts).
 //
 // THE FRAMES on the line:
 //   in:  {type:'space_sender_key_share', space_id, target, payload}

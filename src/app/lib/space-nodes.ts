@@ -21,7 +21,6 @@ import { signData, type SigningKey } from '@/app/auth/crypto';
 import { sessionTokenOfOwnDevice } from '@/app/lib/identities/haus-identity';
 import type { NodeOlmBundle } from '@/app/lib/node-olm-bundle';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
-import { copyPacketToHouseLine } from '@/app/lib/house-node-line';
 import { noteHouseNodeList } from '@/app/lib/house-without-server';
 
 /*
@@ -258,30 +257,6 @@ export async function relabelSpaceNode(
     return houseRoles<RelabelResult>('nodeRelabelAnswer', { ok: T(res.ok), data: T(data) });
   } catch {
     return { ok: false, error: 'network' };
-  }
-}
-
-/**
- * 2702x — hand a SEALED packet to one node of the house (`POST /space-node-send`).
- * The caller seals (`space-wishes-node.ts`); this only carries it, under the
- * proven session. Same `ok` whether the node is online or not.
- */
-export async function postSealedToNode(spaceId: string, nodeId: string, enc: string, sessionToken: string, kind: 'wishes' | 'site' = 'wishes'): Promise<boolean> {
-  try {
-    const res = await fetch(`${BASE}/space-node-send`, {
-      method: 'POST',
-      headers: { ...JSON_HEADERS, 'x-session-token': sessionToken },
-      // 3400: `kind: 'site'` — the house's public page (space-site-node.ts);
-      // the server stamps it `node_site` and takes it only from the founder.
-      body: houseRoles<string>('nodeSealedBody', { spaceId: T(spaceId), nodeId: T(nodeId), enc: T(enc), kind: T(kind) }),
-    });
-    // 5645a: the same packet over the house line to that node (house-node-line.ts),
-    // unless the server refused it — its gates hold for both ways while it stands.
-    const copied = res.status < 400 && copyPacketToHouseLine(spaceId, nodeId, enc, kind);
-    return res.ok || copied;
-  } catch {
-    // Our server out of reach: the house line alone carries it.
-    return copyPacketToHouseLine(spaceId, nodeId, enc, kind);
   }
 }
 

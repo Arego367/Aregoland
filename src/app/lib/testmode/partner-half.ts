@@ -50,7 +50,7 @@ import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat
 import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, chatAwayFounder, chatAwayWatcher } from '@/app/lib/testmode/chat-away-partner';
-import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
@@ -1048,11 +1048,6 @@ async function answerTexts(): Promise<void> {
       // 3511: the house scenario asks this device to leave the partner's test house.
       if (t.scenario === 'house.leave') {
         await leaveTestHouses(peer, t.nonce).catch(() => answered.delete(t.nonce));
-        continue;
-      }
-      // 5063: a red leave asks what this side's leave lines say.
-      if (t.scenario === 'house.leave-trail') {
-        await sendText(peer, trailText(t.nonce, leaveTrailReport())).catch(() => retryLater(t.nonce));
         continue;
       }
       // 4014az: a guardian device asks this child for one report over the sealed

@@ -7,8 +7,7 @@
  *   standing Testhaus → this side says `[Testlauf-Spur] <nonce>f frei` (the
  *   member steps off the server on it, away.ts), waits
  *   {@link NODE_WAKE_SEND_AT_MS} and then sends that member the house state
- *   the ordinary way (`sendSpaceSyncTo`: our server's `/space-sync` and, beside
- *   it, the house's node line — 5643a). The member is away, so the node's line
+ *   the ordinary way (`sendSpaceSyncTo`, on the house's line — 5530ac). The member is away, so the node's line
  *   misses the envelope and the node wakes it (5526a/b). Then this side answers
  *   with the receipt `<nonce>`; anything that went wrong is said as
  *   `[Testlauf-Spur] <nonce> <why>`.

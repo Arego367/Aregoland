@@ -1,7 +1,6 @@
 // 5645a — THE NODE'S OWN FRAMES ON THE HOUSE LINE (card 6.73, plan 4724p/x piece 2e).
 //
-// Five kinds went between a member and the house's node through our server
-// only, although the node is one end of each:
+// Five kinds go between a member and the house's node, which is one end of each:
 //   member → node:  a sealed Wünsche or page packet (`POST /space-node-send`,
 //                   server frame `node_wishes` / `node_site`), and a 1:1 Olm
 //                   message to the node (`POST /space-node/olm`, `node_olm`);
@@ -11,9 +10,9 @@
 //                   and the sealed posts a member missed (`node_backfill` →
 //                   `space-chat-backfill` / `-end`).
 // The node's house line (5523a, house-line-server.js) is a direct line between
-// both ends; now these frames travel on it as well. The server's way stays
-// beside it until the cut; what reaches either end twice is dropped there
-// (here {@link createHouseNodeLine}`.passes`, in the app house-node-line.ts).
+// both ends, and the app uses no other (5530ac, house-node-line.ts). The native
+// app and an older web app still send through our server beside it; what reaches
+// the node twice so is dropped here ({@link createHouseNodeLine}`.passes`).
 //
 // THE FRAMES on the line:
 //   in:  {type:'node_send', space_id, node_id, enc, kind?}       → as the server's
@@ -24,6 +23,8 @@
 //   in:  a channel post or digest of a room the line sits in (house-rooms.js
 //        relays it to the other members) — kept and answered here too, as the
 //        server's copy of it is (chat-catchup.js);
+//   in:  a device's version on opening the house (5530kk: the meta room's probe
+//        and sync request) — the node answers when nobody else is there;
 //   in:  a frame of the house's MLS room (5530cx: commit, resync question, a
 //        tree for this node) — into the node's own group as the server's copy;
 //   out: the node's own MLS frames (`node_mls_broadcast` → the room's lines:
@@ -42,7 +43,9 @@
 //     server's 1 MiB house sync cap); at most FRAMES_PER_MIN a minute per
 //     sending device (`SPACE_SYNC_RATE_LIMIT_PER_MIN`) — over it dropped;
 //   * an Olm message to or from the node only while the house's state the node
-//     holds names its grant active (the server's `grant_active`);
+//     holds names its grant active (the server's `grant_active`) — but from the
+//     founder's side always (5530ac): the state that says so comes this way, and a
+//     new node holds none (what it says is checked in house-state.js);
 //   * `from_founder` is true only for the founder's side of that state (the
 //     server asks the founder's account; the house state carries its devices);
 //   * out: a target that is no member of the house gets nothing; a page report
@@ -52,6 +55,7 @@
 //     hold — open to all, or one the founder may read (the server's rule
 //     `nodeMayReceiveWsRoom`: a restricted channel only when its setter may);
 //     a digest only from the line whose device asks (`requesterId`);
+//   * a probe or sync request only from the device it names;
 //   * an MLS question only from the device it names (`senderDeviceId`), a tree
 //     only when it names this node; what a commit may do, MLS itself decides.
 //
@@ -88,6 +92,8 @@ export const MLS_MAX_BYTES = 1024 * 1024;
 const MLS_ASK_LINES = 5;
 /** The channel frames the node keeps (chat-catchup.js `POST_FRAMES`) and the question it answers. */
 const CHAT_FRAMES = new Set(['space-chat-msg', 'space-chat-gossip', 'space-chat-backfill', 'space-chat-digest']);
+/** 5530kk: a device opening the house says its version on the meta room, in the field named here (house-sync.js `answerProbe`). */
+const PROBE_FRAMES = new Map([['space-version-probe', 'responderId'], ['space-version-sync-request', 'requesterId']]);
 
 function idHex(id) {
   return String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -135,6 +141,9 @@ export function nodeFrameKey(msg) {
     const body = msg.olm_message?.body;
     return typeof body === 'string' ? `olm|${idHex(msg.sender_device_id)}|${fingerprint(body)}` : null;
   }
+  if (PROBE_FRAMES.has(msg?.type)) {
+    return `${msg.type}|${idHex(msg[PROBE_FRAMES.get(msg.type)])}|${msg.version ?? msg.myVersion}`;
+  }
   return null;
 }
 
@@ -144,12 +153,13 @@ export function nodeFrameKey(msg) {
  *  - `roomLines(room)`: the lines sitting in a room and still let in (house-rooms.js);
  *  - `isMember(deviceId)`, `founderSide()`: from the node's checked house state;
  *  - `grantActive()`: does that state name this node's grant active;
+ *  - `mayBringState(deviceId)`: may that device of the house speak without it;
  *  - `mayRead(channelId, deviceId)`: the restricted reader lists;
  *  - `dispatch(msg)`: hands a frame to the node's handlers as if the server sent it.
  */
 export function createHouseNodeLine({
   spaceId, nodeId, linesOf, roomLines = () => [], isMember = () => false, founderSide = () => [],
-  grantActive = () => false, mayRead = () => true, dispatch = async () => false,
+  grantActive = () => false, mayBringState = () => false, mayRead = () => true, dispatch = async () => false,
   log = () => {}, now = Date.now,
 }) {
   const recent = new Map();
@@ -209,7 +219,7 @@ export function createHouseNodeLine({
     if (msg.space_id !== spaceId || msg.node_id !== nodeId) return false;
     const m = msg.olm_message;
     if (!m || (m.type !== 0 && m.type !== 1) || typeof m.body !== 'string' || !m.body || m.body.length > OLM_MAX_BYTES) return false;
-    if (!grantActive() || !isMember(deviceId) || !rate(idHex(deviceId))) return false;
+    if (!isMember(deviceId) || !(grantActive() || mayBringState(deviceId)) || !rate(idHex(deviceId))) return false;
     const frame = {
       type: 'node_olm', space_id: spaceId, sender_device_id: deviceId,
       olm_message: { type: m.type, body: m.body },
@@ -241,6 +251,15 @@ export function createHouseNodeLine({
         if (!isMember(deviceId)) return false;
         if (msg.kind === 'resync-request' && idHex(msg.senderDeviceId) !== idHex(deviceId)) return false;
         if (msg.kind === 'resync-tree' && msg.targetDeviceId !== nodeId) return false;
+        if (!drop('house', nodeFrameKey(msg))) return false;
+        void hand(msg);
+        return true;
+      }
+      // 5530kk: with no founder device on, the node is the one that answers it.
+      if (PROBE_FRAMES.has(msg?.type)) {
+        if (parseHouseRoom(msg.room, spaceId)?.kind !== 'meta' || !isMember(deviceId)) return false;
+        const named = msg[PROBE_FRAMES.get(msg.type)];
+        if (typeof named !== 'string' || idHex(named) !== idHex(deviceId)) return false;
         if (!drop('house', nodeFrameKey(msg))) return false;
         void hand(msg);
         return true;

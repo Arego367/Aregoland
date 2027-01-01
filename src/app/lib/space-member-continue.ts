@@ -42,6 +42,7 @@ import { readIdentityKeys } from '@/app/lib/identities/keys';
 import { bindIdentity, bindingFor, leaveBinding } from '@/app/lib/identities/registry';
 import { ownAlIdAs, ownShareableNameAs } from '@/app/lib/app-helpers';
 import { sendSpaceSync, requestSpaceSyncFromFounder } from '@/app/lib/spaces-api';
+import { knockAgain } from '@/app/lib/house-line';
 import {
   SPACES_KEY, memberRoleList,
   type Space,
@@ -307,7 +308,9 @@ void APPLIED_KEY;
 async function answer(founderSide: SpaceMemberContinueMessage, status: 'done' | 'refused', reason?: ContinueRefusal): Promise<void> {
   // 5202d: the answer's shape is the core's.
   const reply = houseRoles<SpaceMemberContinuedMessage>('continueReply', { msg: T(founderSide), status: T(status), reason: T(reason) });
-  await sendSpaceSync(founderSide.old.device_id, reply, { noFanout: true }).catch(() => undefined);
+  // 5530ac: as a notice — once the node holds the new roster it lets the old
+  // identity in no more, and hands it only what is marked so (house-held.js).
+  await sendSpaceSync(founderSide.old.device_id, reply, { noFanout: true, notice: true }).catch(() => undefined);
 }
 
 /** 3347n: statements being applied right now (founder and member side). */
@@ -474,6 +477,7 @@ async function applyContinuedOnce(msg: SpaceMemberContinuedMessage, senderDevice
   pendingChanged();
   if (!out.founderId) return true;
   notifySpacesChanged();
+  knockAgain(msg.space_id); // the line speaks as the new identity from now on
   if (typeof out.oldRegistration === 'number') {
     try {
       const { deleteMlsGroupRecord } = await import('@/app/lib/mls/group-store');

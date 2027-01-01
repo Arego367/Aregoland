@@ -29,6 +29,7 @@
  */
 import { actsForFounder } from "@/app/lib/founder-acting";
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
+import { houseLineWithoutHouse, onHouseLineOpen } from "@/app/lib/house-line";
 import { houseNodeReaders, sendToNodeOverOlm } from "@/app/lib/node-sender-keys";
 import { buildSyncPayload, loadSpaces, type Space } from "@/app/lib/spaces-domain";
 import { isSpaceDead } from "@/app/lib/space-death";
@@ -129,6 +130,19 @@ export function scheduleHouseStateToNodes(spaceId: string): void {
     pending.delete(spaceId);
     void sendOrOwe(spaceId);
   }, nodeStateTiming.coalesceMs));
+}
+
+let lineHeard = false;
+
+/**
+ * 5530ac: what the node is owed goes as soon as the line to it stands again —
+ * and a node that says it holds no house (new, or its data is gone) gets it
+ * whatever this device sent before. Wired once.
+ */
+export function wireHouseStateToNodes(): void {
+  if (lineHeard) return;
+  lineHeard = true;
+  onHouseLineOpen((id) => { if (owed.has(id) || houseLineWithoutHouse(id)) scheduleHouseStateToNodes(id); });
 }
 
 /**

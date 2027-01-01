@@ -24,14 +24,13 @@ import { emulatorWakeSkip, partnerSaid, testhausInput, testhausDiag, testhausLin
  *    says „frei";
  *  - `away`: this device steps off the server (away.ts — every socket closed,
  *    none opened) for {@link NODE_WAKE_AWAY_MS}; meanwhile the founder sends it
- *    the house state (our server and the node's line), the node's line misses
+ *    the house state (on the house's line), the node's line misses
  *    it and the node wakes this device;
  *  - `wake`: a wake reached the page while it was away or right after: in a
  *    browser the node's OWN Web Push (the house's push worker, `sw-house`) —
  *    our server's keyless wake to the app's own worker does not count; in a
- *    native app any house or keyless wake (until the cut our server's own
- *    `/space-sync` wake and the node's `node_wake` share one gap per minute,
- *    so either may be the one that came);
+ *native app any house or keyless wake (it comes through our server, sent
+ *    by the node's `node_wake`);
  *  - `pull`: back on its line, the page asked the Testhaus for its state after
  *    the wake (`house-wake:pull` — „gefragt", or „schon gefragt" inside the
  *    ask's five-minute gate);

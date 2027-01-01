@@ -21,11 +21,10 @@
  * is `space-wishes.ts`'s business (no import back, no cycle).
  */
 
-import { hausSessionToken } from '@/app/lib/identities/haus-identity';
 
 import { decryptFromSender, encryptForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
-import { postSealedToNode } from "@/app/lib/space-nodes";
+import { lineLeadsTo, sendPacketToNode } from "@/app/lib/house-node-line";
 import type { UserIdentity } from "@/app/auth/identity";
 
 function toBase64(bytes: Uint8Array): string {
@@ -49,15 +48,14 @@ export async function sealForNode(nodeId: string, nodeKeyJwk: JsonWebKey, payloa
 }
 
 /**
- * Hand a payload to ONE node of the house. Fire-and-forget like the house
- * sync: a node that is offline catches up from the founder's next snapshot.
+ * Hand a payload to ONE node of the house, on the line to it (5530ac).
+ * Fire-and-forget like the house sync: a node that is offline catches up from the founder's next snapshot.
  */
 export async function postToNode(spaceId: string, node: { nodeId: string; nodeKeyJwk: JsonWebKey }, payload: unknown, kind: "wishes" | "site" = "wishes"): Promise<boolean> {
   try {
-    const token = hausSessionToken(spaceId) /* 3301 (H1) */;
-    if (!token) return false;
+    if (!(await lineLeadsTo(spaceId, node.nodeId))) return false;
     const enc = await sealForNode(node.nodeId, node.nodeKeyJwk, payload);
-    return await postSealedToNode(spaceId, node.nodeId, enc, token, kind);
+    return await sendPacketToNode(spaceId, node.nodeId, enc, kind);
   } catch {
     return false;
   }

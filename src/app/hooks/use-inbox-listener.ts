@@ -100,8 +100,7 @@ import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, dropForeignDele
 import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
-import { isSpaceWishesMessage, applyIncomingSpaceWishes, applyIncomingNodeWishes } from "@/app/lib/space-wishes";
-import { applyIncomingPageReport } from "@/app/lib/page-reports";
+import { isSpaceWishesMessage, applyIncomingSpaceWishes } from "@/app/lib/space-wishes";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, noteHouseMemberHere, startCrossOwnerResends, stopCrossOwnerResends, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
@@ -176,8 +175,9 @@ import { sweepCallSenderKeys } from "@/app/lib/sender-keys";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
 import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
-import { houseSyncPasses, isFromHouseLine, markFromHouseLine, registerHouseSyncReceiver } from "@/app/lib/house-sync-line";
-import { nodeFramePasses, wireHouseNodeLine } from "@/app/lib/house-node-line";
+import { isFromHouseLine, markFromHouseLine, registerHouseSyncReceiver } from "@/app/lib/house-sync-line";
+import { wireHouseNodeLine } from "@/app/lib/house-node-line";
+import { wireHouseStateToNodes } from "@/app/lib/node-house-state";
 import { IDENTITY_INBOX_TYPES, proveIdentitiesOnLine, proveMissingIdentitiesOnLine, registerIdentityInbox, routeIdentityFrame } from "@/app/lib/identities/inbox-identities";
 import { IDENTITIES_CHANGED_EVENT, updateIdentity } from "@/app/lib/identities/registry";
 import { listIdentityKeyIds, readIdentityKeys } from "@/app/lib/identities/keys";
@@ -2199,10 +2199,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Server hat den Envelope unverändert relayt — wir entschlüsseln mit
         // unserer 1:1-libsignal-Session und persistieren den AES-Sender-Key.
         if (msg.type === 'space_sender_key_share' && msg.payload && identity) {
-          // 5644a: the same key also comes over the house's node line
-          // (house-sync-line.ts); the copy of the other way is dropped before
-          // it is opened — an Olm message opens once.
-          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', msg.payload)) return;
+          // 5530ac: a house's frames count only from the line to its node
+          // (house-sync-line.ts); an app that still sends both ways comes here once.
+          if (!isFromHouseLine(e)) return;
           handleIncomingSenderKeyShare(msg.payload, identity.deviceId).catch(err => {
             console.warn('[sender-keys] incoming share handler failed', err);
           });
@@ -2986,8 +2985,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Space-Sync-Request von Mitglied — Founder antwortet mit vollständigen Daten
         if (msg.type === 'space_sync_request' && typeof msg.requester_id === 'string' && typeof msg.space_id === 'string') {
-          // 5644a: the ask also comes over the house's node line; answered once.
-          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', { space_sync_request: msg.requester_id, space_id: msg.space_id })) return;
+          if (!isFromHouseLine(e)) return; // 5530ac
           // 1097: Aus einem toten Haus wird nichts mehr herausgegeben. Der
           // Anfrager bekommt stattdessen die Todesnachricht — er kommt gerade
           // zurück und weiß es noch nicht. (Dieser Weg läuft NICHT über den
@@ -3026,46 +3024,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         // use-p2p-handlers.ts → onAbsenceRelay). Hier kein `absence_relay`-Pfad
         // mehr.
 
-        // 2702x: a house node the founder let moderate the Wünsche answers —
-        // sealed to this device, node and house stamped by the server. Taken
-        // only while the founder's grant for that node is on; every record
-        // inside is checked against its own signer (`space-wishes.ts`).
-        if (msg.type === 'node_wishes') {
-          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
-          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
-          applyIncomingNodeWishes(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
-          return;
-        }
-
-        // 3510cy: the house's node writes to this device over its Olm line —
-        // opened only through the house's current grant for that node, then
-        // handed to the handler of its kind (`node-member-line.ts`).
-        if (msg.type === 'node_olm_from') {
-          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
-          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
-          void import('@/app/lib/node-member-line').then((m) => m.applyIncomingNodeOlm(msg as Record<string, unknown>)).catch(() => {});
-          return;
-        }
-
-        // 3400: a visitor reported the house's public page — its node sealed the
-        // report to this (founder) device; node and house stamped by the server.
-        if (msg.type === 'node_report') {
-          // 5645a: the same frame also comes over the house's node line (house-node-line.ts); the copy over the other way is dropped before it is opened.
-          if (!nodeFramePasses('server', msg as { type?: unknown; enc?: unknown; olm_message?: unknown })) return;
-          applyIncomingPageReport(msg as { space_id?: unknown; node_id?: unknown; enc?: unknown }).catch(() => {});
-          return;
-        }
-
         // Space-Sync empfangen (von jedem Mitglied, nicht nur Gründer)
         // 366c: E2E-verschlüsselter Voll-Sync. Der Server reicht nur den opaken
         // Envelope durch; hier entschlüsseln und als Klartext-`space_sync` erneut
         // durch denselben Handler schicken (gleiche Merge-/Filter-/Notify-Logik).
         // 3404: no child status is asked of the server afterwards any more.
         if (msg.type === 'space_sync_enc' && typeof msg.space_id === 'string' && msg.enc) {
-          // 5643a: the same envelope also comes over the house's node line
-          // (house-sync-line.ts); the copy over the other way is dropped here,
-          // before it is opened — an Olm message opens once.
-          if (!houseSyncPasses(isFromHouseLine(e) ? 'house' : 'server', msg.enc)) return;
+          if (!isFromHouseLine(e)) return; // 5530ac
           const id = identity;
           if (!id?.deviceId) return;
           const myId = id.deviceId;
@@ -3098,9 +3063,11 @@ export function useInboxListener(args: InboxListenerArgs) {
             // (`/space-sync`). Out of it this device takes the removal and the
             // death notice — the two that must reach the banned person — and
             // nothing else: a full sync, a key or a grant smuggled under the mark
-            // would hand the banned person what the ban cuts off.
+            // would hand the banned person what the ban cuts off. 5530ac: and the
+            // founder's answer to a continuation (3301) — the identity it goes to
+            // is no member any more by then, so the node keeps it as a notice.
             if ((msg as { notice?: unknown }).notice === true
-              && !isSpaceDeathMessage(payload) && !isSpaceRemovalMessage(payload)) {
+              && !isSpaceDeathMessage(payload) && !isSpaceRemovalMessage(payload) && !isSpaceMemberContinuedMessage(payload)) {
               return;
             }
             // 2961ax: a packet marked as REPORT passed a soft block on the
@@ -5186,12 +5153,13 @@ export function useInboxListener(args: InboxListenerArgs) {
         { data: JSON.stringify({ ...payload, type: 'space_sync', space_id: spaceId }) } as MessageEvent,
         { senderDeviceId },
       );
-    // 5643a: a house sync over a house's node line runs the same inbox branch
-    // as the server's copy, marked so the duplicate of the other way is dropped.
+    // 5643a: a house's sync, keys and asks from the line to its node, marked as
+    // such — these branches take them from nowhere else (5530ac).
     const houseLineSync = (inbox: { handleMessage: typeof handleMessage }) =>
       (text: string) => inbox.handleMessage(currentWs as WebSocket, markFromHouseLine({ data: text } as MessageEvent));
     // 5645a: the node's own frames (Wünsche, Olm, page reports) over its house line.
     wireHouseNodeLine();
+    wireHouseStateToNodes();
     const ownHouseAppliers: Array<() => void> = [
       registerOwnHouseApplier(identity.deviceId, ownHouseApplier(pageInbox)),
       registerHouseSyncReceiver(identity.deviceId, houseLineSync(pageInbox)),

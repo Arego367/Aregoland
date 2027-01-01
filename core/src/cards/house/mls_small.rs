@@ -2,11 +2,8 @@
 //! `mls/commit-broadcast.ts`, `mls/group-manager.ts` and `mls/mode.ts` still
 //! decided themselves, asked through `mls/small-rules.ts` and `mls/mode.ts`.
 //!
-//! * **The broadcast's answer** (`mlsPublishAnswerMs`, `mlsPublishAnswer`, 2298):
-//!   a sent frame waits [`PUBLISH_ANSWER_MS`] for the server; on that line a
-//!   refused join for a full room ends it (`full`), the server's answer to
-//!   exactly this frame takes it (`accepted`) or refuses it (`refused`),
-//!   anything else is no answer (`none`).
+//! * **The broadcast's answer** (`mlsPublishAnswerMs`, 2298): a sent frame
+//!   waits [`PUBLISH_ANSWER_MS`] for the house's node to take it.
 //! * **A remove commit's ids** (`mlsRemoveIds`): each once, none empty, in
 //!   their order.
 //! * **The wire forms** (`mlsWireWanted`): a key package for the founding, a
@@ -24,9 +21,8 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{type_error, Jv};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 8] = [
+pub const OPS: [&str; 7] = [
     "mlsPublishAnswerMs",
-    "mlsPublishAnswer",
     "mlsRemoveIds",
     "mlsWireWanted",
     "mlsCommitNext",
@@ -40,22 +36,6 @@ pub const PUBLISH_ANSWER_MS: f64 = 10_000.0;
 
 fn member<'a>(v: &'a Option<Jv>, k: &str) -> Option<&'a Jv> {
     v.as_ref().and_then(|v| v.get(k))
-}
-
-/// `mlsPublishAnswer(data, ack)`.
-pub fn publish_answer(data: &Option<Jv>, ack: &Option<Jv>) -> &'static str {
-    let ty = member(data, "type");
-    if pjs::is_text(ty, "join_rejected") && pjs::is_text(member(data, "reason"), "full") {
-        return "full";
-    }
-    let ours = pjs::same(member(data, "ack"), ack.as_ref());
-    if ours && pjs::is_text(ty, "relay_accepted") {
-        return "accepted";
-    }
-    if ours && pjs::is_text(ty, "relay_refused") {
-        return "refused";
-    }
-    "none"
 }
 
 /// `mlsRemoveIds(ids)`: `[...new Set(ids.filter(Boolean))]`.
@@ -133,10 +113,6 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     Ok(match op {
         "mlsPublishAnswerMs" => Some(Jv::Num(PUBLISH_ANSWER_MS)),
-        "mlsPublishAnswer" => {
-            let (data, ack) = (a("data")?, a("ack")?);
-            Some(Jv::s(publish_answer(&data, &ack)))
-        }
         "mlsRemoveIds" => Some(remove_ids(&a("ids")?)?),
         "mlsWireWanted" => {
             let (at, kind) = (a("at")?, a("kind")?);

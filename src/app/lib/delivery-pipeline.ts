@@ -1609,7 +1609,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   space: {
     targets: {
-      why: "A house post goes ONCE into the room, and the house's own node hands it to everybody sitting there: a fan-out per device would be impossible on the sender's phone in a large house. 5530ac (card 6.73): the room — a channel, the meta room, the group-key room — is on the house's line to its node alone (`house-rooms.ts`, `daemon/house-rooms.js`); our server sees none of it, and a house whose line is not open has no room. 5643a (card 6.73): where the house has a node with an address, every sealed envelope of `/space-sync` (the house state, keys, rights, notices, reports, leaves) also goes over the house's line to its node, which hands it to the lines of the device it is sealed for (`house-sync-line.ts`, `daemon/house-sync-line.js`) — only when our server did not refuse it; `/space-sync` stays beside it until the cut, and the receiver opens each envelope once. 5644a (card 6.73): a channel's sender key (`/space-sender-key-share`, Olm-sealed to one reader) and a member's ask for the house state (`/space-sync-request`) go the same second way — the node hands the key to the reader's lines and the ask to the founder's (or answers it itself when no founder line is open; `daemon/house-keys-line.js`); the server doors stay beside it until the cut, and each is taken once. 5645a (card 6.73): what a member and the house's node send each other — a sealed Wünsche or page packet (`/space-node-send`) and an Olm message to the node (`/space-node/olm`), and back the node's Wünsche packets, Olm messages, page reports to the founder and the posts a channel missed (backfill) — go the same second way, straight between the member's line and the node (`house-node-line.ts`, `daemon/house-node-line.js`); the server's ways stay beside it until the cut, and each end opens each frame once. 5657a (card 6.73): a house call's sealed SDP and ICE candidates, a leave, and a moderator's mute and removal go the same second way — the app sends each on the house line too, and the node hands it to the participant it is for under the server's gates, asked of the call roster the server gives every node (`house-call-line.ts`, `daemon/house-call-line.js`); who joins, guests' seats and a moderator's hand-over stay with our server for now (5658a), the server's call line stays beside it until the cut, and the call takes each frame once. 5526a/b/i (card 6.73): when the node's line misses an envelope for a member, the node wakes that member itself — the native wake through our server (`node_wake`, content-free, as `/space-sync` did), a browser straight with Web Push under the node's own key; the browser's subscription for that key goes over the house line to the node only (`push_subscribe`, `house-push.ts`), never to our server.",
+      why: "A house post goes ONCE into the room, and the house's own node hands it to everybody sitting there: a fan-out per device would be impossible on the sender's phone in a large house. 5530ac (card 6.73): the room — a channel, the meta room, the group-key room — is on the house's line to its node alone (`house-rooms.ts`, `daemon/house-rooms.js`); our server sees none of it, and a house whose line is not open has no room. On the same line and nowhere else (5530ac) go: every sealed envelope to one device (the house state, keys, rights, notices, reports, leaves), which the node hands to the lines of the device it is sealed for (`house-sync-line.ts`, `daemon/house-sync-line.js`); a channel's sender key, Olm-sealed to one reader, and a member's ask for the house state, which the node hands to the founder's lines or answers itself when none is open (`daemon/house-keys-line.js`); and what a member and the node send each other — a sealed Wünsche or page packet and an Olm message, and back the node's Wünsche packets, Olm messages, page reports to the founder and the posts a channel missed (`house-node-line.ts`, `daemon/house-node-line.js`). Without the line nothing goes, and the caller's own outbox repeats it. 5657a (card 6.73): a house call's sealed SDP and ICE candidates, a leave, and a moderator's mute and removal go a second way — the app sends each on the house line too, and the node hands it to the participant it is for under the server's gates, asked of the call roster the server gives every node (`house-call-line.ts`, `daemon/house-call-line.js`); who joins, guests' seats and a moderator's hand-over stay with our server for now (5658a), the server's call line stays beside it until the cut, and the call takes each frame once. 5526a/b/i (card 6.73): when the node's line misses an envelope for a member, the node wakes that member itself — the native wake through our server (`node_wake`, content-free, as `/space-sync` did), a browser straight with Web Push under the node's own key; the browser's subscription for that key goes over the house line to the node only (`push_subscribe`, `house-push.ts`), never to our server.",
     },
     durability: {
       why: "Unser Server sieht nichts davon (5530ac). Verpasstes gibt der Knoten des Hauses zurück, oder ein Mitglied. Und auf diesem Weg wird beim Absender nichts vorgemerkt (ein Chat-Beitrag geht zusätzlich durch die Zeile `house-chat`, 7197): steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
@@ -1618,7 +1618,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     // and a change reached my other device only while both were online at once.
     // Now every stored house goes as one entry of the pot `own_house`
     // (`own-house-mirror.ts`) live to my devices and through the Nest to the one
-    // that was off. Full: the same state a sibling gets over `/space-sync`.
+    // that was off. Full: the same state a sibling gets over the house line.
     // (`mirror`: the core's row, `transport::delivery::rule`)
     offline: {
       why: "Wer im Moment der Sendung nicht im Raum ist, hört sie nicht. Nachgeholt wird über die Hochwasser-Marke bei den Mitgliedern — gedeckelt und lückenblind (1646). A post of a house chat therefore also goes through the send box, one order per reader's device (7197, row `house-chat`): the catch-up needs a member in the channel at that moment or the house's own node (6.73), and a house may have neither. The Nest is no member of a Haus (it joins a personal account, never a house — `daemon/nest/index.js`).",
@@ -1636,7 +1636,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
   /**
    * 4350g: a Haus file's copy into a member's own cloud (10.7 „An ein
    * Mitglied senden", `cross-owner-delivery.ts`). It was the one house kind
-   * without a row. The copy travels over `/space-sync` like every house packet
+   * without a row. The copy travels on the house line like every house packet
    * (offer, accept, the chunks, the member's `ack`), parked at the sender in the
    * core's outbox (`aregoland_cross_owner_outbox`, at most 50 copies, no period).
    * Since 4350g the parked entry travels to the sender's own devices without its
@@ -1653,9 +1653,9 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   "space-file-copy": {
     targets: {
-      why: "One device: the member the copy is for (`recipientDeviceId`), over `/space-sync` (one sealed envelope, `noFanout`). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`. 5643a: where the house has a node line, the envelope also goes over it (`house-sync-line.ts`).",
+      why: "One device: the member the copy is for (`recipientDeviceId`), as one sealed envelope on the line to the house's node (`house-sync-line.ts`, `noFanout`; our server sees none of it, 5530ac). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-file-copy\")` throws; the sending stays in `cross-owner-delivery.ts`.",
     },
-    // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
+    // The node wakes a target that took no frame (`missed`, daemon/house-sync-line.js).
     // (`wake`: the core's row, `transport::delivery::rule`)
     ask: {
       why: "The member keeps the copies it took (`aregoland_cross_owner_received`): an offer of one it holds is answered `ack` at once, which is the receipt — there is nothing to ask before.",
@@ -1800,9 +1800,9 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    */
   "space-leave": {
     targets: {
-      why: "The leave travels like every house packet over `/space-sync` (one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the server refused the leave with 403 and the member stayed in every roster. 5643a: where the house has a node line, the envelope also goes over it, mark included — not when the server refused it, alone when the server gives no answer; 5530w: that line stays after the house was cleared here (`house-line-left.ts`); 5530v: for a target without a line there the node keeps it, sealed, at most 30 days (`daemon/house-held.js`).",
+      why: "The leave travels like every house packet on the line to the house's node and nowhere else (5530ac; one sealed envelope per named device: the founder and the admins of the member's own roster, each with its devices). The door's pair rooms do not carry house traffic (1646), so `deliver(\"space-leave\")` throws; the sending stays in `space-leave-sync.ts`. It carries the report mark (`report: true`, 4015ah): a member the house soft-blocked may no longer post, but may still leave — unmarked, the node hands nothing of theirs on and the member stayed in every roster. 5530w: the line stays after the house was cleared here (`house-line-left.ts`); 5530v: for a target without a line there the node keeps it, sealed, at most 30 days (`daemon/house-held.js`).",
     },
-    // The server wakes a target that took no frame (`wakeupTargetDevices` at `/space-sync`).
+    // The node wakes a target that took no frame (`missed`, daemon/house-sync-line.js).
     // (`wake`: the core's row, `transport::delivery::rule`)
     // 3505: the signed leave itself goes to the member's other devices (pot
     // `own_house`, the small entry waits in the outbox for a device that is off);
@@ -1815,7 +1815,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
     // 4895: and my Nest carries it while all my devices are off — per target one
     // order of family `relay` in `delivery_order` whose carry is the signed
     // request sealed to that target (its key from the house roster), handed into
-    // `inbox:<target>`, not over `/space-sync`; the applier takes the carry's
+    // `inbox:<target>`, not on the house line; the applier takes the carry's
     // proven author as the sender (`nest-carry-receive.ts`).
     // (`mirror`: the core's row, `transport::delivery::rule`)
     ask: {
@@ -1825,7 +1825,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
       absence: {
         why: ABSENCE_NOT_HELD_WHY,
       },
-      why: `${SEVEN_DAYS_WHY} \`/space-sync\` answers ok whether a target is online or not, so one post is no sign of a run that was taken; a run is therefore one DAY with tries, and the cap counts days, not posts.`,
+      why: `${SEVEN_DAYS_WHY} the line takes an envelope whether its target is online or not, so one send is no sign of a run that was taken; a run is therefore one DAY with tries, and the cap counts days, not sends.`,
     },
     spread: {
       why: MANY_PEOPLE_SPREAD_WHY,

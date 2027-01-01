@@ -1,14 +1,11 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { houseInviteText, isTestHouseName, testHouseName } from '@/app/lib/testmode/test-text';
-import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
-import { probeMark } from '@/app/lib/diagnostics';
 import { checkCodeDead, type CodedHouse } from '@/app/lib/testmode/virtual-accounts';
 import { issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
 import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 import { initSpaceSubscription } from '@/app/lib/spaces-api';
 import { isSpaceDead } from '@/app/lib/space-death';
-import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
 import { serverFsk, VIRTUAL_SERVER, virtualWorld, partnerSaid, approveWhenAsked, houseNotSaved, closeTestHouseTidy } from '@/app/lib/testmode/scenario-shared';
 
@@ -31,8 +28,8 @@ import { serverFsk, VIRTUAL_SERVER, virtualWorld, partnerSaid, approveWhenAsked,
  * refused alone · the guardian says yes, the founder gets the request without
  * learning that (R4) · the founder takes the child in · the adult knocks from
  * its device · the house stands on its device with it in the roster, the
- * founder's roster holds all four · the adult leaves, the founder's roster
- * loses it · the founder closes the house, its code opens nothing.
+ * founder's roster holds all four · the adult leaves, the house is gone
+ * from its device · the founder closes the house, its code opens nothing.
  *
  * Every run ends with the house closed, also a red one. The scenario accounts
  * run no app and never take the death notice; the founder takes them off its
@@ -42,22 +39,6 @@ import { serverFsk, VIRTUAL_SERVER, virtualWorld, partnerSaid, approveWhenAsked,
  */
 const HOUSE_ADULT_ROLES = ['freund', 'grosseltern'] as const;
 
-/** What the partner said about `nonce` when it could not do it (`[Testlauf-Spur]`), or null. */
-/** 5063: how long a red leave waits for the partner's own leave lines. */
-const LEAVE_TRAIL_WAIT_MS = 30_000;
-
-/** 5063: the partner's `house leave` lines (`house.leave-trail`), or why none came. */
-async function leaveTrailOf(peerId: string, signal: AbortSignal): Promise<string> {
-  const nonce = newNonce();
-  try {
-    await sendText(peerId, testText('house.leave-trail', nonce));
-    await waitFor(() => partnerSaid(peerId, nonce) !== null, CHAT_EVENTS, LEAVE_TRAIL_WAIT_MS, signal, 'keine Spur');
-    return partnerSaid(peerId, nonce) ?? 'keine Spur';
-  } catch {
-    return `keine Spur (${LEAVE_TRAIL_WAIT_MS / 1000} s gewartet)`;
-  }
-}
-
 /**
  * 3511, 6527 (cards 6.53, 6.87, 6.7, 6.14, 6.98, 6.138): a house's own life —
  * founded, its code redeemed by a partner's app, that partner in and out
@@ -66,6 +47,12 @@ async function leaveTrailOf(peerId: string, signal: AbortSignal): Promise<string
  * every adult role already stands in the Testhaus — to join it a device would
  * have to leave first, and leaving ends a standing member's place. The
  * guardian and the child below 12 join the Testhaus in `house.guardian-join`.
+ *
+ * 5530ac: this house has no node of its own, and what a house's devices tell
+ * each other goes over its node alone. So the partner's house is what the join
+ * answer gives it, and `leave` ends with the house gone from the partner — that
+ * a leave reaches the founder and takes the member off the list is checked in
+ * the Testhaus (`house.member-join-away`, steps `leave` and `back`).
  */
 export default scenarioOf({
   id: 'house.family',
@@ -77,7 +64,7 @@ export default scenarioOf({
       invite: 'Einladungscode ausstellen',
       adult: 'Erwachsenes Partner-Gerät fragt an, Gründer nimmt auf',
       adultIn: 'Haus steht beim Partner, beide in der Mitgliederliste',
-      leave: 'Partner verlässt das Haus',
+      leave: 'Partner verlässt das Haus, es ist auf seinem Gerät weg',
       close: 'Gründer schließt das Haus, der Code ist tot',
     },
   },
@@ -142,20 +129,9 @@ export default scenarioOf({
       });
       await ctx.step('leave', async () => {
         const nonce = newNonce();
-        // 5063: the leave's lines on both sides go into a red (house-partner.ts holdLeaveProbe).
-        const since = probeMark();
-        holdLeaveProbe();
         await sendText(adult.deviceId, testText('house.leave', nonce));
-        const gone = () => !loadSpaces().find((s) => s.id === h.spaceId)?.members.some((m) => m.deviceId === adult.deviceId);
-        try {
-          await waitFor(() => (hasReceipt(adult.deviceId, nonce) && gone()) || partnerSaid(adult.deviceId, nonce) !== null,
-            [...CHAT_EVENTS, SPACES_CHANGED_EVENT], 120_000, ctx.signal, 'kein Austritt');
-        } catch (err) {
-          if (ctx.signal.aborted) throw err;
-          if (!hasReceipt(adult.deviceId, nonce)) throw new Error(`${adult.role} hat das Verlassen nicht bestätigt (120 s gewartet)`);
-          throw new Error(`${adult.role} hat das Haus verlassen, beim Gründer steht es noch in der Mitgliederliste (120 s gewartet)`
-            + `; Gründer: ${houseLeaveLines(since)}; ${adult.role}: ${await leaveTrailOf(adult.deviceId, ctx.signal)}`);
-        }
+        await waitFor(() => hasReceipt(adult.deviceId, nonce) || partnerSaid(adult.deviceId, nonce) !== null,
+          CHAT_EVENTS, 120_000, ctx.signal, `${adult.role} hat das Verlassen nicht bestätigt`);
         const said = partnerSaid(adult.deviceId, nonce);
         if (said !== null) throw new Error(`${adult.role}: ${said}`);
       });

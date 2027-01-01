@@ -246,7 +246,7 @@ async function main() {
 
   // 5530x: a device of the house — in its roster and not banned (house-bans.js).
   // Asked only once the house state below stands.
-  const inHouse = (id) => isHouseDevice(heldHouseState, houseAnchor, id) && !houseBans?.has(id);
+  const inHouse = (id) => isHouseDevice(heldHouseState, [houseAnchor, ...houseAnchorDevices], id) && !houseBans?.has(id);
 
   // 5526b: a node with a house line wakes its members' browsers itself (Web
   // Push under its own VAPID key); its table is made before the house tables
@@ -276,9 +276,12 @@ async function main() {
   // 5530dv: kept on disk with its house, so a node that starts while our server
   // is away still knows the founder of a house whose state it does not hold yet.
   let houseAnchor = null;
+  /** 5530ac: that founder's further devices — asked only while no state is held. */
+  let houseAnchorDevices = [];
+  const readAnchorDevices = (raw) => (Array.isArray(raw) ? raw.filter((id) => typeof id === 'string' && id && id.length <= 200).slice(0, 20) : []);
   try {
     const kept = JSON.parse(store.getPairing('house_anchor') ?? 'null');
-    if (kept?.space === store.getPairing('space_id') && typeof kept.founder === 'string' && kept.founder) houseAnchor = kept.founder;
+    if (kept?.space === store.getPairing('space_id') && typeof kept.founder === 'string' && kept.founder) { houseAnchor = kept.founder; houseAnchorDevices = readAnchorDevices(kept.devices); }
   } catch { /* none kept */ }
   // 5523a: the house line (started further down, once the house state stands).
   let houseLine = null;
@@ -472,7 +475,7 @@ async function main() {
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id, url: cfg.houseLine.url,
-      houseState: () => houseState.current(), anchor: () => houseAnchor,
+      houseState: () => houseState.current(), anchor: () => [houseAnchor, ...houseAnchorDevices],
       isBanned: (id) => houseBans?.has(id) ?? false, // 5530x
       banEnd: (id) => houseBans?.until(id) ?? null, // 5530ip
       waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v
@@ -582,6 +585,9 @@ async function main() {
       roomLines: (room) => houseRooms.linesIn(room),
       isMember: inHouse,
       founderSide: () => founderSideOf(heldHouseState),
+      // 5530ac: a node that holds no state yet, or one in which its grant ended, hears
+      // the founder all the same — the state with its grant comes over this very line.
+      mayBringState: (id) => !heldHouseState || founderSideOf(heldHouseState).includes(id),
       grantActive: () => !!(heldHouseState?.nodeGrants ?? []).find((g) => g?.node_id === pairing.node_id && g.active),
       mayRead: (channelId, id) => {
         const list = restrictedReaders(heldHouseState, computeRestrictedChannelAcls).get(channelId);
@@ -707,9 +713,12 @@ async function main() {
     // keeps for him — the Wünsche, and the house's public page.
     onAuthOk: wishes || publicPage || nodeOlm
       ? async (auth) => {
-          if (typeof auth?.founder_id === 'string' && auth.founder_id && auth.founder_id !== houseAnchor) {
+          const devices = readAnchorDevices(auth?.founder_devices);
+          if (typeof auth?.founder_id === 'string' && auth.founder_id
+            && (auth.founder_id !== houseAnchor || devices.join() !== houseAnchorDevices.join())) {
             houseAnchor = auth.founder_id;
-            try { store.setPairing('house_anchor', JSON.stringify({ space: store.getPairing('space_id'), founder: houseAnchor })); }
+            houseAnchorDevices = devices;
+            try { store.setPairing('house_anchor', JSON.stringify({ space: store.getPairing('space_id'), founder: houseAnchor, devices: houseAnchorDevices })); }
             catch (err) { log(`[daemon] Gründer des Hauses nicht gespeichert: ${err.message}`); }
           }
           await publishOlmBundle();

@@ -16,10 +16,8 @@
  * signed bundle travels along: the node opens a first message only from the
  * key that bundle carries (daemon/node-olm.js).
  */
-import { keyShareCopy, keyShareResult } from "@/app/lib/key-share-route";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
-import { signData } from "@/app/auth/crypto";
-import { hausSessionToken, ownIdentityForDevice, sessionTokenOfOwnDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
+import { ownIdentityForDevice, sessionTokenOfOwnDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
 import { isNodeId, type NodeGrant } from "@/app/lib/node-grant";
 import { verifyNodeHouseLines, verifyNodeOlmBundle, type HouseLine } from "@/app/lib/node-olm-bundle";
 import { localKeyFamily, readLocalList, storedUnchanged, writeLocalList } from "@/app/lib/local-store";
@@ -28,14 +26,13 @@ import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import { grantHouse } from "@/app/lib/node-grant";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
-import { copyOlmToHouseLine } from "@/app/lib/house-node-line";
+import { lineLeadsTo, sendOlmToNode } from "@/app/lib/house-node-line";
 /*
- * 4017d: the house's node readers, the list cache's rule, the proof string, the post's body and answer, the channel-key message and the receive check of a node's channel key are the core's (`core/src/cards/house/node_line.rs`, card 6
- * 6.141 part 10c, start module); Olm, the signatures, the sealing, the fetches
+ * 4017d: the house's node readers, the list cache's rule, the channel-key message and the receive check of a node's channel key are the core's (`core/src/cards/house/node_line.rs`, card 6
+ * 6.141 part 10c, start module); Olm, the signatures, the sealing, the node list's fetch
  * and the handlers stay here.
  */
 
-const BASE = (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
 type HouseGrants = { id: string; founderId?: string; nodeGrants?: readonly NodeGrant[] };
 
@@ -128,40 +125,10 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
   return nodes;
 }
 
-/** What the sender signs for a message to a node (`space-node-olm|<house>|<me>|<node>|<ts>`). */
-export function nodeOlmProofString(spaceId: string, myDeviceId: string, nodeId: string, timestamp: number): string {
-  return houseRoles<string>("nodeOlmProofString", { spaceId: T(spaceId), myDeviceId: T(myDeviceId), nodeId: T(nodeId), timestamp: T(timestamp) });
-}
-
-/** The body of `POST /space-node/olm`. */
-export function nodeOlmPostBody(args: {
-  spaceId: string; nodeId: string; myDeviceId: string; sealed: { type: unknown; body: unknown };
-  senderBundle: unknown; proof: Record<string, unknown>; senderPublicKeyJwk: unknown;
-}): string {
-  return houseRoles<string>("nodeOlmPostBody", { args: T(args) });
-}
-
-/** The server's answer: `true` only when it put the message on the node's line. */
-export function nodeOlmDelivered(data: unknown): boolean {
-  return houseRoles<boolean>("nodeOlmDelivered", { data: T(data) });
-}
-
-async function proofFor(spaceId: string, myDeviceId: string, nodeId: string): Promise<Record<string, unknown>> {
-  try {
-    const identity = ownIdentityForDevice(myDeviceId);
-    if (!identity || requiresTouchToSign(identity)) return {};
-    const timestamp = Date.now();
-    const signature = await signData(getSigningKey(identity), nodeOlmProofString(spaceId, myDeviceId, nodeId, timestamp));
-    return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
-  } catch {
-    return {};
-  }
-}
-
 /**
  * 3510cu: one sealed message to the house's node over its Olm line — the node
  * must be a reader of the house now and its bundle check out against the
- * grant. `true` only when the server put it on the node's line. Shared by the
+ * grant. `true` only when the line to that node took it. Shared by the
  * channel keys (below) and the house state (node-house-state.ts).
  */
 export async function sendToNodeOverOlm(args: {
@@ -174,7 +141,8 @@ export async function sendToNodeOverOlm(args: {
   const space = loadSpaces().find((s) => s.id === args.spaceId);
   if (!space || !houseNodeReaders(space).includes(args.nodeId)) return false;
   const identity = ownIdentityForDevice(args.myDeviceId);
-  if (!identity) return false;
+  // 5530ac: only over the house's own line — asked before the seal, which a lost message would leave a gap in.
+  if (!identity || !(await lineLeadsTo(args.spaceId, args.nodeId, args.myDeviceId))) return false;
   let keys: { identityKey: string; fallbackKey: string } | null = null;
   for (const fresh of [false, true]) {
     const row = (await nodeListFor(args.spaceId, args.myDeviceId, fresh))?.find((n) => n.id === args.nodeId);
@@ -184,34 +152,14 @@ export async function sendToNodeOverOlm(args: {
   if (!keys) return false;
   const { olmEncryptText } = await import("@/app/lib/olm/sessions");
   const sealed = await olmEncryptText(args.nodeId, JSON.stringify(args.message), signalStoreScope(args.myDeviceId), keys);
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const token = hausSessionToken(args.spaceId);
-  if (token) headers["x-session-token"] = token;
-  const body = nodeOlmPostBody({
-    spaceId: args.spaceId, nodeId: args.nodeId, myDeviceId: args.myDeviceId, sealed,
-    senderBundle: loadLocalSignalBundle(args.myDeviceId), proof: await proofFor(args.spaceId, args.myDeviceId, args.nodeId),
-    senderPublicKeyJwk: identity.publicKeyJwk,
+  return sendOlmToNode(args.spaceId, args.nodeId, args.myDeviceId, sealed, {
+    publicKeyJwk: identity.publicKeyJwk, bundle: loadLocalSignalBundle(args.myDeviceId),
   });
-  // 5645a: the same Olm message over the house line to that node
-  // (house-node-line.ts) — unless the server refused it; the node drops the
-  // copy that reaches it second, so it opens once.
-  // 5986f: the copy and the outcome follow the core's one rule for both share ways (`key-share-route.ts`).
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}/space-node/olm`, { method: "POST", headers, body });
-  } catch {
-    // Our server out of reach: the house line alone carries it.
-    const copied = keyShareCopy("node") && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
-    return keyShareResult({ way: "node", copied }) === "delivered";
-  }
-  const copied = keyShareCopy("node", res.status) && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
-  const serverDelivered = res.ok ? nodeOlmDelivered(await res.json().catch(() => null)) : false;
-  return keyShareResult({ way: "node", status: res.status, copied, serverDelivered }) === "delivered";
 }
 
 /**
  * Hands my current key of a channel to the house's node. `true` only when the
- * server put it on the node's line. A node without a checked bundle (no grant,
+ * line to that node took it. A node without a checked bundle (no grant,
  * not online yet, no list readable) gets nothing — the next reconcile tries.
  */
 export function shareSenderKeyToNode(args: {

@@ -3,19 +3,19 @@
 // Sender-Seite (Hauptgerät): pro Channel wird genau ein eigener AES-GCM-256-
 // Sender-Key erzeugt und an alle anderen Raum-Mitglieder einzeln zugestellt.
 // Transport: jedes Mitglied bekommt den Sender-Key in einem X3DH-/Double-
-// Ratchet-Envelope (Olm). Der Server (`POST /space-sender-key-share`)
-// ist Relay — Online-Push per WS, sonst nichts.
+// Ratchet-Envelope (Olm), über die Leitung zum Knoten des Hauses und auf keinem
+// anderen Weg (5530ac, house-sync-line.ts).
 //
 // 2114: What happens to a share whose recipient is offline: it is GONE. The
-// relay pushes to online sockets and buffers nothing (379a removed the inbox
-// buffer; S2), and the sender does not remember the miss. The reader gets the
+// node hands it to open lines and keeps nothing (daemon/house-keys-line.js),
+// and the sender does not remember the miss. The reader gets the
 // key again either when the author redistributes (opens the channel, a removal,
 // a narrowed reader set, a main-device change) or — since 2114d — by ASKING the
 // author's device for it (`sender-key-ask.ts`), which answers through
 // `distributeOwnSenderKey` below.
 //
 // Empfänger-Seite: jeder Client (egal Hauptgerät oder Client-Gerät) empfängt
-// `space_sender_key_share` über die normale WS-Verbindung, entschlüsselt mit
+// `space_sender_key_share` über die Haus-Leitung, entschlüsselt mit
 // seiner Olm-Sitzung und speichert in `aregoland_received_sender_keys`.
 //
 // 1221 (löst die frühere Multi-Device-Lücke ab): Beides ist jetzt pro GERÄT
@@ -39,13 +39,10 @@
 // (`memberCanReadChannel` im Kern) — ein Gerät erbt genau die Sicht seines Mitglieds,
 // nie mehr.
 
-import { keyShareCopy, keyShareResult } from '@/app/lib/key-share-route';
 import {
   generateSenderKeyBase64,
-  signData,
 } from '@/app/auth/crypto';
-import { getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
-import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from '@/app/lib/identities/haus-identity';
+import { signalStoreScope } from '@/app/lib/identities/haus-identity';
 import {
   loadOwnSenderKey,
   saveOwnSenderKey,
@@ -56,25 +53,20 @@ import {
 } from './sender-keys';
 import { houseNodeReadersOf, shareSenderKeyToNode } from './node-sender-keys';
 import { CoreCard, queryCard } from './core/app-core';
-import { copyKeyShareToHouseLine } from './house-sync-line';
+import { sendKeyShareOnHouseLine } from './house-sync-line';
+import { whenHouseLine } from './house-line';
 
 /*
  * 4930h: who reads a channel, a channel's reader devices, a distribution's
- * targets, the share's proof string and inner form, an incoming share's
+ * targets, the share's inner form, an incoming share's
  * gates, what happens per channel (skip, rotate, distribute — a holder that
  * left), and the revoked readers are the core's (card App part `skdist`,
  * `core/src/cards/app/sender_key_dist.rs`, card 0 0.134.8). Here stay the key
- * made, the Olm sealing and opening, the proof's signature, the posts and the
- * stores.
+ * made, the Olm sealing and opening, the sends and the stores.
  */
 function skDist<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { skdist: { q, a: JSON.stringify(a) } });
 }
-
-const SIGNALING_BASE_URL =
-  (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
-
-const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 interface WireShareInner {
   /** Schema-Marker, falls wir später erweitern. */
@@ -136,44 +128,6 @@ export function freshOwnSenderKey(channelId: string): OwnSenderKey {
 }
 
 /**
- * 1273 Schritt C: Absender-Nachweis für einen Sender-Key-Umschlag. Die
- * kanonische Zeichenkette ist bit-identisch zur Nachrechnung im Server
- * (`space-sender-key-share|<space>|<sender>|<target>|<ts>`) — läuft eine Seite
- * aus dem Tritt, kommt kein Schlüssel mehr an.
- *
- * Liefert ein leeres Objekt, wenn nicht signiert werden kann oder darf; dann
- * trägt der `x-session-token` allein (siehe Begründung an der Aufruf-Stelle).
- *
- * Ausgeführt (`export`) für einen Prüflauf (im Schnitt 2870a69d gelöscht):
- * die kanonische Zeichenkette wird auf beiden Seiten getrennt zusammengesetzt,
- * und ein Zeichen Unterschied ließe die Schlüssel-Verteilung still scheitern.
- * Ohne diesen Ausgang ließe sie sich nur gegen eine Abschrift prüfen — also
- * gegen dieselbe Annahme, die der Prüflauf gerade widerlegen soll.
- */
-export async function buildSenderKeyShareProof(
-  spaceId: string, senderDeviceId: string, targetUserId: string,
-): Promise<Record<string, unknown>> {
-  try {
-    // 3301 (H2): signed by the own identity the sender id names (a profile in
-    // a Haus signs as itself, never with the main key).
-    const identity = ownIdentityForDevice(senderDeviceId);
-    if (!identity) return {};
-    if (requiresTouchToSign(identity)) return {};
-    const timestamp = Date.now();
-    // `?? ''` muss auf BEIDEN Seiten stehen. Der Server rechnet mit
-    // `String(payload?.space_id ?? '')`; ohne dieselbe Behandlung hier ergäbe ein
-    // fehlendes Haus auf der einen Seite `undefined` und auf der anderen einen
-    // leeren Text — heute unerreichbar (das Feld ist Pflicht), aber die
-    // Ungleichheit sähe symmetrisch aus und wäre es nicht.
-    const canonical = skDist<string>('proofString', { spaceId: spaceId ?? null, sender: senderDeviceId, target: targetUserId, ts: timestamp });
-    const signature = await signData(getSigningKey(identity), canonical);
-    return { signature, timestamp, sender_public_key_jwk: identity.publicKeyJwk };
-  } catch {
-    return {};
-  }
-}
-
-/**
  * Verteilt den aktuellen eigenen Sender-Key für einen Channel an alle anderen
  * Raum-Mitglieder. Kein-Op wenn ich kein Hauptgerät bin oder keinen Key habe.
  * Jeder Empfänger wird einzeln über die 1:1-Olm-Sitzung adressiert.
@@ -222,6 +176,11 @@ export async function distributeOwnSenderKey(args: {
 
   const innerJson = skDist<string>('inner', { channelId: args.channelId, spaceId: args.spaceId, keyBase64: own.keyBase64, generatedAt: own.generatedAt });
 
+  // No line to the house's node: nothing is sealed, all is left for the next try.
+  if (recipients.length && !(await whenHouseLine(args.spaceId))) {
+    result.skipped.push(...recipients);
+    return result;
+  }
   for (const target of recipients) {
     try {
       // 3534e/3534g: Olm, one sealer for every 1:1 envelope
@@ -238,53 +197,12 @@ export async function distributeOwnSenderKey(args: {
         space_id: args.spaceId,
         ...sealed,
       };
-      // 1273 Schritt C: Der Umschlag nennt oben `sender_device_id`. Wer einen
-      // Absender NENNT, muss belegen, dass er es ist (S17) — sonst schiebt
-      // jeder jedem einen Umschlag unter fremdem Namen zu.
-      //
-      // Zwei Formen, weil eine allein nicht trägt: der `x-session-token` ist der
-      // Regelweg (kostenlos, kein Antippen), die Signatur der Rückfall für den
-      // Moment, in dem gerade kein frischer Token liegt. Bei einem Schlüssel, der
-      // zum Signieren ein Antippen verlangt (WebAuthn/Keystore), wird NICHT
-      // signiert: die Verteilung läuft im Hintergrund und je Empfänger einmal —
-      // ein Fingerabdruck-Dialog pro Mitglied wäre unbenutzbar. Dort trägt der
-      // Token allein, und der liegt genau dann, wenn die App überhaupt verbunden
-      // ist (also immer, wenn Verteilen Sinn hat).
-      const shareProof = await buildSenderKeyShareProof(
-        args.spaceId, args.myDeviceId, target,
-      );
-      const shareHeaders: Record<string, string> = { ...JSON_HEADERS };
-      const shareToken = hausSessionToken(args.spaceId);
-      if (shareToken) shareHeaders['x-session-token'] = shareToken;
-      // 5644a: the house's node carries the key too (house-sync-line.ts):
-      // after the server took it, or alone when our server is out of reach —
-      // a refusal of the server (its gates) holds for both ways.
-      // 5986f: whether the house line gets a copy and what counts as
-      // delivered is the core's one rule for both share ways (`key-share-route.ts`).
-      let res: Response;
-      try {
-        res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
-          method: 'POST',
-          headers: shareHeaders,
-          body: JSON.stringify({ target_user_id: target, payload: envelope, ...shareProof }),
-        });
-      } catch (err) {
-        const copied = keyShareCopy('member') && copyKeyShareToHouseLine(args.spaceId, target, envelope);
-        if (keyShareResult({ way: 'member', copied }) === 'delivered') { result.delivered.push(target); continue; }
-        throw err;
-      }
-      const copied = keyShareCopy('member', res.status) && copyKeyShareToHouseLine(args.spaceId, target, envelope);
-      if (keyShareResult({ way: 'member', status: res.status, copied }) === 'delivered') result.delivered.push(target);
-      else {
-        // 1273 Schritt C: Seit der Endpunkt einen Absender-Nachweis verlangt,
-        // gibt es einen NEUEN Grund zu scheitern — ein abgelaufener
-        // Sitzungs-Nachweis (die Marken des Servers leben nur im Arbeitsspeicher
-        // und sterben mit jedem Neustart). Der Empfänger bekommt dann keinen
-        // Kanal-Schlüssel und kann nichts entschlüsseln; ohne diese Zeile stünde
-        // dazu nirgends etwas. Der nächste Abgleich versucht es von selbst erneut.
-        console.warn('[sender-keys] Schlüssel-Umschlag abgewiesen', { target, status: res.status });
-        result.skipped.push(target);
-      }
+      // 5530ac: on the line to the house's node and nowhere else
+      // (house-sync-line.ts). The line's login proves the sender the envelope
+      // names (S17). Whether the target was there nobody says: one that misses
+      // the key asks for it (`sender-key-ask.ts`).
+      if (await sendKeyShareOnHouseLine(args.spaceId, target, envelope)) result.delivered.push(target);
+      else result.skipped.push(target);
     } catch (err) {
       console.warn('[sender-keys] share fehlgeschlagen für', target, err);
       result.skipped.push(target);
