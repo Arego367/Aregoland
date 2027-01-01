@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import eu.aregoland.app.cloud.CloudList
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
@@ -29,6 +30,7 @@ import eu.aregoland.app.account.ChildLink
 import eu.aregoland.app.house.HouseList
 import eu.aregoland.app.ui.account.RestoreChoice
 import eu.aregoland.app.ui.circle.CircleHost
+import eu.aregoland.app.ui.cloud.CloudHost
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.account.AddDevice
@@ -187,6 +189,7 @@ fun AppHome(
     family: ChildLink? = null,
     devices: AddDevice? = null,
     restore: RestoreQuestion? = null,
+    cloud: CloudList? = null,
     /** 4478ei: a house invitation out of a tapped link; [onInvite] once its page stands. */
     invite: String? = null,
     onInvite: () -> Unit = {},
@@ -270,7 +273,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.KeptPage(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, inviteTurn, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, inviteTurn, cloud, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
     // 869: over whatever stands there, until it is answered.
@@ -301,6 +304,7 @@ private fun PlaceView(
     family: ChildLink?,
     devices: AddDevice?,
     inviteTurn: Int,
+    cloud: CloudList?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -340,6 +344,10 @@ private fun PlaceView(
     }
     if (place == Place.Module("kreis") && family != null) {
         CircleHost(family, onBack, onMenu)
+        return
+    }
+    if (place == Place.Module("cloud") && cloud != null) {
+        CloudHost(cloud, onBack, onMenu)
         return
     }
     if (place is Place.Chat && people != null) {

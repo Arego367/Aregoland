@@ -141,7 +141,7 @@ internal fun SearchField(
                 onSearch = { onSearch() },
                 expanded = false,
                 onExpandedChange = {},
-                placeholder = { Text(placeholder) },
+                placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Glyph(R.drawable.ic_search, contentDescription = null) },
                 trailingIcon = if (query.isEmpty()) null else {
                     {

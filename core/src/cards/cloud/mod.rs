@@ -73,6 +73,9 @@ pub mod capture;
 pub mod folder_mode;
 pub mod index;
 pub mod index_rules;
+// Asked by the native apps only (7282b); the web puts its page together itself.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod list_view;
 pub mod nest_auth;
 pub mod nest_carry;
 pub mod nest_mail;
@@ -483,7 +486,7 @@ impl ViewModel for Cloud {
                 let done = match op {
                     IndexOp::Save { kind, record } => {
                         let ret = pots.save(&kind, &record_of(&record)?)?;
-                        json!({ "ret": ret, "events": pots.events })
+                        json!({ "ret": ret, "events": pots.events, "refused": pots.refused })
                     }
                     IndexOp::SaveStamped { kind, record, keys } => {
                         let (ret, stamped_at) = pots.save_stamped(&kind, &record_of(&record)?, keys.as_deref())?;
@@ -491,7 +494,7 @@ impl ViewModel for Cloud {
                     }
                     IndexOp::Remove { kind, id } => {
                         let ret = pots.remove(&kind, id.as_ref())?;
-                        json!({ "ret": ret, "events": pots.events })
+                        json!({ "ret": ret, "events": pots.events, "refused": pots.refused })
                     }
                 };
                 if !pots.events.is_empty() {

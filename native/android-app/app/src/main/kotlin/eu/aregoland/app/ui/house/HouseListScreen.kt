@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -288,7 +289,7 @@ private fun HouseMenu(any: Boolean, searching: Boolean, sort: HouseSort, onMenu:
             }
         }
         DropdownMenu(expanded = sorting, onDismissRequest = { sorting = false }) {
-            HouseSort.entries.forEach { s -> MenuRow(s.word, if (s == sort) R.drawable.ic_check else null, on = s == sort) { sorting = false; onSort(s) } }
+            HouseSort.entries.forEach { s -> MenuRow(s.word, null, on = s == sort) { sorting = false; onSort(s) } }
         }
     }
 }
@@ -301,14 +302,16 @@ private val HouseSort.word: Int
         HouseSort.JOINED -> R.string.spaces__sortModeJoined
     }
 
-/** [on] = an entry that is a choice, and whether it holds. */
+/** [on] = an entry that is a choice, and whether it holds: the tick at its end (designer 7282n). */
 @Composable
 internal fun MenuRow(@StringRes word: Int, @DrawableRes glyph: Int?, on: Boolean? = null, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(label(word)) },
-        leadingIcon = { if (glyph != null) Glyph(glyph, contentDescription = null) else Box(Modifier.size(24.dp)) },
+        leadingIcon = glyph?.let { { Glyph(it, contentDescription = null) } },
+        trailingIcon = if (on == true) { { Glyph(R.drawable.ic_check, contentDescription = null, tint = Aregoland.colors.accent, size = 18.dp) } } else null,
         onClick = onClick,
         modifier = if (on != null) Modifier.semantics { selected = on } else Modifier,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     )
 }
 

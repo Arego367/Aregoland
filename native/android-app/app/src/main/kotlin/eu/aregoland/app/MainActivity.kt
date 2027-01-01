@@ -562,6 +562,8 @@ class MainActivity : ComponentActivity() {
                 childLink,
                 addDevice,
                 remember(core) { RestoreQuestion(core, ownDevices::resumeAfterChoice) },
+                // 7282b: the own Wolke.
+                cloud = remember(core) { eu.aregoland.app.cloud.CloudList(core) },
                 invite = invite,
                 onInvite = { invite = null },
             )

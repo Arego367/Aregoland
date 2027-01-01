@@ -113,11 +113,13 @@ pub struct Pots<'a> {
     cx: &'a Context,
     notes: Arc<Tombstones>,
     pub events: Vec<&'static str>,
+    /// The device refused a write: the record is not here, and not because a newer one is.
+    pub refused: bool,
 }
 
 impl<'a> Pots<'a> {
     pub fn new(cx: &'a Context) -> Pots<'a> {
-        Pots { cx, notes: cx.notes.clone(), events: Vec::new() }
+        Pots { cx, notes: cx.notes.clone(), events: Vec::new(), refused: false }
     }
 
     /// `safeRead`: the stored value; nothing stored, an empty text or no JSON
@@ -201,6 +203,7 @@ impl<'a> Pots<'a> {
         // the same rule as 1409g in the world's store): otherwise this device
         // books a state it does not hold.
         if !self.write(&meta.key, all) {
+            self.refused = true;
             return Ok(false);
         }
         // The note's write may fail on a full store; the sync engine's change
@@ -226,6 +229,7 @@ impl<'a> Pots<'a> {
         }
         // The record is still there when the write was refused — say so.
         if !self.write(&meta.key, kept) {
+            self.refused = true;
             return Ok(false);
         }
         self.events.push(meta.notify);

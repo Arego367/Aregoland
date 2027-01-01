@@ -3,6 +3,7 @@ package eu.aregoland.app.live
 import eu.aregoland.app.account.AccountDevices
 import eu.aregoland.app.account.AccountKey
 import eu.aregoland.app.account.GuardianAnchors
+import eu.aregoland.app.cloud.cloudPots
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.people.ContactBlock
@@ -24,7 +25,7 @@ import org.json.JSONObject
  */
 internal object SyncPots {
     fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
-        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core))
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core)) + cloudPots(core)
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
