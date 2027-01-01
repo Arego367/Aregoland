@@ -226,8 +226,8 @@ export interface GuestInvite {
   /** Any device of the chosen person; the ring goes to all of them. */
   anchorDeviceId: string;
   mediaType: CallMediaType;
-  /** The age levels the house lets in, as its node reads them (`fskGrant`). */
-  levels: readonly number[];
+  /** The own id this house knows me by (a profile's, where I joined as one). */
+  houseDeviceId: string;
   /** Asks the server for the seats — the house call's `admitGuest`. */
   admit: (deviceIds: string[]) => Promise<GuestAdmission>;
 }

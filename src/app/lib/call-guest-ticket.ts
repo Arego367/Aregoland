@@ -55,24 +55,25 @@ export async function askCallGuestTicket(deviceId: string, levels: readonly numb
 const MAY_ENTER_WAIT_MS = 4_000;
 
 /**
- * 7197: the inviter's question before he rings: may this person enter a house
- * of these levels (`POST /call-guest-ask`)? The node cannot say it, and the
- * guest's own ticket comes only when he accepts: a phone rang for a call its
- * owner may not join. `unknown` (no answer, asked too often) rings as before;
- * the join stays closed without the ticket. Never throws.
+ * 7197: the inviter's question before he rings: may this person enter this
+ * house (`POST /call-guest-ask`)? The node cannot say it, and the guest's own
+ * ticket comes only when he accepts: a phone rang for a call its owner may not
+ * join. Our server takes the levels it holds itself and answers only an
+ * insider, and only for a house for 18 alone, so that nobody narrows a child's
+ * level down. `unknown` (any other house, no answer) rings; the join stays
+ * closed without the ticket. Never throws.
  *
- * What leaves the device: the session token, the guest's device id, the
- * levels. The call push names the same pair right after. No house, no call.
- * What comes back is yes or no, never a level.
+ * What leaves the device: the session token of the id the house knows me by,
+ * the guest's device id, the house id. What comes back: yes or no, no level.
  */
-export async function askGuestMayEnter(ownDeviceId: string, guestDeviceId: string, levels: readonly number[]): Promise<'yes' | 'no' | 'unknown'> {
+export async function askGuestMayEnter(ownDeviceId: string, guestDeviceId: string, spaceId: string): Promise<'yes' | 'no' | 'unknown'> {
   const token = sessionTokenOfOwnDevice(ownDeviceId);
-  if (!token || !levels.length) return 'unknown';
+  if (!token) return 'unknown';
   try {
     const res = await fetch(`${BASE}/call-guest-ask`, {
       method: 'POST',
       headers: { 'x-session-token': token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ device_id: guestDeviceId, levels }),
+      body: JSON.stringify({ device_id: guestDeviceId, space_id: spaceId }),
       signal: AbortSignal.timeout(MAY_ENTER_WAIT_MS),
     });
     if (res.ok) return 'yes';

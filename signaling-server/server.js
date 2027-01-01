@@ -5799,18 +5799,7 @@ const HOUSE_DOORS_PER_MINUTE = 120;
 // renewed at half its life, on foreground and when a house line opens.
 const capTicketRateLimit = new Map(); // deviceId → [timestamp, ...]
 const CAP_TICKETS_PER_MINUTE = 10;
-// 7197: POST /call-guest-ask — the rate per caller, and the one set of levels
-// a caller is answered for per person and day.
-const guestAskRateLimit = new Map(); // deviceId → [timestamp, ...]
-const GUEST_ASK_SET_MS = 24 * 60 * 60 * 1000;
-const guestAskSets = new Map(); // caller's person|guest's person → { set, until }
-function guestAskSetAllowed(pair, set, now = Date.now()) {
-  const held = guestAskSets.get(pair);
-  if (held && held.until > now) return held.set === set;
-  for (const [key, entry] of guestAskSets) if (entry.until <= now) guestAskSets.delete(key);
-  guestAskSets.set(pair, { set, until: now + GUEST_ASK_SET_MS });
-  return true;
-}
+const guestAskRateLimit = new Map(); // 7197: POST /call-guest-ask, deviceId → [timestamp, ...]
 // 2912v: open invite codes per issuer (POST /invite).
 const INVITE_OPEN_CODES_MAX = 500;
 // 2912v: POST /space-sync-request per requester.
@@ -21765,15 +21754,19 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── 7197: may this person be a guest of a house with these levels? ────────
+  // ── 7197: may this person be a guest in this house's call? ────────────────
   //
-  // `POST /call-guest-ask` `{device_id, levels}` (proven session): the inviter
-  // asks before he rings. The call runs on the house's node, which must not
-  // learn an age, so the guest's phone rang and his join was then refused.
-  // Yes or `not_possible`, never the level; the ask names no house. To keep
-  // the level from being narrowed down with one set after another, a caller
-  // gets an answer for one set per person and day (`guestAskSets`, memory
-  // only); any other is 429, and his app then rings without the answer.
+  // `POST /call-guest-ask` `{device_id, space_id}` (proven session): the
+  // inviter asks before he rings. The call runs on the house's node, which must
+  // not learn an age, so the guest's phone rang and his join was then refused.
+  //
+  // The levels are the ones WE hold for the house, never the caller's word, and
+  // only somebody inside the house is answered. That alone would not keep a
+  // child's level: a founder sets his own house's levels freely
+  // (`/fsk/space-set`), so a few houses of his own would narrow it down. So
+  // only a house for 18 alone is answered: whoever asks, however often, learns
+  // „adult or not" and nothing else. Every other case is one and the same 404,
+  // and the app rings; the guest's own ticket still closes the join.
   if (req.method === 'POST' && req.url === '/call-guest-ask') {
     const answer = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     try {
@@ -21783,11 +21776,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       let asked = null;
       try { asked = JSON.parse(await readBody(req) || '{}'); } catch { asked = null; }
       const guest = typeof asked?.device_id === 'string' && asked.device_id.length <= 200 ? asked.device_id : '';
-      const levels = Array.isArray(asked?.levels) ? normalizeFskLevels(asked.levels) : null;
-      if (!guest || !levels) { answer(400, { error: 'device_and_levels_required' }); return; }
-      // A separated profile counts as itself: a shared count would tell whose it is.
-      const personOf = (id) => findEudiHashForDeviceId(id) ?? id;
-      if (!guestAskSetAllowed(`${personOf(String(caller))}|${personOf(guest)}`, levels.join(','))) { answer(429, { error: 'rate_limit' }); return; }
+      const spaceId = typeof asked?.space_id === 'string' && asked.space_id.length <= 200 ? asked.space_id : '';
+      if (!guest || !spaceId) { answer(400, { error: 'device_and_space_required' }); return; }
+      const levels = idIsSpaceInsider(String(caller), spaceId) && !findActiveSpaceBan(spaceId, String(caller))
+        ? serverSpaceFskLevels(spaceId) : null;
+      if (levels?.join() !== '18') { answer(404, { error: 'unknown' }); return; }
       if (!fskLevelAllowed(levels, getAccountFsk(guest))) { answer(403, { error: 'not_possible' }); return; }
       answer(200, { ok: true });
     } catch (err) {

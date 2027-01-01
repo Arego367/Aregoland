@@ -3808,9 +3808,9 @@ export default function App() {
     if (!me) return i18n.t("spaceCall.errorGeneric");
     const fanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: [invite.anchorDeviceId] });
     if (fanout.targets.length === 0) { fanout.close(); return i18n.t("spaceCall.error_fsk_zu_niedrig"); }
-    // 7197: the house's node must not learn an age, so it seats anybody; our
-    // server says „not possible" here, before a seat is taken and a phone rings.
-    if (await askGuestMayEnter(me.deviceId, invite.anchorDeviceId, invite.levels) === "no") {
+    // 7197: the house's node must not learn an age, so it seats anybody; for a
+    // house for 18 alone our server says „not possible" here, before a phone rings.
+    if (await askGuestMayEnter(invite.houseDeviceId, invite.anchorDeviceId, invite.spaceId) === "no") {
       fanout.close();
       return i18n.t("spaceCall.error_fsk_zu_niedrig");
     }
