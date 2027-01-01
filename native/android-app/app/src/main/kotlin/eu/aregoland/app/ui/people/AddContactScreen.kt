@@ -64,6 +64,7 @@ import eu.aregoland.app.ui.help.HelpPageFrame
 import eu.aregoland.app.ui.legal.LegalPages
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -127,11 +128,10 @@ fun AddContactScreen(
         if (f.showOwnCode && my != null) {
             OwnQrFold(rememberOwnCode(my), open == "code") { toggle("code") }
         }
-        val c = Aregoland.colors
         FoldCard(
             title = label(R.string.addContact__addMenu__addContact),
             glyph = R.drawable.ic_user_plus,
-            tone = c.iconPink to c.iconPinkSoft,
+            tone = AccentTone.PINK,
             open = open == "add",
             onToggle = { toggle("add") },
         ) {

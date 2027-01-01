@@ -54,6 +54,7 @@ import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.launch
 
 /*
@@ -75,7 +76,7 @@ internal fun MealsCard(day: DayView, card: DayMealCard, open: Boolean, onToggle:
     FoldCard(
         title = label(R.string.day__mealsTitle),
         glyph = R.drawable.ic_utensils,
-        tone = colors.iconAmber to colors.iconAmberSoft,
+        tone = AccentTone.AMBER,
         open = open,
         onToggle = onToggle,
     ) {

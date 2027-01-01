@@ -68,6 +68,7 @@ import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.people.formatClock
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
+import eu.aregoland.tokens.AccentTone
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -104,12 +105,11 @@ internal fun TasksCard(
     paint: DayPaint,
     acts: TaskActs,
 ) {
-    val colors = Aregoland.colors
     val sections = slots(card, acts.finished)
     FoldCard(
         title = label(R.string.day__freestandingTasksTitle),
         glyph = R.drawable.ic_square_check_big,
-        tone = colors.accent to colors.accentSoft,
+        tone = AccentTone.BLUE,
         open = open,
         onToggle = { onFold(CARD_TASKS, !open) },
     ) {

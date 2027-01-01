@@ -64,6 +64,7 @@ import eu.aregoland.app.ui.help.HelpLink
 import eu.aregoland.app.ui.help.MANUAL_DAY
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -287,7 +288,6 @@ private fun InvitePart(
     day: DayView, id: String?, r: ListRead, people: List<String>, onPeople: (List<String>) -> Unit,
     withMe: Boolean, onWithMe: (Boolean) -> Unit, locked: Boolean, open: Boolean, onToggle: () -> Unit,
 ) {
-    val colors = Aregoland.colors
     val rows = r.people.rows
     val picked = rows.filter { row -> people.any { r.people.same(it, row.id) } }.map { it.id }
     // Members without a row of their own: only their names say that they are in the list.
@@ -295,7 +295,7 @@ private fun InvitePart(
     FoldCard(
         title = label(R.string.day__editorAddMembers),
         glyph = R.drawable.ic_user_plus,
-        tone = colors.accent to colors.accentSoft,
+        tone = AccentTone.BLUE,
         open = open,
         onToggle = onToggle,
     ) {

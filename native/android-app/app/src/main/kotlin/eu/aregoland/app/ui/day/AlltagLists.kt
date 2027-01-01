@@ -80,6 +80,7 @@ import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.launch
 
 /*
@@ -111,7 +112,7 @@ internal fun ListsCard(
     FoldCard(
         title = label(R.string.day__listsTitle),
         glyph = R.drawable.ic_list_checks,
-        tone = colors.warning to colors.warningSoft,
+        tone = AccentTone.AMBER,
         open = open,
         onToggle = { onFold(CARD_LISTS, !open) },
     ) {

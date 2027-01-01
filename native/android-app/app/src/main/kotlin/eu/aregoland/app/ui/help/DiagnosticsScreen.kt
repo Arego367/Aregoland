@@ -13,11 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,9 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
@@ -48,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -67,8 +61,9 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.people.FoldCard
+import eu.aregoland.app.ui.people.SectionTile
 import eu.aregoland.app.ui.theme.Aregoland
-import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 
 /** The call diagnostics' card id beside the probes (their own recording, CallDiagnosticsSection.tsx). */
@@ -118,7 +113,7 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
         SendNowCard(diag)
         SwitchCard(
             glyph = R.drawable.ic_sliders_horizontal,
-            tone = c.tone(AccentTone.BLUE),
+            tone = AccentTone.BLUE,
             title = label(R.string.settings__diagnostics__master__title),
             desc = when (on) {
                 total -> label(R.string.settings__diagnostics__master__allOn)
@@ -208,7 +203,7 @@ private fun AutoSendCard(diag: Diagnostics) {
     }
     SwitchCard(
         glyph = R.drawable.ic_cloud_upload,
-        tone = Aregoland.colors.tone(AccentTone.AMBER),
+        tone = AccentTone.AMBER,
         title = label(R.string.settings__diagnostics__autoSend__title),
         desc = desc,
         state = ToggleableState(on),
@@ -238,7 +233,7 @@ private fun SendNowCard(diag: Diagnostics) {
     }
     MenuCard {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Tile(R.drawable.ic_send_horizontal, c.tone(AccentTone.GREEN))
+            SectionTile(R.drawable.ic_send_horizontal, AccentTone.GREEN)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column {
                     Text(label(R.string.settings__diagnostics__sendNow__title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -273,7 +268,7 @@ private fun SendNowCard(diag: Diagnostics) {
 @Composable
 private fun SwitchCard(
     @DrawableRes glyph: Int?,
-    tone: Pair<Color, Color>,
+    tone: AccentTone,
     title: String,
     desc: String,
     state: ToggleableState,
@@ -289,20 +284,13 @@ private fun SwitchCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (glyph != null) Tile(glyph, tone)
+            if (glyph != null) SectionTile(glyph, tone)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                 Text(desc, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
             Switch(checked = state != ToggleableState.Off, onCheckedChange = null)
         }
-    }
-}
-
-@Composable
-private fun Tile(@DrawableRes glyph: Int, tone: Pair<Color, Color>) {
-    Box(Modifier.size(36.dp).background(tone.second, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-        Glyph(glyph, contentDescription = null, tint = tone.first, size = 18.dp)
     }
 }
 
@@ -337,105 +325,92 @@ private fun ProbeCard(
         }
     }
     val (glyph, accent) = PROBE_LOOK[probe] ?: (R.drawable.ic_info to AccentTone.BLUE)
-    MenuCard {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                .clickable(onClickLabel = label(R.string.common__expandCollapse), role = Role.Button, onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Tile(glyph, c.tone(accent))
-            Spacer(Modifier.width(12.dp))
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null, tint = c.textMuted)
-        }
-        AnimatedVisibility(open) {
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-                DiagNotice(
-                    label(
-                        when {
-                            call && Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__callDiagnostics__privacyHintDevPhaseDaily
-                            call -> R.string.settings__callDiagnostics__privacyHint
-                            Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__diagnostics__common__privacyHintDevPhaseDaily
-                            else -> R.string.settings__diagnostics__common__privacyHint
-                        },
-                    ),
-                )
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .clickable(role = Role.Switch) {
-                            if (call) diag.setCallOn(!enabled) else diag.setEnabled(probe, !enabled)
-                            enabled = !enabled
-                            reread++
-                            onEnabledChange()
-                        }
-                        .semantics { toggleableState = ToggleableState(enabled) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    FoldCard(title = title, glyph = glyph, tone = accent, open = open, onToggle = onToggle) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+            DiagNotice(
+                label(
+                    when {
+                        call && Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__callDiagnostics__privacyHintDevPhaseDaily
+                        call -> R.string.settings__callDiagnostics__privacyHint
+                        Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__diagnostics__common__privacyHintDevPhaseDaily
+                        else -> R.string.settings__diagnostics__common__privacyHint
+                    },
+                ),
+            )
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.Switch) {
+                        if (call) diag.setCallOn(!enabled) else diag.setEnabled(probe, !enabled)
+                        enabled = !enabled
+                        reread++
+                        onEnabledChange()
+                    }
+                    .semantics { toggleableState = ToggleableState(enabled) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(label(if (call) R.string.settings__callDiagnostics__enableTitle else R.string.settings__diagnostics__common__enableTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        label(
+                            when {
+                                call && enabled -> R.string.settings__callDiagnostics__enableOn
+                                call -> R.string.settings__callDiagnostics__enableOff
+                                enabled -> R.string.settings__diagnostics__common__enableOn
+                                else -> R.string.settings__diagnostics__common__enableOff
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textMuted,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = null)
+            }
+            if (!enabled) DiagNotice(label(if (call) R.string.settings__callDiagnostics__offNotice else R.string.settings__diagnostics__common__offNotice))
+            // The readout (0.1.46): selectable, monospace so the columns stay under each other, copy in the corner.
+            val logLabel = label(if (call) R.string.settings__callDiagnostics__logLabel else R.string.settings__diagnostics__common__logLabel)
+            Surface(color = c.surface2, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().semantics { contentDescription = logLabel }) {
+                Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
+                    SelectionContainer(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                        Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    }
+                    IconButton(onClick = { clipboard.setText(AnnotatedString(text)) }) {
+                        Glyph(R.drawable.ic_copy, label(R.string.common__copy))
+                    }
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, title)
+                            .putExtra(Intent.EXTRA_TEXT, if (call) diag.callText() else diag.text(probe, title))
+                        runCatching { context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    },
+                    enabled = count > 0,
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(label(if (call) R.string.settings__callDiagnostics__enableTitle else R.string.settings__diagnostics__common__enableTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(
-                            label(
-                                when {
-                                    call && enabled -> R.string.settings__callDiagnostics__enableOn
-                                    call -> R.string.settings__callDiagnostics__enableOff
-                                    enabled -> R.string.settings__diagnostics__common__enableOn
-                                    else -> R.string.settings__diagnostics__common__enableOff
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textMuted,
-                        )
-                    }
-                    Switch(checked = enabled, onCheckedChange = null)
+                    Glyph(R.drawable.ic_share_2, contentDescription = null, size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label(if (call) R.string.settings__callDiagnostics__share else R.string.settings__diagnostics__common__share))
                 }
-                if (!enabled) DiagNotice(label(if (call) R.string.settings__callDiagnostics__offNotice else R.string.settings__diagnostics__common__offNotice))
-                // The readout (0.1.46): selectable, monospace so the columns stay under each other, copy in the corner.
-                val logLabel = label(if (call) R.string.settings__callDiagnostics__logLabel else R.string.settings__diagnostics__common__logLabel)
-                Surface(color = c.surface2, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().semantics { contentDescription = logLabel }) {
-                    Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.Top) {
-                        SelectionContainer(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                            Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-                        }
-                        IconButton(onClick = { clipboard.setText(AnnotatedString(text)) }) {
-                            Glyph(R.drawable.ic_copy, label(R.string.common__copy))
-                        }
-                    }
+                OutlinedButton(onClick = { reread++ }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Glyph(R.drawable.ic_refresh_cw, contentDescription = null, size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label(if (call) R.string.settings__callDiagnostics__refresh else R.string.settings__diagnostics__common__refresh))
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_SUBJECT, title)
-                                .putExtra(Intent.EXTRA_TEXT, if (call) diag.callText() else diag.text(probe, title))
-                            runCatching { context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        },
-                        enabled = count > 0,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Glyph(R.drawable.ic_share_2, contentDescription = null, size = 16.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label(if (call) R.string.settings__callDiagnostics__share else R.string.settings__diagnostics__common__share))
-                    }
-                    OutlinedButton(onClick = { reread++ }, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Glyph(R.drawable.ic_refresh_cw, contentDescription = null, size = 16.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label(if (call) R.string.settings__callDiagnostics__refresh else R.string.settings__diagnostics__common__refresh))
-                    }
-                    TextButton(
-                        onClick = {
-                            if (call) diag.callClear() else diag.clear(probe)
-                            reread++
-                        },
-                        enabled = count > 0,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Glyph(R.drawable.ic_trash_2, contentDescription = null, size = 16.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label(if (call) R.string.settings__callDiagnostics__clear else R.string.settings__diagnostics__common__clear))
-                    }
+                TextButton(
+                    onClick = {
+                        if (call) diag.callClear() else diag.clear(probe)
+                        reread++
+                    },
+                    enabled = count > 0,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Glyph(R.drawable.ic_trash_2, contentDescription = null, size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(label(if (call) R.string.settings__callDiagnostics__clear else R.string.settings__diagnostics__common__clear))
                 }
             }
         }

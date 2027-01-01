@@ -91,6 +91,8 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -320,7 +322,7 @@ private fun OwnCodeCards(ui: OwnCodeUi, open: String?, onOpen: (String?) -> Unit
                 FoldCard(
                     title = label(R.string.qrScreen__shortCodeBoxTitle),
                     glyph = R.drawable.ic_hash,
-                    tone = Aregoland.colors.iconCyan to Aregoland.colors.iconCyanSoft,
+                    tone = AccentTone.CYAN,
                     open = open == "short",
                     onToggle = { onOpen(if (open == "short") null else "short") },
                 ) { ShortCodeCard(state, left, expired, ui.onRenew) }
@@ -350,18 +352,26 @@ internal fun OwnQrFold(ui: OwnCodeUi, open: Boolean, onToggle: () -> Unit) {
     FoldCard(
         title = label(R.string.qrScreen__qrBoxTitle),
         glyph = R.drawable.ic_qr_code,
-        tone = Aregoland.colors.iconBlue to Aregoland.colors.iconBlueSoft,
+        tone = AccentTone.BLUE,
         open = open,
         onToggle = onToggle,
     ) { QrCard(ui.state, left, expired, ui.facts, ui.onRenew, ui.onShare, ui.onSave) }
 }
 
-/** 0.1.5 CollapsibleSection as a card: the leading tile, the title on at most two lines, the chevron, nothing under the title; the row toggles. */
+/** 0.1.11 SectionTile: the glyph in white on a tile in the full colour of [tone], as on the web. */
+@Composable
+internal fun SectionTile(glyph: Int, tone: AccentTone) {
+    Box(Modifier.size(40.dp).background(Aregoland.colors.solid(tone), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+        Glyph(glyph, contentDescription = null, tint = Color.White, size = 20.dp)
+    }
+}
+
+/** 0.1.5 CollapsibleSection as a card: its [SectionTile], the title on at most two lines, the chevron, nothing under the title; the row toggles. */
 @Composable
 internal fun FoldCard(
     title: String,
     glyph: Int,
-    tone: Pair<Color, Color>,
+    tone: AccentTone,
     open: Boolean,
     onToggle: () -> Unit,
     onUnfolded: () -> Unit = {},
@@ -380,9 +390,7 @@ internal fun FoldCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(40.dp).background(tone.second, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Glyph(glyph, contentDescription = null, tint = tone.first, size = 20.dp)
-            }
+            SectionTile(glyph, tone)
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null, tint = c.textMuted)
         }

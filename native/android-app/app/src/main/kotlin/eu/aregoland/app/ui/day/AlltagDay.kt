@@ -67,6 +67,7 @@ import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
+import eu.aregoland.tokens.AccentTone
 
 /*
  * „Tag" (card 5 5.37, cover 4477qw): the day as a column of cards in the
@@ -185,7 +186,7 @@ private fun EventsCard(events: DayEvents, open: Boolean, onToggle: () -> Unit, p
     FoldCard(
         title = label(R.string.day__eventsTitle),
         glyph = R.drawable.ic_calendar_days,
-        tone = colors.iconViolet to colors.iconVioletSoft,
+        tone = AccentTone.VIOLET,
         open = open,
         onToggle = onToggle,
     ) {

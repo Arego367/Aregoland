@@ -50,6 +50,7 @@ import eu.aregoland.app.ui.house.HouseQuietButton
 import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.launch
 
 /*
@@ -167,11 +168,10 @@ private fun HouseTaskHead(task: HouseTaskRow, child: String?, paint: DayPaint, o
 /** „Aufgaben für <Kind>": the child's open house tasks. What it collected is its own and stands with nobody else (Regel 329). */
 @Composable
 internal fun ChildTasksCard(child: ChildTasks, open: Boolean, onToggle: () -> Unit, paint: DayPaint, acts: HouseActs) {
-    val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.day__fromSpacesChildTitle, child.name),
         glyph = R.drawable.ic_building_2,
-        tone = colors.iconViolet to colors.iconVioletSoft,
+        tone = AccentTone.VIOLET,
         open = open,
         onToggle = onToggle,
     ) {

@@ -40,7 +40,6 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
-import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import org.json.JSONArray
 import org.json.JSONObject
@@ -88,7 +87,7 @@ internal fun MoreCard(open: Boolean, onToggle: () -> Unit, onUnfolded: () -> Uni
     FoldCard(
         title = label(R.string.calendar__form__more),
         glyph = R.drawable.ic_sliders_horizontal,
-        tone = colors.tone(AccentTone.INDIGO),
+        tone = AccentTone.INDIGO,
         open = open,
         onToggle = onToggle,
         onUnfolded = onUnfolded,
