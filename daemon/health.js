@@ -6,7 +6,7 @@
 // `GET /space-nodes`), so no new door is needed:
 //
 //  * reach — whether members reach its house line from outside: once at start
-//    and then once a day it asks our `POST /house-line-reach` (the same check
+//    (again after 11 minutes when no answer came) and then once a day it asks our `POST /house-line-reach` (the same check
 //    as at pairing, pairing-reach.js) and keeps the answer beside its data;
 //  * cert — its house line certificate: until when it is valid, read from the
 //    file at start and after every renewal (the hook's SIGHUP). Fewer than
@@ -29,6 +29,9 @@ import { askReach, readKeptReach } from './pairing-reach.js';
 export const REACH_EVERY_MS = 24 * 60 * 60 * 1000;
 /** The first check waits for the house line to be open. */
 export const REACH_FIRST_MS = 30_000;
+/** 5530nd: our server gave no answer (it restarts, too many asked at once): again after this long, this often, then with the daily round. */
+export const REACH_AGAIN_MS = 11 * 60_000;
+export const REACH_AGAIN_MAX = 6;
 export const RENEW_LATE_DAYS = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Beyond this many breaks a day the count stops growing (a flapping line). */
@@ -71,6 +74,9 @@ export function createHealth({ houseLine = null, serverUrl, dataDir, log = () =>
   const troubled = new Map();
   let reachTimer = null;
   let firstTimer = null;
+  let againTimer = null;
+  let unanswered = 0;
+  let stopped = false;
   let asking = false;
 
   function readCert() {
@@ -85,8 +91,14 @@ export function createHealth({ houseLine = null, serverUrl, dataDir, log = () =>
     if (!withLine || asking) return;
     asking = true;
     try {
-      const fresh = await askReach({ houseLine, serverUrl, dataDir });
-      if (fresh) reach = fresh;
+      const fresh = await askReach({ houseLine, serverUrl, dataDir, log });
+      clearTimeout(againTimer);
+      if (fresh) { reach = fresh; unanswered = 0; }
+      else if (!stopped && unanswered < REACH_AGAIN_MAX) {
+        unanswered++;
+        againTimer = setTimeout(() => { void checkReach(); }, REACH_AGAIN_MS);
+        againTimer.unref?.();
+      } else unanswered = 0; // the daily round starts a new row of tries
       if (!fresh) log('[health] Von außen: konnte nicht geprüft werden.');
       else if (fresh.reachable && fresh.tls === 'valid') log('[health] Von außen: die Haus-Leitung ist erreichbar.');
       else log(`[health] WARNUNG — von außen: die Haus-Leitung ist nicht richtig erreichbar (${fresh.reason ?? fresh.tls}).`);
@@ -108,7 +120,9 @@ export function createHealth({ houseLine = null, serverUrl, dataDir, log = () =>
       reachTimer.unref?.();
     },
     stop() {
+      stopped = true;
       clearTimeout(firstTimer);
+      clearTimeout(againTimer);
       clearInterval(reachTimer);
     },
     /** The renewal hook's SIGHUP: the new certificate, and what outside sees now. */

@@ -8052,9 +8052,14 @@ const RELAY_REACH_PER_WINDOW = 6;
 const RELAY_REACH_WINDOW_MS = 10 * 60_000;
 // 5527b: POST /house-line-reach — the outside check of a node's house line
 // costs the server a name lookup and up to 5 s of one TLS connection; no
-// session (an installer has none yet), so only the address brake.
+// session (an installer has none yet), so only brakes: one per address AND
+// line, one for the address as a whole. 5530nd: a single brake of 6 per address
+// was used up by several nodes behind one address, and by a founder's second
+// try (installer, pairing and start each ask once) — „nicht geprüft" in the app.
 const houseLineReachIpRateLimit = new Map(); // ip → [timestamp, ...]
-const HOUSE_LINE_REACH_PER_WINDOW = 6;
+const houseLineReachLineRateLimit = new Map(); // ip|host:port/path → [timestamp, ...]
+const HOUSE_LINE_REACH_PER_WINDOW = 60;
+const HOUSE_LINE_REACH_PER_LINE = 12;
 const HOUSE_LINE_REACH_WINDOW_MS = 10 * 60_000;
 const ATTESTATION_CHALLENGES_PER_MINUTE = 20;
 const ATTESTATION_CHALLENGES_MAX = 20_000;
@@ -10180,6 +10185,7 @@ setInterval(() => {
   pruneStampMap(relayReachIpRateLimit, RELAY_REACH_WINDOW_MS, now);
   pruneStampMap(relayReachDeviceRateLimit, RELAY_REACH_WINDOW_MS, now);
   pruneStampMap(houseLineReachIpRateLimit, HOUSE_LINE_REACH_WINDOW_MS, now);
+  pruneStampMap(houseLineReachLineRateLimit, HOUSE_LINE_REACH_WINDOW_MS, now);
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
@@ -18454,6 +18460,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     if (!target) {
       res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: 'bad_url' }));
+      return;
+    }
+    if (!takeRateSlot(houseLineReachLineRateLimit, `${callerIp(req)}|${target.host}:${target.port}${target.path}`, HOUSE_LINE_REACH_PER_LINE, HOUSE_LINE_REACH_WINDOW_MS)) {
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'rate_limited' }));
       return;
     }
     const addr = publicAddress(callerIp(req));

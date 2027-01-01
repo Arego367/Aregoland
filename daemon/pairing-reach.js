@@ -81,7 +81,10 @@ function openBareDoor(line) {
   });
 }
 
-/** POST <server>/house-line-reach over the family the line's name has (IPv4 first). */
+/**
+ * POST <server>/house-line-reach over the family the line's name has (IPv4 first):
+ * `{ answer, why }` — without an answer `why` names what came instead (5530nd).
+ */
 async function askServer(serverUrl, url, timeoutMs) {
   let family = 4;
   try {
@@ -100,10 +103,10 @@ async function askServer(serverUrl, url, timeoutMs) {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (c) => { if (text.length < 4096) text += c; });
-      res.on('end', () => { try { resolve(res.statusCode === 200 ? JSON.parse(text) : null); } catch { resolve(null); } });
+      res.on('end', () => { try { resolve(res.statusCode === 200 ? { answer: JSON.parse(text), why: null } : { answer: null, why: `HTTP ${res.statusCode}` }); } catch { resolve({ answer: null, why: 'unlesbare Antwort' }); } });
     });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => resolve(null));
+    req.on('timeout', () => { resolve({ answer: null, why: 'keine Antwort in der Zeit' }); req.destroy(); });
+    req.on('error', (err) => resolve({ answer: null, why: String(err?.code ?? 'Verbindung gescheitert') }));
     req.end(body);
   });
 }
@@ -113,9 +116,11 @@ async function askServer(serverUrl, url, timeoutMs) {
  * (the line itself or the pairing's bare door must answer) and keeps a fresh
  * answer. The answer cut to what may travel, or null (not asked through).
  */
-export async function askReach({ houseLine, serverUrl, dataDir, timeoutMs = 20_000 }) {
+export async function askReach({ houseLine, serverUrl, dataDir, log = () => {}, timeoutMs = 20_000 }) {
   if (!houseLine?.url) return null;
-  const fresh = cleanReach(await askServer(serverUrl, houseLine.url, timeoutMs), houseLine.url);
+  const { answer, why } = await askServer(serverUrl, houseLine.url, timeoutMs);
+  const fresh = cleanReach(answer, houseLine.url);
+  if (!fresh) log(`[reach] Keine Auskunft vom Server: ${why ?? 'unlesbare Antwort'}`);
   if (fresh) keepReach(dataDir, fresh);
   return fresh;
 }
@@ -131,7 +136,7 @@ export async function pairingReach({ houseLine, serverUrl, dataDir, log, timeout
   const close = await openBareDoor(houseLine);
   let fresh = null;
   try {
-    fresh = await askReach({ houseLine, serverUrl, dataDir, timeoutMs });
+    fresh = await askReach({ houseLine, serverUrl, dataDir, log, timeoutMs });
   } finally {
     await close?.();
   }
