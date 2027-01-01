@@ -67,6 +67,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -219,7 +220,7 @@ fun ColourPage(
                         value = code,
                         onValueChange = { typeCode(it) },
                         label = { Text(label(R.string.common__colors__code)) },
-                        placeholder = { Text("#RRGGBB") },
+                        placeholder = { FieldHint("#RRGGBB") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )

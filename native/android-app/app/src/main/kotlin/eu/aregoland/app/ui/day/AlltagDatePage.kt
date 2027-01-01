@@ -59,6 +59,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.appFormatLocale
@@ -367,7 +368,7 @@ private fun YearView(base: Int, chosen: Int, current: Int, onPage: (Int) -> Unit
                 wrong = false
             },
             modifier = Modifier.weight(1f).semantics { contentDescription = typeLabel },
-            placeholder = { Text(label(R.string.common__typeYearPlaceholder)) },
+            placeholder = { FieldHint(label(R.string.common__typeYearPlaceholder)) },
             singleLine = true,
             isError = wrong,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),

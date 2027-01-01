@@ -105,6 +105,8 @@ internal class TaskActs(
     /** A meal on the shown day, in the meal block [block] when one was chosen; „Aus dem Plan nehmen" (4477zi). */
     val onAddMeal: suspend (name: String, block: String?) -> Boolean,
     val onRemoveMeal: (id: String) -> Unit,
+    /** The tasks of my houses (4477acy, 4477xr). */
+    val house: HouseActs,
     /** The shopping list under „Listen" (4477zj). */
     val shopping: ShoppingActs,
     /** The page of a list: the pencil at its name, or „Neue Liste" (null). */

@@ -196,7 +196,7 @@ fun SettingsHost(
         top == "menschen" -> MenschenList(back, menu) { page -> open("menschen:${page.name}") }
         top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, facts.requests?.takeIf { known?.requestsRow != null }, known?.requestsRow == true, back, menu) { open("add") }
         top == "alltag" -> AlltagList(back, menu) { page -> open("alltag:${page.name}") }
-        top == "alltag:${AlltagPage.DAY.name}" && day != null -> AlltagDaySettings(day, onBack = back, onMenu = menu)
+        top == "alltag:${AlltagPage.DAY.name}" && day != null && paint != null -> AlltagDaySettings(day, paint, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.WEEK.name}" && day != null && paint != null -> AlltagWeekSettings(day, paint, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.MONTH.name}" && day != null -> AlltagMonthSettings(day, onBack = back, onMenu = menu)
         top == "alltag:${AlltagPage.NEW_EVENT.name}" && day != null && paint != null -> AlltagEventSettings(day, paint, onBack = back, onMenu = menu)

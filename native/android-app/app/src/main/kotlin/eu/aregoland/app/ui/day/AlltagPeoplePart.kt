@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.glyphSize
@@ -106,7 +107,7 @@ internal fun PersonPicks(rows: List<PersonRow>, picked: List<String>, summary: S
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(searchName) },
+                placeholder = { FieldHint(searchName) },
                 leadingIcon = { Glyph(R.drawable.ic_search, null, size = 18.dp) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchName },

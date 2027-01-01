@@ -72,6 +72,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
@@ -602,7 +603,7 @@ private fun BlockFieldsPart(
         value = v.name,
         onValueChange = { onChange(v.copy(name = it)) },
         label = { Text(label(R.string.calendar__blockName)) },
-        placeholder = { Text(label(R.string.calendar__blockNamePlaceholder)) },
+        placeholder = { FieldHint(label(R.string.calendar__blockNamePlaceholder)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),

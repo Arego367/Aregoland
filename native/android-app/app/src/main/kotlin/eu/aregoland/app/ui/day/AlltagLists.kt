@@ -72,6 +72,7 @@ import eu.aregoland.app.day.MemberState
 import eu.aregoland.app.day.NoTick
 import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.WithdrawnLine
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -196,7 +197,7 @@ private fun ListBlock(
                     }
                 }
             }
-            houseTasks.forEach { key(it.key) { HouseTaskCard(it, null, paint) } }
+            houseTasks.forEach { key(it.key) { HouseTaskCard(it, null, paint, acts.house) } }
             withdrawn.forEach { key("withdrawn:${it.id}") { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
             if (list.adds) NewEntry(acts.day, list.entries.map { it.id to it.subs.size }) { title -> acts.onAddEntry(list.id, title) }
         }
@@ -261,7 +262,7 @@ private fun NewEntry(day: DayView, above: Any, onAdd: suspend (String) -> Boolea
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
-            placeholder = { Text(name) },
+            placeholder = { FieldHint(name) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),

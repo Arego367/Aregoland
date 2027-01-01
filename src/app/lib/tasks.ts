@@ -56,6 +56,7 @@
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type { TaskCancelMark } from "@/app/types";
 export { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
+import type { RoomTask } from "@/app/types";
 import type {
   Task,
   TaskReminder,
@@ -974,12 +975,19 @@ export function dayTaskRows(args: { allTasks: Task[]; day: string; today: string
   return tasksAsk<DayTaskRow[]>("dayRows", { ...args, own: [...args.own], localToday: localTodayIso() });
 }
 
-/** One house as {@link houseTaskRows} reads it: its stage in Alltag, its tasks (mine, all) and this device's own choices per task id. */
+/** What of a house's task its presses are decided by (`day_rows.rs` `house_presses`). */
+export type HouseTaskIn = Pick<RoomTask, "id" | "status"> & Partial<Pick<RoomTask, "assignedTo" | "createdBy" | "requiresApproval" | "reportedAt" | "proofRequired">>;
+
+/** What I may do to a house's task in Alltag, the first one as the main button. */
+export type HousePress = "accept" | "decline" | "done" | "report" | "withdraw";
+
+/** One house as {@link houseTaskRows} reads it: its stage in Alltag, my ids in it, its tasks (mine, all) and this device's own choices per task id. */
 export interface HouseTasksIn {
   id: string;
   stage: string;
-  mine: Array<{ id: string; status: string }>;
-  all: Array<{ id: string; status: string }>;
+  me: string[];
+  mine: HouseTaskIn[];
+  all: HouseTaskIn[];
   own: Record<string, { listId?: string; timeBlockId?: string; dependsOn?: TaskDependency[] }>;
 }
 
@@ -988,7 +996,7 @@ export interface HouseTasksIn {
  * house, or with `listId` in that list's card — the core's `house_rows`
  * (4477rd), read by the native app too.
  */
-export function houseTaskRows(args: { houses: HouseTasksIn[]; allTasks: Task[]; lists: Array<{ id: string }>; day: string; events: CalendarEvent[] }): Array<{ house: string; id: string; listId?: string; timeBlockId?: string }> {
+export function houseTaskRows(args: { houses: HouseTasksIn[]; allTasks: Task[]; lists: Array<{ id: string }>; day: string; events: CalendarEvent[] }): Array<{ house: string; id: string; listId?: string; timeBlockId?: string; presses: HousePress[] }> {
   return tasksAsk("houseRows", { ...args, localToday: localTodayIso() });
 }
 

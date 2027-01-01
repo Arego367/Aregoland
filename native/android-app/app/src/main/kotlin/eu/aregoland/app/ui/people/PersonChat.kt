@@ -20,7 +20,8 @@ private class PersonRead(val row: JSONObject?, val name: String)
 /**
  * The 1:1 chat with the person [id] as a page of its own (4477vq), opened
  * from outside „Menschen" — the small chat of a shared list. Back leads to
- * where it was opened; the name leads on to the contact detail, as there.
+ * where it was opened, as does removing or blocking the person; the name leads on to the
+ * contact detail, as there.
  */
 @Composable
 fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onTask: (task: String, message: String) -> Unit) {
@@ -36,7 +37,7 @@ fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (
     var detailOpen by rememberSaveable(id) { mutableStateOf(false) }
     if (detailOpen) {
         BackHandler { detailOpen = false }
-        ContactDetailHost(detail, id, person.row, people::subscribe, onBack = { detailOpen = false }, onMenu = onMenu)
+        ContactDetailHost(detail, id, person.row, people::subscribe, onBack = { detailOpen = false }, onMenu = onMenu, onGone = onBack)
         return
     }
     ChatHost(chat, id, person.name, people::subscribe, onDetail = { detailOpen = true }, onBack = onBack, onMenu = onMenu, onTask = onTask)

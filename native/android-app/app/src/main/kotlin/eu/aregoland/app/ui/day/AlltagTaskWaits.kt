@@ -63,6 +63,7 @@ import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskSubLine
 import eu.aregoland.app.day.TaskWaitRow
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -146,7 +147,7 @@ internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, onPick: () -> Unit, 
             value = typed.title,
             onValueChange = { type(typed.copy(title = it)) },
             label = { Text(label(R.string.day__editorBlockerDraftLabel)) },
-            placeholder = { Text(label(R.string.day__editorBlockerDraftExample)) },
+            placeholder = { FieldHint(label(R.string.day__editorBlockerDraftExample)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { add() }),
@@ -247,7 +248,7 @@ internal fun TaskWaitPage(choices: List<TaskWaitRow>, listNames: Map<String, Str
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text(searchName) },
+                    placeholder = { FieldHint(searchName) },
                     leadingIcon = { Glyph(R.drawable.ic_search, null, size = 18.dp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = searchName },
@@ -346,7 +347,7 @@ internal fun TaskSubsGroup(day: DayView, id: String, read: (String) -> List<Task
                 OutlinedTextField(
                     value = title,
                     onValueChange = onTitle,
-                    placeholder = { Text(field) },
+                    placeholder = { FieldHint(field) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { add() }),

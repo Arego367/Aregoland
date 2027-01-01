@@ -130,7 +130,11 @@ import org.json.JSONObject
  * absence line.
  */
 
-/** The detail with its data: read off the main thread, again whenever a card it reads changes. */
+/**
+ * The detail with its data: read off the main thread, again whenever a card it
+ * reads changes. [onGone]: the person is removed or blocked, so
+ * a chat the detail was opened from goes with it (web `leaveContactOf`, App.tsx).
+ */
 @Composable
 fun ContactDetailHost(
     detail: ContactDetail,
@@ -139,6 +143,7 @@ fun ContactDetailHost(
     subscribe: (() -> Unit) -> () -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    onGone: () -> Unit = onBack,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(id) {
@@ -167,16 +172,17 @@ fun ContactDetailHost(
             detail.saveNote(id, field, value)
             tick++
         },
+        onGone = onGone,
         onBlock = {
             scope.launch {
                 withContext(Dispatchers.Default) { detail.block(id) }
-                onBack()
+                onGone()
             }
         },
         onRemove = {
             scope.launch {
                 withContext(Dispatchers.Default) { detail.remove(id) }
-                onBack()
+                onGone()
             }
         },
         onShare = { target, done ->
@@ -215,6 +221,8 @@ fun ContactDetailScreen(
     onMenu: (MenuEntry) -> Unit = {},
     onNote: (String, String) -> Unit = { _, _ -> },
     onBlock: () -> Unit = {},
+    /** Out of the page once a report also blocked the person. */
+    onGone: () -> Unit = onBack,
     onRemove: () -> Unit = {},
     /** Recommends the contact to a target; calls back with whether the server took it. */
     onShare: (String, (Boolean) -> Unit) -> Unit = { _, done -> done(false) },
@@ -310,7 +318,7 @@ fun ContactDetailScreen(
                 onFinish = {
                     val blocked = report.savedBlocked == true
                     report = ReportState()
-                    if (blocked) onBack()
+                    if (blocked) onGone()
                 },
             )
         }

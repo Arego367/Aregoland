@@ -63,6 +63,7 @@ import eu.aregoland.app.day.PointsPage
 import eu.aregoland.app.day.PointsReward
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.appFormatLocale
@@ -421,7 +422,7 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
                         // A longer text than fits is not taken: nothing is cut without a word.
                         onValueChange = { if (it.length <= OwnPoints.NAME_MAX) name = it },
                         label = { Text(label(R.string.points__name)) },
-                        placeholder = { Text(label(R.string.points__namePlaceholder)) },
+                        placeholder = { FieldHint(label(R.string.points__namePlaceholder)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                         modifier = Modifier.fillMaxWidth(),
@@ -430,7 +431,7 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
                         value = price,
                         onValueChange = { t -> price = t.filter { it in '0'..'9' }.take(PRICE_DIGITS) },
                         label = { Text(label(R.string.points__price)) },
-                        placeholder = { Text("20") },
+                        placeholder = { FieldHint("20") },
                         suffix = { Text(label(R.string.spaces__roomTasks__fieldRewardSuffix)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),

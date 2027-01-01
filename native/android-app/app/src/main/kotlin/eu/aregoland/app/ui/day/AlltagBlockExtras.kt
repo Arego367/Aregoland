@@ -38,6 +38,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockQuiet
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.Reachable
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -128,7 +129,7 @@ private fun BufferRow(name: String, minutes: String, what: String, onMinutes: (S
             OutlinedTextField(
                 value = minutes,
                 onValueChange = { t -> onMinutes(t.filter(Char::isDigit).take(3)) },
-                placeholder = { Text("0") },
+                placeholder = { FieldHint("0") },
                 suffix = { Text("min") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -138,7 +139,7 @@ private fun BufferRow(name: String, minutes: String, what: String, onMinutes: (S
                 value = what,
                 onValueChange = onWhat,
                 label = { Text(label(R.string.calendar__bufferName)) },
-                placeholder = { Text(label(R.string.calendar__bufferNamePlaceholder)) },
+                placeholder = { FieldHint(label(R.string.calendar__bufferNamePlaceholder)) },
                 singleLine = true,
                 modifier = Modifier.weight(3f),
             )

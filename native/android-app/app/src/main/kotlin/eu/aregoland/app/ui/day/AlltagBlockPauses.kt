@@ -32,6 +32,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -121,7 +122,7 @@ private fun DraftPart(draft: SubstituteDraft, types: List<BlockType>, paint: Day
         value = draft.name,
         onValueChange = { onChange(draft.copy(name = it)) },
         label = { Text(label(R.string.calendar__blockName)) },
-        placeholder = { Text(label(R.string.calendar__substituteNamePlaceholder)) },
+        placeholder = { FieldHint(label(R.string.calendar__substituteNamePlaceholder)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),

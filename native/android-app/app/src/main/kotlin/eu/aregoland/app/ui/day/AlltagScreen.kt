@@ -77,6 +77,10 @@ import eu.aregoland.app.day.Dragged
 import eu.aregoland.app.day.DaysConfig
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.DayHouseTasks
+import eu.aregoland.app.day.HousePress
+import eu.aregoland.app.day.HouseTaskRow
+import eu.aregoland.app.day.HouseTaskState
+import eu.aregoland.app.house.HouseTaskPage
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySearchAsk
 import eu.aregoland.app.day.DaySearchChoices
@@ -143,10 +147,8 @@ import java.util.Locale
  * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]),
  * Tag (4477ahg, [AlltagDaySettings]).
  *
- * A birthday entered by hand opens the page of Monat (4477ahf).
- *
- * Not yet on this screen (its own step of cover 4477): the tap on a house's
- * task.
+ * A birthday entered by hand opens the page of Monat (4477ahf), a house's
+ * task, mine or a child's, the house on its tasks (4477acy).
  */
 
 /** The comment [message] on the shared list [list] — where a pill in the 1:1 chat leads (4477ye). */
@@ -154,7 +156,7 @@ data class CommentAt(val list: String, val message: String)
 
 /** The screen with its data; with [focus] it opens on that comment. The shown month's or days' entries are read off the main thread and again on every change. */
 @Composable
-fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, onContact: (person: String) -> Unit, focus: CommentAt? = null) {
+fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, onContact: (person: String) -> Unit, tasks: HouseTaskPage?, onHouse: (house: String) -> Unit, focus: CommentAt? = null) {
     var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: the shown day (`dayViewDate`).
@@ -293,6 +295,19 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         }
         stored.await()
     }
+    // 4477xr: a press on a house's task, stored and sent by the house's own page. A second tap waits for the first to be drawn:
+    // on a series it would finish the next day, too.
+    val pressHouse: suspend (HouseTaskRow, (HouseTaskPage) -> Boolean) -> Boolean = { row, change ->
+        if (tasks == null) {
+            false
+        } else if (row.key in inHand) {
+            true
+        } else {
+            val stored = CompletableDeferred<Boolean>()
+            write(row.key, true) { stored.complete(runCatching { change(tasks) }.getOrDefault(false)) }
+            stored.await()
+        }
+    }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
     // 4477acm: an occurrence of a series moved in Woche, waiting for its scope.
@@ -355,7 +370,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         return
     }
     if (settingsOf == VIEW_DAY) {
-        AlltagDaySettings(day, onBack = { settingsOf = null }, onMenu = onMenu)
+        AlltagDaySettings(day, paint, onBack = { settingsOf = null }, onMenu = onMenu)
         return
     }
     if (pointsOpen) {
@@ -669,6 +684,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     view = VIEW_DAY
                 }
                 DaySource.WITHDRAWN -> withdrawnAt = e.event.optString("id")
+                DaySource.ROOM_TASK, DaySource.CHILD_TASK -> day.houseOf(e)?.let(onHouse)
                 else -> {
                     card = null
                     opened = e
@@ -775,7 +791,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 onClose = { search = DaySearchAsk() },
             )
         },
-        notice = { room -> StorageNotice(day, room, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) },
+        notice = { room ->
+            val place = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)
+            Column {
+                StorageNotice(day, room, place)
+                HiddenHousesNotice(day, place)
+            }
+        },
     ) {
         if (view == VIEW_DAY) {
             DayTab(
@@ -818,6 +840,22 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onComment = { list, text -> keep { day.listChats.comment(list, text) } },
                     lit = lit,
                     onChat = onChat,
+                    house = HouseActs(
+                        day = day,
+                        onOpen = onHouse,
+                        onPress = { row, press ->
+                            pressHouse(row) { page ->
+                                when (press) {
+                                    HousePress.ACCEPT -> page.state(row.house.id, row.id, HouseTaskState.IN_PROGRESS)
+                                    HousePress.DONE -> page.done(row.house.id, row.id)
+                                    HousePress.REPORT -> page.report(row.house.id, row.id, true)
+                                    HousePress.WITHDRAW -> page.report(row.house.id, row.id, false)
+                                    HousePress.DECLINE -> false
+                                }
+                            }
+                        },
+                        onDecline = { row, reason -> pressHouse(row) { it.decline(row.house.id, row.id, reason) } },
+                    ),
                     onList = { id -> listAt = ListStart(id) },
                     onKeepTask = { id -> write(id, false) { day.tasks.keepWithdrawn(id) } },
                     onDeleteTask = { id -> write(id, false) { day.tasks.deleteWithdrawn(id) } },
@@ -1329,8 +1367,8 @@ internal fun EntryPill(
 /**
  * Where a tap on an entry leads (`openDetail`): an appointment of the person,
  * a house or an invitation opens its card (4477hc), a done task its day in
- * „Tag", a Nachklang its card (4477jk). A house's task has no way yet: the
- * house's page comes with 4478a.
+ * „Tag", a Nachklang its card (4477jk), a house's task the house on its tasks
+ * (4477acy).
  */
 internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
 
@@ -1355,13 +1393,11 @@ private val DraggedSaver = androidx.compose.runtime.saveable.listSaver<Dragged?,
 /** How the id of a contact's birthday starts — the web's `CONTACT_BIRTHDAY_PREFIX`, a twin of the core's. */
 private const val CONTACT_BIRTHDAY = "contact-"
 
-private val OPEN_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION, DaySource.DONE_TASK, DaySource.WITHDRAWN)
-
-/** The tap of an entry that leads somewhere, read as a button; no tap for the others. */
+/** The tap of an entry, read as a button. */
 @Composable
 internal fun openTap(entry: DayEntry): Modifier {
     val open = LocalOpenEntry.current
-    return if (open != null && entry.source in OPEN_SOURCES) Modifier.clickable(role = Role.Button) { open(entry) } else Modifier
+    return if (open != null) Modifier.clickable(role = Role.Button) { open(entry) } else Modifier
 }
 
 /** The child's mark on its task (`ChildAvatarPill`): the first letter of its name in a small circle. */

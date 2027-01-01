@@ -41,6 +41,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.EventLabel
 import eu.aregoland.app.day.EventSettings
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -142,7 +143,7 @@ private fun NewDuration(day: DayView, settings: StoredSettings<EventSettings>, s
         OutlinedTextField(
             value = typed,
             onValueChange = { typed = it.filter(Char::isDigit).take(MAX_DIGITS) },
-            placeholder = { Text(label(R.string.settings__durationPresetPlaceholder)) },
+            placeholder = { FieldHint(label(R.string.settings__durationPresetPlaceholder)) },
             suffix = { Text(label(R.string.calendar__minShort)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),

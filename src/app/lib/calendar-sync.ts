@@ -206,6 +206,15 @@ export function toggleLayerVisibility(spaceId: string): void {
 }
 
 /**
+ * Every house has its layer (4477ahi): the core's rule, over the stored houses —
+ * the person's choices stay, name and colour follow the house, a new house
+ * starts hidden. Whether something was written; nothing goes to the own devices.
+ */
+export function keepHouseLayers(): boolean {
+  return calendarSyncCall<boolean>(true, "layersKeep", {});
+}
+
+/**
  * User-Action: Farb-Override eines Raum-Layers setzen oder zurücksetzen (override === undefined).
  * Stempelt updatedAt, persistiert, dispatcht UI-Event, broadcastet an verknüpfte Geräte (1079).
  * Aufrufer: CalendarSettingsTab (1174).

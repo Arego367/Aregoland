@@ -45,6 +45,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ProposalWish
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -156,7 +157,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(label(R.string.calendar__proposal__fieldTitle)) },
-                    placeholder = { Text(label(R.string.calendar__proposal__placeholderTitle)) },
+                    placeholder = { FieldHint(label(R.string.calendar__proposal__placeholderTitle)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

@@ -17,18 +17,30 @@ import org.json.JSONTokener
  * core's (card 5 `tasks` `houseRows`); whose they are and in which order is
  * card 6's (`loadMyAssignedRoomTasks`, `loadChildrenAssignedRoomTasks`).
  *
- * A read model: accepting, declining and „Erledigt" have to reach the house's
- * members, which the native app cannot send to yet (cover 4478).
+ * A read model: what is pressed there goes through the house's own page
+ * (`house/HouseTaskPage.kt`), which stores it and sends it to the members.
  */
 
 /** How far a house task is. */
 enum class HouseTaskState { OPEN, IN_PROGRESS, DONE, REJECTED }
 
+/** What I may do to a house's task in „Tag" (card 5 `tasks` `house_presses`); [wire] = the core's word. */
+enum class HousePress(internal val wire: String) { ACCEPT("accept"), DECLINE("decline"), DONE("done"), REPORT("report"), WITHDRAW("withdraw") }
+
 /** The house a task lies in: its name and colour as stored (null = none); [lightInk] = the lettering it chose for it, null = none. */
 data class TaskHouse(val id: String, val name: String, val color: String?, val lightInk: Boolean?)
 
-/** One house task. [due] = its day; [block] = the time block this device put it into. */
-data class HouseTaskRow(val id: String, val title: String, val house: TaskHouse, val series: Boolean, val due: String?, val state: HouseTaskState, val block: TaskBlock?) {
+/** One house task. [due] = its day; [block] = the time block this device put it into; [presses] = its buttons, the main one first. */
+data class HouseTaskRow(
+    val id: String,
+    val title: String,
+    val house: TaskHouse,
+    val series: Boolean,
+    val due: String?,
+    val state: HouseTaskState,
+    val block: TaskBlock?,
+    val presses: List<HousePress>,
+) {
     /** One per task of a house: two houses may hold the same id. */
     val key: String get() = "house:${house.id}:$id"
 }
@@ -67,7 +79,7 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
             of[id] = house(space)
             (mine + all).forEach { given[id to it.optString("id")] = it }
             own[id] = core.local(OWN_CHOICES + id)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
-            asked.put(JSONObject().put("id", id).put("stage", stage).put("mine", slim(mine)).put("all", slim(all)).put("own", own[id]))
+            asked.put(JSONObject().put("id", id).put("stage", stage).put("me", myIds(id, me)).put("mine", slim(mine)).put("all", slim(all)).put("own", own[id]))
         }
         if (asked.length() == 0) return emptyList<Pair<TaskHouse, List<HouseTaskRow>>>() to emptyMap()
         val blocks = lazy { day.timeBlocks() }
@@ -78,7 +90,7 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
             val house = of[r.optString("house")] ?: continue
             val task = given[house.id to r.optString("id")] ?: continue
             val list = r.member("listId") as? String
-            (if (list != null) inLists.getOrPut(list) { ArrayList() } else houses.getOrPut(house.id) { ArrayList() }).add(row(task, house, tasks.blockOf(r, blocks)))
+            (if (list != null) inLists.getOrPut(list) { ArrayList() } else houses.getOrPut(house.id) { ArrayList() }).add(row(task, house, tasks.blockOf(r, blocks), pressesOf(r)))
         }
         return houses.map { (id, rows) -> of.getValue(id) to rows } to inLists
     }
@@ -88,13 +100,22 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
         val id = (child.member("childId") as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
         val rows = items.mapNotNull { e ->
             val space = e.optJSONObject("space") ?: return@mapNotNull null
-            e.optJSONObject("task")?.let { row(it, house(space), null) }
+            e.optJSONObject("task")?.let { row(it, house(space), null, emptyList()) }
         }
         if (rows.isEmpty()) return@mapNotNull null
         ChildTasks(id, day.childNameOf(id), rows)
     }
 
-    private fun row(task: JSONObject, house: TaskHouse, block: TaskBlock?) = HouseTaskRow(
+    /** Every id of mine in the house [id] (`houseMyIds`): I may have joined with another device. */
+    private fun myIds(id: String, me: String): JSONArray =
+        (day.houseRoles("roomTaskMe", JSONObject().put("spaceId", JSONObject.quote(id)).put("me", JSONObject.quote(me))) as? JSONObject)?.optJSONArray("ids") ?: JSONArray()
+
+    private fun pressesOf(row: JSONObject): List<HousePress> {
+        val words = row.optJSONArray("presses") ?: return emptyList()
+        return (0 until words.length()).mapNotNull { i -> HousePress.entries.firstOrNull { it.wire == words.opt(i) } }
+    }
+
+    private fun row(task: JSONObject, house: TaskHouse, block: TaskBlock?, presses: List<HousePress>) = HouseTaskRow(
         id = task.optString("id"),
         title = tasks.title(task),
         house = house,
@@ -107,6 +128,7 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
             else -> HouseTaskState.OPEN
         },
         block = block,
+        presses = presses,
     )
 
     /** The lettering is the house's look on this device (card 6 `look` `textColor`), for every stage alike. */
@@ -127,13 +149,19 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
         return tasks.records(runCatching { JSONTokener(text).nextValue() as? JSONArray }.getOrNull())
     }
 
-    /** What the core needs to place a task. */
+    /** What the core needs to place a task and to say what I may do to it. */
     private fun slim(list: List<JSONObject>) = JSONArray().also { out ->
-        list.forEach { out.put(JSONObject().put("id", it.optString("id")).put("status", it.member("status") ?: undefMark())) }
+        list.forEach { t ->
+            val o = JSONObject().put("id", t.optString("id")).put("status", t.member("status") ?: undefMark())
+            for (k in PRESS_FACTS) t.member(k)?.let { o.put(k, it) }
+            out.put(o)
+        }
     }
 
     private companion object {
         /** `loadRoomTaskOwn`: list, time block and „Wartet auf …" of a house's tasks, this device's alone. */
         const val OWN_CHOICES = "aregoland_room_task_own_"
+
+        val PRESS_FACTS = listOf("assignedTo", "createdBy", "requiresApproval", "reportedAt", "proofRequired")
     }
 }

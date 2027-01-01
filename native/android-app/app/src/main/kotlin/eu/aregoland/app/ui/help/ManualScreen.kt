@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.SupportTickets
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.ReadPlace
 import eu.aregoland.app.ui.gallery.FormattedBlocks
@@ -168,7 +169,7 @@ internal fun ManualSearchField(query: String, hint: String = label(R.string.help
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text(hint) },
+        placeholder = { FieldHint(hint) },
         leadingIcon = { Glyph(R.drawable.ic_search, contentDescription = null, tint = c.textMuted) },
         trailingIcon = if (query.isEmpty()) null else {
             {

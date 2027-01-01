@@ -80,12 +80,10 @@ import kotlinx.coroutines.withContext
 internal enum class CalendarFilePage { IMPORT, EXPORT }
 
 @Composable
-internal fun CalendarFilesGroup(open: (CalendarFilePage) -> Unit) {
-    MenuGroup(R.string.calendarSettings__groupEvents) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WideButton(R.drawable.ic_upload, label(R.string.calendar__icsImportMenu)) { open(CalendarFilePage.IMPORT) }
-            WideButton(R.drawable.ic_download, label(R.string.calendar__icsExportMenu)) { open(CalendarFilePage.EXPORT) }
-        }
+internal fun CalendarFilesPart(open: (CalendarFilePage) -> Unit) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        WideButton(R.drawable.ic_upload, label(R.string.calendar__icsImportMenu)) { open(CalendarFilePage.IMPORT) }
+        WideButton(R.drawable.ic_download, label(R.string.calendar__icsExportMenu)) { open(CalendarFilePage.EXPORT) }
     }
 }
 

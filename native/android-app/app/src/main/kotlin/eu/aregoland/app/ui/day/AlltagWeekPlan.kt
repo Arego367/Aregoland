@@ -66,6 +66,7 @@ import eu.aregoland.app.day.WeekPlan
 import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
@@ -218,7 +219,7 @@ internal fun AlltagWeekPlanPage(
                             OutlinedTextField(
                                 value = title,
                                 onValueChange = { title = it },
-                                placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                placeholder = { FieldHint(hint) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { submit() }),

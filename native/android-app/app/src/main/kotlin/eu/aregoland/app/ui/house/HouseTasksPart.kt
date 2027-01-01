@@ -50,6 +50,7 @@ import eu.aregoland.app.house.HouseStage
 import eu.aregoland.app.house.HouseTaskComment
 import eu.aregoland.app.house.HouseTaskItem
 import eu.aregoland.app.house.HouseTasksView
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.day.AddRow
@@ -178,16 +179,16 @@ private fun Buttons(task: HouseTaskItem, acts: HouseTaskActs) {
     val c = Aregoland.colors
     var declining by rememberSaveable { mutableStateOf(false) }
     if (task.finished) {
-        if (task.mine || task.creator) Quiet(R.string.day__reopen) { acts.onState(task.id, HouseTaskState.OPEN) }
+        if (task.mine || task.creator) HouseQuietButton(R.string.day__reopen) { acts.onState(task.id, HouseTaskState.OPEN) }
         return
     }
     if (task.mine && !declining) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             when {
-                task.state == HouseTaskState.OPEN -> Main(R.string.spaces__roomTasks__actionAccept) { acts.onState(task.id, HouseTaskState.IN_PROGRESS) }
-                task.confirms && task.reported -> Quiet(R.string.day__approvalWithdraw) { acts.onReport(task.id, false) }
-                task.confirms -> Main(R.string.day__approvalReportSubmit) { acts.onReport(task.id, true) }
-                else -> Main(R.string.spaces__roomTasks__actionDone) { acts.onState(task.id, HouseTaskState.DONE) }
+                task.state == HouseTaskState.OPEN -> HouseMainButton(R.string.spaces__roomTasks__actionAccept) { acts.onState(task.id, HouseTaskState.IN_PROGRESS) }
+                task.confirms && task.reported -> HouseQuietButton(R.string.day__approvalWithdraw) { acts.onReport(task.id, false) }
+                task.confirms -> HouseMainButton(R.string.day__approvalReportSubmit) { acts.onReport(task.id, true) }
+                else -> HouseMainButton(R.string.spaces__roomTasks__actionDone) { acts.onState(task.id, HouseTaskState.DONE) }
             }
             CardButton(R.string.day__cardSnooze, label(R.string.day__cardSnoozeAria, task.title), c.accent) { acts.onLater(task.id) }
             CardButton(R.string.spaces__roomTasks__actionDecline, label(R.string.spaces__roomTasks__actionDecline), c.danger) { declining = true }
@@ -198,25 +199,25 @@ private fun Buttons(task: HouseTaskItem, acts: HouseTaskActs) {
     }
     if (task.creator && task.reported) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Main(R.string.day__approvalApprove) { acts.onState(task.id, HouseTaskState.DONE) }
+            HouseMainButton(R.string.day__approvalApprove) { acts.onState(task.id, HouseTaskState.DONE) }
             CardButton(R.string.day__approvalReject, label(R.string.day__approvalReject), c.danger) { acts.onReport(task.id, false) }
         }
     }
-    if (task.mine && declining) Decline(onBack = { declining = false }) { reason -> acts.onDecline(task.id, reason) }
+    if (task.mine && declining) DeclineReason(onBack = { declining = false }) { reason -> acts.onDecline(task.id, reason) }
 }
 
 @Composable
-private fun Main(text: Int, onClick: () -> Unit) {
+internal fun HouseMainButton(text: Int, onClick: () -> Unit) {
     val spoken = label(text)
     Button(onClick = onClick, modifier = Modifier.semantics { contentDescription = spoken }, contentPadding = BUTTON) { ButtonText(text) }
 }
 
 @Composable
-private fun Quiet(text: Int, onClick: () -> Unit) = CardButton(text, label(text), Aregoland.colors.accent, onClick)
+internal fun HouseQuietButton(text: Int, onClick: () -> Unit) = CardButton(text, label(text), Aregoland.colors.accent, onClick)
 
 /** „Ablehnen" with its reason, in the card; a reason is not asked for. */
 @Composable
-private fun Decline(onBack: () -> Unit, onDecline: suspend (reason: String) -> Boolean) {
+internal fun DeclineReason(onBack: () -> Unit, onDecline: suspend (reason: String) -> Boolean) {
     val c = Aregoland.colors
     val shape = RoundedCornerShape(12.dp)
     val scope = rememberCoroutineScope()
@@ -242,7 +243,7 @@ private fun Decline(onBack: () -> Unit, onDecline: suspend (reason: String) -> B
                 colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = c.dangerFg),
                 contentPadding = BUTTON,
             ) { ButtonText(R.string.spaces__roomTasks__rejectConfirm) }
-            Quiet(R.string.common__cancel, onBack)
+            HouseQuietButton(R.string.common__cancel, onBack)
         }
     }
 }
@@ -307,7 +308,7 @@ private fun CommentField(above: List<String>, onSend: suspend (String) -> Boolea
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
-            placeholder = { Text(name) },
+            placeholder = { FieldHint(name) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { submit() }),

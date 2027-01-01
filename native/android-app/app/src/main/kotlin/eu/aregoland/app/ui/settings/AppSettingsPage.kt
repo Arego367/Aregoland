@@ -147,7 +147,6 @@ private val LOCKED = mapOf(
 @Composable
 internal fun LockNotice(kategorie: String, lock: SettingLock.State) {
     if (!lock.shows) return
-    val c = Aregoland.colors
     val first = when {
         !lock.locked -> null
         lock.atSafeState -> label(R.string.settings__guardianLock__ownSafeState)
@@ -157,7 +156,14 @@ internal fun LockNotice(kategorie: String, lock: SettingLock.State) {
             "$what $by"
         }
     }
-    val waiting = if (lock.waiting) label(R.string.settings__guardianLock__waitingForUpdate) else null
+    LockBox(first, lock.waiting)
+}
+
+/** The box itself: [first] = what holds, then the update sentence. */
+@Composable
+internal fun LockBox(first: String?, updateWaits: Boolean) {
+    val c = Aregoland.colors
+    val waiting = if (updateWaits) label(R.string.settings__guardianLock__waitingForUpdate) else null
     Row(
         Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp)).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.Top,

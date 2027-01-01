@@ -115,9 +115,9 @@ private enum class HousePart { OVERVIEW, TASKS, MEMBERS }
 /** A new task has no id yet; the editor is not native. */
 private const val NEW_TASK = ""
 
-/** [id] = the house; [onSearch] = back to the list with its search open. [tick] says that a card changed. */
+/** [id] = the house; [onTasks] = it opens on its tasks, and back from there leaves (6050q); [onSearch] = back to the list with its search open. [tick] says that a card changed. */
 @Composable
-internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, tick: () -> Int, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
+internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, tick: () -> Int, onTasks: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
     var view by remember(id) { mutableStateOf<HouseView?>(null) }
     var gone by remember(id) { mutableStateOf(false) }
     Reread(page, id, tick = tick) {
@@ -130,10 +130,10 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
         page.opened(id)
         onDispose { page.closed(id) }
     }
-    var chosen by rememberSaveable(id) { mutableStateOf(HousePart.OVERVIEW) }
+    var chosen by rememberSaveable(id) { mutableStateOf(if (onTasks) HousePart.TASKS else HousePart.OVERVIEW) }
     // Switched off or closed while it stood open: the page falls back by itself.
     val part = if (chosen == HousePart.TASKS && view?.let { it.tasks == null } == true) HousePart.OVERVIEW else chosen
-    val back: () -> Unit = { if (part != HousePart.OVERVIEW && view?.dead != true) chosen = HousePart.OVERVIEW else onBack() }
+    val back: () -> Unit = { if (part != HousePart.OVERVIEW && !(onTasks && part == HousePart.TASKS) && view?.dead != true) chosen = HousePart.OVERVIEW else onBack() }
     BackHandler(onBack = back)
     val scope = rememberCoroutineScope()
     var later by rememberSaveable(id) { mutableStateOf<String?>(null) }

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
@@ -176,7 +177,7 @@ private fun LabelField(labels: List<SavedLabel>, text: String, name: String, onC
                 onChange(it)
                 expanded = true
             },
-            placeholder = { Text(label(R.string.calendar__labelNamePlaceholder)) },
+            placeholder = { FieldHint(label(R.string.calendar__labelNamePlaceholder)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable, true).semantics { contentDescription = name },
         )

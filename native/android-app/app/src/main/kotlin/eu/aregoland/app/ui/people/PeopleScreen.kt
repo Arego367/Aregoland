@@ -174,7 +174,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     }
     contactOpen?.let { id ->
         BackHandler { contactOpen = null }
-        ContactDetailHost(detail, id, visible.firstOrNull { it.optString("id") == id }, people::subscribe, onBack = { contactOpen = null }, onMenu = onMenu)
+        ContactDetailHost(detail, id, visible.firstOrNull { it.optString("id") == id }, people::subscribe, onBack = { contactOpen = null }, onMenu = onMenu, onGone = { chatOpen = null; contactOpen = null })
         return
     }
     PeopleScreen(

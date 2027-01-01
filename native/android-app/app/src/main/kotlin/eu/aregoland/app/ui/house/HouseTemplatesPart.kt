@@ -56,6 +56,7 @@ import eu.aregoland.app.house.HouseTemplate
 import eu.aregoland.app.house.HouseTemplateItem
 import eu.aregoland.app.house.HouseTemplates
 import eu.aregoland.app.ui.ActionRow
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.SelectField
 import eu.aregoland.app.ui.SelectOption
 import eu.aregoland.app.ui.day.AddRow
@@ -242,7 +243,7 @@ private fun Count(name: String, value: Int?, hint: String, below: Boolean = fals
             sign = minus && digits.isEmpty()
             onChange(digits.toIntOrNull()?.let { if (minus) -it else it })
         },
-        label = { Text(name) }, placeholder = { Text(hint) }, singleLine = true,
+        label = { Text(name) }, placeholder = { FieldHint(hint) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
     )
 }

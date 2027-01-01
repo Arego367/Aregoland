@@ -41,8 +41,9 @@ class SettingLock(private val core: AppCore) {
         }
     }
 
-    fun of(kategorie: String): State = runCatching {
-        val facts = facts()
+    /** [hidden] = how many houses a guardian keeps out of the calendar; asked for `visible_spaces` only. */
+    fun of(kategorie: String, hidden: Int = 0): State = runCatching {
+        val facts = facts(hidden)
         val locked = lock(JSONObject().put("q", "locked").put("kategorie", kategorie).put("facts", facts)) == true
         val waiting = kategorie in unreadable("categories")
         val atSafeState = kategorie in unreadable("safe")
@@ -56,15 +57,14 @@ class SettingLock(private val core: AppCore) {
     private fun lock(question: JSONObject): Any? = core.ask(CARD_ACCOUNT, "guardianLock", question)
 
     /** `lockFacts()`: the raw facts this device reads, derived by the core (`factsOf`). */
-    private fun facts(): JSONObject {
+    private fun facts(hidden: Int): JSONObject {
         val child = own.childAccount()
         val raw = JSONObject().put("child", child)
         if (child) {
             raw.put("self", own.selfDetermined())
                 .put("locked", own.childLocked())
                 .put("quiet", quiet())
-                // The hidden guardian spaces count only for `visible_spaces`; the native app has no houses yet (4478a).
-                .put("hidden", 0)
+                .put("hidden", hidden)
                 .put("fskMethod", (own.fsk("load").orNull() as? JSONObject)?.opt("method")?.orNull() ?: JSONObject.NULL)
         }
         return lock(JSONObject().put("q", "factsOf").put("raw", raw)) as JSONObject

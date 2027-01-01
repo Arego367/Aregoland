@@ -5389,6 +5389,12 @@ export default function App() {
             entriesVersion={chatListVersion + contactsVersion}
           />
   );
+  /** The person is removed or blocked: their page closes, and the 1:1 chat it was opened from goes too, as from the chat's own menu (4477aov, 4477aox). */
+  const leaveContactOf = (contactId: string) => {
+    setContactDetail(null);
+    const chat = activeChatDataRef.current;
+    if (currentScreen === "chatConversation" && chat && !chat.isGroup && (chat.id === contactId || chatPeerId(chat) === contactId)) setCurrentScreen("menschen");
+  };
   const contactDetailNode = contactDetail ? (
         <AfterPaint><ContactDetailModal
           contact={contactDetail}
@@ -5430,12 +5436,9 @@ export default function App() {
             // CallLog oder PersistedChat als Geister-Einträge in der
             // Menschen-Liste auf (siehe buildMenschenEntries-Aggregation).
             purgeContactEverywhere(contactId);
-            setContactDetail(null);
+            leaveContactOf(contactId);
           }}
-          onBlockContact={(contactId) => {
-            void contactId;
-            setContactDetail(null);
-          }}
+          onBlockContact={leaveContactOf}
           // 5812bq: a page of its own (0.1.124) — a column in Menschen's frame,
           // over the screen elsewhere; the account menu leaves the page.
           inFrame={contactInMenschen}

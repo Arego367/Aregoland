@@ -50,6 +50,7 @@ import eu.aregoland.app.day.ListEditing
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -259,7 +260,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(label(R.string.day__editorTitle)) },
-                    placeholder = { Text(label(R.string.day__listPlaceholder)) },
+                    placeholder = { FieldHint(label(R.string.day__listPlaceholder)) },
                     singleLine = true,
                     readOnly = locked,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),

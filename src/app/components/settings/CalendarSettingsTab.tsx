@@ -83,6 +83,7 @@ import {
   broadcastEventUpsert,
   toggleLayerVisibility,
   setLayerColorOverride,
+  keepHouseLayers,
 } from "@/app/lib/calendar-sync";
 import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-scheduler";
 import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
@@ -271,10 +272,14 @@ function AlltagSettingsPageView({ page, scrollTo, onOpenPast, onBack, onOpenProf
   useEffect(() => {
     const refresh = () => setLayers(loadLayersLocal());
     const refreshFilter = () => setSpaceFilter(loadCalendarSpaceFilter());
+    // 4477ahi: opened before Alltag ever was, or with a house that came just now:
+    // each house has its row (the write says so, `refresh` reads it).
+    const onHouses = () => { keepHouseLayers(); refreshFilter(); };
     window.addEventListener("aregoland-calendar-layers-changed", refresh);
     window.addEventListener("aregoland-child-settings-changed", refreshFilter);
     // 1774: der Filter hängt auch an den Mitglieder-Listen der Häuser.
-    const unsubscribeSpaces = subscribeSpacesChanged(refreshFilter);
+    const unsubscribeSpaces = subscribeSpacesChanged(onHouses);
+    keepHouseLayers();
     return () => {
       unsubscribeSpaces();
       window.removeEventListener("aregoland-calendar-layers-changed", refresh);

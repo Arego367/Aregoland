@@ -69,6 +69,7 @@ import eu.aregoland.app.house.HouseTaskPage
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.NoticeBox
 import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageBar
@@ -546,7 +547,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         value = title,
                         onValueChange = { title = it },
                         label = { Text(label(R.string.day__editorTitle)) },
-                        placeholder = { Text(label(R.string.day__taskPlaceholder)) },
+                        placeholder = { FieldHint(label(R.string.day__taskPlaceholder)) },
                         singleLine = true,
                         readOnly = locked,
                         modifier = Modifier.fillMaxWidth(),

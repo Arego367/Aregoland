@@ -479,6 +479,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Grid, "count") => Some(Jv::Num(frame::rolling_count(g("count")))),
         (Part::Grid, "days") => Some(list(frame::rolling_days(g("days")).into_iter().map(Jv::Num).collect())),
         (Part::Frame, "housePosts") => Some(frame::house_posts(g("spaces"))),
+        (Part::Frame, "houseLayers") => Some(sync::layers_for(g("houses"), g("layers"))?.map_or(Jv::Null, Jv::Arr)),
         (Part::Frame, "houseRecords") => Some(list(frame::house_records(g("posts"), g("layers"))?)),
         (Part::Frame, "conflicts") => Some(list(frame::conflicts(g("sources"), g("from"), g("days"), g("dismissed"))?)),
         (Part::Frame, "search") => Some(list(frame::search(g("events"), g("query"), g("from"), g("to"), g("labels"), g("people"))?)),

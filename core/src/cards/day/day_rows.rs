@@ -256,6 +256,32 @@ pub(super) fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<O
     })
 }
 
+/// What I may do to a house's task where it stands in Alltag (card 6 6.34b),
+/// the first one as the main button — as on its card in the house: nothing to
+/// one that is not mine to do or is over. An open one is accepted or declined;
+/// one in progress is done, where its creator confirms that (4894) it is
+/// reported or the report is taken back, and one that asks for a proof is
+/// finished in the house only.
+fn house_presses(task: &Jv, me: &[Jv]) -> R<Vec<&'static str>> {
+    let task = Some(task);
+    let mine = js::iterate_or_empty(get(task, "assignedTo")?)?.iter().any(|id| has(me, Some(id)));
+    let status = get(task, "status")?;
+    let is = |s: &str| status.is_some_and(|v| v.is_str(s));
+    Ok(if !mine {
+        vec![]
+    } else if is("open") {
+        vec!["accept", "decline"]
+    } else if !is("in_progress") || truthy(get(task, "proofRequired")?) {
+        vec![]
+    } else if !truthy(get(task, "requiresApproval")?) || has(me, get(task, "createdBy")?) {
+        vec!["done"]
+    } else if truthy(get(task, "reportedAt")?) {
+        vec!["withdraw"]
+    } else {
+        vec!["report"]
+    })
+}
+
 /// A task or list whose sendings are mine to follow (0.1.68, 4477vi): others
 /// are on it, its content is mine and nobody withdrew it — `{id, members}`
 /// with the members' device ids, else null.
@@ -376,14 +402,15 @@ impl Session<'_> {
     }
 
     /// Where the tasks of the person's houses stand (4698, 4894u): each of
-    /// `houses` is `{id, stage, mine, all, own}` — the stage set for it in
-    /// Alltag, its tasks assigned to me and all of them, and this device's own
-    /// choices per task id (`{listId, timeBlockId, dependsOn}`). „Nur meine"
+    /// `houses` is `{id, stage, me, mine, all, own}` — the stage set for it in
+    /// Alltag, my ids in it, its tasks assigned to me and all of them, and this
+    /// device's own choices per task id (`{listId, timeBlockId, dependsOn}`). „Nur meine"
     /// (`mine`) shows those assigned to me, „Alle" (`all`) every one, without
     /// a stage none; done ones stand in the house only. One whose own „Wartet
     /// auf …" is not met on `day` is left out, whatever day it is due. The
-    /// answer in the given order: `[{house, id, listId, timeBlockId}]`, with a
-    /// `listId` only while that list exists — then it stands in its card.
+    /// answer in the given order: `[{house, id, listId, timeBlockId, presses}]`,
+    /// with a `listId` only while that list exists — then it stands in its card;
+    /// `presses` = what I may do to it there ([`house_presses`]).
     pub fn house_rows(&mut self, houses: &[Jv], all: &[Jv], lists: &[Jv], day: &Jv, events: Option<&Jv>) -> R<Vec<Jv>> {
         let mut rows = Vec::new();
         for h in houses {
@@ -397,6 +424,7 @@ impl Session<'_> {
                 continue;
             };
             let (house, own) = (or_undef(get(h, "id")?.cloned()), get(h, "own")?);
+            let me = js::iterate_or_empty(get(h, "me")?)?;
             for t in js::iterate(get(h, from)?)? {
                 if get(Some(&t), "status")?.is_some_and(|s| s.is_str("done")) {
                     continue;
@@ -424,6 +452,7 @@ impl Session<'_> {
                     ("id", or_undef(id)),
                     ("listId", or_undef(list.cloned())),
                     ("timeBlockId", or_undef(block.cloned())),
+                    ("presses", Jv::Arr(house_presses(&t, &me)?.into_iter().map(Jv::s).collect())),
                 ]));
             }
         }

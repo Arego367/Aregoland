@@ -203,7 +203,7 @@ private fun TaskList(sections: List<Pair<String?, List<Slot>>>, houses: List<Pai
         }
         houses.forEach { (house, rows) ->
             CardHeading(house.name, R.drawable.ic_house)
-            rows.forEach { row -> key(row.key) { HouseTaskCard(row, null, paint, Modifier.onSizeChanged { heights[row.key] = it.height }) } }
+            rows.forEach { row -> key(row.key) { HouseTaskCard(row, null, paint, acts.house, Modifier.onSizeChanged { heights[row.key] = it.height }) } }
         }
     }
 }

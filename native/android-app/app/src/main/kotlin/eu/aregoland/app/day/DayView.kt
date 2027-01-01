@@ -137,7 +137,7 @@ data class OpenProposal(val id: String, val title: String, val date: String, val
 class DayView(
     private val core: AppCore,
     private val unknownName: String,
-    private val guardians: (String) -> List<String> = { emptyList() },
+    guardians: (String) -> List<String> = { emptyList() },
     /** Where an appointment change is sent to its invitees (4477nv); null = nothing goes. */
     private val calendar: CalendarSend? = null,
     /** Where a tap on a shared task is sent to its people (4477uq); null = nothing goes. */
@@ -195,6 +195,9 @@ class DayView(
     /** Those of its cards and of Kochen (4477ahh). */
     val cardSettings = DayCardSettings(core, tasks.answers.store)
 
+    /** The houses' appointments and which of them the calendar shows (4477ahi). */
+    val houseLayers = DayHouses(core, guardians)
+
     /** Clashing appointments and the counter-proposals that came in (4477acl). */
     val conflicts = DayConflicts(core, this, names, unknownName, calendar)
 
@@ -245,6 +248,13 @@ class DayView(
     fun childName(entry: DayEntry): String {
         val parsed = core.askDay("rooms", "parseChild", JSONObject().put("id", foreign(entry.event.optString("id"), 1))) as? JSONObject
         return childNameOf(parsed?.optString("childId")?.takeIf { it.isNotEmpty() } ?: return unknownName)
+    }
+
+    /** The house a room task's entry comes from, mine (card 5 `rooms` `parse`) or a child's (`parseChild`). */
+    internal fun houseOf(entry: DayEntry): String? {
+        val q = if (entry.source == DaySource.CHILD_TASK) "parseChild" else "parse"
+        val parsed = core.askDay("rooms", q, JSONObject().put("id", foreign(entry.event.optString("id"), 1))) as? JSONObject
+        return parsed?.optString("spaceId")?.takeIf { it.isNotEmpty() }
     }
 
     /** The name of my linked child [child], else the unknown label. */
@@ -738,47 +748,8 @@ class DayView(
         return (0 until events.length()).mapNotNull { events.optJSONObject(it) }
     }
 
-    /** The visible house layers' records: `loadSpaceEvents` → the child filter → `buildSpaceEvents`. */
-    internal fun houseRecords(): List<JSONObject> {
-        val raw = core.local(SPACES)
-        val spaces = runCatching { JSONTokener(raw ?: "[]").nextValue() }.getOrNull() ?: return emptyList()
-        val posts = core.askDay("frame", "housePosts", JSONObject().put("spaces", spaces)) as? JSONArray ?: JSONArray()
-        val filter = spaceFilter(raw)
-        val layers = runCatching { JSONArray(core.local(LAYERS) ?: "[]") }.getOrNull() ?: JSONArray()
-        val records = core.askDay(
-            "frame", "houseRecords",
-            JSONObject().put("posts", filtered(posts, filter)).put("layers", filtered(layers, filter)),
-        ) as? JSONArray ?: return emptyList()
-        return (0 until records.length()).mapNotNull { records.optJSONObject(it) }
-    }
-
-    /**
-     * `loadCalendarSpaceFilter`: none for an adult; for a child the guardian's
-     * whitelist (card 2 `childCalendar` `visibleSpaces`) scoped to the houses a
-     * guardian shares (card 2 `guardianMirror` `scopeFilter`).
-     */
-    private fun spaceFilter(rawSpaces: String?): JSONArray? {
-        if (!own.childAccount()) return null
-        val list = core.ask(CARD_ACCOUNT, "childCalendar", JSONObject().put("q", "visibleSpaces").put("selfDetermined", own.selfDetermined()))
-        if (list !is JSONArray) return null
-        val scope = JSONObject().put("q", "scopeSpaces")
-        if (rawSpaces != null) scope.put("raw", rawSpaces)
-        val spaces = (core.ask(CARD_ACCOUNT, "guardianMirror", scope) as? String)?.let(::JSONArray) ?: JSONArray()
-        val q = JSONObject().put("q", "scopeFilter").put("list", list).put("spaces", spaces).put("guardians", JSONArray(guardians("scope")))
-        return (core.ask(CARD_ACCOUNT, "guardianMirror", q) as? String)?.let { runCatching { JSONArray(it) }.getOrNull() }
-    }
-
-    /** `filterBySpaceFilter`: the items card 2 keeps (`childCalendar` `spaceFilter`); no filter keeps all. */
-    private fun filtered(items: JSONArray, filter: JSONArray?): JSONArray {
-        if (filter == null) return items
-        val ids = JSONArray()
-        for (i in 0 until items.length()) ids.put(items.optJSONObject(i)?.opt("spaceId") ?: JSONObject.NULL)
-        val keep = core.ask(CARD_ACCOUNT, "childCalendar", JSONObject().put("q", "spaceFilter").put("spaceIds", ids).put("filter", filter)) as? JSONArray
-            ?: return JSONArray()
-        val out = JSONArray()
-        for (i in 0 until keep.length()) items.opt(keep.optInt(i))?.let { out.put(it) }
-        return out
-    }
+    /** The visible house layers' records ([DayHouses]). */
+    internal fun houseRecords(): List<JSONObject> = houseLayers.records()
 
     /**
      * Why what Alltag keeps is not stored right now ([STORAGE_FULL] or
@@ -1289,8 +1260,6 @@ class DayView(
         /** The form's repeat units and their rule frequency (`recurrenceUnitToFreq`). */
         val UNIT_FREQ = linkedMapOf("days" to "DAILY", "weeks" to "WEEKLY", "months" to "MONTHLY", "years" to "YEARLY")
         private const val TASK_PLACES = "aregoland_task_places"
-        private const val SPACES = "aregoland_spaces"
-        private const val LAYERS = "aregoland_calendar_layers"
         private const val TIME_BLOCKS = "aregoland_calendar_time_blocks"
         /** Entries whose tap opens no appointment card (the web's `openDetail` sends them elsewhere). */
         private val NO_CARD = setOf(DaySource.ROOM_TASK, DaySource.CHILD_TASK, DaySource.DONE_TASK, DaySource.WITHDRAWN)

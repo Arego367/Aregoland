@@ -47,6 +47,7 @@ import eu.aregoland.app.day.DayMeal
 import eu.aregoland.app.day.DayMealCard
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.MealName
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
@@ -190,7 +191,7 @@ private fun NewMeal(day: DayView, card: DayMealCard, onAdd: suspend (name: Strin
                             name = it
                             suggesting = true
                         },
-                        placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { FieldHint(hint) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { submit() }),

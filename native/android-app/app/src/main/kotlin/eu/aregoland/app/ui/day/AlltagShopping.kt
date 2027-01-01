@@ -59,6 +59,7 @@ import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.ShoppingLine
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.keepInView
@@ -270,7 +271,7 @@ private fun ItemField(value: String, onChange: (String) -> Unit, hint: Int, modi
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
-        placeholder = { Text(said, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = { FieldHint(said) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { onDone() }),

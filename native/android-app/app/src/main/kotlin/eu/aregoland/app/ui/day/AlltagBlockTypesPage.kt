@@ -54,6 +54,7 @@ import eu.aregoland.app.day.TypeFields
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -231,7 +232,7 @@ internal fun AlltagBlockTypesPage(
                                 value = name,
                                 onValueChange = { name = it },
                                 label = { Text(label(R.string.calendar__typeName)) },
-                                placeholder = { Text(label(R.string.calendar__typeNamePlaceholder)) },
+                                placeholder = { FieldHint(label(R.string.calendar__typeNamePlaceholder)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                                 modifier = Modifier.weight(1f),

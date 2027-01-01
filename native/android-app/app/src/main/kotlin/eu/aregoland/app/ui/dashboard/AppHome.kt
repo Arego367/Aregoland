@@ -74,7 +74,7 @@ Haus (its list) since
  * above the start page when the gate lets it through.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `contact:<person id>`, `comment:<list id>|<message id>`, `house:<id>`, `invite:<code>`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `contact:<person id>`, `comment:<list id>|<message id>`, `house:<id>`, `house-tasks:<id>`, `invite:<code>`. */
 sealed interface Place {
     val key: String
 
@@ -110,9 +110,9 @@ sealed interface Place {
         override val key get() = "comment:$list|$message"
     }
 
-    /** The house [id] — from its row in Menschen (4478co); back leads there, not into a list never seen (6050q). */
-    data class House(val id: String) : Place {
-        override val key get() = "house:$id"
+    /** The house [id] — from its row in Menschen (4478co), with [tasks] on its tasks, from one of them in Alltag (4477acy); back leads there, not into a list never seen (6050q). */
+    data class House(val id: String, val tasks: Boolean = false) : Place {
+        override val key get() = if (tasks) "house-tasks:$id" else "house:$id"
     }
 
     /** The page „Haus" with an invitation read on the QR screen (4478dt). */
@@ -128,6 +128,7 @@ sealed interface Place {
             key.startsWith("chat:") -> key.removePrefix("chat:").ifEmpty { null }?.let(::Chat)
             key.startsWith("contact:") -> key.removePrefix("contact:").ifEmpty { null }?.let(::Contact)
             key.startsWith("house:") -> key.removePrefix("house:").ifEmpty { null }?.let(::House)
+            key.startsWith("house-tasks:") -> key.removePrefix("house-tasks:").ifEmpty { null }?.let { House(it, tasks = true) }
             key.startsWith("invite:") -> key.removePrefix("invite:").ifEmpty { null }?.let(::Invite)
             key.startsWith("comment:") && '|' in key -> Comment(key.removePrefix("comment:").substringBeforeLast('|'), key.substringAfterLast('|'))
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
@@ -235,7 +236,7 @@ fun AppHome(
     LaunchedEffect(topKey) {
         withFrameMillis { }
         // Whose chat and which comment stay on the device: the recording names only the kind of place.
-        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("contact:") || it.startsWith("comment:") || it.startsWith("house:") || it.startsWith("invite:")) it.substringBefore(':') else it }
+        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("contact:") || it.startsWith("comment:") || it.startsWith("house:") || it.startsWith("house-tasks:") || it.startsWith("invite:")) it.substringBefore(':') else it }
         LoadTimes.standing(named ?: "dashboard")
     }
 
@@ -326,7 +327,7 @@ private fun PlaceView(
     }
     if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
         CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
-            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
+            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, tasks = houses?.tasks, onHouse = { onOpen(Place.House(it, tasks = true)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
         }
         return
     }
@@ -335,7 +336,7 @@ private fun PlaceView(
         return
     }
     if (place is Place.House && houses != null) {
-        HouseHost(houses, onBack, onMenu, entered = place.id)
+        HouseHost(houses, onBack, onMenu, entered = place.id, onTasks = place.tasks)
         return
     }
     if (place is Place.Invite && houses != null) {

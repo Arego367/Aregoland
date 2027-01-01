@@ -161,7 +161,7 @@ internal fun DayTab(
                             key(child.id) {
                                 val fold = "$CARD_CHILDREN.${child.id}"
                                 val shown = folds[fold] ?: card.open
-                                ChildTasksCard(child, shown, { onFold(fold, !shown) }, paint)
+                                ChildTasksCard(child, shown, { onFold(fold, !shown) }, paint, acts.house)
                             }
                         }
                     }

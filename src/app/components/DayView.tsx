@@ -73,6 +73,7 @@ import {
   deleteRevokedTask,
   dayTaskRows,
   houseTaskRows,
+  type HousePress,
   type HouseTasksIn,
   taskWaitingOn,
   buildTaskOccurrenceId,
@@ -186,7 +187,7 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { onePerPerson } from "@/app/lib/person-picker";
 import { currentGroupId } from "@/app/lib/group-move";
-import { loadSpaces } from "@/app/lib/spaces-domain";
+import { houseMyIds, loadSpaces } from "@/app/lib/spaces-domain";
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT, TASKS_AT_ONCE_DEFAULT } from "@/app/lib/task-places";
 import MiniChat from "./MiniChat";
 import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
@@ -200,6 +201,7 @@ import { deriveRoomId } from "@/app/auth/share";
 import {
   loadMyAssignedRoomTasks,
   loadChildrenAssignedRoomTasks,
+  myIdIn,
   type AggregatedRoomTask,
   type ChildRoomTasksBundle,
 } from "@/app/lib/room-tasks-aggregator";
@@ -928,8 +930,8 @@ export default function DayView({
     ];
     // Houses: „Nur meine" = what is assigned to me (and still open), „Alle" = every open task of that house.
     const spaces = loadSpaces();
-    const houses: { space: AggregatedRoomTask["space"]; items: AggregatedRoomTask[] }[] = [];
-    const houseInList: Record<string, AggregatedRoomTask[]> = {};
+    const houses: { space: AggregatedRoomTask["space"]; items: HouseTaskCardItem[] }[] = [];
+    const houseInList: Record<string, HouseTaskCardItem[]> = {};
     const lite = new Map<string, AggregatedRoomTask["space"]>();
     const given = new Map<string, AggregatedRoomTask>();
     const ask: HouseTasksIn[] = [];
@@ -941,16 +943,20 @@ export default function DayView({
       const mine = stage === "mine" ? fromSpacesTasks.filter((e) => e.space.id === space.id) : [];
       const all = stage === "mine" ? [] : loadRoomTasks(space.id).map((task) => ({ task, space: of }));
       for (const e of [...mine, ...all]) given.set(`${space.id}:${e.task.id}`, e);
-      const slim = (list: AggregatedRoomTask[]) => list.map(({ task }) => ({ id: task.id, status: task.status }));
+      const slim = (list: AggregatedRoomTask[]) => list.map(({ task }) => ({
+        id: task.id, status: task.status, assignedTo: task.assignedTo, createdBy: task.createdBy,
+        requiresApproval: task.requiresApproval, reportedAt: task.reportedAt, proofRequired: task.proofRequired,
+      }));
       // 4894u: this device's own choices on a house task act as on a group
       // task — „Wartet auf …" holds it back until met, an own list takes it
       // into that list's card, its time block shows on the card.
-      ask.push({ id: space.id, stage, mine: slim(mine), all: slim(all), own: loadRoomTaskOwn(space.id) });
+      ask.push({ id: space.id, stage, me: [...houseMyIds(space, myIdIn(space.id, myDeviceId))], mine: slim(mine), all: slim(all), own: loadRoomTaskOwn(space.id) });
     }
     for (const row of ask.length ? houseTaskRows({ houses: ask, allTasks: tasks, lists: taskLists, day, events }) : []) {
-      const e = given.get(`${row.house}:${row.id}`);
+      const known = given.get(`${row.house}:${row.id}`);
       const space = lite.get(row.house);
-      if (!e || !space) continue;
+      if (!known || !space) continue;
+      const e = { ...known, presses: row.presses };
       if (row.listId) {
         (houseInList[row.listId] ??= []).push(e);
         continue;
@@ -1168,18 +1174,20 @@ export default function DayView({
    * `completeRoomTaskOccurrence` `dueDate` auf das nächste Vorkommen vor;
    * die Serie bleibt damit `open` und erscheint sofort wieder im Alltag.
    */
-  const handleRoomTaskStatusChange = useCallback(
+  const handleHousePress = useCallback(
     (
       spaceId: string,
       taskId: string,
-      next: RoomTaskStatus,
+      press: HousePress,
       reason?: string,
     ) => {
       let updated;
-      if (next === "done") {
+      if (press === "done") {
         updated = completeRoomTaskOccurrence(spaceId, taskId)?.task;
+      } else if (press === "report" || press === "withdraw") {
+        updated = updateRoomTask(spaceId, taskId, { reportedAt: press === "report" ? new Date().toISOString() : undefined });
       } else {
-        updated = updateRoomTask(spaceId, taskId, { status: next });
+        updated = updateRoomTask(spaceId, taskId, { status: press === "accept" ? "in_progress" : "rejected" });
       }
       if (!updated) return;
       // 1158e: visibility-aware Split — bei Nachweis-Restriction reisen
@@ -1319,7 +1327,7 @@ export default function DayView({
                         bare
                         items={h.items}
                         onOpenSpaceTasks={onOpenSpaceTasks}
-                        onStatusChange={handleRoomTaskStatusChange}
+                        onPress={handleHousePress}
                         blockOf={houseBlockOf}
                         defaultOpen
                       />
@@ -1397,7 +1405,7 @@ export default function DayView({
                         bare
                         items={alltagTasks.houseInList[list.id]}
                         onOpenSpaceTasks={onOpenSpaceTasks}
-                        onStatusChange={handleRoomTaskStatusChange}
+                        onPress={handleHousePress}
                         blockOf={houseBlockOf}
                         defaultOpen
                       />
@@ -1953,6 +1961,16 @@ export function ListsSection({
   );
 }
 
+type HouseTaskCardItem = AggregatedRoomTask & { presses: HousePress[] };
+
+const HOUSE_PRESS_LABEL = {
+  accept: "spaces.roomTasks.actionAccept",
+  decline: "spaces.roomTasks.actionDecline",
+  done: "spaces.roomTasks.actionDone",
+  report: "day.approvalReportSubmit",
+  withdraw: "day.approvalWithdraw",
+} as const satisfies Record<HousePress, string>;
+
 /**
  * 1158c — „Aus Räumen"-Sektion. Listet alle mir zugewiesenen, offenen
  * RoomTasks aller Räume, in denen ich Mitglied bin (raum-übergreifend,
@@ -1968,7 +1986,7 @@ export function ListsSection({
 function FromSpacesSection({
   items,
   onOpenSpaceTasks,
-  onStatusChange,
+  onPress,
   defaultOpen,
   bare = false,
   blockOf,
@@ -1979,12 +1997,12 @@ function FromSpacesSection({
   defaultOpen: boolean;
   /** 4698: only the cards, inside the card „Aufgaben" under the house's name. */
   bare?: boolean;
-  items: AggregatedRoomTask[];
+  items: HouseTaskCardItem[];
   onOpenSpaceTasks?: (spaceId: string) => void;
-  onStatusChange: (
+  onPress: (
     spaceId: string,
     taskId: string,
-    next: RoomTaskStatus,
+    press: HousePress,
     reason?: string,
   ) => void;
 }) {
@@ -2002,8 +2020,8 @@ function FromSpacesSection({
   const cards = (
       <div className={bare ? "space-y-2" : "px-2 py-2 space-y-2"}>
         {items.map((entry) => {
-          const { task, space } = entry;
-          const inReject = rejectingId === task.id;
+          const { task, space, presses } = entry;
+          const inReject = rejectingId === task.id && presses.includes("decline");
           const finished = task.status === "done";
           return (
             <div
@@ -2044,46 +2062,28 @@ function FromSpacesSection({
                 </div>
                 <ClipboardList size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
               </button>
-              {!inReject && (
+              {!inReject && presses.length > 0 && (
                 <div className="flex flex-wrap gap-2 px-4 pb-3">
-                  {task.status === "open" && (
+                  {/* Which buttons stand here is the core's, as on the card in the
+                      house (`house_presses`): only on a task that is mine to do,
+                      and where its creator confirms, „Erledigt" is a report. */}
+                  {presses.map((press) => (
                     <Button
-                      size="sm"
-                      onClick={() => onStatusChange(space.id, task.id, "in_progress")}
-                      className="text-xs"
-                    >
-                      {t("spaces.roomTasks.actionAccept")}
-                    </Button>
-                  )}
-                  {/* Wie im Raum-Tab (RoomTaskManagerSection StatusActions): "Erledigt"
-                      erst nach "Annehmen" (in_progress) und nie bei Nachweis-Pflicht —
-                      bei proofRequired läuft der Abschluss über Nachweis-Upload +
-                      Verwalter-Akzeptanz, nicht über direktes Abhaken. */}
-                  {task.status === "in_progress" && !task.proofRequired && (
-                    /* Fläche, Hover und Fokus-Ring kommen aus der Variante
-                       (`primary` ist die Vorgabe, 0.1.7) — vorher stand dieselbe
-                       Akzent-Fläche noch einmal von Hand daneben und hätte einen
-                       Umbau am Baustein nicht mitgemacht. */
-                    <Button
-                      size="sm"
-                      onClick={() => onStatusChange(space.id, task.id, "done")}
-                      className="text-xs"
-                    >
-                      {t("spaces.roomTasks.actionDone")}
-                    </Button>
-                  )}
-                  {task.status === "open" && (
-                    <Button
-                      variant="secondary"
+                      key={press}
+                      variant={press === "decline" || press === "withdraw" ? "secondary" : "primary"}
                       size="sm"
                       onClick={() => {
+                        if (press !== "decline") return onPress(space.id, task.id, press);
                         setRejectingId(task.id);
                         setRejectReason("");
                       }}
-                      className="text-fg-muted text-xs"
+                      className={press === "decline" ? "text-fg-muted text-xs" : "text-xs"}
                     >
-                      {t("spaces.roomTasks.actionDecline")}
+                      {t(HOUSE_PRESS_LABEL[press])}
                     </Button>
+                  ))}
+                  {presses.includes("withdraw") && (
+                    <p className="w-full text-xs font-semibold text-warning">{t("day.approvalPendingPill")}</p>
                   )}
                 </div>
               )}
@@ -2105,7 +2105,7 @@ function FromSpacesSection({
                         variant="danger"
                         size="sm"
                         onClick={() => {
-                          onStatusChange(space.id, task.id, "rejected", rejectReason);
+                          onPress(space.id, task.id, "decline", rejectReason);
                           setRejectingId(null);
                           setRejectReason("");
                         }}

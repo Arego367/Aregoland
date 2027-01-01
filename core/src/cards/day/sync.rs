@@ -11,7 +11,7 @@
 //!   keeping it out (the block types have none: they hide by a `deleted`
 //!   flag) and a newer record clearing the note (`tombClear`); a received
 //!   removal; a layer's visibility and colour override, stamped and handed
-//!   to the own devices; an invitation's new answer as the record that
+//!   to the own devices; a layer for every house (`layersKeep`); an invitation's new answer as the record that
 //!   travels; the stamp itself (`stamp` — the web keeps a twin, it is asked
 //!   on every save of every store).
 //! * **The resync of shared appointments** (901c): what a packet holds for
@@ -276,6 +276,7 @@ fn run(c: &mut Call, q: &str, a: &Jv) -> R<Option<Jv>> {
             layer(c, g("spaceId"), Layer::Color(g("override").cloned()))?;
             None
         }
+        "layersKeep" => Some(Jv::Bool(layers_keep(c)?)),
         "resyncBuild" => Some(resync_build(c, g("peerId"), g("myDeviceId"), g("today"))?),
         "resyncChunk" => Some(resync_chunk(g("packet"))?),
         "resyncOwn" => Some(Jv::Num(resync_own(c, g("items"), g("tombs"), g("peerId"), g("peerName"), g("myDeviceId"))? as f64)),
@@ -509,6 +510,60 @@ fn layer(c: &mut Call, space_id: Option<&Jv>, what: Layer) -> R<()> {
     c.changed("cal_layer");
     c.upsert("cal_layer", updated);
     Ok(())
+}
+
+/// Every stored house has its layer ([`layers_for`]); whether something was
+/// written. It is no change of the person's, so the own devices are told
+/// nothing. Houses that cannot be read are no reason to drop a choice.
+fn layers_keep(c: &mut Call) -> R<bool> {
+    let houses = match c.s.read(&keys::AREGOLAND_SPACES).filter(|t| !t.is_empty()) {
+        None => Jv::Arr(Vec::new()),
+        Some(t) => Jv::parse(&t).unwrap_or(Jv::Null),
+    };
+    let key = &keys::AREGOLAND_CALENDAR_LAYERS;
+    let had = safe_read(&c.s, key);
+    let Some(next) = layers_for(Some(&houses), Some(&had))? else { return Ok(false) };
+    write_list(&mut c.s, key, next);
+    c.changed("cal_layer");
+    Ok(true)
+}
+
+/// `syncLayers` (`CalendarScreen.tsx`, 4477ahi): the layers of `houses` in
+/// their order, `None` where `had` stands already (or `houses` is no list).
+/// A known one keeps what the person chose (`visible`, `colorOverride`) and
+/// its stamp, only the house's name and colour follow; a new one starts
+/// hidden; one without a house goes. Always against all houses: what a
+/// guardian hides (5.30) is left out when shown, never here.
+pub fn layers_for(houses: Option<&Jv>, had: Option<&Jv>) -> R<Option<Vec<Jv>>> {
+    let Some(Jv::Arr(houses)) = def(houses) else { return Ok(None) };
+    let had: &[Jv] = match def(had) {
+        Some(Jv::Arr(a)) => a,
+        _ => &[],
+    };
+    let blue = Jv::s("blue");
+    let mut next = Vec::with_capacity(houses.len());
+    for h in houses.iter().filter(|h| matches!(h, Jv::Obj(_))) {
+        let id = get(Some(h), "id")?;
+        // The last of one id wins, as in the web's `Map`.
+        let known = had.iter().rev().find(|l| matches!(l, Jv::Obj(_)) && same(l.get("spaceId"), id));
+        let color = get(Some(h), "color")?.filter(|v| !matches!(v, Jv::Null)).unwrap_or(&blue);
+        let hidden = Jv::Bool(false);
+        let mut members = vec![("spaceId", id), ("spaceName", get(Some(h), "name")?), ("color", Some(color))];
+        match known {
+            Some(l) => members.extend(["colorOverride", "visible", "updatedAt"].map(|k| (k, l.get(k)))),
+            None => members.push(("visible", Some(&hidden))),
+        }
+        let mut o = JsObject::new();
+        for (k, v) in members {
+            if let Some(v) = def(v) {
+                o.set(k, v.clone());
+            }
+        }
+        next.push(Jv::Obj(o));
+    }
+    const SAID: [&str; 5] = ["spaceId", "spaceName", "color", "colorOverride", "visible"];
+    let stands = had.len() == next.len() && had.iter().zip(&next).all(|(a, b)| SAID.iter().all(|k| same(a.get(k), b.get(k))));
+    Ok((!stands).then_some(next))
 }
 
 // ── the resync ──────────────────────────────────────────────────────────────

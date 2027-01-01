@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.NumberChoice
 import eu.aregoland.app.day.TaskSettings
@@ -43,14 +44,16 @@ import eu.aregoland.app.ui.theme.Aregoland
  *
  * Below it the cards of „Tag" and Kochen (4477ahh, `AlltagCardSettings.kt`).
  *
- * Between them the calendar files (4477ahj, `AlltagCalendarFiles.kt`); the
- * houses come with the native house (4477ahi).
+ * Between them „Termine": the houses' appointments (4477ahi,
+ * `AlltagHouseLayers.kt`), then the calendar files (4477ahj,
+ * `AlltagCalendarFiles.kt`).
  */
 
 @Composable
-internal fun AlltagDaySettings(day: DayView, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun AlltagDaySettings(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val settings = rememberStoredSettings(day) { day.taskSettings.read() }
     val cards = rememberStoredSettings(day) { day.cardSettings.read() }
+    val houses = rememberHouseLayers(day, paint)
     val scroll = rememberScrollState()
     var seen by remember { mutableStateOf<Rect?>(null) }
     // The import, the export or the points stand over the page, which keeps its place.
@@ -62,11 +65,17 @@ internal fun AlltagDaySettings(day: DayView, onBack: () -> Unit, onMenu: (MenuEn
         null -> Unit
     }
     if (points) return AlltagPoints(day, { points = false }, onMenu)
+    val picking = houses.picking
+    if (picking != null) return HouseColourPage(houses, picking, onMenu)
     BackHandler(onBack = onBack)
 
     HelpPageFrame(label(R.string.calendarSettings__pageDay), onBack, onMenu, scroll, onSeen = { seen = it }) {
         TasksGroup(day, settings) { points = true }
-        CalendarFilesGroup { file = it }
+        MenuGroup(R.string.calendarSettings__groupEvents) {
+            HouseLayersPart(houses)
+            HorizontalDivider(color = Aregoland.colors.line)
+            CalendarFilesPart { file = it }
+        }
         CardsGroup(day, cards, scroll) { seen }
         CookingGroup(day, cards)
     }

@@ -104,9 +104,9 @@ import kotlinx.coroutines.withContext
  * (JoinHouse.kt).
  */
 
-/** [entered] = a house opened from outside (4478co): back from its page leaves with [onBack], as on the web (6050q). [invite] = an invitation read elsewhere (the QR screen), looked up once (328d) and once more with each new [inviteTurn]. */
+/** [entered] = a house opened from outside (4478co): back from its page leaves with [onBack], as on the web (6050q); [onTasks] = it opens on its tasks (4477acy). [invite] = an invitation read elsewhere (the QR screen), looked up once (328d) and once more with each new [inviteTurn]. */
 @Composable
-fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, entered: String? = null, invite: String? = null, inviteTurn: Int = 0) {
+fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, entered: String? = null, onTasks: Boolean = false, invite: String? = null, inviteTurn: Int = 0) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(list) {
         val stop = list.subscribe { tick++ }
@@ -147,7 +147,7 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         return
     }
     opened?.let { what ->
-        HousePageHost(list.page, list.tasks, what, { tick }, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
+        HousePageHost(list.page, list.tasks, what, { tick }, onTasks = direct && onTasks, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
             direct = false
             opened = null
             searching = true

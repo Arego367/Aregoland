@@ -48,6 +48,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.MonthSettings
 import eu.aregoland.app.day.OwnBirthday
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.RefusedPress
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -215,7 +216,7 @@ private fun NewBirthday(day: DayView, settings: StoredSettings<MonthSettings>) {
             name = it
             problem = null
         },
-        placeholder = { Text(label(R.string.daySettings__ownNamePlaceholder)) },
+        placeholder = { FieldHint(label(R.string.daySettings__ownNamePlaceholder)) },
         singleLine = true,
         isError = problem == "name",
         supportingText = reason.takeIf { problem == "name" },
@@ -229,7 +230,7 @@ private fun NewBirthday(day: DayView, settings: StoredSettings<MonthSettings>) {
                 date = it
                 problem = null
             },
-            placeholder = { Text(label(R.string.daySettings__ownDatePlaceholder)) },
+            placeholder = { FieldHint(label(R.string.daySettings__ownDatePlaceholder)) },
             singleLine = true,
             isError = problem != null && problem != "name",
             supportingText = reason.takeIf { problem != "name" },

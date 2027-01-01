@@ -70,6 +70,7 @@ import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.FieldHint
 import eu.aregoland.app.ui.NoticeBox
 import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageTop
@@ -408,7 +409,7 @@ private fun Asked(ask: HouseJoin.Ask, fullName: String, onFullName: (String) -> 
                 value = fullName,
                 onValueChange = { onFullName(it.take(FULL_NAME_MAX)) },
                 label = { Text(label(R.string.spaces__joinFullNameLabel)) },
-                placeholder = { Text(label(R.string.spaces__joinFullNamePlaceholder)) },
+                placeholder = { FieldHint(label(R.string.spaces__joinFullNamePlaceholder)) },
                 supportingText = { Text(label(R.string.spaces__joinReqFullNameHint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),

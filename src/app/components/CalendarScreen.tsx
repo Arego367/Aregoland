@@ -155,6 +155,7 @@ import {
   broadcastEventUpsert,
   broadcastEventRemove,
   broadcastLabelUpsert,
+  keepHouseLayers,
 } from "@/app/lib/calendar-sync";
 // Die Schlüssel beim Eigentümer holen, nicht über `calendar-sync` (1685q).
 import { LAYERS_KEY } from "@/app/lib/calendar-keys";
@@ -1014,29 +1015,6 @@ function loadLayers(): CalendarLayer[] {
   } catch { return []; }
 }
 
-function saveLayers(layers: CalendarLayer[]) {
-  writeLocal(LAYERS_KEY, JSON.stringify(layers));
-}
-
-interface SpaceMeta {
-  id: string;
-  name: string;
-  color: string;
-}
-
-function loadSpacesMeta(): SpaceMeta[] {
-  try {
-    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
-    return Array.isArray(spaces)
-      ? spaces.map((s: { id: string; name: string; color?: string }) => ({
-          id: s.id,
-          name: s.name,
-          color: s.color ?? "blue",
-        }))
-      : [];
-  } catch { return []; }
-}
-
 interface SpaceEventData {
   spaceId: string;
   spaceName: string;
@@ -1420,36 +1398,13 @@ export default function CalendarScreen({
   }, [events, spaceEvents, shownLayers, invitations]);
   useEffect(() => {
     const sync = () => {
-      const meta = loadSpacesMeta();
-      setLayers((prev) => {
-        const existing = new Map(prev.map((l) => [l.spaceId, l]));
-        const next: CalendarLayer[] = meta.map((s) => {
-          const cur = existing.get(s.id);
-          return cur
-            // Existing layer: preserve user's visibility + colorOverride; refresh name/color (default) in case of rename.
-            // 144b — `updatedAt` mitnehmen: ohne den LWW-Anker (calendar-sync.ts, internalSaveLayer)
-            // zählt der Layer als ältest und ein stale Remote-Update könnte die lokale Sichtbar/Farb-Wahl überschreiben.
-            ? { spaceId: s.id, spaceName: s.name, color: s.color, colorOverride: cur.colorOverride, visible: cur.visible, updatedAt: cur.updatedAt }
-            // New space: default to NOT visible — user opts in.
-            : { spaceId: s.id, spaceName: s.name, color: s.color, visible: false };
-        });
-        // Cheap structural compare to avoid pointless re-renders.
-        if (next.length === prev.length && next.every((n, i) =>
-          n.spaceId === prev[i].spaceId &&
-          n.spaceName === prev[i].spaceName &&
-          n.color === prev[i].color &&
-          n.colorOverride === prev[i].colorOverride &&
-          n.visible === prev[i].visible
-        )) return prev;
-        saveLayers(next);
-        return next;
-      });
+      // The rule is the core's (4477ahi), the native app asks the same.
+      if (keepHouseLayers()) setLayers(loadLayers());
     };
     sync();
     // 144b — bei jedem spaces-Event zusätzlich den Versions-Counter hochzählen,
     // damit `spaceEvents` neu rechnet (neue Raum-Termin-Posts live anzeigen),
-    // auch wenn die Raum-Stammdaten gleich bleiben und `sync` via setLayers
-    // `prev` zurückgibt.
+    // auch wenn die Raum-Stammdaten gleich bleiben und `sync` nichts schreibt.
     // 1774: der Filter hängt auch an den Mitglieder-Listen (ein Verwalter tritt
     // einem Haus bei oder aus) — darum hier mit neu lesen.
     const onSpacesChanged = () => { sync(); setSpacesVersion((v) => v + 1); setVisibleSpaceIdsState(loadCalendarSpaceFilter()); };
