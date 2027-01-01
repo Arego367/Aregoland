@@ -31,7 +31,7 @@ import { CONTACT_CATEGORIES_EVENT, loadContactCategories, toggleContactTab } fro
 import { loadOwnTabs, type MenschenTab } from "@/app/lib/menschen-tabs";
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
-import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
+import { getSharedContactProfile, isDeletedAccountContact, SHARED_PROFILES_CHANGED_EVENT, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
 import { loadLinkedChildren, getChildPublicKey, childOwnName, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked, ApprovalRateLimited, CALL_GRANTS_UPDATED_EVENT, releaseAnswerOf } from "@/app/lib/contact-grants";
@@ -274,8 +274,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
       setSnapshotGone(!shared?.displayName && !stored?.displayName);
       setContactTick((n) => n + 1);
     };
+    const again = () => setContactTick((n) => n + 1);
     window.addEventListener('aregoland-shared-profile-updated', refresh);
-    return () => window.removeEventListener('aregoland-shared-profile-updated', refresh);
+    window.addEventListener(SHARED_PROFILES_CHANGED_EVENT, again);
+    return () => {
+      window.removeEventListener('aregoland-shared-profile-updated', refresh);
+      window.removeEventListener(SHARED_PROFILES_CHANGED_EVENT, again);
+    };
   }, [contact]);
 
   const handleCopyId = () => {
@@ -294,6 +299,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   if (!contact) return null;
 
   const isGroup = contact.type === "group";
+  // 4476hq: nobody answers a deleted account — no call buttons (as in Menschen, 3641g).
+  const accountDeleted = !isGroup && isDeletedAccountContact(contact.id);
 
   // 377/442: lokaler Kontakt-Schnappschuss + öffentliche AL-ID. Früh berechnet,
   // weil schon der Anzeige-Name auf die AL-ID zurückfällt; trifft die AL-ID
@@ -643,6 +650,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
                 </button>
 
+                {!accountDeleted && (<>
                 <button
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
@@ -662,6 +670,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
                 </button>
+                </>)}
 
               </div>
 
@@ -1056,6 +1065,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.message')}</span>
                 </button>
 
+                {!accountDeleted && (<>
                 <button
                   onClick={() => { if (onStartCall) { onStartCall(contact, 'audio'); onClose(); } else showComingSoon(t('contactDetail.audio')); }}
                   className="flex flex-col items-center gap-2 group" title={t('contactDetail.audio')}
@@ -1075,6 +1085,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                   </div>
                   <span className="text-xs text-fg-muted font-medium">{t('contactDetail.video')}</span>
                 </button>
+                </>)}
 
               </div>
 

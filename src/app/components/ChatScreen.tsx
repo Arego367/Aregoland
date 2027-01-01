@@ -2890,8 +2890,9 @@ export default function ChatScreen({
            folgt in einer eigenen Welle. 1:1-Chats: Anruf-Knöpfe immer im Kopf.
            1337: Nicht disabled bei p2pStatus != connected — startCall wirft einen
            Toast, statt den Klick stumm zu schlucken. */
+        // 4476hq: none at a deleted account — nobody answers it (as in Menschen, 3641g).
         callActions={
-          isGroup
+          isGroup || accountDeleted
             ? undefined
             : { onAudio: () => initiateCall('audio'), onVideo: () => initiateCall('video') }
         }
@@ -3348,7 +3349,7 @@ export default function ChatScreen({
                       {t('absence.callbackWithdraw')}
                     </Button>
                   </div>
-                ) : (
+                ) : !accountDeleted && (
                   <Button size="sm" onClick={() => initiateCall('audio')}>
                     <Phone size={16} aria-hidden="true" />
                     {t('absence.callbackCallBack')}
