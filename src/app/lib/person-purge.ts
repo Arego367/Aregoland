@@ -40,6 +40,7 @@ import { removeContact } from "@/app/auth/contacts";
 import { loadIdentity } from "@/app/auth/identity";
 import { definePot, registerSyncPot, syncRemove } from "@/app/lib/sync-engine";
 import { deleteContactStatus, removePersistedChat, clearChatLocal } from "@/app/lib/chats";
+import { forgetClearedHere } from "@/app/lib/chat-removals";
 import { removeCallLogEntriesFor, clearCallsSeenFor, loadCallLog } from "@/app/lib/calls";
 import { removeContactCategories, removeContactCategoriesLocal } from "@/app/lib/contact-categories";
 import { foldWire, gatherPersonInputs, type PersonGathered } from "@/app/lib/person-identity";
@@ -146,7 +147,7 @@ export function runPurgePlan(mode: "person" | "sweep" | "sister", ids: ReadonlyS
       case "chat": removePersistedChat(id!); break;
       case "callLog": removeCallLogEntriesFor(id!); break;
       case "callsSeen": clearCallsSeenFor(id!); break;
-      case "pairRoom": clearChatLocal(deriveRoomId(meDeviceId!, id!)); break;
+      case "pairRoom": clearChatLocal(deriveRoomId(meDeviceId!, id!)); forgetClearedHere(deriveRoomId(meDeviceId!, id!)); break;
       case "roster": removeContactRoster(id!); break;
       case "sharedProfile": removeSharedContactProfile(id!); break;
       case "guardianTarget": clearGuardianTarget(id!); break;

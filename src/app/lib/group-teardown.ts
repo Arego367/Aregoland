@@ -29,6 +29,7 @@ import { clearRefusedGroupMove, clearRefusedGroupMoveByAnnounced } from "@/app/l
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 import { clearChatLocal, removePersistedChat, removeGroupPendingLocal } from "@/app/lib/chats";
+import { forgetClearedHere } from "@/app/lib/chat-removals";
 import { setChatMuted } from "@/app/lib/chat-mute";
 import { removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
 import { clearDraft } from "@/app/lib/drafts";
@@ -74,7 +75,7 @@ function storeSteps(): Record<string, (groupId: string) => unknown> {
     // The bytes behind pinboard photos and cost receipts live in IndexedDB —
     // deliberately not awaited: the rest must not hang on IndexedDB.
     attachments: (id) => { void deleteAttachmentsForGroup(id, "group"); },
-    clearChat: clearChatLocal,
+    clearChat: (id) => { clearChatLocal(id); forgetClearedHere(id); },
     removeChat: removePersistedChat,
     unmute: (id) => setChatMuted(id, false),
     callLog: removeCallLogEntriesFor,

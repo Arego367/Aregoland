@@ -62,7 +62,13 @@ export interface SentCopy {
   nextAt?: number;
 }
 
-interface Stored { copies: SentCopy[]; /** Deleted while a receipt was still out. */ open: string[] }
+interface Stored {
+  copies: SentCopy[];
+  /** Deleted while a receipt was still out. */
+  open: string[];
+  /** 7260: those of `open` that went with a whole 1:1 chat — their orders left the queue at once. */
+  cleared: string[];
+}
 
 const COPIES_KEY = localKey("aregoland_sent_copies", {
   stays: "transport",
@@ -77,16 +83,19 @@ const RETRY_MS = [5_000, 30_000, 120_000, 600_000, 1_800_000];
 const RECEIPT_LOOK_MS = 500;
 const NEST_ANSWER_MS = 15_000;
 
+const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
 function read(): Stored {
   try {
     const v = JSON.parse(readLocal(COPIES_KEY) ?? "null") as Partial<Stored> | null;
     const now = Date.now();
     return {
       copies: (Array.isArray(v?.copies) ? v.copies : []).filter((c) => c && typeof c.key === "string" && Array.isArray(c.msgIds) && now - c.at < KEEP_MS),
-      open: Array.isArray(v?.open) ? v.open.filter((x) => typeof x === "string") : [],
+      open: texts(v?.open),
+      cleared: texts(v?.cleared),
     };
   } catch {
-    return { copies: [], open: [] };
+    return { copies: [], open: [], cleared: [] };
   }
 }
 
@@ -95,7 +104,7 @@ function write(s: Stored): void {
   // One post of a house is a copy per reader: those give way first, a receiver asks for the right again anyway.
   let over = s.copies.length - COPIES_MAX;
   const copies = over > 0 ? s.copies.filter((c) => !(c.house && !c.gone && over-- > 0)).slice(-COPIES_MAX) : s.copies;
-  try { writeLocal(COPIES_KEY, JSON.stringify({ copies, open: s.open })); } catch { /* see above */ }
+  try { writeLocal(COPIES_KEY, JSON.stringify({ copies, open: s.open, cleared: s.cleared })); } catch { /* see above */ }
 }
 
 const same = (a: Pick<SentCopy, "way" | "key">, b: Pick<SentCopy, "way" | "key">) => a.way === b.way && a.key === b.key;
@@ -142,30 +151,56 @@ export function undelivered(record: SendingRecord | null | undefined, waiting: R
 
 /**
  * Own messages deleted „für mich", one or a whole chat: those nobody has yet
- * are taken back, the others stay as sent.
+ * are taken back, the others stay as sent. Answers those that provably reached
+ * nobody; one whose receipt is still out is decided later ({@link onLateTakeBack}).
+ * `chatGoes`: its whole 1:1 chat is cleared, so its orders leave the queue with it.
  */
-export function takeBackUndelivered(msgIds: readonly string[]): void {
+export function takeBackUndelivered(msgIds: readonly string[], chatGoes = false): string[] {
   const late = msgIds.filter((id) => awaitingReceipt(id));
   if (late.length) {
+    if (chatGoes) noteCarried(new Set(late)); // the orders know these copies, and are gone when it is decided
     const s = read();
-    write({ ...s, open: [...new Set([...s.open, ...late])] });
+    write({ ...s, open: [...new Set([...s.open, ...late])], cleared: chatGoes ? [...new Set([...s.cleared, ...late])] : s.cleared });
     schedule(RECEIPT_LOOK_MS);
   }
-  decide(msgIds.filter((id) => !late.includes(id)));
+  return decide(msgIds.filter((id) => !late.includes(id)));
 }
 
-function decide(msgIds: readonly string[]): void {
-  if (!msgIds.length) return;
+let lateTakeBack: ((msgIds: readonly string[]) => void) | null = null;
+
+/** 7260: hears which messages were taken back once their receipt stayed out. */
+export function onLateTakeBack(fn: (msgIds: readonly string[]) => void): void {
+  lateTakeBack = fn;
+}
+
+/** `cleared`: orders that are missing left with their chat, so they say nothing about a delivery. */
+function decide(msgIds: readonly string[], cleared: ReadonlySet<string> = new Set()): string[] {
+  if (!msgIds.length) return [];
   const asked = new Set(msgIds);
   const waiting = new Map<string, Set<string>>();
   for (const o of [...loadOrdersOfFamily("text"), ...loadOrdersOfFamily("file")]) {
     if (asked.has(o.receipt)) (waiting.get(o.receipt) ?? waiting.set(o.receipt, new Set()).get(o.receipt)!).add(o.target);
   }
   const ledger = readSendingLedger();
-  const back = msgIds.filter((id) => undelivered(ledger.get(chatSending(id)), waiting.get(id) ?? new Set()));
+  const back = msgIds.filter((id) => {
+    const record = ledger.get(chatSending(id));
+    return undelivered(record, cleared.has(id) ? new Set(Object.keys(record?.parked ?? {})) : waiting.get(id) ?? new Set());
+  });
+  // 7260: an old message has neither record nor order any more. Nothing of it is
+  // on its way, but that is no proof that nobody has it.
+  const proven = back.filter((id) => waiting.has(id) || Object.keys(ledger.get(chatSending(id))?.parked ?? {}).length > 0);
   takeBack(back);
   // Delivered to one, still waiting for others: those copies follow their orders.
   markGone(msgIds.filter((id) => !back.includes(id)));
+  return proven;
+}
+
+/** What my Nest may already have carried to theirs: the order knows its key. */
+function noteCarried(ids: ReadonlySet<string>): void {
+  for (const o of [...loadOrdersOfFamily("text"), ...loadOrdersOfFamily("file")]) {
+    const nest = o.carry?.nest;
+    if (ids.has(o.receipt) && o.carry && nest?.withdraw) noteCopy({ way: "nest", key: `${nest.id}|${o.carry.id}`, secret: nest.withdraw, target: o.target, msgIds: [o.receipt] });
+  }
 }
 
 /** Takes these messages back from everywhere, without asking who has them („Für beide löschen"). */
@@ -177,10 +212,8 @@ export function takeBack(msgIds: readonly string[]): void {
   for (const o of [...loadOrdersOfFamily("text"), ...loadOrdersOfFamily("file")]) {
     if (!ids.has(o.receipt)) continue;
     targets.add(o.target);
-    // What my Nest may already have carried to theirs: the order knows its key.
-    const nest = o.carry?.nest;
-    if (o.carry && nest?.withdraw) noteCopy({ way: "nest", key: `${nest.id}|${o.carry.id}`, secret: nest.withdraw, target: o.target, msgIds: [o.receipt] });
   }
+  noteCarried(ids);
   for (const target of targets) {
     removeOrders(target, [...ids]);
     const room = roomOfTarget(target);
@@ -263,8 +296,10 @@ async function run(all: boolean): Promise<void> {
     const settled = open.filter((id) => !awaitingReceipt(id));
     if (settled.length) {
       const s = read();
-      write({ ...s, open: s.open.filter((id) => !settled.includes(id)) });
-      decide(settled);
+      const cleared = new Set(s.cleared.filter((id) => settled.includes(id)));
+      write({ ...s, open: s.open.filter((id) => !settled.includes(id)), cleared: s.cleared.filter((id) => !cleared.has(id)) });
+      const back = decide(settled, cleared);
+      if (back.length) lateTakeBack?.(back);
     }
     const now = Date.now();
     const due = read().copies.filter((c) => c.gone && (all || (c.nextAt ?? 0) <= now) && !waitsFor(c.target, c.msgIds));

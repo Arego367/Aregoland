@@ -974,6 +974,14 @@
       "declaredIn": "src/app/lib/chats.ts"
     },
     {
+      "name": "aregoland_chats_cleared_here",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/chat-cleared-here.ts"
+    },
+    {
       "name": "aregoland_child_alias_memory",
       "family": false,
       "reach": {

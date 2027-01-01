@@ -24,7 +24,11 @@
  *   deletion (the contact names both, `ChatClearReach`), also what this device no longer held. The ids it
  *   did hold are noted beside it without a packet each.
  *
- * „Nur lokal löschen" of a chat writes none: it says „auf diesem Gerät".
+ * „Nur lokal löschen" of a chat writes none about the chat: it says „auf diesem
+ * Gerät". 7260: so that it holds here, the clearing is noted on this device
+ * alone (`chat-cleared-here.ts`) and turns away what an own device or the Nest
+ * hands back. Only own messages nobody has yet get their id's note: they are
+ * taken back everywhere.
  *
  * A CORRECTION is the message again, with `editedAt`; newer wins, a deletion
  * always wins. What is taken out or corrected is the core's
@@ -47,7 +51,12 @@ import { exportTombstones, tombstonedAt } from "@/app/lib/device-sync-tombstones
 import { deleteChatMedia } from "@/app/lib/chat-media";
 import { messagePreview } from "@/app/lib/message-preview";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { markGone, takeBackUndelivered } from "@/app/lib/send-withdraw";
+import { markGone, onLateTakeBack, takeBackUndelivered } from "@/app/lib/send-withdraw";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { loadClearedChats, saveClearedChats, SEEN_KEEP_MS } from "@/app/lib/chat-cleared-here";
+import { loadDeviceSyncOutbox, removeDeviceSyncOutbox } from "@/app/lib/device-sync-outbox";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { loadIdentity } from "@/app/auth/identity";
 import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { chatRule, peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
@@ -112,12 +121,62 @@ export function writtenBy(senderDeviceId: string | undefined, author: string): b
   return chatRule<boolean>("signals", { q: "written", sender: senderDeviceId, author }, PROVEN);
 }
 
-setDeletedMessageCheck(wasMessageDeleted);
+// ── Cleared on this device alone (7260) ─────────────────────────────────────
+
+interface ClearedHere { mark: Mark; text: string; at: number; seen: string[] }
+
+let cleared: { at: number; list: ClearedHere[] } | null = null;
+
+/** Every clearing with the room it means here — kept a moment, as the marks above. */
+function clearedHere(): ClearedHere[] {
+  const now = Date.now();
+  if (cleared && Math.abs(now - cleared.at) < MARKS_KEEP_MS) return cleared.list;
+  const list = loadClearedChats().flatMap((c) => readMarks([c.mark]).map((mark) => ({ mark, text: c.mark, at: c.at, seen: c.seen })));
+  cleared = { at: now, list };
+  return list;
+}
+
+function writeCleared(list: readonly ClearedHere[]): void {
+  saveClearedChats(list.map((c) => ({ mark: c.text, at: c.at, seen: c.seen })));
+  cleared = null;
+}
+
+/** „Nur lokal löschen" of this chat, noted before its history goes. */
+function noteClearedHere(roomId: string): void {
+  const now = Date.now();
+  cleared = null;
+  const all = clearedHere();
+  const before = all.filter((c) => c.mark.room === roomId);
+  const { upTo } = chatRule<{ upTo: number }>("removals", { q: "clearOwn", room: roomId, now });
+  const text = markText("clear", roomId, Math.max(upTo, ...before.map((c) => c.mark.upTo ?? 0)), now);
+  const since = now - SEEN_KEEP_MS;
+  const seen = new Set(before.filter((c) => c.at > since).flatMap((c) => c.seen));
+  for (const m of loadHistory(roomId)) if (m.sender !== "me" && m.type !== "call" && (m.at ?? now) > since) seen.add(m.id);
+  writeCleared([...all.filter((c) => c.mark.room !== roomId), { mark: { room: roomId }, text, at: now, seen: [...seen] }]);
+}
+
+/** The conversation is gone for good (contact removed, group left): nothing to remember about it. */
+export function forgetClearedHere(roomId: string): void {
+  cleared = null;
+  const all = clearedHere();
+  const rest = all.filter((c) => c.mark.room !== roomId);
+  if (rest.length !== all.length) writeCleared(rest);
+}
+
+/** Did this message of the contact stand here when the chat was cleared? */
+const seenBeforeClear = (roomId: string, id: string): boolean => clearedHere().some((c) => c.mark.room === roomId && c.seen.includes(id));
+
+// A copy that arrives again (mailbox, resend) is turned away as filed. Not in
+// `wasMessageDeleted`: the contact's „Für beide löschen" must still be noted
+// for my other devices, and a history asked for may bring the message.
+setDeletedMessageCheck((roomId, id, author) => wasMessageDeleted(roomId, id, author) || seenBeforeClear(roomId, id));
 
 /** May a mirrored message not come (back) into this conversation? */
 export function isRemovedFromChat(roomId: string, m: StoredMessage): boolean {
   if (isRemovedByNote(m.id)) return true;
-  const list = marksOf(roomId);
+  // 7260: a message that stands here (again) was asked for after the clearing: its correction counts.
+  const here = clearedHere().filter((c) => c.mark.room === roomId);
+  const list = [...marksOf(roomId), ...(here.length && !roomsHolding(m.id).has(roomId) ? here.map((c) => c.mark) : [])];
   if (!list.length) return isMarkId(m.id);
   const { id, at, type, callDurationSeconds, sender, senderDeviceId } = m;
   return chatRule<boolean>("removals", { q: "removed", room: roomId, message: JSON.stringify({ id, at, type, callDurationSeconds, sender, senderDeviceId }), noted: false, marks: list }, PROVEN);
@@ -204,8 +263,11 @@ function noteDeleted(roomId: string, ids: string[], live = true): void {
   if (plain.length) whenRegistered(() => syncRemoveMany(POT_CHAT_MESSAGE, plain, Date.now(), { live }));
 }
 
+const markText = (kind: "clear" | "theirs" | "from", roomId: string, ...last: (string | number)[]): string =>
+  chatRule<string>("removals", { q: "markText", kind, room: mirrorRoomOf(roomId), identity: furtherIdentityOfRoom(roomId) ?? "", last: last.map(String) });
+
 function noteMark(kind: "clear" | "theirs" | "from", roomId: string, ...last: (string | number)[]): void {
-  const id = chatRule<string>("removals", { q: "markText", kind, room: mirrorRoomOf(roomId), identity: furtherIdentityOfRoom(roomId) ?? "", last: last.map(String) });
+  const id = markText(kind, roomId, ...last);
   whenRegistered(() => syncRemove(POT_CHAT_MESSAGE, id));
 }
 
@@ -242,17 +304,45 @@ function ownIn(roomId: string, ids?: string[]): string[] {
   return loadHistory(roomId).filter((m) => m.sender === "me" && (!ids || ids.includes(m.id))).map((m) => m.id);
 }
 
-/** 7218: „Nur lokal löschen": the chat goes from this device, and what nobody has yet is not sent any more. */
-export function clearChatHere(roomId: string): void {
-  takeBackUndelivered(ownIn(roomId));
+/** The chat's history goes, and what nobody has yet is not sent any more (7218). Answers what was taken back. */
+function emptyChat(roomId: string): string[] {
+  const back = takeBackUndelivered(ownIn(roomId), !!targetOfRoom(roomId));
   clearChatLocal(roomId);
+  return back;
+}
+
+// 7260: one whose receipt was still out when its chat was cleared.
+onLateTakeBack((ids) => noteDeleted("", ids.filter((id) => !isRemovedByNote(id))));
+
+/**
+ * 7260: messages of this chat still waiting for another own device. With no
+ * other device they go: the next one to be linked got the whole cleared chat
+ * from here, and handed it back. A device that exists already still gets what it
+ * is owed — „Nur lokal" takes nothing from it. `all`: deleted for both.
+ */
+function dropWaitingMirror(roomId: string, all: boolean): void {
+  const me = loadIdentity()?.deviceId;
+  if (!all && getAccountRoster().some((d) => d.deviceId !== me)) return;
+  for (const { id, event } of loadDeviceSyncOutbox()) {
+    if (event.type !== "sync_change" || event.pot !== POT_CHAT_MESSAGE || event.op !== "upsert") continue;
+    const item = event.item as { roomId?: string; identityId?: string } | undefined;
+    if (item?.roomId && localRoomOfMirror(item.roomId, item.identityId) === roomId) removeDeviceSyncOutbox(id);
+  }
+}
+
+/** „Nur lokal löschen": the chat goes from this device and stays gone here; the other own devices keep theirs. */
+export function clearChatHere(roomId: string): void {
+  noteClearedHere(roomId);
+  noteDeleted(roomId, emptyChat(roomId));
+  dropWaitingMirror(roomId, false);
 }
 
 /** The whole chat deleted for both by the person — here, and on every own device. What it reaches goes to the contact. */
 export function clearChatEverywhere(roomId: string): ChatClearReach {
   const at = Date.now();
   const { ids, upTo, last } = chatRule<{ ids: string[]; upTo: number; last: string | null }>("removals", { q: "clearOwn", room: roomId, now: at });
-  clearChatHere(roomId);
+  emptyChat(roomId);
+  dropWaitingMirror(roomId, true);
   noteDeleted(roomId, ids, false);
   noteMark("clear", roomId, upTo, at);
   return { upTo, at, ...(last ? { last } : {}) };
