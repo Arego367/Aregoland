@@ -501,6 +501,10 @@ const CORS_REPORT = {
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '600',
 };
+// 5680: a browser asks the node before every showing of the house's data. With
+// an age on it a returning visitor still saw the page of a closed house. The
+// ETag keeps the question small while nothing changed.
+const HOUSE_DATA_CACHE = 'no-cache';
 /** The calendar to subscribe to and `/public-root` are read-only: GET and HEAD from every origin. */
 const CORS_CALENDAR = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD' };
 /** The page build's own files (public.html, assets/, the icons) — nothing else under the folder answers. */
@@ -593,8 +597,9 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
       if (dataMatch) {
         const s = await publicPage.servedPage();
         if (!s || dataMatch[1].toLowerCase() !== s.page.slug) { json(res, 404, { error: 'not_found' }); return; }
-        if (req.headers['if-none-match'] === s.etag) { res.writeHead(304, { ETag: s.etag, ...SECURITY_HEADERS }); res.end(); return; }
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60', ETag: s.etag, ...CORS_REPORT, ...SECURITY_HEADERS });
+        const headers = { 'Cache-Control': HOUSE_DATA_CACHE, ETag: s.etag, ...CORS_REPORT, ...SECURITY_HEADERS };
+        if (req.headers['if-none-match'] === s.etag) { res.writeHead(304, headers); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json', ...headers });
         res.end(s.body);
         return;
       }
@@ -604,7 +609,7 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
       if (path === '/calendar.ics') {
         const p = publicPage.page();
         if (!p || !p.blocks.termine) { json(res, 404, { error: 'not_found' }, CORS_CALENDAR); return; }
-        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...CORS_CALENDAR, ...SECURITY_HEADERS });
+        res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': HOUSE_DATA_CACHE, ...CORS_CALENDAR, ...SECURITY_HEADERS });
         res.end(buildIcs({ spaceId: p.slug, spaceName: p.space.name, events: p.events }));
         return;
       }
