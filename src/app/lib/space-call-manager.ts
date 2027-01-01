@@ -266,6 +266,12 @@ export interface SpaceCallCallbacks {
    */
   onReconnectingChange?: (reconnecting: boolean) => void;
   /**
+   * 5530ok: the LINE to the house's node is down (the machine's `reconnecting`)
+   * — not the video server's own wobble, which `onReconnectingChange` says too.
+   * Nobody can leave and join again meanwhile.
+   */
+  onLineDownChange?: (down: boolean) => void;
+  /**
    * 2956: Who in this house call is a GUEST (in the call, not in the house) —
    * from the server's `guestIds` on every roster frame. Every member's device
    * marks them „Gast"; the guest's own device marks the others it sees.
@@ -543,6 +549,9 @@ export class SpaceCallManager {
 
   // ── SFU-Modus (Aufgabe 529) ────────────────────────────────────────────────
   /** SFU-Verbindung zur Knoten-SFU (nur im SFU-Modus belegt). */
+  /** 5530ok: the two sources of the strip — the line to the node, and the video server that reconnects. */
+  private lineDown = false;
+  private sfuWobbles: LiveKitManager | null = null;
   private livekit: LiveKitManager | null = null;
   /** Im SFU-Modus: pro Teilnehmer der Kamera/Mic-Stream (deviceId→stream). */
   private sfuRemoteStreams = new Map<string, MediaStream>();
@@ -1182,7 +1191,11 @@ export class SpaceCallManager {
           ));
           break;
         case 'openLine': this.openLine(cmd.second, cmd.reconnect, line); break;
-        case 'reconnecting': this.callbacks.onReconnectingChange?.(cmd.on); break;
+        case 'reconnecting':
+          this.lineDown = cmd.on;
+          this.callbacks.onLineDownChange?.(cmd.on);
+          this.sayReconnecting();
+          break;
         case 'arm': {
           if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
           const v = this.machine.read();
@@ -1603,6 +1616,11 @@ export class SpaceCallManager {
   // (sfuAvailable, sfuThreshold, Teilnehmerzahl) — alle Clients rechnen dasselbe
   // Ergebnis aus derselben Server-Teilnehmerliste und schalten darum konsistent.
 
+  /** The strip „Verbindung wird wiederhergestellt": the line to the node or the video server is being fetched again. */
+  private sayReconnecting(): void {
+    this.callbacks?.onReconnectingChange?.(this.lineDown || this.sfuWobbles !== null);
+  }
+
   /**
    * 3278/3510ex: this call's SFU connection is gone. The machine decides
    * whether to move to the call's next server first.
@@ -1666,8 +1684,11 @@ export class SpaceCallManager {
     made = new LiveKitManager({
       onStatusChange: (status) => {
         // SFU-Reconnect auf die bestehende „Verbindung wackelt"-Pille mappen.
-        if (status === 'reconnecting') this.callbacks.onReconnectingChange?.(true);
-        else if (status === 'connected') this.callbacks.onReconnectingChange?.(false);
+        // 5530ok: one that is gone for good („disconnected") does not reconnect any more.
+        if (status === 'reconnecting') this.sfuWobbles = made;
+        else if (this.sfuWobbles === made) this.sfuWobbles = null;
+        else return;
+        this.sayReconnecting();
       },
       onParticipantStream: (identity, stream) => {
         if (stream) this.sfuRemoteStreams.set(identity, stream);

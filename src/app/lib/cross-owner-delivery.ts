@@ -49,7 +49,6 @@ import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-a
 import { localKey, readLocal } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
-import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
 import { actCard, cardsReady, queryCard, whenCards, CoreCard } from '@/app/lib/core/app-core';
@@ -309,7 +308,6 @@ export async function dropCopiesOfSpace(spaceId: string): Promise<number> {
   if (!cardsReady()) await whenCards();
   const leaving = loadOutbox().filter((i) => i.spaceId === spaceId);
   for (const i of leaving) removeOutbox(i.deliveryId);
-  if (leaving.length) houseMemberWatchChanged();
   return leaving.length;
 }
 /** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob). */
@@ -332,9 +330,6 @@ function upsertOutbox(item: CrossOwnerOutboxItem): boolean {
     console.warn(`[Cross-Owner-548l] Outbox voll — neuer Auftrag an ${item.recipientDeviceId} abgewiesen.`);
     return false;
   }
-  // 2802i: the recipient may be no contact — name it with its house, so its
-  // presence wakes the flush below.
-  if (done.ok) houseMemberWatchChanged();
   return done.ok;
 }
 function removeOutbox(deliveryId: string): void {
@@ -397,7 +392,7 @@ export function initCrossOwnerOutboxSync(): void {
       if (!i?.deliveryId || loadOutbox().some((x) => x.deliveryId === i.deliveryId)) return false;
       const done = enqueueOutbox(travellingCopy(i), removedRecipients());
       dropExpiredBlobs(done.expired);
-      if (done.ok) { askForHouseFile(i); houseMemberWatchChanged(); void flushCrossOwnerOutbox(i.recipientDeviceId).catch(() => {}); }
+      if (done.ok) { askForHouseFile(i); void flushCrossOwnerOutbox(i.recipientDeviceId).catch(() => {}); }
       return done.ok;
     },
     applyRemove: (id) => {
@@ -638,18 +633,7 @@ export async function settleCarriedCopies(): Promise<number> {
   return n;
 }
 
-// 2802i: every recipient a copy still waits for stands on the presence watch
-// list with its house as the reason — a member who is no contact was never
-// watched, so its going online never flushed the copy. 3835cb: the outbox is
-// the core's, so the list is named once the cards module stands (and asked
-// again then, if a copy waits).
 void whenCards().then(() => {
-  setHouseMemberWatch('cross-owner-outbox', () => {
-    const out: Record<string, string> = {};
-    for (const i of loadOutbox()) if (i.recipientDeviceId && i.spaceId) out[i.recipientDeviceId] = i.spaceId;
-    return out;
-  });
-  if (loadOutbox().length) houseMemberWatchChanged();
   // 6575: a member who left gets nothing more — the copy goes with the roster
   // change (here and off my Nest), not only when somebody comes online.
   subscribeSpacesChanged(() => { if (loadOutbox().length) dropExpiredOutbox(); });

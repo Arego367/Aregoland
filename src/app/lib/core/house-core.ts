@@ -5,7 +5,7 @@
  * color (`space-look.ts`, `space-text-color.ts`), the list records
  * (`space-list-deleted.ts`, `space-list-known-by.ts`), the ids (`space-id.ts`),
  * the emojis (`space-custom-emojis.ts`), and the small rules of members and rights (`space-acl.ts`,
- * `house-member-watch.ts`, `group-message-guard.ts`, `space-child-guardians.ts`,
+ * `group-message-guard.ts`, `space-child-guardians.ts`,
  * `space-bans.ts`, `space-admission.ts`).
  *
  * Card 6 lives in the start module (card 0.134.5): the houses are read at

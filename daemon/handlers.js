@@ -17,23 +17,6 @@ const JOIN_SILENT_REASONS = new Set(['bad_request', 'wrong_house', 'not_to_found
 
 export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBans = null, houseBlocks = null, mlsEpoch = null, housePeers = null }) {
   const catchup = createChatCatchup({ posts, spaceId: ownSpaceId, log });
-  // 3510ds: the call roster of a live call — in memory only (it matters only
-  // while the call runs); before, it lay in `room_state` on the node's disk.
-  const callRosters = new Map();
-  const readCallRoster = (spaceId) => {
-    const r = callRosters.get(spaceId);
-    return r ? JSON.parse(JSON.stringify(r)) : null;
-  };
-  const writeCallRoster = (spaceId, roster) => { callRosters.set(spaceId, roster); };
-  // 5657a: a list of ids from a server frame (null: the frame names none).
-  const idList = (v) => (Array.isArray(v) ? v.map(String) : null);
-  // 5657a: the moderator set and the guests a server frame names, kept as it names them.
-  const takeCallSets = (roster, msg) => {
-    const mods = idList(msg.moderatorIds);
-    if (mods) roster.moderatorIds = mods;
-    const guests = idList(msg.guestIds);
-    if (guests) roster.guestIds = guests;
-  };
   // 6832: one tree per asking device and 5 s (the app's RESYNC_RESPOND_DEBOUNCE_MS).
   const resyncAnswered = new Map(); // device id → when
   const mayAnswerResync = (deviceId) => {
@@ -294,78 +277,6 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // `calendar_sync` …) and the attachment notices are gone — nobody sends
       // them; the node's house state comes over its Olm line (3510cu).
 
-      // Call-Pakete (Aufgabe 25): der Knoten führt den Roster des laufenden
-      // Calls mit (in memory, 3510ds). Inhalt (Bild/Ton) sieht der Knoten
-      // nicht — die laufen Mesh-only Peer↔Peer ausserhalb des Knoten-Pfades.
-      // 3510ds: no frame goes into a log on the node's disk any more (Aras
-      // 3510t: no house data on its disk; the log had no reader).
-      if (type.startsWith('space_call_')) {
-        const spaceId = String(msg.spaceId ?? msg.space_id ?? msg.room ?? 'unknown');
-
-        if (type === 'space_call_joined') {
-          const participants = Array.isArray(msg.participants) ? msg.participants.map(String) : [];
-          writeCallRoster(spaceId, {
-            participants,
-            moderatorId: msg.moderatorId ?? null,
-            // 5657a: the server's moderator set and guests, for the call frames on the house line.
-            moderatorIds: idList(msg.moderatorIds),
-            guestIds: idList(msg.guestIds) ?? [],
-            startTime: msg.startTime ?? null,
-            mode: msg.mode ?? 'mesh',
-            // 5658a: the call's SFU as the server named it — a join over the house line hears the same.
-            sfu: { available: !!msg.sfuAvailable, threshold: msg.sfuThreshold ?? null, url: msg.sfuUrl ?? null },
-            mutedBy: {},
-            updatedAt: new Date().toISOString(),
-          });
-        } else if (type === 'space_call_participant_joined') {
-          const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
-          if (deviceId) {
-            const roster = readCallRoster(spaceId) ?? {
-              participants: [], moderatorId: null, startTime: null, mode: 'mesh', mutedBy: {},
-            };
-            if (!roster.participants.includes(deviceId)) roster.participants.push(deviceId);
-            roster.mode = msg.mode ?? roster.mode ?? 'mesh';
-            takeCallSets(roster, msg); // 5657a
-            roster.updatedAt = new Date().toISOString();
-            writeCallRoster(spaceId, roster);
-          }
-        } else if (type === 'space_call_participant_left') {
-          const deviceId = msg.deviceId == null ? null : String(msg.deviceId);
-          const roster = readCallRoster(spaceId);
-          if (roster) {
-            roster.participants = (roster.participants ?? []).filter((id) => id !== deviceId);
-            if (msg.moderatorId !== undefined) roster.moderatorId = msg.moderatorId;
-            takeCallSets(roster, msg); // 5657a
-            if (Array.isArray(roster.guestIds)) roster.guestIds = roster.guestIds.filter((id) => id !== deviceId);
-            if (Array.isArray(roster.moderatorIds)) roster.moderatorIds = roster.moderatorIds.filter((id) => id !== deviceId);
-            if (roster.mutedBy && deviceId) delete roster.mutedBy[deviceId];
-            roster.updatedAt = new Date().toISOString();
-            if (roster.participants.length === 0) {
-              // Call ist beendet — Roster löschen.
-              callRosters.delete(spaceId);
-            } else {
-              writeCallRoster(spaceId, roster);
-            }
-          }
-        } else if (type === 'space_call_muted_by_moderator') {
-          const targetId = msg.targetId == null ? null : String(msg.targetId);
-          if (targetId) {
-            const roster = readCallRoster(spaceId);
-            if (roster) {
-              roster.mutedBy = roster.mutedBy ?? {};
-              roster.mutedBy[targetId] = msg.track ?? 'audio';
-              roster.updatedAt = new Date().toISOString();
-              writeCallRoster(spaceId, roster);
-            }
-          }
-        }
-        // `space_call_sdp`/`space_call_ice`/`space_call_kicked` ändern den
-        // Roster nicht direkt — `kicked` wird vom nachfolgenden
-        // `participant_left`-Broadcast erledigt, SDP/ICE sind Pair-Handshake-
-        // Frames.
-        return true;
-      }
-
       // 3510ds: a frame no handler takes is dropped — before, it went whole
       // into a log on the node's disk (no reader; Aras 3510t: no house data on
       // its disk). Its kind and room are said, never its content.
@@ -374,7 +285,5 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       return false;
     },
 
-    /** 3510ds: the roster of the live call in a house (for the status and the smoke test). */
-    callRoster(spaceId) { return readCallRoster(spaceId); },
   };
 }

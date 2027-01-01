@@ -12,7 +12,7 @@ Du erreichst „Mein Konto" über den **Avatar oben rechts** in der App — er z
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code zeigen / scannen** — Kontakte hinzufügen (Teilen und Kurzcode ab 12 Jahren)
 * **Altersstufe sehen und wählen** — welche Stufe dein Konto hat, was sie freischaltet, und wie du sie änderst
-* **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Daten löschen und Backup & Wiederherstellung liegen bei der Wolke)
+* **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Backup & Wiederherstellung liegt bei der Wolke; Daten löschen ganz unten in „Mein Profil“)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
 * **Konto löschen, Cache leeren oder Profildaten löschen**
@@ -97,7 +97,7 @@ Avatar → „QR-Code". Zwei Tabs:
 
 ### Deine FSK-Stufe
 
-**Solange Aregoland gebaut wird, wählst du deine Stufe selbst.** Beim Anlegen des Kontos wirst du gefragt, und danach kannst du sie jederzeit ändern — hoch wie runter, unter **Einstellungen → FSK-Stufe → „Deine Stufe"**. Es steht auch in der App dabei: *Entwicklungsphase — deine Stufe ist Selbstauskunft, keine Alters-Prüfung.*
+**Solange Aregoland gebaut wird, wählst du deine Stufe selbst.** Beim Anlegen des Kontos wirst du gefragt, und danach kannst du sie jederzeit ändern — hoch wie runter, unter **Einstellungen → FSK-Stufe**, Gruppe **„Deine Stufe"** (alle Gruppen dort stehen offen, nichts zum Aufklappen; eine Übersichts-Tabelle der Stufen gibt es auf der Seite nicht mehr). Es steht auch in der App dabei: *Entwicklungsphase — deine Stufe ist Selbstauskunft, keine Alters-Prüfung.*
 
 **Eine Ausnahme: ein Kind mit Verwalter.** Steht dein Konto unter FSK 12 und hat einen Verwalter, wählt der die Stufe (**0** oder **6**, Kreis-Kachel → Kinder-Bereich → „Verwalten"). Du siehst trotzdem alle Stufen: **0** und **6** stehen da, du kannst sie aber nicht antippen. **Ab 12** schaltest du selbst frei — antippen, „Speichern", fertig. Später macht das der Nachweis über die EU-Wallet; für dich ändert sich daran nichts. Ab 12 bist du frei und fragst niemanden mehr. Deine Verwalter bleiben trotzdem mit dir verknüpft.
 
@@ -112,18 +112,20 @@ Die FSK-Stufen:
 | Stufe | Wer setzt sie | Was schaltet frei |
 |---|---|---|
 | **FSK 0** | du selbst; Start-Stufe, wenn du nichts wählst | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
-| **FSK 6** | du selbst — bei einem Kind mit Verwalter: der Verwalter | Kommunikation mit von Eltern freigegebenen Kontakten |
+| **FSK 6** | nur der Verwalter, bei einem Kind unter 12 — du wählst sie nicht selbst | Kommunikation mit von Eltern freigegebenen Kontakten |
 | **FSK 12** | du selbst — auch ein Kind mit Verwalter | eigenen Code teilen und Kurzcode zeigen, erweiterte Räume |
+| **FSK 14** | du selbst | wie FSK 12 (noch keine eigene Funktion) |
 | **FSK 16** | du selbst | soziale Profil-Felder, Bildschirm teilen, **Haus erstellen** |
 | **FSK 18** | du selbst | volle Funktion |
+| **FSK 21** | du selbst | wie FSK 18 (noch keine eigene Funktion) |
 
 **Deine Stufe bleibt dir.** Du kannst sie jederzeit selbst ändern, hoch wie runter — von allein nimmt sie dir niemand weg.
 
 **Eine Ausnahme, und sie betrifft nur ein Kind mit Verwalter:** Wird die Verwalter-Verknüpfung gelöst und ist danach keiner mehr da, fällt eine **0** oder **6**, die *dein Verwalter* gesetzt hat, auf **0** zurück — sie gehörte zu seiner Aufsicht, und die gibt es dann nicht mehr. Danach wählst du frei wie jedes Konto ohne Verwalter. **Ab FSK 12 bleibt deine Stufe stehen.**
 
-**Was auf der Seite „FSK-Stufe" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf. Ist der Anker angelegt, steht er verdeckt in einem Feld. Mit „Passwort anzeigen" siehst du ihn, mit „Passwort verbergen" ist er wieder verdeckt. Eintippen musst du ihn nie — auch nicht zum Wiederherstellen.
+**Was auf der Seite „FSK-Stufe" sonst noch steht** (Einstellungen → KONTO): die Gruppe **„Konto-Anker"** mit dem Knopf **„Konto-Anker anlegen"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal angelegt, verschwindet der Knopf und es steht dort „Konto-Anker angelegt". Darunter steht der Anker verdeckt in einem Feld. Mit „Passwort anzeigen" siehst du ihn, mit „Passwort verbergen" ist er wieder verdeckt. Eintippen musst du ihn nie — auch nicht zum Wiederherstellen.
 
-**Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, wählst du deine Stufe selbst — wie oben beschrieben.
+**Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12, 14, 16, 18 oder 21" — und genau das ist dann deine Stufe —, ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, wählst du deine Stufe selbst — wie oben beschrieben.
 
 ### Einstellungen — Überblick
 
@@ -133,7 +135,7 @@ Avatar → „Einstellungen". Suchen kannst du über den Avatar: im Menü steht 
 * **FSK-Stufe** — deine Alters-Stufe wählen (siehe oben)
 * **Profile** — mehrere Profile anlegen und verwalten
 * **Geräte** — deine verknüpften Geräte verwalten
-* **Sicherheit** — alle Schlösser an einem Ort: App-Sperre (Biometrie, PIN), automatische Sperre bei Untätigkeit und die Schalter gegen Geräteverlust und Diebstahl
+* **Sicherheit** — alle Schlösser an einem Ort: App-Sperre (Biometrie, PIN), automatische Sperre nach Zeit ohne Nutzung und die Schalter gegen Geräteverlust und Diebstahl
 
 **APP**
 * **App Einstellungen** — bündelt die **Sprache**, die **Startseite** (was beim App-Start zuerst kommt), die App-Aktualisierung und das **Speicher-Limit** (wie viel Platz die App auf dem Gerät belegen darf)
@@ -145,9 +147,9 @@ Avatar → „Einstellungen". Suchen kannst du über den Avatar: im Menü steht 
 
 Hinweis: **Familie & Kinder** ist nicht in den Einstellungen — Kind-Konten verwalten und Verwalter verknüpfen läuft über die **Kreis**-Kachel (Kinder-Bereich). Siehe „Familie & Kinderschutz" unten.
 
-Hinweis: **Daten löschen** und **Backup & Wiederherstellung** liegen in der **Wolke**, nicht in den Einstellungen.
+Hinweis: **Backup & Wiederherstellung** liegt in der **Wolke**, **Daten löschen** ganz unten in **Mein Profil** — beides nicht in den Einstellungen.
 
-Hinweis: Schalter wie „Anfragen erlauben", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
+Hinweis: Schalter wie „Kontakt-Anfragen aus Häusern", „Kontakt-Anfragen über Empfehlung und Link", „Profil-Sichtbarkeit" und „Blockierte Menschen" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
 
 ### Sprache
 
@@ -181,26 +183,26 @@ Wird es trotzdem eng, räumt Aregoland in dieser Reihenfolge: zuerst weg, was oh
 
 ### Erscheinungsbild
 
-Einstellungen → APP → „Erscheinungsbild" (ein eigener Eintrag direkt unter APP). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel:
+Einstellungen → APP → „Erscheinungsbild" (ein eigener Eintrag direkt unter APP). Hier stellst du das Aussehen der ganzen App ein — viel mehr als nur Hell/Dunkel. Die Seite ist in Gruppen mit Überschrift geteilt (keine aufklappbaren Karten, keine Erklärsätze — was dazu zu wissen ist, steht hier):
 
-* **Hell oder Dunkel**
-* **Akzentfarbe** — acht Farben, Standard Blau
-* **Meine Erscheinungsbilder** — eigene Farb-Sets speichern und übernehmen
-* **Erscheinungsbild teilen** — ein Farb-Set per QR/Code an andere weitergeben (selbst-enthalten, kein Server)
-* **Schriftgröße** und **Schriftart** (inkl. „Gut lesbar" und „Legasthenie")
-* **Hintergrundbild**, **Hintergrund- und Textfarbe** (dezenter Farbstich oder neutral)
-* **Ecken-Rundung**, **Dichte**, **Animationen**
+* **Meine Erscheinungsbilder** — eigene Einstellungen speichern und mit einem Tipp übernehmen. „Jetzige Einstellung speichern" öffnet in der Karte ein Namensfeld mit Haken (kein Fenster). Ein gespeichertes Erscheinungsbild liegt nur auf diesem Gerät.
+* **Erscheinungsbild teilen** — Weitergeben (QR, Code, Link) oder Übernehmen (Code eintippen oder einfügen, Einlesen, Kamera). Geteilt werden nur Einstellungen — kein Bild, kein Name, keine persönlichen Daten. Der Code geht auch ohne Internet.
+* **Farben** — Hell oder Dunkel, **Akzentfarbe** (acht Farben, Standard Blau), Hintergrund-Färbung, Textfarbe, Icon-Farben
+* **Schrift** — Schriftgröße und Schriftart (inkl. „Gut lesbar" und „Legasthenie")
+* **Hintergrundbild** — Bild wählen, dazu **Tönung über dem Bild** (Leicht · Mittel · Stark), damit alles lesbar bleibt. Das Bild bleibt nur auf diesem Gerät und geht beim Teilen nicht mit.
+* **Kopf** — Zurück-Symbol, Profil-Größe, Kopf-Hintergrundbild (bleibt ebenfalls nur auf diesem Gerät, geht beim Teilen nicht mit)
+* **Aufbau** — Ecken-Rundung, **Abstände** (Kompakt · Normal · Luftig), Kacheln pro Reihe, Animationen
 * **Auf Standard zurücksetzen**
 
 Du kannst nichts kaputtmachen: die App sorgt selbst dafür, dass alles gut lesbar bleibt (heller Hintergrund → dunklere Schrift, und umgekehrt).
 
 ### Für welche Sachen du benachrichtigt wirst
 
-Einstellungen → APP → „Benachrichtigungen". Die Seite hat mehrere aufklappbare Karten.
+Einstellungen → APP → „Benachrichtigungen". Die Seite ist in Gruppen mit Überschrift geteilt (keine aufklappbaren Karten).
 
-**„Grundeinstellungen"** — ganz oben der Haupt-Schalter **Push-Benachrichtigungen** (ist der aus, ist Ruhe, egal was darunter steht), dazu **Nachrichten** (Chat-Nachrichten), **Anrufe** und **Töne**.
+**„Grundeinstellungen"** — ganz oben der Haupt-Schalter **Push-Benachrichtigungen** (ist der aus, ist Ruhe, egal was darunter steht) und **Töne**.
 
-**„Weitere Benachrichtigungen"** — hier schaltest du jeden Bereich einzeln:
+**„Benachrichtigen bei"** — beginnt mit **Nachrichten** (Chat-Nachrichten) und **Anrufe**, danach schaltest du jeden Bereich einzeln:
 
 * **Kontakt-Anfragen** — darunter der Schalter „Anfragen in der Meldung beantworten" (Annehmen/Ablehnen direkt in der Meldung)
 * **Termine**, **Aufgaben**, **Listen** — geteilte Sachen aus dem Alltag
@@ -230,9 +232,9 @@ Bei **geschlossener** App weckt dich aus einem Haus nur das Wichtige — nicht j
 
 ### Was in Benachrichtigungen erscheint
 
-Einstellungen → APP → „Benachrichtigungen", Karte **„Was in Benachrichtigungen erscheint"**. Hier entscheidest du, wie viel eine Meldung verrät, wenn sie auf deinem Bildschirm auftaucht. In derselben Karte stehen auch „Anruf: wer anruft", in der Android-App „Namen im Alltag-Widget zeigen" und ab FSK 18 „Chat: was in der Benachrichtigung steht" — Letzteres regelt die Chat-Vorschau.
+Einstellungen → APP → „Benachrichtigungen", Gruppe **„Was in Benachrichtigungen erscheint"**. Hier entscheidest du, wie viel eine Meldung verrät, wenn sie auf deinem Bildschirm auftaucht. In derselben Gruppe stehen auch „Namen des Anrufers zeigen", in der Android-App „Namen im Alltag-Widget zeigen" und ab FSK 18 die Auswahl „Chat-Nachricht zeigt" — Letzteres regelt die Chat-Vorschau.
 
-**Termin-Namen in der Erinnerung zeigen** — Standard: **aus**.
+**Termin-Namen in der Erinnerung zeigen** — Standard: **an**.
 
 * **Aus:** Die Erinnerung sagt nur „Erinnerung". Wer aufs Handy schaut, sieht nicht, worum es geht.
 * **An:** Die Erinnerung nennt den Termin — „Termin: Zahnarzt". Der Name steht dann auch auf dem Sperrbildschirm, also kann ihn lesen, wer danebensteht. Genau darum ist er standardmäßig aus.
@@ -256,15 +258,13 @@ Bist du Verwalter **ohne** verknüpftes Kind, ist dort noch gar kein Kinder-Bere
 * **Aktivität** — der **Änderungsverlauf** des Kind-Kontos.
 * **Einstellungen** — die Eltern-Einstellungen, in aufklappbaren Karten:
   * **Altersfreigabe (FSK)** — bei den jüngsten Stufen setzt du die Stufe direkt fürs Kind (0 oder 6). In derselben Karte steht **Welt (öffentlicher Feed)** — An / Begrenzt / Aus fürs Kind.
-  * **Verwalter-Einstellungen** — **Benachrichtigungen**, **Ruhezeiten**, **Sprache**, **Start-Bildschirm**, **Anrufe** (aus = das Kind kann keine Anrufe machen oder empfangen), **Gefällt-mir im Haus**, **Links erlauben** (Details im Abschnitt „Links erlauben") und **Häuser finden** (ob das Kind nach Häusern suchen kann — es sieht nur, was zu seiner Altersfreigabe passt).
+  * **Verwalter-Einstellungen** — **Benachrichtigungen**, **Ruhezeiten**, **Sprache**, **Start-Bildschirm**, **Anrufe** (aus = das Kind kann keine Anrufe machen oder empfangen), **Gefällt-mir im Haus**, **Fragen im Anruf hochstimmen** (Standard an; aus = das Kind sieht bei Fragen im Haus-Anruf keine Daumen und keine Zahlen, kann aber weiter fragen), **Links erlauben** (Details im Abschnitt „Links erlauben") und **Häuser finden** (ob das Kind nach Häusern suchen kann — es sieht nur, was zu seiner Altersfreigabe passt).
   * **Kontakte freigeben** — welche deiner Kontakte das Kind bekommt.
   * **Kalender aus gemeinsamen Häusern** — pro Haus, in dem ihr beide seid, ob es im Kalender des Kindes erscheint. Häuser ohne Verwalter bleiben für das Kind immer sichtbar.
-  * **Freigegebene Kalender-Abos**
-  * **Belohnung** — Punkte für erledigte Aufgaben an oder aus.
   * **Geräte** — die Geräte deines Kindes, mit „Umbenennen" und **„Neues Gerät verbinden"** (siehe „Handy vom Kind verloren oder zurückgesetzt").
   * **Weitere Verwalter** und **Verknüpfung lösen**.
 
-Ab FSK 12 bestimmt dein Kind selbst: Dann stehen im Reiter „Einstellungen" nur noch ein Hinweis, die Belohnung, „Weitere Verwalter" und „Verknüpfung lösen".
+Ab FSK 12 bestimmt dein Kind selbst: Dann stehen im Reiter „Einstellungen" nur noch ein Hinweis, „Weitere Verwalter" und „Verknüpfung lösen".
 
 Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Echtzeit-Benachrichtigung**.
 
@@ -323,7 +323,7 @@ Der Schalter gilt für alle deine Geräte gemeinsam: stellst du ihn auf einem Ge
 
 ### Links auf Gefahren prüfen
 
-Direkt unter „Links erlauben" steht in **Konto → Sicherheit** ein zweiter Kasten: **„Links auf Gefahren prüfen"** mit dem Schalter **„Adressen gegen Gefahren-Listen prüfen"**. Er ist **von Anfang an aus**.
+Direkt unter „Links erlauben" steht in **Konto → Sicherheit** in der Karte **„Links"** als zweite Zeile der Schalter **„Adressen gegen Gefahren-Listen prüfen"**. Er ist **von Anfang an aus**.
 
 **Was er macht:** Es gibt öffentliche Listen mit Internet-Adressen, die für Betrug oder Schadprogramme benutzt werden. Ist der Schalter an, vergleicht **dein Gerät** jede Adresse, die dir jemand schickt, mit diesen Listen — und warnt dich, bevor du sie öffnest.
 
@@ -371,9 +371,9 @@ Zwei Dinge dazu, nach denen oft gefragt wird:
 
 ### Das Entsperr-Geheimnis
 
-Zwischen der Zeit-Sperre und dem Notknopf steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Fünf Stellen sind es:
+Unter den Sperren steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**; der Notknopf ist ihre letzte Zeile. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Fünf Stellen sind es:
 
-* der **Notknopf** (die Karte gleich darunter),
+* der **Notknopf** (die letzte Zeile derselben Karte),
 * die **Zeit-Sperre**, wenn du sie auf „nur mit dem Entsperr-Geheimnis" gestellt hast,
 * der Sperr-Bildschirm, wenn **dieses Gerät aus deinem Konto genommen** wurde — und die Rückfrage, wenn du es selbst herausnimmst (**Wolke → Geräte**),
 * der Knopf **„Ich komme nicht mehr rein"** an der **App-Sperre**, wenn du deine PIN vergessen hast,
@@ -391,7 +391,7 @@ Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Ab
 
 ### Der Notknopf „Gerät jetzt sperren"
 
-Er steht unter den Sperren, vor den beiden Link-Karten. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
+Er ist die letzte Zeile der Karte **„Entsperr-Geheimnis"**, vor der Karte „Links". Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
 
 **Wie stark der Schutz ist, hängt vom Gerät ab — und er schützt weniger, als der Name vermuten lässt.** Gemeint ist immer nur der **eine** Schlüssel, mit dem sich dieses Gerät als deins ausweist. Deine Chats, Kontakte und Dateien liegen im Speicher der App; die schützt dieser Schlüssel nicht, egal wo er liegt — und auch nicht das, was die Sperren auf dieser Seite verdecken.
 
@@ -423,11 +423,12 @@ Wichtig außerdem: Die Sperre wirkt **nur auf diesem Gerät**. Sie ist eine Ger�
 
 Es gibt **keine Backup-Datei** und **kein Backup-Passwort**. Du musst nichts anlegen und dir nichts merken — deine Geräte sichern sich gegenseitig. Das findest du in der **Wolke** → **„Geräte"** (der Eintrag „Geräte" in den Einstellungen führt auf denselben Bildschirm). Dort stehen untereinander:
 
-* **Automatischer Abgleich** — läuft immer, ohne Schalter, ohne Einrichten. Deine Geräte gleichen sich von selbst ab. Solange **ein** Gerät da ist, ist alles da.
-* **Deine Geräte** — alle Geräte deines Kontos. Das Hauptgerät ist markiert (die App wählt es automatisch — das älteste Gerät; einen „Hauptgerät wechseln"-Knopf gibt es nicht). Aufgeklappt stellst du je Gerät ein, was es behält (**„Behalten"** oder **„Nur Vorschau"**), benennst es um oder entfernst es.
-* **Gerät verbinden** — ein weiteres eigenes Gerät dazunehmen (QR scannen oder „Code einfügen statt scannen").
-* **Dein Nest** — pro Bereich (Menschen, Alltag; in der App fürs Handy oder den PC auch Fotos, Videos, Dokumente) wählst du, welche deiner Geräte die Sachen behalten: **„Alle Geräte"**, **„Nur dieses Gerät"** oder **„Nicht dieses Gerät"**. Alles fließt direkt von Gerät zu Gerät — nichts liegt auf einem Server. Hier legst du auch die Konto-Rettung auf deinem Nest ab.
-* **Übertragungs-Tempo** und **Vorrang beim Übertragen** — wie schnell und in welcher Reihenfolge deine Geräte Daten austauschen.
+Deine Geräte gleichen sich von selbst ab; solange **ein** Gerät da ist, ist alles da. Auf dem Bildschirm „Geräte" steht:
+
+* **Ein Rahmen mit allen Geräten deines Kontos** — pro Gerät eine Zeile (Name, online oder zuletzt gesehen, Art, App, „Dieses Gerät", „Hauptgerät"; das Hauptgerät wählt die App automatisch — das älteste Gerät; einen „Hauptgerät wechseln"-Knopf gibt es nicht). Ein Tipp auf die Zeile öffnet die **eigene Seite des Geräts** mit einer offenen Karte **„Einstellungen"**: Geräte-Name, was es behält (**„Behalten"** oder **„Nur Vorschau"**), Platz schaffen erlauben, aus der Ferne stilllegen, Gerät entfernen. Auf der Seite **dieses** Geräts stehen dort auch die Schalter **„Automatisch ins Nest aufnehmen"** für Fotos, Videos und Dokumente.
+* **„Gerät verbinden"** — unten im selben Rahmen. Erst nach dem Tippen erscheinen die drei Wege (QR scannen, Code zeigen, Code einfügen) und „Abbrechen".
+* **Das Nest** ist eine Zeile in der Geräteliste und eine Karte oben in der Wolke. Seine Seite beginnt mit der Karte **„Zustand"** (Erreichbar, Verbindung **Im Heimnetz** oder **Über das Internet**, Version, Letztes Update, Nach Updates gesucht, Speicher). Darunter steht geschlossen **„Einstellungen"** (Updates **Sofort** / **Geplant** / **Nie**, Name, Speicher-Limit), dann „Was im Nest liegt" und die **Konto-Rettung** als eigene Seite. Die Adresse deines Nests speichert die App von selbst, sobald das Nest den Code bestätigt hat; sie kommt auch auf deine anderen Geräte, du tippst nichts ein. Nur wenn dein Nest bei einem Anbieter im Internet steht, trägst du auf der Seite des Nests unter **„Einstellungen"** im Feld **„Adresse im Internet (freiwillig)"** die https-Adresse ein und tippst **„Speichern"**; leer gelassen und gespeichert wird sie wieder entfernt.
+* **Übertragung** — eine zugeklappte Karte mit Übertragungs-Tempo und Vorrang beim Übertragen: wie schnell und in welcher Reihenfolge deine Geräte Daten austauschen.
 
 Mehr dazu steht in `Bedienung/10 Wolke Bedienung.md`.
 
@@ -471,7 +472,7 @@ Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil h
 
 ### Daten löschen (Konto löschen / lokal löschen / Profildaten)
 
-In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen, in dieser Reihenfolge: **Profildaten löschen**, **Konto löschen**, **Lokal löschen**. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
+In **Mein Profil** gibt es ganz unten, unter „Speichern“, den Abschnitt **„Daten löschen"** mit drei Zeilen, in dieser Reihenfolge: **Profildaten löschen**, **Konto löschen**, **Lokal löschen**. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
 
 **Profildaten löschen — Konto und AL-ID bleiben.** Löscht nur dein lokales Profil-Objekt (Foto, Name, Adressen, Links). Eine reine Datenschutz-Aktion.
 
@@ -493,24 +494,23 @@ Avatar oben rechts → „Hilfe". Das Fenster öffnet mit der Karte **Wie könne
 
 **Neues Anliegen** — hier schreibst du dem Aregoland-Team. Das Feld ist immer leer; die erste Zeile wird zum Titel. Beim Tippen kann „Vielleicht hilft das schon" passende Kapitel vorschlagen. Du kannst Bilder (JPG, PNG, WebP) und PDFs anhängen (je Datei bis 10 MB, zusammen bis 25 MB je Nachricht). Mit dem Schalter **Diagnose mitsenden** schickst du die Diagnose-Mitschrift mit; er ist jedes Mal aus. Darunter steht „Immer dabei: App-Version, Plattform, Sprache." Ohne Text lässt sich nichts absenden („Schreib zuerst etwas.").
 * **Nach dem Absenden** öffnet sich die Seite dieses Anliegens: „Angekommen. Die Antwort kommt hierher." Jedes Anliegen hat einen Stand: **Wartet auf Antwort**, **Beantwortet** oder **Erledigt**. Eine neue Antwort zeigt einen Punkt; der Hinweis „Neue Antwort vom Support" öffnet genau dieses Anliegen.
-* **Die Antwort kommt später**, nicht sofort — es ist kein Chat. Gehört zur Antwort ein Video oder eine Stelle in dieser Bedienung, steht darunter ein Link dorthin.
+* **Es ist kein Chat.** Gehört zur Antwort ein Video oder eine Stelle in dieser Bedienung, steht darunter ein Link dorthin.
 * **Abschließen:** Unter einer Antwort fragt „Hat dir das geholfen?". **Ja, erledigt** schließt das Anliegen; danach kannst du es nur noch lesen. Wartet ein Anliegen noch auf Antwort, schließt **Anliegen schließen** im Anliegen es nach einer Rückfrage: Wir beantworten es dann nicht mehr, du kannst es weiter lesen, und das Ticket ist auch bei uns geschlossen (genauso bei „Ja, erledigt“). **Aus der Liste entfernen** fragt zweimal nach und nimmt es von diesem Gerät; eine Antwort, die danach noch kommt, wird nicht angezeigt.
 * **Nachfragen:** Unter einer Antwort bietet „Hat dir das geholfen?“ auch **Nein, nachfragen**. Es öffnet ein Feld „Nachfrage“; nach **Senden** steht deine Nachfrage im selben Anliegen als „Nachgefragt · <Zeit>“, das Anliegen wartet wieder auf Antwort, und die nächste Antwort kommt in denselben Verlauf. Es kann immer nur eine Nachfrage gleichzeitig warten. Eine Nachfrage zählt nicht zu den 3 Anliegen am Tag, wohl aber zu den 10 unbeantworteten. Anliegen, die du vor dieser Funktion geschrieben hast, öffnen stattdessen „Neues Anliegen“.
 * **Meine Anliegen** zeigt die neuesten zwei, dazu **Alle Anliegen (n)** mit den Reitern Offen und Erledigt.
-* **Wer antwortet:** eine KI von Aregoland, die nur aus dieser Bedienungsanleitung antwortet und nur zu Aregoland. Jede Antwort liest ein Mensch aus dem Team und gibt sie frei, bevor sie dich erreicht. Fragen, die nichts mit Aregoland zu tun haben, beantwortet sie nicht; stattdessen steht dort einmal, wofür sie da ist.
-* **Was mitgeht:** dein Text, deine Anhänge, deine Aregoland-ID (damit das Team sieht, wer geschrieben hat, und die Antwort dich erreicht), App-Version, Plattform und Sprache — und die Diagnose nur, wenn du den Schalter einschaltest. Aus Bildern werden Standort und Kameradaten entfernt. Das Anliegen liegt als Ticket im privaten Repo `Aregoland/support-intake` auf unseren eigenen Servern in der EU — nicht öffentlich, deine AL-ID steht dort sichtbar dabei — und wird nach 90 Tagen gelöscht. Die KI liest deinen Text, deine Bilder und die Diagnose, aber nicht deine ID.
+* **Wer antwortet:** ein Mensch aus unserem Team liest dein Anliegen und schreibt die Antwort selbst. Keine KI sortiert es oder entwirft die Antwort. Über der Antwort steht „Aregoland“; ältere Antworten, die eine KI geschrieben hat, behalten „Aregoland-KI“. Ein Anliegen kann auch ohne Antwort auf **Erledigt** stehen — nachfragen kannst du trotzdem.
+* **Was mitgeht:** dein Text, deine Anhänge, deine Aregoland-ID (damit das Team sieht, wer geschrieben hat, und die Antwort dich erreicht), App-Version, Plattform und Sprache — und die Diagnose nur, wenn du den Schalter einschaltest. Aus Bildern werden Standort und Kameradaten entfernt. Das Anliegen liegt als Ticket im privaten Repo `Aregoland/support-intake` auf unseren eigenen Servern in der EU — nicht öffentlich, deine AL-ID steht dort sichtbar dabei — und wird nach 90 Tagen gelöscht. Bilder und PDFs sieht nur ein Mensch. Eine KI (Claude von Anthropic) liest nur in zwei Fällen mit, dann auch deine AL-ID: wenn wir aus deinem Anliegen eine Aufgabe machen (dann kann sie deinen Text lesen) und wenn du **Diagnose mitsenden** einschaltest (dann liest sie die Mitschrift).
 * **Grenzen:** dein Text bis 4000 Zeichen; bis zu 10 Anhänge; höchstens 3 Anliegen am Tag und höchstens 10, die gleichzeitig auf eine Antwort warten. Wer viele Nachrichten kurz hintereinander schickt, wird kurz gebremst.
 * **Auf welchem Gerät:** Deine Anliegen und die Antworten bleiben auf dem Gerät, auf dem du sie geschrieben hast. Auf einem anderen Gerät siehst du sie nicht.
 * **Schick keine Passwörter mit.**
-* **Wunsch:** Wenn du dir etwas wünschst, ordnet die KI es als Wunsch ein und das Team sieht es im Wunsch-Forum.
-* **Nicht erreichbar:** In der Testumgebung (dev) ist das Fenster bewusst ausgeschaltet; dort steht ein Hinweis, dass der Support gerade nicht erreichbar ist.
+* **Wunsch:** Wenn du dir etwas wünschst, schreib es genauso als Anliegen — es liest ebenfalls ein Mensch.
 * **Rechte:** Schreib uns über die Kontaktdaten in der Datenschutzerklärung.
 
 **Datenschutz** — die Datenschutzerklärung, dieselbe wie auf aregoland.eu/datenschutz.
 
 **Nutzungsbedingungen** — die Nutzungsbedingungen der App.
 
-**Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Zwölf Bereiche zum Einschalten: **Anruf-Diagnose**, **Verbindung**, **Zustellung**, **Push-Zustellung**, **Geräte-Abgleich**, **Alltag**, **Verwalter-Brücke**, **Chat-Versand**, **Wolke-Sicherung**, **Welt & Entdecken**, **Server- & Netz-Anfragen** und **Sensor-Zugriffe**.
+**Diagnose** — eine technische Mitschrift auf deinem Gerät, die hilft, wenn etwas klemmt (Anruf kommt nicht an, keine Benachrichtigung, zweites Gerät hängt hinterher). Dreizehn Bereiche zum Einschalten: **Anruf-Diagnose**, **Verbindung**, **Zustellung**, **Push-Zustellung**, **Geräte-Abgleich**, **Alltag**, **Verwalter-Brücke**, **Chat-Versand**, **Wolke-Sicherung**, **Welt & Entdecken**, **Server- & Netz-Anfragen**, **Sensor-Zugriffe** und **Ladezeiten** (wie lange die App zum Starten und ein Bildschirm zum Öffnen braucht – nur Millisekunden und der Name des Bildschirms, nie ein Inhalt).
 * **Standardmäßig AUS:** Es wird erst mitgeschrieben, nachdem du eine Sonde bewusst einschaltest (Schalter oben in der jeweiligen Karte). Davor liegt nichts vor.
 * **So teilst du:** Du klappst die Karte auf, liest den Text und kopierst ihn mit dem Kopier-Knopf am Textfeld. Auf dem Handy gibt es zusätzlich **Teilen**; im Browser fehlt dieser Knopf, dort kopierst du. Die App schickt nichts von allein — jede Weitergabe ist deine eigene Geste. **Aktualisieren** holt den neuesten Stand, **Leeren** wirft die Mitschrift wieder weg.
 * **Kein Inhalt, kein Bild:** Mitgeschrieben werden nur technische Schritte (z.B. „Verbindung steht", „Weck-Ruf angekommen") — nie Gesprächsinhalte. Die App macht **niemals** selbst ein Bild vom Bildschirm.
@@ -538,7 +538,7 @@ Avatar oben rechts → „Hilfe". Das Fenster öffnet mit der Karte **Wie könne
 * **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Lokal löschen ≠ Konto löschen:** Lokal löschen lässt dein Konto stehen, löscht aber alles auf diesem Gerät — zurück kommt nur, was deine anderen Geräte noch haben. Hast du nur dieses eine Gerät, ist es weg. Konto löschen ist endgültig, auf allen Geräten.
-* **Support ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID steht beim Anliegen, damit das Team sieht, wer geschrieben hat. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
+* **Support ist privat, aber nicht anonym:** nicht öffentlich (wann eine KI mitliest, steht oben unter „Was mitgeht“); deine AL-ID steht beim Anliegen, damit das Team sieht, wer geschrieben hat. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
 ## Häufige Fragen
@@ -562,7 +562,7 @@ Er ist es nur, wenn Aregoland die Sprache deines Handys oder Browsers nicht kenn
 Nein. Texte, die noch nicht übersetzt sind, zeigt Aregoland auf Deutsch statt leer zu lassen. Sie werden nach und nach übersetzt.
 
 **Wie lösche ich mein gesamtes Konto?**
-Einstellungen → MODULE → Wolke → „Daten löschen" → „Konto löschen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
+Mein Profil → ganz unten → „Daten löschen" → „Konto löschen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
 
 **Ich habe „Konto löschen" gedrückt und sehe eine Fehlermeldung — sind meine Daten weg?**
 Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Erst wenn der Server-Cleanup durchging, werden lokale Daten gelöscht.

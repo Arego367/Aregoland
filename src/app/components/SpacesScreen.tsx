@@ -3050,6 +3050,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spaceCallIsScreenSharing, setSpaceCallIsScreenSharing] = useState(false);
   const [spaceCallModeratorIds, setSpaceCallModeratorIds] = useState<string[]>([]);
   const [spaceCallReconnecting, setSpaceCallReconnecting] = useState(false);
+  const [spaceCallLineDown, setSpaceCallLineDown] = useState(false);
   // 3278: Knoten-SFU weg, zu viele fuers Mesh — der Anruf steht ohne Medien.
   const [spaceCallSfuStranded, setSpaceCallSfuStranded] = useState(false);
   const spaceCallManagerRef = useRef<SpaceCallManager | null>(null);
@@ -3210,6 +3211,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onModeratorsChange: setSpaceCallModeratorIds,
       onQuestionsChange: setSpaceCallQuestions,
       onReconnectingChange: setSpaceCallReconnecting,
+      onLineDownChange: setSpaceCallLineDown,
       onSfuStrandedChange: setSpaceCallSfuStranded,
       onSfuJoined: () => {
         showAppToast({ text: t("spaceCall.sfuJoinedNotice"), type: "info" });
@@ -9919,6 +9921,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           micLoss={spaceCallMicLoss}
           screenProblem={spaceCallScreenProblem}
           sfuStranded={spaceCallSfuStranded}
+          lineDown={spaceCallLineDown}
           onRejoin={handleRejoinSpaceCall}
           moderatorIds={spaceCallModeratorIds}
           myDeviceId={identity.deviceId}

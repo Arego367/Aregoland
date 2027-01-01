@@ -430,6 +430,16 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
         if (!rejoin || !inside(boxOf(rejoin), boxOf(card)) || !inside(boxOf(rejoin), boxOf(column))) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ ist nicht ganz zu sehen`);
         rejoin.click();
         if (rejoined !== 1) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ tut nichts`);
+        // 5530ok: while the line to the node is down the card says that, without the button; its focus goes to the bar.
+        rejoin.focus();
+        draw(count, { ...props, reconnecting: true, lineDown: true }, false);
+        await wait(0);
+        if (card.querySelector('button')) throw new Error(`${at}: „${i18n.t('spaceCall.sfuLostRejoin')}“ steht da, obwohl die Leitung zum Knoten weg ist`);
+        if (!card.textContent?.includes(i18n.t('spaceCall.sfuLostOffline'))) throw new Error(`${at}: die Karte sagt nicht, dass die Leitung zum Knoten weg ist`);
+        if (!page.activeElement?.closest('[data-call-bar]')) throw new Error(`${at}: der Fokus ging mit „${i18n.t('spaceCall.sfuLostRejoin')}“ verloren`);
+        draw(count, props, false);
+        await wait(0);
+        if (!card.querySelector('button') || card.textContent?.includes(i18n.t('spaceCall.sfuLostOffline'))) throw new Error(`${at}: die Leitung steht wieder, die Karte sagt es nicht`);
         if (!micUnseen) continue;
         const mic = () => page.querySelector(NOTICES[0].find);
         const said = mic();

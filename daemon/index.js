@@ -555,7 +555,7 @@ async function main() {
       // No founder line open: the node answers with the asker's view, as for the server's node_sync_request.
       answerSelf: (id) => houseSync ? houseSync.answer({ requester_id: id, space_id: pairing.space_id }) : Promise.resolve({ sent: false }),
     });
-    // 5657a: … the house call's signals, under the server's gates, asked of the node's call roster (house-call-line.js).
+    // 5657a: … the house call's signals, under the gates of house-call-line.js.
     // 5658a: … and the call itself: joins over the line, the house's moderator list, this node's SFU.
     let modListOf = null;
     let modList = null;
@@ -574,12 +574,11 @@ async function main() {
       isBanned: (id) => houseBans?.has(id) ?? false,
       houseLevels: () => heldHouseState?.fskGrant?.levels ?? [18],
       onSeatsGone: () => houseLine.dropGuests(),
-      callRoster: (id) => handlersRef?.callRoster(id) ?? null,
-      // What it handed on goes into the node's own roster and SFU, as the server's copy would.
-      note: (frame) => handlersRef?.dispatch(frame, () => {}),
+      // A mute or kick at this node's own video server.
+      sfuAct: (frame) => handlersRef?.dispatch(frame, () => {}),
       isMember: inHouse,
       mayModerate: (id) => {
-        if (!heldHouseState) return null;
+        if (!heldHouseState) return inHouse(id); // no state yet: only the founder's side is here
         if (modListOf !== heldHouseState) {
           modListOf = heldHouseState;
           const customRoles = Array.isArray(heldHouseState.customRoles) ? heldHouseState.customRoles : [];
@@ -589,7 +588,7 @@ async function main() {
         return modList.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
-      // 5530aa: a token for this node's SFU, as for our server's request.
+      // 5530aa: a token for this node's SFU.
       sfuToken,
       servers: houseServers,
       blockOf, // 5686c

@@ -864,16 +864,17 @@ export async function setFileTags(
 // (`/directory/public-key`, entfallen) auf den lokal aus dem id-Handshake
 // gelernten Identitäts-Schlüssel (rein P2P). Verwalter und Mitglied sind im
 // selben Haus — ihr P-256-Schlüssel wird beim gleichzeitigen Online-Sein
-// gelernt. Ist er noch nicht gelernt (nie zusammen online gewesen), wirft der
-// Lookup `cross_owner_recipient_key_not_learned`; der Aufrufer hält die
-// Freigabe zurück, bis das Mitglied einmal online war.
+// gelernt oder steht in der Mitglieder-Liste des Hauses (5530og). Ist er
+// nirgends, wirft der Lookup `cross_owner_recipient_key_not_learned`; der
+// Aufrufer hält die Freigabe zurück, bis er da ist.
 export async function lookupRecipientPublicKey(
   deviceId: string,
 ): Promise<{ public_key_jwk: JsonWebKey; display_name: string }> {
   const { getLearnedIdentityKey, getLearnedIdentityName } = await import(
     '@/app/lib/learned-identity-keys'
   );
-  const jwk = getLearnedIdentityKey(deviceId);
+  const jwk = getLearnedIdentityKey(deviceId)
+    ?? await (await import('@/app/lib/space-member-bundles')).learnKeyFromRoster(deviceId);
   if (!jwk) {
     throw new Error('cross_owner_recipient_key_not_learned');
   }

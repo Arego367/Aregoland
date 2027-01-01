@@ -104,6 +104,12 @@ interface SpaceCallOverlayProps {
    */
   sfuStranded?: boolean;
   onRejoin?: () => void;
+  /**
+   * 5530ok: the line to the house's node is down (`onLineDownChange`) — not the
+   * video server's own wobble, which `reconnecting` says too. Then the card says
+   * that, and has no button: to leave is possible, to join again is not.
+   */
+  lineDown?: boolean;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
   getDisplayName: (deviceId: string) => string;
   /** 6743: how loud everybody else in the call is right now (`SpaceCallManager.participantAudioLevels`). */
@@ -587,7 +593,7 @@ export default function SpaceCallOverlay({
   micLoss = null,
   screenProblem = null,
   reconnecting = false,
-  sfuStranded = false, onRejoin,
+  sfuStranded = false, onRejoin, lineDown = false,
   getDisplayName, readAudioLevels, onLeave, onToggleMic, onToggleCamera, onSetCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
@@ -755,6 +761,15 @@ export default function SpaceCallOverlay({
   // buttons grow with the text size.
   const slim = useSlimCallWindow(containerRef, callState);
   const barRef = useRef<HTMLDivElement>(null);
+  // 5530ok: „Neu beitreten" goes with the line or the card. Who stood on it goes
+  // on at the first button of the bar (the microphone), not at the page's start.
+  const onRejoinButton = useRef(false);
+  const canRejoin = sfuStranded && !lineDown && !!onRejoin;
+  useEffect(() => {
+    if (canRejoin || !onRejoinButton.current) return;
+    onRejoinButton.current = false;
+    barRef.current?.querySelector('button')?.focus();
+  }, [canRejoin]);
   const [barSlots, setBarSlots] = useState(Infinity);
   useLayoutEffect(() => {
     const row = barRef.current;
@@ -1013,9 +1028,17 @@ export default function SpaceCallOverlay({
                 tone="warning"
                 icon={<WifiOff size={18} aria-hidden="true" />}
                 title={t('spaceCall.sfuLostTitle')}
-                description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
-                action={onRejoin ? (
-                  <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
+                description={lineDown
+                  ? t('spaceCall.sfuLostOffline')
+                  : t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
+                action={canRejoin ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={onRejoin}
+                    onFocus={() => { onRejoinButton.current = true; }}
+                    onBlur={() => { onRejoinButton.current = false; }}
+                  >{t('spaceCall.sfuLostRejoin')}</Button>
                 ) : undefined}
               />
             </div>

@@ -72,8 +72,6 @@ pub enum OutboxQuery {
     ForTarget { target: String, from: Option<String> },
     /// `laufendeContactOutbox(now)` (JSON text).
     Running { now: f64 },
-    /// `contactOutboxSpaces()` (JSON text).
-    Spaces { now: f64 },
     /// `contactOutboxTargets()`.
     Targets { now: f64 },
     /// `contactOutboxJobKey(item)` (JSON text).
@@ -438,19 +436,6 @@ pub fn query(cx: &Context, q: OutboxQuery) -> Result<Value, CoreError> {
             json!(Jv::Arr(out).text())
         }
         OutboxQuery::Running { now } => json!(Jv::Arr(running(cx, now)).text()),
-        OutboxQuery::Spaces { now } => {
-            let mut out = crate::js::JsObject::new();
-            for i in running(cx, now) {
-                if js::truthy(i.get("fromIdentityId")) || !js::truthy(i.get("spaceId")) {
-                    continue;
-                }
-                let t = js::key_of(i.get("targetDeviceId"));
-                if !js::truthy(out.get(&t)) {
-                    out.set(&t, i.get("spaceId").cloned().unwrap_or(Jv::Null));
-                }
-            }
-            json!(Jv::Obj(out).text())
-        }
         OutboxQuery::Targets { now } => {
             let mut out: Vec<String> = Vec::new();
             for i in running(cx, now) {

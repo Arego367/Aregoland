@@ -215,7 +215,6 @@ import { ownAlIdAs, readNotifSettings, resolveContactRequestName, resolvePeerLab
 import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey, healAskOutcome, lockedChildTakesPairingFrom } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
-import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert, tidyLearnedKeys } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert, getOpeningKey, type SealCert } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
@@ -5451,9 +5450,6 @@ export function useInboxListener(args: InboxListenerArgs) {
       ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, ...presenceWatchList() }));
     };
     listenEarly(window, CONTACT_OUTBOX_CHANGED, onOutboxChanged, 'use-inbox-listener');
-    // 2802i: a house member to watch (house cloud open, cross-owner copy held)
-    // — same full list, the house named as the reason.
-    listenEarly(window, HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged, 'use-inbox-listener');
     // 4014t: a report to the guardians was queued — ask the same full list
     // again, so its answer (`noteGuardianPresence`) judges who is online now
     // and not as at the last sign-on.
@@ -5544,7 +5540,6 @@ export function useInboxListener(args: InboxListenerArgs) {
       window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(SESSION_TOKEN_REFUSED_EVENT, onTokenRefused);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
-      window.removeEventListener(HOUSE_MEMBER_WATCH_CHANGED, onOutboxChanged);
       window.removeEventListener(GUARDIAN_RELAY_QUEUED, onOutboxChanged);
       window.removeEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
       window.removeEventListener(PAIR_REFUSED_EVENT, onPairRefused);

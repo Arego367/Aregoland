@@ -8,8 +8,6 @@
 //!   `__moderate__` (2912am, read fail-closed by the server) and the helper
 //!   devices `__helper__` (2957 B2). The decision falls on the MEMBER (role,
 //!   exclusion), the lists name its DEVICES (1221).
-//! * the presence watch list of house members (`house-member-watch.ts`,
-//!   2802i): the first naming of a member wins, at most fifty.
 //! * the sender check of a circle message (`group-message-guard.ts`, 860):
 //!   the claimed sender is the device at the other end of the line, and a
 //!   member of the known circle — or, for an unknown circle, of the list the
@@ -31,7 +29,7 @@ use serde_json::Value;
 use super::js::{self, R};
 use super::sync::ask::{arg_text, Ask, Halt};
 use super::sync::members::{self, dot, elements, includes, opt, same, truthy};
-use crate::cards::people::js::{self as pjs, type_err};
+use crate::cards::people::js::type_err;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
@@ -43,9 +41,6 @@ pub const CALL_MOD_ACL_CHANNEL: &str = "__call_mod__";
 pub const MODERATE_ACL_CHANNEL: &str = "__moderate__";
 pub const HELPER_ACL_CHANNEL: &str = "__helper__";
 
-/// `HOUSE_MEMBER_WATCH_MAX`: the server takes 200 ids; a big house must not
-/// push the contacts off the list for good.
-pub const HOUSE_MEMBER_WATCH_MAX: usize = 50;
 
 /// A step to the web not answered yet: the run ends and asks.
 struct Wait;
@@ -131,10 +126,6 @@ fn run(ask: &mut Ask, op: &str, m: &mut Members) -> Step<Value> {
         "memberCanModerateBlocks" => {
             let (mem, cr, admin) = (a("member")?, a("customRoles")?, a("adminAllowed")?);
             answer(Jv::Bool(may_moderate_blocks(mem.as_ref(), cr.as_ref(), truthy(admin.as_ref()))?))
-        }
-        "memberWatch" => {
-            let lists = a("lists")?;
-            answer(member_watch(lists.as_ref())?)
         }
         "messageGuard" => {
             let g = Guard {
@@ -328,35 +319,6 @@ fn founder_acls(ask: &mut Ask, space: Option<&Jv>) -> Step<Jv> {
     out.push(moderate(g("members")?.as_ref(), Some(&custom), matches!(allows, Value::Bool(true)))?);
     out.push(helpers(g("members")?.as_ref())?);
     Ok(Jv::Arr(out))
-}
-
-// ── the presence watch list ─────────────────────────────────────────────────
-
-/// `houseMemberWatch()` over what each source named (the sources that threw
-/// are left out by the web): the first naming of a member wins, at most
-/// [`HOUSE_MEMBER_WATCH_MAX`]. A name the plain object `out` answers through
-/// its prototype (`constructor`, `__proto__`, …) reads as already named.
-fn member_watch(lists: Option<&Jv>) -> R<Jv> {
-    let mut out = Jv::obj();
-    let mut count = 0;
-    for named in members::or_empty(lists)? {
-        // `Object.entries(named)`: `null`/`undefined` throw.
-        if matches!(named, Jv::Null) {
-            return Err(type_err());
-        }
-        let entries = named.spread();
-        for (id, space) in entries.iter() {
-            if count >= HOUSE_MEMBER_WATCH_MAX {
-                return Ok(Jv::Obj(out));
-            }
-            if id.is_empty() || !space.truthy() || out.contains(id) || pjs::has_in(&Jv::Obj(Jv::obj()), id)? {
-                continue;
-            }
-            out.set(id, space.clone());
-            count += 1;
-        }
-    }
-    Ok(Jv::Obj(out))
 }
 
 // ── the sender of a circle message ──────────────────────────────────────────

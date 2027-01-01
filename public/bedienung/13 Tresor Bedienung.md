@@ -25,14 +25,34 @@ Tipp auf dem Startbildschirm auf die Kachel **„Tresor"**. Sie liegt ganz hinte
 
 ### Ein Passwort speichern
 
-1. Tipp auf **Hinzufügen**, dann auf **Neues Passwort**.
+1. Tipp auf **+ Neu**, dann auf **Neues Passwort**.
 2. Gib dem Eintrag einen **Namen** — das ist das Einzige, was du ausfüllen musst.
 3. Trag Benutzername, Passwort und Webseite ein, wenn du magst.
 4. Tipp auf **Speichern**.
 
 In der Liste steht nur der Name. Heißen zwei Einträge gleich (zum Beispiel zwei „Google"), steht bei beiden das Konto darunter, damit du sie auseinanderhältst.
 
-Über der Liste kannst du suchen (**„Im Tresor suchen"**) und auswählen, was du siehst: **„Alle"**, **„Passwörter"**, **„2FA-Codes"**, **„Karten"** oder **„Tickets"** — jeweils mit der Anzahl dahinter. Unter **„Passwörter"** stehen nur Einträge, in denen ein Passwort eingetragen ist, unter **„2FA-Codes"** nur die mit Code. Ein Eintrag, der nur einen Namen hat (oder nur Benutzername und Webseite), steht deshalb nur unter **„Alle"**.
+### Die Leiste unter dem Kopf
+
+Unter dem Kopf steht eine Zeile mit vier Dingen:
+
+* **Filter-Knopf** (links) — tipp darauf und wähl, was du siehst: **„Alle"**, **„Passwörter"**, **„2FA-Codes"**, **„Karten"** oder **„Tickets"**, darunter deine eigenen Filter. Der aktive Filter ist mit einem Haken markiert; ist ein anderer als „Alle" an, leuchtet der Knopf mit einem Punkt. Ganz unten im Menü steht **„Filter bearbeiten …"**.
+* **„+ Neu"** — öffnet **Hinzufügen** (Passwort, 2FA-Code, Karte, Ticket …).
+* **Lupe** — die Suche nimmt den Platz der Leiste ein; das ✕ leert sie und schließt sie wieder.
+* **Zahnrad** (rechts neben der Lupe) — **„Tresor-Einstellungen"**, auf jedem Gerät.
+
+Unter **„Passwörter"** stehen nur Einträge, in denen ein Passwort eingetragen ist, unter **„2FA-Codes"** nur die mit Code. Ein Eintrag, der nur einen Namen hat (oder nur Benutzername und Webseite), steht deshalb nur unter **„Alle"**.
+
+### Eigene Filter
+
+Tipp auf das Zahnrad, dort auf die Karte **„Filter"**:
+
+* **Eingebaute Filter** kannst du aus dem Menü nehmen (**„… im Menü zeigen"** ausschalten). **„Alle"** bleibt immer.
+* **„+ Neuer Filter"** — gib einen Namen und such von Hand die Einträge aus, die hineinsollen. Ein Eintrag darf in mehreren Filtern stehen.
+* Mit dem Stift änderst du einen eigenen Filter.
+* **Löschst du einen Filter, bleiben die Einträge** — nur der Filter ist weg.
+
+Deine Filter gleichen sich zwischen deinen Geräten ab wie der Tresor selbst.
 
 ### Ein Passwort würfeln
 
@@ -44,7 +64,7 @@ Tipp in der Liste auf den Eintrag. Das Passwort ist zugedeckt — mit dem Auge z
 
 ### Einen 2FA-Code hinzufügen
 
-Tipp auf **Hinzufügen** und wähle:
+Tipp auf **+ Neu** und wähle:
 
 * **QR-Code scannen** — den QR-Code, den der Dienst dir beim Einschalten von 2FA zeigt.
 * **Schlüssel eintippen** — wenn es keinen QR-Code gibt, sondern nur einen Schlüssel aus Buchstaben und Ziffern.
@@ -70,7 +90,7 @@ Im Tresor liegen auch deine **Kundenkarten** (dm, REWE, Fitnessstudio …) und d
 
 ### Wo sie in der Liste stehen
 
-Unter **„Alle"** stehen sie unter den Passwörtern, mit den Auswahl-Knöpfen **„Karten"** und **„Tickets"** siehst du nur sie:
+Unter **„Alle"** stehen sie unter den Passwörtern, mit den Filtern **„Karten"** und **„Tickets"** siehst du nur sie:
 
 * **„Tickets · nach Datum"** — die kommenden Tickets, das nächste zuerst. Rechts steht der Tag (zum Beispiel „Sa 14.11."), am Tag selbst **„Heute"**.
 * **„Kundenkarten"** — nach Namen sortiert.
@@ -80,7 +100,7 @@ Die Suche findet Karten und Tickets über den Namen und bei Tickets auch über d
 
 ### Eine Kundenkarte hinzufügen
 
-Tipp auf **Hinzufügen**. Unter **„Kundenkarte"** wählst du:
+Tipp auf **+ Neu**. Unter **„Kundenkarte"** wählst du:
 
 * **„Strichcode der Karte scannen"** — halt die Plastikkarte vor die Kamera, bis der Strichcode den Rahmen ganz ausfüllt. Gelesen werden die üblichen Strichcodes (EAN-13, EAN-8, UPC-A, Code 128, Code 39, ITF). Klappt es nicht, tippst du unten auf **„Nummer eintippen"**.
 * **„Nummer eintippen"** — die Nummer steht meist unter dem Strichcode.
@@ -91,7 +111,7 @@ Eine Karte kann auch aus einer Wallet-Datei kommen — siehe **Aus einer Wallet-
 
 ### Ein Ticket hinzufügen
 
-Tipp auf **Hinzufügen**. Unter **„Ticket"** wählst du:
+Tipp auf **+ Neu**. Unter **„Ticket"** wählst du:
 
 * **„QR-Code vom Papier scannen"** — halt den QR-Code des Tickets in den Rahmen. Ein Aregoland-Code wird nicht als Ticket genommen.
 * **„Aus einer Wallet-Datei"** — siehe unten.
@@ -125,9 +145,9 @@ Ganz unten im Blatt steht **„Karte löschen"** bzw. **„Ticket löschen"**. N
 
 ## Automatisch ausfüllen (nur Android)
 
-In der Android-App kann Aregoland deine Passwörter und 2FA-Codes direkt in anderen Apps und in Chrome einsetzen. Auf anderen Geräten gibt es das nicht; dort fehlen auch das Zahnrad und der Hinweis.
+In der Android-App kann Aregoland deine Passwörter und 2FA-Codes direkt in anderen Apps und in Chrome einsetzen. Auf anderen Geräten gibt es das nicht; dort fehlen die Karte **„Automatisch ausfüllen"** und der Hinweis (das Zahnrad mit den übrigen Einstellungen gibt es überall).
 
-Solange es nicht eingerichtet ist, steht oben im Tresor der Hinweis **„Direkt in anderen Apps ausfüllen."** mit **„Einrichten"** und **„Später"**. Nach einem der beiden Knöpfe verschwindet er. Einrichten kannst du es jederzeit über das Zahnrad oben, **„Tresor-Einstellungen"**, Karte **„Automatisch ausfüllen"**. Daneben steht, wie weit du bist: **„nicht eingerichtet"**, **„Android eingerichtet, Chrome offen"** oder **„eingerichtet"**.
+Solange es nicht eingerichtet ist, steht oben im Tresor der Hinweis **„Direkt in anderen Apps ausfüllen."** mit **„Einrichten"** und **„Später"**. Nach einem der beiden Knöpfe verschwindet er. Einrichten kannst du es jederzeit über das Zahnrad in der Leiste, **„Tresor-Einstellungen"**, Karte **„Automatisch ausfüllen"**. Daneben steht, wie weit du bist: **„nicht eingerichtet"**, **„Android eingerichtet, Chrome offen"** oder **„eingerichtet"**.
 
 1. **„Aregoland als Autofill-Dienst wählen"** — tipp auf **„Android-Einstellung öffnen"** und wähl dort Aregoland. Wenn du zurückkommst, hakt sich der Schritt von selbst ab.
 2. **„In Chrome einschalten"** — in Chrome: ⋮ → Einstellungen → Autofill-Dienste → „Mit einem anderen Dienst automatisch ausfüllen". Ob das an ist, kann Aregoland nicht sehen; darum tippst du hier selbst auf **„Erledigt"** (zurück mit **„Doch nicht erledigt"**).

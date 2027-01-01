@@ -49,7 +49,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::js::{js_num, js_str, JsObject};
+use crate::js::{js_num, js_str};
 use crate::viewmodel::{Context, CoreError};
 
 /// `WIEDERVERBINDEN_BASIS_MS`: the first pause after a drop.
@@ -161,9 +161,7 @@ pub enum LineQuery {
         guardians: Vec<Value>,
         guardian_devices: Vec<Value>,
         outbox_targets: Vec<Value>,
-        house_members: Vec<(String, Value)>,
         contacts: Vec<Value>,
-        outbox_spaces: Vec<(String, Value)>,
         rotation: u64,
     },
 }
@@ -233,21 +231,6 @@ fn texts(o: &Obj, k: &str) -> Result<Vec<String>, CoreError> {
     values(o, k)?.into_iter().map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(k))).collect()
 }
 
-fn pairs(o: &Obj, k: &str) -> Result<Vec<(String, Value)>, CoreError> {
-    values(o, k)?
-        .into_iter()
-        .map(|p| match p {
-            Value::Array(mut kv) if kv.len() == 2 => {
-                let v = kv.pop().unwrap_or(Value::Null);
-                match kv.pop() {
-                    Some(Value::String(name)) => Ok((name, v)),
-                    _ => Err(bad(k)),
-                }
-            }
-            _ => Err(bad(k)),
-        })
-        .collect()
-}
 
 impl LineQuery {
     /// Reads one question; refuses what serde's derive would refuse.
@@ -279,7 +262,7 @@ impl LineQuery {
             "toWaiting" => &["event", "channelOpen", "status"],
             "pcChange" => &["state", "channelOpen"],
             "channelClose" => &["current", "destroyed", "status"],
-            "watchList" => &["children", "guardians", "guardianDevices", "outboxTargets", "houseMembers", "contacts", "outboxSpaces", "rotation"],
+            "watchList" => &["children", "guardians", "guardianDevices", "outboxTargets", "contacts", "rotation"],
             _ => return Err(bad("unknown question")),
         };
         if let Some(extra) = o.keys().find(|k| *k != "q" && !known.contains(&k.as_str())) {
@@ -344,9 +327,7 @@ impl LineQuery {
                 guardians: values(&o, "guardians")?,
                 guardian_devices: values(&o, "guardianDevices")?,
                 outbox_targets: values(&o, "outboxTargets")?,
-                house_members: pairs(&o, "houseMembers")?,
                 contacts: values(&o, "contacts")?,
-                outbox_spaces: pairs(&o, "outboxSpaces")?,
                 rotation: o.get("rotation").and_then(Value::as_u64).ok_or_else(|| bad("rotation"))?,
             },
         })
@@ -469,22 +450,15 @@ pub fn watch_list(
     guardians: Vec<Value>,
     guardian_devices: Vec<Value>,
     outbox_targets: Vec<Value>,
-    house_members: Vec<(String, Value)>,
     contacts: Vec<Value>,
-    outbox_spaces: Vec<(String, Value)>,
     rotation: u64,
 ) -> (String, u64) {
-    let mut house = JsObject::new();
-    for (k, v) in house_members {
-        house.set(&k, v);
-    }
     let mut head = Vec::new();
     let mut seen = std::collections::HashSet::new();
     push_unique(&mut head, &mut seen, children);
     push_unique(&mut head, &mut seen, guardians);
     push_unique(&mut head, &mut seen, guardian_devices);
     push_unique(&mut head, &mut seen, outbox_targets);
-    push_unique(&mut head, &mut seen, house.keys().map(|k| Value::String(k.to_string())).collect::<Vec<_>>());
     let head: Vec<Value> = head.into_iter().filter(truthy).collect();
     let in_head: std::collections::HashSet<String> = head.iter().map(same_key).collect();
     let mut uniq = Vec::new();
@@ -503,13 +477,8 @@ pub fn watch_list(
         rotated = contacts[start..].iter().chain(contacts[..start].iter()).collect();
     }
 
-    let mut spaces = house;
-    for (k, v) in outbox_spaces {
-        spaces.set(&k, v);
-    }
     let ids: Vec<String> = head.iter().chain(rotated).map(value_text).collect();
-    let members: Vec<String> = spaces.iter().map(|(k, v)| format!("{}:{}", js_str(k), value_text(v))).collect();
-    (format!("{{\"watchIds\":[{}],\"watchSpaces\":{{{}}}}}", ids.join(","), members.join(",")), next)
+    (format!("{{\"watchIds\":[{}]}}", ids.join(",")), next)
 }
 
 /// The two ids of a real 1:1 pair room `id1:id2`, else none (JS `split(':')`, length 2).
@@ -704,8 +673,8 @@ fn answer(q: LineQuery) -> String {
             let at = step.filter(|s| !s.is_empty()).map(|s| format!(", at „{s}“")).unwrap_or_default();
             Some(format!("pc {}, channel {}{}", pc_state.as_deref().unwrap_or("none"), channel_state.as_deref().unwrap_or("none"), at))
         }),
-        LineQuery::WatchList { children, guardians, guardian_devices, outbox_targets, house_members, contacts, outbox_spaces, rotation } => {
-            let (text, next) = watch_list(children, guardians, guardian_devices, outbox_targets, house_members, contacts, outbox_spaces, rotation);
+        LineQuery::WatchList { children, guardians, guardian_devices, outbox_targets, contacts, rotation } => {
+            let (text, next) = watch_list(children, guardians, guardian_devices, outbox_targets, contacts, rotation);
             format!("{{\"ret\":{},\"rotation\":{}}}", js_str(&text), next)
         }
     }

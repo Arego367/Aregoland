@@ -13,6 +13,7 @@ import { channelHasUnseen, forgetChannelRead, markChannelRead } from '@/app/lib/
 import { extractPayload, findSpaceChatMessage, loadSpaceChatMessages, saveSpaceChatMessage, signSpaceChatMessage, splitPostText, stripPlaintextContent, type SpaceChatMessage } from '@/app/lib/space-chats';
 import { purgeChannelData } from '@/app/lib/space-purge';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
+import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { learnKeyFromRoster, type SpaceMemberBundle } from '@/app/lib/space-member-bundles';
 import { loadSpaces, mergeChannelActivityOnly, mergeSpaceChannels, saveSpaces } from '@/app/lib/spaces-domain';
 import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-house';
@@ -126,6 +127,7 @@ export default scenarioOf({
           : { ...h, members: h.members.map((m) => (m.deviceId === author || m.deviceId === other ? { ...m, signalBundle } : m)) })));
         is('vorher unbekannt', getLearnedIdentityKey(author), null);
         is('ein fremder Schlüssel', await learnKeyFromRoster(other), null);
+        is('der eigene, zum Versiegeln nachgeschlagen', (await lookupRecipientPublicKey(author)).public_key_jwk.x, keys.publicKeyJwk.x);
         is('der eigene', (await learnKeyFromRoster(author))?.x, keys.publicKeyJwk.x);
         is('danach bekannt', getLearnedIdentityKey(author)?.x, keys.publicKeyJwk.x);
       });

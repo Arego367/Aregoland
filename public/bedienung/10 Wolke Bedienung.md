@@ -29,7 +29,7 @@ Ein dritter Weg, **„Mit deinem Google-Konto verbinden"** (Google Drive), ersch
 
 (Microsoft/OneDrive ist derzeit nicht dabei.)
 
-Du musst nicht direkt wählen — du kannst den Dialog mit dem X schließen und später jederzeit über das Mehr-Menü einen Speicher zuweisen.
+Du musst nicht direkt wählen — du kannst den Dialog mit dem X schließen und später jederzeit unter **Einstellungen → Wolke → „Eigene Cloud"** (Zeilen „Speicher-Pfad wählen" und „Verbundene Anbieter", jeweils mit „Öffnen") einen Speicher zuweisen; beides steht auch im Menü eines Ordners.
 
 **Kind-Konten:** Bindet ein Kind (unter Altersfreigabe 16) eine eigene externe Cloud an (z.B. Google Drive), bekommt sein Verwalter eine kurze Info-Nachricht darüber — welchen Speicher-Dienst das Kind angebunden hat. Der Verwalter greift nicht ein, sieht es aber.
 
@@ -54,7 +54,7 @@ Unterordner erben den Speicher vom Hauptordner — keine extra Frage bei jedem V
 
 * **Schlagwörter (Tags)** — häng an jede Datei beliebige Schlagwörter. Über die Suchleiste im Ordner filterst du danach; mehrere Begriffe wirken als UND-Filter.
 * **Anzeige-Modus pro Ordner** — Liste, Galerie oder Video-Galerie. Bilder-Ordner erkennt Aregoland automatisch.
-* **Lösch-Datum setzen** — pro Datei ein Datum als Erinnerung für Aufbewahrungsfristen. Der Filter „Nur reif zum Löschen anzeigen" zeigt fällige Dateien. Aregoland löscht nie von selbst — das Datum ist nur eine Aufräum-Hilfe.
+* **Lösch-Datum setzen** — pro Datei ein Datum als Erinnerung für Aufbewahrungsfristen. Der Filter „Nur reif zum Löschen anzeigen" (nur im Menü eines Ordners) zeigt fällige Dateien. Aregoland löscht nie von selbst — das Datum ist nur eine Aufräum-Hilfe.
 * **Eingang** — erhaltene Akten von anderen (z.B. einer Arztpraxis) landen in einem Eingang; von dort kannst du beim Absender-Haus auch eine **Löschung anfragen**.
 
 ## Verschlüsselung
@@ -80,15 +80,19 @@ Diese **eine** Wahl gilt für alles: Fotos und Videos aus dem Chat und dem Tageb
 
 **Zusammen mit dem Speicher-Limit:** Hast du unter *Mein Konto → App Einstellungen → Speicher-Limit* eine Obergrenze eingetippt, gilt „behalten" bis zu dieser Grenze. Wird es eng, räumt Aregoland zuerst weg, was ohnehin nur eine Kopie war, und verkleinert erst danach die am längsten nicht angesehenen großen Sachen auf ihr Spiegelbild.
 
-**Extra: „Bleibt nur auf diesem Gerät".** Soll etwas dein Gerät gar nicht verlassen, klappst du in **Wolke → „Geräte"** die Karte **deines eigenen Geräts** auf. Unter der Wahl Behalten/Nur Vorschau sitzt der Schalter **„Bleibt nur auf diesem Gerät"** — was hier entsteht, geht dann nicht an deine anderen Geräte. Zwei Dinge dazu: Du kannst ihn **nur am Gerät selbst** setzen (kein anderes Gerät bestimmt das für dieses), und er erscheint nur, wenn das Gerät auf **Behalten** steht — bei „Nur Vorschau" hält es ja ohnehin nichts. Ist er einmal an, bleibt er sichtbar, damit du ihn auch wieder ausschalten kannst.
+**Extra: „Bleibt nur auf diesem Gerät".** Soll etwas dein Gerät gar nicht verlassen, öffnest du in **Wolke → „Geräte"** die Seite **deines eigenen Geräts**. In der Karte „Einstellungen" sitzt unter der Wahl Behalten/Nur Vorschau der Schalter **„Bleibt nur auf diesem Gerät"** — was hier entsteht, geht dann nicht an deine anderen Geräte. Zwei Dinge dazu: Du kannst ihn **nur am Gerät selbst** setzen (kein anderes Gerät bestimmt das für dieses), und er erscheint nur, wenn das Gerät auf **Behalten** steht — bei „Nur Vorschau" hält es ja ohnehin nichts. Ist er einmal an, bleibt er sichtbar, damit du ihn auch wieder ausschalten kannst.
 
 ## Dein Nest — automatisch sichern und verteilen
 
-Wie deine Sachen gesichert und über deine Geräte verteilt werden, regelt das **„Nest"** auf dem Bildschirm **„Geräte & Sicherung"** (in der Wolke über **„Geräte"**, oder **Mein Konto → Geräte**). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab.
+Das Nest ist eine **Karte ganz oben in der Wolke** (Name, „Erreichbar", Version, „Update bereit"). Ein Tipp öffnet die Nest-Seite: oben die offene Karte **„Zustand"** (Erreichbar, Verbindung **Im Heimnetz** oder **Über das Internet**, Version, Letztes Update, Nach Updates gesucht, Platzanzeige, bei wartender Version mit **„Jetzt aktualisieren"**), darunter geschlossen **„Einstellungen"** (Updates **Sofort** / **Geplant** / **Nie**, Name, Speicher-Limit), dann **„Was im Nest liegt"** (Profil, Menschen, Alltag, Fotos, Videos, Dokumente, Konto-Rettung). Du musst nichts anlegen — deine Geräte gleichen sich von selbst ab. Fotos, Videos und Dokumente sind außerdem eigene Zeilen unter der Nest-Karte, jeweils eine Seite mit **„In mein Nest legen"** ganz oben. Die Geräte stehen unter **„Geräte"** (auch **Mein Konto → Geräte**).
+
+**„Hinzufügen"** — ganz unten in der Wolke. Es öffnet eine eigene Seite: **Nest hinzufügen**, **Eigene Cloud verbinden**, **Gerät verbinden**, **Neuer Ordner** und **In mein Nest legen** (jede Datei landet von selbst in Fotos, Videos oder Dokumente). In einem Ordner zeigt die Seite nur Neuer Ordner und Datei hochladen.
+
+**„Braucht deine Aufmerksamkeit"** — ein gelber Kasten oben in der Karte „Zustand" der Nest-Seite, wenn etwas zu tun ist (Update fehlgeschlagen, Version wartet bei „Nie", Nest voll …). Dieselbe Zeile steht auch auf der Nest-Karte. Mit **„Ausblenden"** verschwindet er, bis etwas Neues dazukommt.
 
 Hast du ein Gerät aus deinem Konto entfernt und nutzt ein Nest, verbinde das Nest danach neu. Es kennt sonst den neuen Kontoschlüssel nicht und nimmt nichts mehr an.
 
-**Automatisch ins Nest aufnehmen** — pro Bereich legst du fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
+**Automatisch ins Nest aufnehmen** — pro Bereich legst du auf der **Seite deines eigenen Geräts** (Wolke → Geräte → dieses Gerät → „Einstellungen") fest, ob neue Sachen von selbst ins Nest wandern: **Fotos** und **Videos** sind standardmäßig **an**, **Dokumente** aus. So landen neue Aufnahmen vom Handy automatisch verschlüsselt in deiner Wolke; Aregoland zeigt sie in der Galerie-Ansicht (Raster mit Vorschau, nach Datum sortiert). Gezählt wird ab dem Einschalten — ältere Aufnahmen nimmst du über die Stapel-Auswahl dazu.
 
 **Im Browser** zeigt das Nest nur die Bereiche **Menschen** und **Alltag**. Fotos, Videos und Dokumente — samt den Schaltern zum automatischen Aufnehmen — gibt es nur in der Aregoland-App; im Browser steht dazu der Hinweis „Fotos, Videos und Dokumente stellst du in der Aregoland-App ein — im Browser geht das aus Sicherheitsgründen nicht."
 

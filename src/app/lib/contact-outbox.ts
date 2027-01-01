@@ -265,12 +265,6 @@ export function laufendeContactOutbox(now = Date.now()): ContactOutboxItem[] {
   return JSON.parse(peopleAsk<string>("outbox", { q: "running", now })) as ContactOutboxItem[];
 }
 
-/** 1377f: Die Häuser, die für Outbox-Ziele als Grund genannt sind
- *  (`watchSpaces` im `auth`/`update_presence`) — nur laufende Aufträge der Seite. */
-export function contactOutboxSpaces(): Record<string, string> {
-  return JSON.parse(peopleAsk<string>("outbox", { q: "spaces", now: Date.now() })) as Record<string, string>;
-}
-
 export function removeContactOutbox(kind: ContactOutboxKind, targetDeviceId: string, fromIdentityId?: string): void {
   outboxEvents(peopleAct<OutboxWritten>("outbox", { op: "remove", kind, target: targetDeviceId, from: fromIdentityId, now: Date.now() }));
 }

@@ -15,13 +15,11 @@
 // server named wrongly could get is what a traffic node gets anyway: sealed
 // video, never a key.
 //
-// THE MAIN NODE DECIDES (`createHouseServers`), with the rules of our server
-// word for word: one server is the call's first (a traffic node before the main
+// THE MAIN NODE DECIDES (`createHouseServers`), with the rules our
+// server had: one server is the call's first (a traffic node before the main
 // node), it takes participants up to its capacity, then another one that can
 // forward, and those two are linked; a server that goes leaves its links and
-// its participants are told to move. While our server still holds the call and
-// names its server (`roster.sfu`), that one is the call's first here too, so
-// both speak of the same.
+// its participants are told to move.
 
 import { randomUUID } from 'node:crypto';
 import { HOUSE_LINE_URL_RE } from './config.js';
@@ -122,14 +120,9 @@ export function createHouseServers({
   };
   const room = `space-call:${spaceId}`;
 
-  /** The call's first server: the one our server named while it holds the call, else the one taken, else the best. */
-  function primary(serverSfu) {
+  /** The call's first server: the one taken, else the best. */
+  function primary() {
     const all = list();
-    if (serverSfu?.available && serverSfu.url) {
-      const named = all.find((s) => s.url === serverSfu.url);
-      if (named) first = named.id;
-      return named ?? null; // one not on a line here: only our server reaches it
-    }
     const kept = all.find((s) => s.id === first);
     if (kept) return kept;
     first = all[0]?.id ?? null;
@@ -179,10 +172,10 @@ export function createHouseServers({
     }
   }
 
-  function assign(deviceId, participants, serverSfu) {
+  function assign(deviceId, participants) {
     // Right after a start the others are only coming back to the call: their seats stay.
     if (Date.now() - restoredAt > RETURN_MS) for (const id of [...seatOf.keys()]) if (!participants.includes(id)) seatOf.delete(id);
-    const head = primary(serverSfu);
+    const head = primary();
     if (!head) return null;
     const all = list();
     const kept = all.find((s) => s.id === seatOf.get(deviceId));
@@ -249,7 +242,7 @@ export function createHouseServers({
     if (first === id) first = null;
     const moving = [...seatOf.entries()].filter(([, s]) => s === id).map(([d]) => d);
     for (const d of moving) seatOf.delete(d);
-    const next = moving.length && callRunning() ? primary(null) : null;
+    const next = moving.length && callRunning() ? primary() : null;
     keepSeats();
     if (next) onMoved(moving, next.url);
   }
@@ -260,14 +253,13 @@ export function createHouseServers({
 
   return {
     /** The call's video server as a joining app hears it: `{ available, threshold, url }`. */
-    info(serverSfu = null) {
-      if (serverSfu?.available) return serverSfu;
-      const s = primary(null);
+    info() {
+      const s = primary();
       return s ? { available: true, threshold: s.threshold, url: s.url } : null;
     },
     /** A token for one seated participant, from the server that carries them. */
-    async token({ identity, requestId, admission, callGuest, participants, serverSfu }) {
-      const s = assign(identity, participants, serverSfu);
+    async token({ identity, requestId, admission, callGuest, participants }) {
+      const s = assign(identity, participants);
       if (!s) return null;
       if (s.id === nodeId) return ownToken({ identity, requestId, admission, callGuest });
       return askOther(s.id, { type: 'space_call_sfu_token_request', spaceId, identity, ...(admission ? { admission } : {}), ...(callGuest ? { call_guest: true } : {}) });

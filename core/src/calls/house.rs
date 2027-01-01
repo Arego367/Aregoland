@@ -329,6 +329,8 @@ impl HouseCallMachine {
                     done(cmd("sfuAbandon"), &mut out);
                 } else {
                     self.mode = Mode::Sfu;
+                    self.mesh_owed = false;
+                    self.sfu_stranded = false;
                     done(cmd("sfuTakeover"), &mut out);
                 }
             }
@@ -340,6 +342,8 @@ impl HouseCallMachine {
                 if self.state == State::Active && !self.shutting_down {
                     self.mark_sfu_lost();
                     if !self.mesh_carries() {
+                        // 5530ok: a try out of the stranded call had taken the card away.
+                        self.sfu_stranded = false;
                         self.set_stranded(true, &mut out);
                         self.participants_out(&mut out);
                     }
@@ -591,7 +595,13 @@ impl HouseCallMachine {
             done(o, out);
         }
         self.participants = participants.clone();
-        // 3278: an SFU lost mid-call stays lost for this call.
+        // 3278: an SFU lost mid-call stays lost for this call — while the line held.
+        // 5530ok: a call that stood without picture and sound when the line came back
+        // tries the node's SFU again. It has no mesh to lose (above the cap nobody
+        // builds one), and the node that was away is why its SFU was.
+        if self.reconnecting && self.sfu_stranded && msg.get("sfuAvailable").is_some_and(Jv::truthy) {
+            self.sfu_lost = false;
+        }
         self.sfu_available = !self.sfu_lost && msg.get("sfuAvailable").is_some_and(Jv::truthy);
         self.sfu_threshold = match msg.get("sfuThreshold") {
             Some(Jv::Num(n)) => *n,
@@ -755,6 +765,10 @@ impl HouseCallMachine {
             return;
         }
         self.sfu_stranded = on;
+        self.stranded_out(on, out);
+    }
+
+    fn stranded_out(&self, on: bool, out: &mut Vec<Command>) {
         let mut o = cmd("stranded");
         o.set("on", Jv::Bool(on));
         done(o, out);
@@ -779,6 +793,11 @@ impl HouseCallMachine {
             return;
         }
         self.transitioning = true;
+        // 5530ok: the card goes while the SFU is tried again; the flag stays until it
+        // stands, so everybody in the call stays visible meanwhile.
+        if self.sfu_stranded {
+            self.stranded_out(false, out);
+        }
         done(cmd("switchToSfu"), out);
     }
 

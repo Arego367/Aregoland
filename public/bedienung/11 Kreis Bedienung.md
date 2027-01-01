@@ -31,6 +31,8 @@ Auch eine **Familien-Gruppe** entsteht nicht von selbst. Willst du mit deinen Ki
 
 Auf dem Startbildschirm die **Kreis-Kachel** antippen. Du siehst deine Gruppen als Liste — je Gruppe Bild, Name und letzte Nachricht (oder wie viel ungelesen ist). Tippst du eine Gruppe an, öffnet sie sich als **eigenes Fenster**: ganz oben **Chat öffnen** (links daneben die Knöpfe für Videoanruf und Sprachanruf), darunter jeder Bereich als eigene Karte und ganz unten **Gruppe verwalten**. Der Pfeil oben links bringt dich zurück in den Kreis.
 
+Ist in einer Gruppe etwas Neues, steht an ihrer Zeile **Neu** und darunter, was neu ist (zum Beispiel „Neu: Momente, Pinnwand“). Öffnest du die Gruppe, verschwindet das Neu an der Zeile; die betroffenen Karten tragen es noch, solange das Fenster offen ist. Tippst du auf die Meldung „Neues im Kreis“, kommst du direkt in diese Gruppe.
+
 ### Eine Gruppe anlegen
 
 Ganz unten im Kreis auf **+ Gruppe** tippen. Gib ihr einen Namen und wähle die Leute aus — fertig. **Standardmäßig sind alle Bereiche aus**; was ihr braucht, schaltest du danach in der Gruppe unter **Gruppe verwalten** ein. Erst dort siehst du die Gruppe vor dir und merkst, was ihr wirklich nutzt.
@@ -49,11 +51,15 @@ Jede Gruppe zeigt nur die Bereiche, die zu ihr passen. Drei Regeln:
 
 Unter den Bereichen findest du **Gruppe verwalten**: ganz oben Bild und Name der Gruppe (ändern kann sie der Gründer), darunter die Zeile **Mitglieder** mit **Ansehen**, dann die Liste der Bereiche, ganz unten steht **Gruppe entfernen**. Als Gründer schaltest du dort jeden Bereich an oder aus; die Schalter wirken sofort — speichern musst du nichts. Jedes Mitglied zieht die Bereiche am Griff in seine eigene Reihenfolge — die gilt **nur bei dir**; **Reihenfolge zurücksetzen** stellt sie wieder her.
 
-Es gibt zehn Bereiche: **Termine**, **Aufgaben**, **Listen**, **Momente**, **Pinnwand**, **Kosten teilen**, **Budget**, **Abstimmungen**, **Wer bringt was** und **Stundenplan**.
+Es gibt elf Bereiche: **Termine**, **Aufgaben**, **Listen**, **Momente**, **Pinnwand**, **Kosten teilen**, **Budget**, **Punkte**, **Abstimmungen**, **Wer bringt was** und **Stundenplan**.
 
 Im Kopf jedes Bereichs sitzt ein **durchgestrichenes Auge** — damit blendest du ihn **nur für dich** aus. Die anderen sehen ihn weiter. Über **Gruppe verwalten** → **Wieder einblenden** holst du ihn zurück.
 
 Der Unterschied ist wichtig: **Einschalten gilt für die Gruppe, Ausblenden nur für dich.**
+
+### Jemanden aus dem Chat als Kontakt einfügen
+
+Im Gruppen-Chat steht neben jeder Nachricht der anderen ihr rundes Bild. Tippst du auf Bild oder Name, öffnet sich das Fenster des Mitglieds. Ist es noch nicht dein Kontakt, schickst du mit **„Einfügen"** eine Kontakt-Anfrage; sie kommt immer an. Kinder unter 12 fragen dabei zuerst ihren Verwalter.
 
 ### Gruppe entfernen, verlassen, Mitglieder entfernen
 
@@ -65,9 +71,11 @@ Alle diese Schritte fragen **zweimal** nach: erst, ob du es wirklich willst, dan
 
 ### Termine, Aufgaben und Listen
 
-In der Gruppe auf **+ Termin**, **+ Aufgabe** oder **+ Liste**. Es öffnet sich **Termin zuweisen** (bzw. **Aufgabe zuweisen**, **Liste zuweisen**) — oben steht **Ich selbst**, darunter alle Mitglieder, alle schon angehakt. Willst du es nur für eine Person, hakst du die anderen ab („nur für Kai"). Ist die Sache nur für die anderen, nimmst du **Ich selbst** heraus. Dann **Anlegen**.
+In der Gruppe auf **+ Aufgabe** oder **+ Liste**. Es öffnet sich **Aufgabe zuweisen** (bzw. **Liste zuweisen**) — oben steht **Ich selbst**, darunter alle Mitglieder, alle schon angehakt. Willst du es nur für eine Person, hakst du die anderen ab („nur für Kai“). Ist die Sache nur für die anderen, nimmst du **Ich selbst** heraus. Dann **Anlegen**.
 
-Alles, was du hier anlegst, ist ganz normaler Alltags-Inhalt und steht **auch im Alltag**. Der Kreis ist nur eine zweite Ansicht darauf. In der Gruppe siehst du die nächsten zwei Einträge, alles Weitere über **„… weitere Einträge — im Alltag ansehen"**.
+**Termine** haben in der Gruppe eine eigene Karte **Gruppen-Termine**, ohne Zähler. Ihre Höhe stellst du ein, der Rest scrollt. Über das **Zahnrad** kommst du auf die Seite **Termine · <Gruppe>** mit **Kommend** (dort **+ Termin**), **Vergangen** und **Einstellungen**: **Sichtbare Termine in der Gruppe** (2 bis 5) und **Im Alltag anzeigen** — **Keine**, **Nur meine** oder **Alle** (Standard Keine). Tippst du in der Gruppe einen Termin an, öffnet ihn nur der Ersteller sofort zum Bearbeiten; für alle anderen passiert nichts.
+
+Ein Gruppen-Termin steht nur in der Gruppe, im Alltag nur über die Stufe **Im Alltag anzeigen**, dort unter dem Gruppennamen. Aufgaben und Listen aus der Gruppe sind ganz normaler Alltags-Inhalt und stehen auch im Alltag.
 
 ### Momente
 
@@ -109,11 +117,28 @@ Wenn zwei gleichzeitig **verschiedene** Posten nehmen, überleben beide — da g
 
 ### Stundenplan
 
-Der Stundenplan eines Kindes — für alle in der Gruppe sichtbar. **+ Stundenplan anlegen**, unter **Für wen** den Namen des Kindes eintragen, **Anlegen**. Je Kind gibt es einen Plan; weitere legst du mit **Weiteren Stundenplan anlegen** an.
+Der Stundenplan eines Kindes — für alle in der Gruppe sichtbar. **Stundenplan anlegen** öffnet eine Seite mit **Plan**: unter **Für wen** den Namen des Kindes eintragen, **Wie kommt der Plan rein?** (Selbst eintragen, Foto vom Plan, Aus einem Haus holen — kopiert, nicht verknüpft) und **Wechselwochen A und B** mit **Diese Woche ist**; danach wechselt der Plan jeden Montag von selbst. Unten **Anlegen** (**Abbrechen** legt nichts an). Fächer, Zeiten und alles andere stellst du danach ein: nach **Anlegen** öffnet sich gleich **Plan bearbeiten** des neuen Plans. Je Kind gibt es einen Plan.
 
-Woher der Plan kommt, wählst du: **Selbst** (du trägst die Stunden ein), **Bild** (ein Foto oder Bildschirmfoto des Plans) oder **Aus Haus** (aus dem Haus der Schule geholt — der Plan wird kopiert, nicht verknüpft, so sehen ihn alle in der Gruppe). Die **Zeiten der Stunden** stellst du einmal ein, sie gelten fürs ganze Schuljahr. Wechselt sich der Plan Woche für Woche ab, schaltest du **Wechselwochen A und B** ein.
+Der **Stift** oben neben dem Auge öffnet **Plan bearbeiten**; jede Änderung gilt sofort:
 
-Oben steht der heutige Schultag (am Wochenende der nächste) mit **Was muss mit**; **Ganze Woche** zeigt alle Tage.
+* Ganz oben stehen die Pläne der Gruppe als Knöpfe nebeneinander, der offene ist markiert — antippen wechselt zum anderen Plan. Daneben legt **+ Neu** einen weiteren Plan an.
+* **Stunden** — die ganze Woche, immer offen. Tippe auf eine Stunde und wähle das Fach: es ist sofort gespeichert, und das Fenster springt gleich zur nächsten Stunde — so trägst du einen ganzen Tag in einem Zug ein, dann **Fertig**. **Stunde streichen** leert ein Feld. **Neues Fach** legt im selben Fenster ein Fach an: Name, Bild und Farbe (wie bei Terminen, mit **+** für mehr Farben), dann **Fach anlegen**.
+
+Darunter drei Karten zum Aufklappen, immer nur eine offen:
+
+* **Fächer** — alle Fächer als Knöpfe; antippen ändert eins, **Neues Fach** legt eins an: Name, eins von 60 Bildern, Farbe, **Was muss mit** und **Links**, die bei jeder Stunde dieses Fachs stehen.
+* **Zeiten der Stunden** — einmal **Erste Stunde beginnt um** und **Länge einer Stunde** (45 Min oder Eigene). Darunter die Zeilen; jede beginnt, wo die vorige endet. Mit **Unterricht**, **Doppelstunde** (doppelt so lang, zählt als zwei) und **Pause** hängst du an; das **✕** entfernt eine Zeile, alle danach rücken nach. Eine Pause tippst du an, um ihre Minuten zu wählen; eine Doppelstunde, um die Tage zu wählen, an denen sie gilt — ohne Haken ist sie an dem Tag zwei einzelne Stunden. Ein neuer Plan beginnt mit sechs Stunden ab 8:00 und zwei Pausen.
+* **Ansicht** — Zeitleiste, Bilderweg oder Woche; gilt nur auf deinem Gerät.
+
+Unter **Weitere Angaben**, immer offen:
+
+* **Für wen** — der Name des Plans, du kannst ihn jederzeit ändern.
+* **Freie Tage** — unter **Feiertage von selbst** dein Bundesland wählen: die Feiertage rechnet die App selbst aus. Einen Feiertag antippen und **Doch Schule** wählen, wenn trotzdem Schule ist. **Freien Tag eintragen**: Ferien (Von–Bis) oder ein einzelner Feiertag. An einem freien Tag zeigt der Plan „Heute: <Name>“ und keine Stunden.
+* **Links** — Name und Adresse, z. B. der Wochenplan der Schule; sie stehen unter dem Tag.
+
+Ganz unten **Duplizieren** und **Löschen** (löschen nur, wer den Plan angelegt hat; die App fragt vorher nach). **Duplizieren** fragt **Wohin?**: diese Gruppe ist schon gewählt, du kannst auch eine andere deiner Gruppen nehmen. **Kopieren** öffnet **Stundenplan anlegen** schon ausgefüllt — in derselben Gruppe heißt die Kopie „<Name> (Kopie)“, in einer anderen Gruppe behält sie den Namen. Erst **Anlegen** legt die Kopie an; Fächer, Zeiten, Stunden, freie Tage und Links kommen mit.
+
+Der Plan beginnt gleich mit der ersten Stunde des heutigen Schultags, darunter **Was muss mit** und **Morgen**; am Wochenende steht „Wochenende – hier steht schon Montag.“ **Ganze Woche** zeigt alle Tage, jedes Feld in der Farbe seines Fachs mit seinem Bild; ein Feld antippen öffnet dasselbe Fenster wie unter **Stunden**. Eine Stunde im Tag antippen öffnet sie mit Raum und Lehrkraft; ist sie eine Doppelstunde, kannst du sie an diesem Tag **in zwei Stunden trennen** (und wieder zusammenlegen). Hat das Kind heute keine Schule, tippst du oben **Heute frei** — alle in der Gruppe sehen „Heute: <Name> hat frei“, ein Grund steht nirgends; **Doch zur Schule** nimmt es zurück. Ist im Plan noch nichts eingetragen, steht dort nur „Für <Name> ist noch nichts eingetragen.“ und **Stunde eintragen**.
 
 ### Frei-Betrag (Budget)
 
@@ -126,6 +151,20 @@ Darunter siehst du, was den **anderen Mitgliedern** noch bleibt. Ändern oder be
 Auch hier: **kein echtes Geld**, reines Mitschreiben.
 
 Wenn du deinen Betrag änderst, gilt das **ab heute**. Vergangene Buchungen bleiben stehen.
+
+### Punkte
+
+Die Gruppe sammelt Punkte für ihre Aufgaben und löst sie gegen eigene Belohnungen ein. Der Gründer schaltet unter **Gruppe verwalten** → **Punkte** ein. **Wer dann „Punkte einrichten“ antippt, wird Verwalter.** Die Gruppen-Punkte sind getrennt von deinen privaten Punkten und von anderen Gruppen.
+
+Du bekommst Punkte für jede Gruppen-Aufgabe, die du erledigst (ab dem Einrichten), und den Wochen-Bonus, wenn du dein Wochenziel erreichst. Auf der Seite **„Punkte · <Gruppe>“** siehst du:
+
+* **Meine Punkte in der Gruppe** — was du noch einlösen kannst und wofür es Punkte gab.
+* **Belohnungen** — **„Einlösen“** fragt beim Verwalter an. Bis er entscheidet, sind die Punkte vorgemerkt.
+* **Rangliste der Gruppe** — wer wie viel gesammelt hat. Einlösen ändert den Platz nicht. **Was jemand eingelöst und noch übrig hat, sieht nur die Person selbst** (der Verwalter sieht die Anfragen, die er bestätigen soll).
+
+**Als Verwalter** legst du Belohnungen mit Preis an, stellst ein, wie gezählt wird und ob Punkte verfallen, und entscheidest unter **„Wartet auf dich“** mit **Bestätigen** oder **Ablehnen**. Löst du selbst etwas ein, gilt es sofort. Ein Tipp auf eine Person in der Rangliste öffnet **„Punkte geben oder abziehen“** — immer mit einem Grund unter **„Wofür“**. Abziehen kannst du höchstens so viel, wie die Person gesammelt hat. **„Punkte löschen“** beendet die Punkte für alle.
+
+Verlässt der Verwalter die Gruppe, übernimmt der neue Gründer auch die Punkte.
 
 ### Anrufe
 

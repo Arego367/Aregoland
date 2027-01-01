@@ -8066,6 +8066,7 @@
     "joined": "You're in the call.",
     "sfuLostTitle": "Video and audio have dropped",
     "sfuLostBody": "The Space's node no longer carries picture and sound. A direct connection works with at most {{cap}} people – there are {{count}} of you. As soon as fewer are here, it will continue by itself.",
+    "sfuLostOffline": "This device has no connection to the Space's node right now. Once it is back, the call continues by itself.",
     "sfuLostRejoin": "Rejoin",
     "sfuJoinedNotice": "Picture and sound now run through the Space's node. Its operator sees your IP address and when you come and go – not what you say or show.",
     "isModerator": "Moderator",

@@ -8244,6 +8244,7 @@
     "reconnecting": "Verbindung wird wiederhergestellt …",
     "sfuLostTitle": "Bild und Ton sind abgebrochen",
     "sfuLostBody": "Der Knoten des Hauses trägt Bild und Ton nicht mehr. Direkt verbunden geht es mit höchstens {{cap}} Personen – ihr seid {{count}}. Sobald weniger da sind, geht es von selbst weiter.",
+    "sfuLostOffline": "Dieses Gerät hat gerade keine Verbindung zum Knoten des Hauses. Sobald sie wieder steht, geht der Anruf von selbst weiter.",
     "sfuLostRejoin": "Neu beitreten",
     "sfuJoinedNotice": "Bild und Ton laufen jetzt über den Knoten des Hauses. Dessen Betreiber sieht deine IP-Adresse und wann du kommst und gehst – nicht, was ihr sagt oder zeigt.",
     "cancel": "Abbrechen",

@@ -30,6 +30,7 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Contents M
 | `10 Wolke Bedienung.md` | Eigene Wolke + Backup + Datenspeicher-Übersicht + Foto-Backup + Papierkorb + Versionierung — Aregoland verkauft keinen Speicher |
 | `11 Kreis Bedienung.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; Kinder-Bereich + Taschengeld |
 | `12 Tagebuch Bedienung.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
+| `14 Kochen Bedienung.md` | Kochen — Rezepte nach Mahlzeit, gespeicherte Filter, Rezeptseite, „Jetzt kochen", Einstellungen |
 
 Das Modul **Welt** (7) ist als eigener Bildschirm gebaut und über die Dashboard-Kachel erreichbar — kein bloßer Platzhalter. Inhaltlich zeigt es bisher Beispiel-Inhalte. Seine eigene Bedienung bekommt es noch.
 
@@ -44,7 +45,7 @@ Das Querschnitts-Bild: was verschlüsselt ist, was der Server sieht und was nich
 ## Was verschlüsselt ist
 
 * **1:1-Chats und 1:1-Anrufe** sind Ende-zu-Ende verschlüsselt (Signal-Protokoll: X3DH + Double Ratchet, AES-256). Der Schlüssel entsteht direkt zwischen den beiden Geräten — **der Server hält keinen Schlüssel-Vorrat** und kann die Inhalte nicht entschlüsseln, auch nicht auf Anfrage. Jede Nachricht bekommt einen frischen Schlüssel (Forward Secrecy). Ist die Gegenseite gerade aus, wartet die Nachricht beim Absender, bis die Gegenseite wieder da ist — der Server hebt sie nicht auf.
-* **Räume im Haus** sind ebenfalls Ende-zu-Ende verschlüsselt (Sender Keys, AES-256): den Raum-Schlüssel kennen nur die Raum-Mitglieder, verteilt wird er über die 1:1-Signal-Verbindungen zwischen den Geräten, und beim Austritt eines Mitglieds wird er neu gewürfelt. Der Server sieht nur verschlüsselten Daten-Brei. Einzige Ausnahme: ein ganz kurzes Fenster, solange beim allerersten Mal noch nicht alle Mitglieder ihren Schlüssel ausgetauscht haben (und ein Kanal mit nur einem Mitglied — kein Empfänger). Für sehr große Räume schaltet die App auf ein stärkeres Verfahren (MLS) mit „kein-Klartext"-Garantie um.
+* **Räume im Haus** sind ebenfalls Ende-zu-Ende verschlüsselt (Sender Keys, AES-256): den Raum-Schlüssel kennen nur die Raum-Mitglieder und der Haupt-Knoten des Hauses, verteilt wird er über die 1:1-Signal-Verbindungen zwischen den Geräten, und beim Austritt eines Mitglieds wird er neu gewürfelt. Die Nachrichten laufen über den Knoten des Hauses, nicht über Aregoland. Einzige Ausnahme: ein ganz kurzes Fenster, solange beim allerersten Mal noch nicht alle Mitglieder ihren Schlüssel ausgetauscht haben (und ein Kanal mit nur einem Mitglied — kein Empfänger). Für sehr große Räume schaltet die App auf ein stärkeres Verfahren (MLS) mit „kein-Klartext"-Garantie um.
 * **Gruppen-Anrufe** (bis 8 Teilnehmer, direkt vernetzt) sind zusätzlich Frame-für-Frame verschlüsselt; sogar die Verbindungs-Aufbau-Daten (mit IP-Adressen) sind versiegelt, der Server kann sie nicht lesen. Beim 1:1-Anruf greift die eingebaute WebRTC-Verschlüsselung; die zusätzliche Frame-Schicht kommt dort noch nach.
 * **Dateien in der Wolke** werden auf dem Gerät verschlüsselt, bevor sie zum Speicher-Anbieter gehen — der Anbieter sieht nur Daten-Brei (Ausnahme: der bewusst gekennzeichnete Lesezeichen-Modus). Details in `10 Wolke Bedienung.md`.
 
@@ -66,7 +67,7 @@ Aregoland ist als **Vermittler** gebaut, nicht als Speicher. Der Server kennt be
 ## Auffindbarkeit & wer dich erreichen darf
 
 * Es gibt **kein öffentliches Personen-Verzeichnis**: niemand kann dich suchen und finden. Kontakte entstehen nur über das, was du selbst teilst — deinen QR-Code, deinen Kurzcode oder deinen Kontakt-Link.
-* **„Anfragen erlauben"** (Einstellungen → Menschen → „Kontakt-Anfragen", ab Altersfreigabe 12): ob Menschen, die nicht in deinen Kontakten sind — etwa über eine Empfehlung —, dir eine Kontakt-Anfrage schicken dürfen. Standard: aus — wer dich nicht kennt, kann dir keine Anfrage schicken, bis du es einschaltest. Kontakte über QR-Code oder Kurzcode gehen immer.
+* **Kontakt-Anfragen** (Einstellungen → Menschen → „Kontakte"): Aus einer gemeinsamen Gruppe kommt eine Anfrage immer an. **„Kontakt-Anfragen aus Häusern"** ist am Anfang aus und lässt sich für jedes Haus anders wählen. **„Kontakt-Anfragen über Empfehlung und Link"** ist am Anfang an, von 12 bis 17 Jahren am Anfang aus. Beide Schalter gibt es ab Altersfreigabe 12. Ist ein Schalter aus, erfährt der Absender das offen. Kontakte über QR-Code oder Kurzcode gehen ohne Anfrage.
 * Es gibt einen **„Unbekannte"-Filter**: Nachrichten und Anrufe von Personen, die nicht in deinen Kontakten sind, lassen sich komplett blockieren (kein Eintrag, kein Ton, kein Klingeln). Bedient wird das im Modul Menschen.
 
 ## Behörden — das Briefkasten-Prinzip

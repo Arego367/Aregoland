@@ -654,7 +654,6 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("outbox", "list") => PeopleQuery::Outbox(outbox::OutboxQuery::List {}),
         ("outbox", "forTarget") => PeopleQuery::Outbox(outbox::OutboxQuery::ForTarget { target: m.string("target")?, from: m.opt_string("from")? }),
         ("outbox", "running") => PeopleQuery::Outbox(outbox::OutboxQuery::Running { now: num(&mut m, "now")? }),
-        ("outbox", "spaces") => PeopleQuery::Outbox(outbox::OutboxQuery::Spaces { now: num(&mut m, "now")? }),
         ("outbox", "targets") => PeopleQuery::Outbox(outbox::OutboxQuery::Targets { now: num(&mut m, "now")? }),
         ("outbox", "jobKey") => PeopleQuery::Outbox(outbox::OutboxQuery::JobKey { item: m.string("item")? }),
         ("outbox", "drain") => PeopleQuery::Outbox(outbox::OutboxQuery::Drain { now: num(&mut m, "now")?, touch: m.bool("touch")? }),
