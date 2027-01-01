@@ -577,6 +577,8 @@ const EMPTY_CIRCLE_GROUP_LINES: { lines: Map<string, CircleSendingLine[]>; nextC
 
 /** 4699aj: the area page open when Kreis was left for Alltag (one per app run). */
 let rememberedAreaPage: { groupId: string; area: GroupAreaKey } | null = null;
+/** 7436: the group whose „Gruppe verwalten" was left for its members — back lands there again, once. */
+let managePageToReopen: string | null = null;
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenKreisSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onJoinGroupCall, onRemoveGroup, onGroupMetaUpdated, initialOpenGroupId = null, onInitialOpenGroupConsumed, initialOpenKids = false, onInitialOpenKidsConsumed, initialFoodOffer = null, onInitialFoodOfferConsumed, initialRecipeShare = null, onInitialRecipeShareConsumed, initialBringList = null, onInitialBringListConsumed, onOpenGroupChange }: KreisScreenProps) {
   const { t } = useTranslation();
@@ -1498,7 +1500,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     showAppToast({ type: "success", text: t("cooking.share.bringDone") });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialBringList]);
-  const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
   // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
   // Auswahl wird zu Geräte-Ids expandiert und als Eingeladene übergeben.
@@ -1635,6 +1636,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const setAreaPage = (next: { groupId: string; area: GroupAreaKey } | null) => {
     rememberedAreaPage = next;
     setAreaPageState(next);
+  };
+  // 7436 (Regel 285): „Gruppe verwalten", the page behind the gear in the group's head.
+  const [managePageGroupId, setManagePageGroupId] = useState<string | null>(() =>
+    initialOpenGroupId && managePageToReopen === initialOpenGroupId ? initialOpenGroupId : null);
+  useEffect(() => { managePageToReopen = null; }, []);
+  const openManagePage = (groupId: string) => {
+    setAreaPage(null);
+    setTimetablePage(null);
+    setMomentsWindowOpen(false);
+    setMomentPageGroupId(null);
+    setManagePageGroupId(groupId);
   };
   const [taskPlaces, setTaskPlaces] = useState(loadTaskPlaces);
   useEffect(() => {
@@ -2278,7 +2290,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [momentViewId, momentViewArchived, snapshot.moments]);
 
   // 3110: Das Fenster einer Gruppe — der Weg in den Chat oben, darunter jeder
-  // sichtbare Bereich als eigene Karte, „Gruppe verwalten" als letzte Karte.
+  // sichtbare Bereich als eigene Karte. „Gruppe verwalten" liegt hinter dem
+  // Zahnrad im Kopf (7436).
   // Gibt es die Gruppe nicht mehr (entfernt, verlassen), schließt das Fenster
   // von selbst und der Kreis steht wieder da.
   const openGroup = openGroupId ? allGroups.find((c) => c.id === openGroupId) ?? null : null;
@@ -2289,6 +2302,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   useEffect(() => {
     setMomentsWindowOpen(false);
     setMomentPageGroupId(null);
+    setManagePageGroupId((id) => (id === openGroupId ? id : null));
     const next = pendingTimetablePage.current;
     pendingTimetablePage.current = null;
     setTimetablePage(next && next.groupId === openGroupId ? next : null);
@@ -2550,11 +2564,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             <GroupWindowEmptyText key={chat.id} groupId={chat.id} deviceId={gMyId || identity?.deviceId || ""} ended={ended} />
           </div>
         )}
-        <button type="button" onClick={() => setAreaManagerGroup(chat)}
-          aria-label={t("kreis.areaManageAria", { name: chat.name })}
-          className="w-full bg-surface border border-line rounded-2xl px-3 py-2.5 flex items-center justify-center gap-1.5 min-h-[44px] text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-          <Settings2 size={14} aria-hidden="true" /> {t("kreis.areaManage")}
-        </button>
       </>
     );
   };
@@ -2707,6 +2716,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 5358: „Neuer Moment" of the open group — it stands over whatever else the
   // group had open as its third level, and back returns there.
   const momentPageOpen = !!openGroup && momentPageGroupId === openGroup.id;
+  // 7436: it stands under whatever the group window opens beside it in columns.
+  const managePageOpen = !!openGroup && !!identity && managePageGroupId === openGroup.id;
   const windowHeader = openGroup && momentPageOpen
     ? { title: t("kreis.momentNewTitle"), onBack: () => setMomentPageGroupId(null) }
     : openGroup && areaPageOpen
@@ -2718,6 +2729,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     ? { title: t(timetablePageOpen.planId ? "kreis.timetablePlanEditOpen" : "kreis.timetablePlanTitle"), onBack: () => setTimetablePage(null) }
     : openGroup && momentsWindowOpen
     ? { title: t("kreis.momentsWindowTitle"), onBack: () => setMomentsWindowOpen(false) }
+    : openGroup && managePageOpen
+    ? { title: t("kreis.areaManageTitle"), onBack: () => setManagePageGroupId(null) }
     : openGroup
     ? { title: openGroup.name, onBack: () => setOpenGroupId(null) }
     : kidsWindowOpen && kidsWindowAvailable
@@ -2728,11 +2741,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // open group or „Kinder", level 3 what the group opens (an area page, the
   // timetable, the moments window). Each level brings its own head; on the
   // phone only the last one stands, exactly as before.
-  const kreisHeader = (title: string, back: () => void, gear = false) => (
+  const kreisHeader = (title: string, back: () => void, gear = false, pageGear?: { label: string; onSettings: () => void }) => (
     <AppHeader
       title={title}
       onBack={back}
       moduleGear={gear ? { module: "kreis", onSettings: onOpenKreisSettings } : undefined}
+      pageGear={pageGear}
       onOpenProfile={onOpenProfile}
       onOpenQRCode={onOpenQRCode}
       onOpenSettings={onOpenSettings}
@@ -3298,7 +3312,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       id: "group",
       title: openGroup.name,
       // „Zurück" closes this level and all to its right (0.1.120).
-      node: kreisPage(kreisHeader(openGroup.name, () => { setAreaPage(null); setTimetablePage(null); setMomentsWindowOpen(false); setMomentPageGroupId(null); setOpenGroupId(null); }), (
+      node: kreisPage(kreisHeader(openGroup.name, () => { setAreaPage(null); setTimetablePage(null); setMomentsWindowOpen(false); setMomentPageGroupId(null); setManagePageGroupId(null); setOpenGroupId(null); }, false,
+        identity ? { label: t("kreis.areaManageAria", { name: openGroup.name }), onSettings: () => openManagePage(openGroup.id) } : undefined), (
       <div key={`group-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
           {renderGroupWindow(openGroup)}
@@ -3338,6 +3353,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onOpenMoment={openMoment}
         openAt={momentsOpenAt}
       />
+
+    ) : managePageOpen && identity ? (
+      <div key={`manage-${openGroup.id}`} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
+        <div className="max-w-2xl mx-auto space-y-3 pb-8">
+          <GroupManagePage
+            group={openGroup}
+            identity={identity}
+            memberDeviceIds={Array.from(groupRecipientDevicesById[openGroup.id] ?? new Set<string>())}
+            onOpenMembers={() => { managePageToReopen = openGroup.id; onOpenGroupProfile(openGroup.id); }}
+            onRemoveGroup={() => { setManagePageGroupId(null); onRemoveGroup(openGroup.id); }}
+            onMetaUpdated={onGroupMetaUpdated}
+            membershipEnded={endedGroupIds.has(openGroup.id)}
+          />
+        </div>
+      </div>
 
     ) : null;
     // The points page brings its own head: it goes one level deeper itself.
@@ -3869,18 +3899,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         onClose={closeAssign}
         onConfirm={confirmAssign}
       />
-      {identity && areaManagerGroup && (
-        <GroupAreaManagerSheet
-          group={areaManagerGroup}
-          identity={identity}
-          memberDeviceIds={Array.from(groupRecipientDevicesById[areaManagerGroup.id] ?? new Set<string>())}
-          onClose={() => setAreaManagerGroup(null)}
-          onOpenMembers={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onOpenGroupProfile(id); }}
-          onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
-          onMetaUpdated={onGroupMetaUpdated}
-          membershipEnded={endedGroupIds.has(areaManagerGroup.id)}
-        />
-      )}
       {identity && composePinboard && (
         <PinboardComposeSheet
           group={composePinboard}
@@ -6148,7 +6166,8 @@ function GroupWindowEmptyText({ groupId, deviceId, ended }: { groupId: string; d
 }
 
 /**
- * Verwalten-Blatt einer Gruppe (aus „Gruppe verwalten"): je Bereich
+ * „Gruppe verwalten", die Seite hinter dem Zahnrad im Kopf der Gruppe
+ * (7436, Regel 285): je Bereich
  * ein-/ausschalten (geteilt), die Reihenfolge per Ziehen & Ablegen ändern
  * (persönlich) + einen von MIR ausgeblendeten Bereich wieder einblenden
  * (persönlich) — und ganz unten, deutlich abgesetzt, „Gruppe entfernen"
@@ -6159,15 +6178,14 @@ function GroupWindowEmptyText({ groupId, deviceId, ended }: { groupId: string; d
  * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
  * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
-function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds, onClose, onOpenMembers, onRemoveGroup, onMetaUpdated, membershipEnded }: {
+function GroupManagePage({ group, identity: pageIdentity, memberDeviceIds, onOpenMembers, onRemoveGroup, onMetaUpdated, membershipEnded }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
   memberDeviceIds: string[];
-  onClose: () => void;
-  /** „Mitglieder" — führt ins Gruppen-Profil. Das Blatt schließt der Aufrufer. */
+  /** „Mitglieder" — führt ins Gruppen-Profil. */
   onOpenMembers: () => void;
-  /** „Gruppe entfernen" — bestätigt. Das Blatt schließt der Aufrufer. */
+  /** „Gruppe entfernen" — bestätigt. Die Seite schließt der Aufrufer. */
   onRemoveGroup: () => void;
   /** 2950s: name or picture changed here (owner) — on to the members. */
   onMetaUpdated?: (meta: GroupMeta) => void;
@@ -6196,7 +6214,7 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
   const memberCount = countPersons(
     loadGroupMembers(group.id).map((m) => m.deviceId),
     new Set([identity.deviceId, ...(kreisIdentityId(group.id) ? [] : getAccountRoster().map((d) => d.deviceId))]),
-    buildPersonIndex({ provenOnly: false, claimsOk: "Verwalten-Blatt: reine Anzeige der Mitglieder-Zahl — eine falsche Faltung ist ärgerlich, nicht gefährlich" }),
+    buildPersonIndex({ provenOnly: false, claimsOk: "Gruppe verwalten: reine Anzeige der Mitglieder-Zahl — eine falsche Faltung ist ärgerlich, nicht gefährlich" }),
   );
   const enabled = new Set(enabledGroupAreas(group.id));
   const hidden = new Set(hiddenGroupAreas(group.id));
@@ -6236,97 +6254,80 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
   };
   const unhide = (area: GroupAreaKey) => { setGroupAreaHidden(group.id, area, false); setRev((n) => n + 1); };
   return (
-    <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.areaManageTitle") as string}>
-      <div className="p-4 space-y-3">
-        {/* Schließen liegt im Kopf (0.1.8) — die Schalter greifen sofort, es gibt
-            keine Fuß-Aktion und darum auch keinen Fuß-Knopf. */}
-        <div className="flex items-start gap-2">
-          <DialogTitle className="flex-1 text-base font-bold text-fg">{t("kreis.areaManageTitle")}</DialogTitle>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            className="shrink-0 min-h-[44px] min-w-[44px] -me-2 -mt-2 flex items-center justify-center rounded-full text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        </div>
-        {/* 2950s: the group's picture and name first — this sheet is the
-            group's settings, so they are changed here, not only in the profile. */}
-        <GroupIdentityEditor groupId={group.id} canEdit={iAmOwner && !membershipEnded} size="md" onMetaUpdated={onMetaUpdated} />
-        {/* Mitglieder — GANZ OBEN, weil hier gesucht wird, was hier bisher nicht
-            stand (1597). Das Blatt heißt „Gruppe verwalten"; wer es öffnet, will
-            zuerst wissen, wer drin ist. Die Verwaltung selbst bleibt im
-            Gruppen-Profil (4.15): ein zweiter Bau derselben Liste liefe
-            unweigerlich auseinander — hier steht der WEG dorthin, beschriftet
-            statt hinter einem unbeschrifteten Tipp auf den Chat-Kopf. */}
-        <ActionRow
-          icon={<UsersRound size={18} aria-hidden="true" />}
-          title={t("kreis.membersRow")}
-          subtitle={t("kreis.membersRowCount", { count: memberCount })}
-          actionLabel={t("kreis.membersRowOpen")}
-          actionAriaLabel={t("kreis.membersRowAria", { name: group.name })}
-          onAction={onOpenMembers}
-        />
-        {/* Speaks of switches — a removed member has none (0.1.78). 3329at (Aras:
-            „Das sollte nur der Gründer machen können, nicht egal wer"): only the
-            owner switches the shared areas; a member sees which ones the group
-            has and keeps hiding and sorting for himself. */}
-        {!membershipEnded && <p className="text-xs text-fg-muted">{t(iAmOwner ? "kreis.areaManageHint" : "kreis.areaManageHintMember")}</p>}
-        <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
-        {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein
-            Knopf ohne Wirkung. Leichte Aktion → `ghost` (0.1.7). */}
-        {!isDefaultGroupAreaOrder(group.id) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => { resetGroupAreaOrder(group.id); setRev((n) => n + 1); }}
-          >
-            {t("kreis.areaOrderReset")}
-          </Button>
-        )}
-        <SortableList
-          items={areas.map((a) => a.key)}
-          onReorder={reorder}
-          activation={dragActivation}
-          touchActivation={dragTouchActivation}
+    <>
+      {/* 2950s: the group's picture and name first — this page is the
+          group's settings, so they are changed here, not only in the profile. */}
+      <GroupIdentityEditor groupId={group.id} canEdit={iAmOwner && !membershipEnded} size="md" onMetaUpdated={onMetaUpdated} />
+      {/* Mitglieder — GANZ OBEN, weil hier gesucht wird, was hier bisher nicht
+          stand (1597). Die Seite heißt „Gruppe verwalten"; wer sie öffnet, will
+          zuerst wissen, wer drin ist. Die Verwaltung selbst bleibt im
+          Gruppen-Profil (4.15): ein zweiter Bau derselben Liste liefe
+          unweigerlich auseinander — hier steht der WEG dorthin, beschriftet
+          statt hinter einem unbeschrifteten Tipp auf den Chat-Kopf. */}
+      <ActionRow
+        icon={<UsersRound size={18} aria-hidden="true" />}
+        title={t("kreis.membersRow")}
+        subtitle={t("kreis.membersRowCount", { count: memberCount })}
+        actionLabel={t("kreis.membersRowOpen")}
+        actionAriaLabel={t("kreis.membersRowAria", { name: group.name })}
+        onAction={onOpenMembers}
+      />
+      {/* Speaks of switches — a removed member has none (0.1.78). 3329at (Aras:
+          „Das sollte nur der Gründer machen können, nicht egal wer"): only the
+          owner switches the shared areas; a member sees which ones the group
+          has and keeps hiding and sorting for himself. */}
+      {!membershipEnded && <p className="text-xs text-fg-muted">{t(iAmOwner ? "kreis.areaManageHint" : "kreis.areaManageHintMember")}</p>}
+      <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
+      {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein
+          Knopf ohne Wirkung. Leichte Aktion → `ghost` (0.1.7). */}
+      {!isDefaultGroupAreaOrder(group.id) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => { resetGroupAreaOrder(group.id); setRev((n) => n + 1); }}
         >
-          <div className="space-y-2">
-            {areas.map((a) => (
-              <GroupAreaRow
-                key={a.key}
-                area={a.key}
-                label={a.label}
-                desc={a.desc}
-                enabled={enabled.has(a.key)}
-                hidden={hidden.has(a.key)}
-                onToggle={membershipEnded || !iAmOwner ? undefined : (on) => toggle(a.key, on)}
-                onUnhide={() => unhide(a.key)}
-              />
-            ))}
-          </div>
-        </SortableList>
-
-        {/* „Gruppe entfernen" — ganz unten und durch Linie + Abstand deutlich von
-            den Schaltern getrennt: es ist keine weitere Einstellung, sondern die
-            eine Aktion, die das Blatt beendet. Wortlaut sagt genau, was passiert
-            (bei mir, auf allen meinen Geräten) — nicht mehr. */}
-        <div className="pt-4 mt-2 border-t border-line space-y-2">
-          <p className="text-xs text-fg-muted">{t("kreis.groupRemoveHint")}</p>
-          <Button variant="soft" tone="danger" block onClick={() => setRemoveConfirm(true)}>
-            <LogOut size={16} aria-hidden="true" />
-            {t("kreis.groupRemove")}
-          </Button>
+          {t("kreis.areaOrderReset")}
+        </Button>
+      )}
+      <SortableList
+        items={areas.map((a) => a.key)}
+        onReorder={reorder}
+        activation={dragActivation}
+        touchActivation={dragTouchActivation}
+      >
+        <div className="space-y-2">
+          {areas.map((a) => (
+            <GroupAreaRow
+              key={a.key}
+              area={a.key}
+              label={a.label}
+              desc={a.desc}
+              enabled={enabled.has(a.key)}
+              hidden={hidden.has(a.key)}
+              onToggle={membershipEnded || !iAmOwner ? undefined : (on) => toggle(a.key, on)}
+              onUnhide={() => unhide(a.key)}
+            />
+          ))}
         </div>
+      </SortableList>
+
+      {/* „Gruppe entfernen" — ganz unten und durch Linie + Abstand deutlich von
+          den Schaltern getrennt: es ist keine weitere Einstellung, sondern die
+          eine Aktion, die die Seite beendet. Wortlaut sagt genau, was passiert
+          (bei mir, auf allen meinen Geräten) — nicht mehr. */}
+      <div className="pt-4 mt-2 border-t border-line space-y-2">
+        <p className="text-xs text-fg-muted">{t("kreis.groupRemoveHint")}</p>
+        <Button variant="soft" tone="danger" block onClick={() => setRemoveConfirm(true)}>
+          <LogOut size={16} aria-hidden="true" />
+          {t("kreis.groupRemove")}
+        </Button>
       </div>
 
-      {/* Rückfrage — `layer="stacked"`, sonst läge sie unter dem Blatt.
-          Zweistufig (0.1.8, 3276). */}
+      {/* Rückfrage, zweistufig (0.1.8, 3276). */}
       <ConfirmDialog
         open={removeConfirm}
         onOpenChange={setRemoveConfirm}
         size="md"
-        layer="stacked"
         title={t("kreis.groupRemoveTitle", { name: group.name })}
         description={<>
           {membershipEnded ? t("kreis.groupRemoveDescEnded") : t("kreis.groupRemoveDesc")}
@@ -6340,12 +6341,12 @@ function GroupAreaManagerSheet({ group, identity: pageIdentity, memberDeviceIds,
         finalDescription={t("kreis.groupGoneFinal", { name: group.name })}
         onConfirm={() => { setRemoveConfirm(false); onRemoveGroup(); }}
       />
-    </AdaptiveSheet>
+    </>
   );
 }
 
 /**
- * Eine Bereichs-Zeile im Verwalten-Blatt: Griff (ziehen) + Schalter-Zeile
+ * Eine Bereichs-Zeile auf „Gruppe verwalten": Griff (ziehen) + Schalter-Zeile
  * (0.1.5) + der „wieder einblenden"-Knopf, wenn ich den Bereich für mich
  * ausgeblendet habe. Der Griff ist ein EIGENES Element — der Schalter daneben
  * bleibt so mit einem Tipp erreichbar, ohne dass ein Druck versehentlich zum
