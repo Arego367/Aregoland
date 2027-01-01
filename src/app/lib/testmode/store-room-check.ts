@@ -6,6 +6,7 @@
 import { measureLocalStore, readLocal } from '@/app/lib/local-store';
 import { privatePackageCount, sweptBag } from '@/app/lib/mls/key-package';
 import { storeShape } from '@/app/lib/testmode/metrics';
+import { EXCHANGED_NOTE_KEEP_MS, OTHER_NOTE_KEEP_MS, outlivedTestNotes, resetTestNoteTidy, SCENARIO_NOTE_KEEP_MS, tidyTestNotes } from '@/app/lib/testmode/note-tidy';
 
 /** WebKit ends at 5 MiB, two bytes a character. */
 export const WEBKIT_ROOM_CHARS = 2_621_440;
@@ -36,14 +37,41 @@ export function keyPackagesBounded(): { held: number; most: number } {
   return own;
 }
 
+/**
+ * 6943h: the test runs' deletion notes have an end. Made-up notes, one just
+ * before and one just after the end of each kind: only the outlived ones go,
+ * and one an own device has not taken stays. Then this device's own notes are
+ * tidied for real. `held` = how many wait for an own device.
+ */
+export async function testNotesBounded(): Promise<{ held: number }> {
+  const now = Date.now();
+  const pair = (id: string, keep: number) => ({ [`${id}-old`]: now - keep - 60_000, [`${id}-young`]: now - keep + 60_000 });
+  const made = {
+    task: { ...pair('made-up', SCENARIO_NOTE_KEEP_MS), 'made-up-open': 1 },
+    spaceidx_file: { ...pair('testlauf-made-up', SCENARIO_NOTE_KEEP_MS), ...pair('space-made-up', OTHER_NOTE_KEEP_MS) },
+    chat_message: pair('testlauf-made-up', EXCHANGED_NOTE_KEEP_MS),
+    delivery_order: { 'testlauf-made-up': 1 },
+  };
+  const { drop, held } = outlivedTestNotes(made, now, (_pot, id) => id === 'made-up-open');
+  const got = drop.map(([pot, id]) => `${pot}/${id}`).sort().join(', ');
+  const want = 'chat_message/testlauf-made-up-old, spaceidx_file/space-made-up-old, spaceidx_file/testlauf-made-up-old, task/made-up-old';
+  if (got !== want) throw new Error(`abgelaufene Lösch-Notizen: ${got || 'keine'} statt ${want}`);
+  if (held !== 1) throw new Error(`${held} statt 1 Lösch-Notiz wartet auf ein eigenes Gerät`);
+  resetTestNoteTidy();
+  const done = await tidyTestNotes();
+  if (!done) throw new Error('die Lösch-Notizen ließen sich nicht aufräumen');
+  return { held: done.held };
+}
+
 export interface StoreRoom {
   figures: Record<string, number | null>;
   /** What fills the store when it is nearly full, by weight; else null. */
   red: string | null;
 }
 
-export function storeRoom(userAgent: string): StoreRoom {
+export async function storeRoom(userAgent: string): Promise<StoreRoom> {
   const packages = keyPackagesBounded();
+  const notes = await testNotesBounded();
   const store = measureLocalStore();
   if (!store.entries.length) throw new Error('der Speicher ließ sich nicht messen');
   const shape = storeShape(store, readLocal('aregoland_sync_tombstones'), readLocal('aregoland_sender_keys'));
@@ -51,7 +79,7 @@ export function storeRoom(userAgent: string): StoreRoom {
   const kinds = Object.entries(shape.fam).slice(0, 9)
     .map(([k, chars]) => `${k} ${chars}${shape.cnt[k] ? ` (${shape.cnt[k]}×)` : ''}`).join(', ');
   return {
-    figures: { ...shape.sum, keyPackages: packages.held, room: webkit ? WEBKIT_ROOM_CHARS - store.chars : null },
+    figures: { ...shape.sum, keyPackages: packages.held, notesHeld: notes.held, room: webkit ? WEBKIT_ROOM_CHARS - store.chars : null },
     red: webkit && store.chars >= ROOM_WARN_CHARS
       ? `Speicher fast voll: ${store.chars} von ${WEBKIT_ROOM_CHARS} Zeichen, ${shape.sum.n} Schlüssel, eigene Sende-Schlüssel ${shape.sum.ownKeys}; ${kinds}`
       : null,

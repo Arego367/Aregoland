@@ -468,7 +468,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
       if (actNow === result.scenario) { actDone = actNow; restUntil = Date.now() + actPauseMs(); }
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.
-      tidyTestNotes();
+      await tidyTestNotes();
       await tidyHistoriesHourly();
       await reportResult(everyday ? withTrail(r) : r);
     },

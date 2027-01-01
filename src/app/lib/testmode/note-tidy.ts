@@ -1,4 +1,5 @@
-import { clearTombstone, exportTombstones } from '@/app/lib/device-sync-tombstones';
+import { readLocal } from '@/app/lib/local-store';
+import { clearTombstone, exportTombstones, type TombstoneBundle } from '@/app/lib/device-sync-tombstones';
 
 /**
  * 5341b: the deletion notes live 180 days (`transport/sync/tombstones.rs`),
@@ -9,11 +10,10 @@ import { clearTombstone, exportTombstones } from '@/app/lib/device-sync-tombston
  * until cooking, booking, absence, vault and diary refused their writes
  * (5339, 5347, 5348).
  *
- * So in the test loop a note of these pots lives one day, not 180. A day is
- * long enough for every own device of a test role to take the deletion; what
- * a scenario deleted cannot come back to it afterwards. Only these pots (the
- * scenarios' own), only while the test loop runs — the store bundle never
- * runs it, and a real person's notes are never touched.
+ * So in the test loop a note of these pots lives one day, not 180. Only while
+ * the test loop runs — the store bundle never runs it, and a real person's
+ * notes are never touched. 6943h: and never before every own device and every
+ * Nest has taken the deletion ({@link deletionsNotTaken}).
  */
 export const SCENARIO_NOTE_POTS: readonly string[] = [
   'vault_card', 'password_entry', 'cal_label', 'recipe',
@@ -24,55 +24,99 @@ export const SCENARIO_NOTE_POTS: readonly string[] = [
   // 6897: the task, list and „Meine Welt" scenarios make and delete these every
   // round; on the full elternteil iPhone 1,381 / 588 / 787 notes lay there.
   'task', 'task_list', 'world_list',
+  // 6943h: their ids do not say that a scenario made them.
+  'removed_device', 'cloudidx_file', 'cloudidx_folder',
 ];
 
+/** 6943h: what a scenario makes up starts with this, in every pot (`testlauf-papierkorb-haus:…`). */
+export const SCENARIO_ID_PREFIX = 'testlauf-';
+
 /**
- * 5371: the partner half deletes a partner's revoked test invitation
- * (5369a, `deleteRevokedInvitation`), and that leaves a note in pot
- * `cal_invitation` — ~1,270 old invitations on kind2 alone. That pot also
- * holds a real person's invitations, so only the notes of calendar.invite's
- * events go: their ids start with {@link SCENARIO_INVITATION_PREFIX}.
+ * 6943h: notes about what went between two test accounts. They also hold off a
+ * copy the other side hands over again, which it may do for eight days.
  */
-export const SCENARIO_INVITATION_POT = 'cal_invitation';
-export const SCENARIO_INVITATION_PREFIX = 'testlauf-';
+export const EXCHANGED_NOTE_POTS: readonly string[] = ['chat_message', 'sending_ledger', 'mls_welcome_pending'];
+
+/** The delivery notes have an end of their own (14 days, 1,500 — the core's `tombstones.rs`). */
+const ENDED_BY_CORE: readonly string[] = ['delivery_order', 'delivery_intro'];
 
 /** How long a scenario pot's note stays in the test loop. */
 export const SCENARIO_NOTE_KEEP_MS = 24 * 60 * 60 * 1000;
+export const EXCHANGED_NOTE_KEEP_MS = 14 * SCENARIO_NOTE_KEEP_MS;
+/** Every other note on a test device: real test houses, contacts, invitations. */
+export const OTHER_NOTE_KEEP_MS = 30 * SCENARIO_NOTE_KEEP_MS;
 
 /** At most once in this time — the test loop calls it after every scenario. */
 const TIDY_EVERY_MS = 10 * 60 * 1000;
 let lastTidyAt = 0;
 
-/** Does this note belong to the test loop? */
-function isScenarioNote(pot: string, id: string): boolean {
-  if (pot === SCENARIO_INVITATION_POT) return id.startsWith(SCENARIO_INVITATION_PREFIX);
-  return SCENARIO_NOTE_POTS.includes(pot);
+/** How long this note stays in the test loop (ms); null = the core ends it. */
+export function testNoteKeepMs(pot: string, id: string): number | null {
+  if (ENDED_BY_CORE.includes(pot)) return null;
+  if (EXCHANGED_NOTE_POTS.includes(pot)) return EXCHANGED_NOTE_KEEP_MS;
+  return SCENARIO_NOTE_POTS.includes(pot) || id.startsWith(SCENARIO_ID_PREFIX) ? SCENARIO_NOTE_KEEP_MS : OTHER_NOTE_KEEP_MS;
 }
 
 /**
- * Drops the scenario pots' notes older than {@link SCENARIO_NOTE_KEEP_MS},
- * and the test invitations' notes of pot `cal_invitation` (5371).
- * Returns how many went (0 when it ran within the last ten minutes).
+ * 6943h: the notes whose time is over. `held` = those of them an own device has
+ * not taken yet: dropped now, its older copy would bring the entry back.
  */
-export function tidyTestNotes(now: number = Date.now()): number {
-  if (now - lastTidyAt < TIDY_EVERY_MS) return 0;
-  lastTidyAt = now;
-  const cutoff = now - SCENARIO_NOTE_KEEP_MS;
-  let gone = 0;
-  try {
-    const bundle = exportTombstones([...SCENARIO_NOTE_POTS, SCENARIO_INVITATION_POT]);
-    for (const [pot, set] of Object.entries(bundle)) {
-      for (const [id, at] of Object.entries(set)) {
-        if (!(at < cutoff) || !isScenarioNote(pot, id)) continue;
-        clearTombstone(pot, id);
-        gone++;
-      }
+export function outlivedTestNotes(bundle: TombstoneBundle, now: number, notTaken: (pot: string, id: string) => boolean): { drop: [string, string][]; held: number } {
+  const drop: [string, string][] = [];
+  let held = 0;
+  for (const [pot, set] of Object.entries(bundle)) {
+    for (const [id, at] of Object.entries(set)) {
+      const keep = testNoteKeepMs(pot, id);
+      if (keep === null || !(at < now - keep)) continue;
+      if (notTaken(pot, id)) held++; else drop.push([pot, id]);
     }
+  }
+  return { drop, held };
+}
+
+/** Every note this device holds: the pots as stored (at most seconds behind), their notes from the core. */
+function allNotes(): TombstoneBundle {
+  return exportTombstones(Object.keys(JSON.parse(readLocal('aregoland_sync_tombstones') ?? '{}') as object));
+}
+
+/**
+ * 6943h: which deletions an own device may not know yet. A linked device proves
+ * it with what it asks for, a Nest with the mark of the last push it confirmed.
+ * Anyone without a proof holds every note.
+ */
+async function deletionsNotTaken(): Promise<(pot: string, id: string) => boolean> {
+  // Loaded late: the big lib cycle (3421).
+  const [{ entriesNotTakenBy, entryName }, { loadOwnLinkedDeviceIds }, { getNestByteTransport }] = await Promise.all([
+    import('@/app/lib/sync-engine'), import('@/app/lib/device-sync'), import('@/app/lib/nest/nest-byte-transport'),
+  ]);
+  const nests = getNestByteTransport().getEndpoints();
+  const pushed = JSON.parse(readLocal('aregoland_nest_sync_pushed') ?? '{}') as Record<string, unknown>;
+  const marks = nests.map((n) => {
+    const mark = pushed[n.deviceId ? `${n.url}#${n.deviceId}` : n.url];
+    return typeof mark === 'number' ? mark : null;
+  });
+  const isNest = new Set(nests.map((n) => n.deviceId));
+  const open = entriesNotTakenBy(loadOwnLinkedDeviceIds().filter((d) => !isNest.has(d)), marks);
+  return (pot, id) => open === null || open.has(entryName(pot, id));
+}
+
+/**
+ * Drops the notes that outlived their time in the test loop
+ * ({@link testNoteKeepMs}). Returns how many went and how many wait for an own
+ * device; null when it ran within the last ten minutes or could not.
+ */
+export async function tidyTestNotes(now: number = Date.now()): Promise<{ gone: number; held: number } | null> {
+  if (now - lastTidyAt < TIDY_EVERY_MS) return null;
+  lastTidyAt = now;
+  try {
+    const { drop, held } = outlivedTestNotes(allNotes(), now, await deletionsNotTaken());
+    for (const [pot, id] of drop) clearTombstone(pot, id);
+    return { gone: drop.length, held };
   } catch {
     // The core not ready yet: the next scenario tries again.
     lastTidyAt = 0;
+    return null;
   }
-  return gone;
 }
 
 /** 6943: messages a conversation keeps in the test loop, and from how many on it is cut. */

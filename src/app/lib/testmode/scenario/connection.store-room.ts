@@ -5,7 +5,7 @@ import { whenCards } from '@/app/lib/core/app-core';
  * 6897 (card 0 0.48): the key store has room left (store-room-check.ts).
  * `measure` — it can be read, its figures travel with the result; `room` — on
  * WebKit, whose store ends at 5 MiB, red before it is full, naming by weight
- * what fills it. Reads only.
+ * what fills it. 6943h: `measure` also tidies the test runs' deletion notes.
  */
 export default scenarioOf({
   id: 'connection.store-room',

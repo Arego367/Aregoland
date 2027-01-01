@@ -1210,6 +1210,32 @@ export function newerOwnCopies(seen: readonly { pot: string; id: string; at: num
   return out;
 }
 
+/**
+ * 6943h: what each own device last asked for. A device asks „what came since
+ * X" with the mark it reached when it had taken everything of mine up to X in,
+ * so X proves which of my deletions it knows. In memory: after a page start a
+ * device counts as unproven until it asks again (at the next meeting).
+ */
+const askedSince = new Map<string, number | null>();
+
+/** The name {@link entriesNotTakenBy} gives an entry. */
+export const entryName = (pot: string, id: string): string => `${pot}\n${id}`;
+
+/**
+ * 6943h: the entries changed or deleted here that one of these own devices has
+ * not provably taken. `nests`: how far each Nest was pushed (null = never).
+ * `null`: a device never asked, or its mark lies below the history — then
+ * nothing is proven for it. Reads only.
+ */
+export function entriesNotTakenBy(devices: readonly string[], nests: readonly (number | null)[] = []): Set<string> | null {
+  const marks = [...devices.map((d) => askedSince.get(d) ?? null), ...nests];
+  if (!marks.length) return new Set();
+  const known = marks.filter((m): m is number => typeof m === "number" && Number.isFinite(m));
+  if (known.length < marks.length) return null;
+  const h = historySince(Math.min(...known));
+  return h.full ? null : new Set(h.rows.map((r) => entryName(r.pot, r.id)));
+}
+
 /** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
 export function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
   const home = homeMatcher();
@@ -1425,6 +1451,7 @@ export function initSyncEngine(): void {
       }
       case "sync_state_request": {
         const since = typeof event.since === "number" ? event.since : null;
+        askedSince.set(fromDeviceId, since);
         const reply = buildStateSince(since, event.restore ?? null);
         reply.origin = getOwnDeviceName();
         // 2780: which fetch this answers — `null` says „asked without a stamp“.
