@@ -40,7 +40,9 @@ import { standingTesthaus, testhausDiag, testhausHas, testhausLine, houseLineAns
  * byte) and are held by their smokes, not sent here: a made-up key or commit
  * would land in the other members' houses. Figures: `backfill` (posts the
  * node handed back), `syncMs` (from the last ask to the answer), `syncAsks`
- * (asks until the answer came — more than 1 while nobody reloads is a finding).
+ * (asks until the answer came — more than 1 is a finding only when the founder
+ * neither reloaded nor was off the server for another check, away.ts: its
+ * `device.metrics` row then reads `ws.open` 0; a row's `at` is the run's start).
  */
 const TRANSPORT_WAIT_MS = 20_000;
 
