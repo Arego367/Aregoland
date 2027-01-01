@@ -38,6 +38,7 @@ import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmod
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_THIRD_SCENARIO, nodeCallJoin, nodeCallLeave, nodeCallMic, nodeCallPicture } from '@/app/lib/testmode/node-call-partner';
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
+import { TAKE_BACK_SCENARIO, takeBackRecipient } from '@/app/lib/testmode/take-back-partner';
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { JOIN_AWAY_ADMIN_SCENARIO, JOIN_AWAY_LOOK_SCENARIO, JOIN_AWAY_SCENARIO, joinAwayAdmin, joinAwayFounder, joinAwayMember } from '@/app/lib/testmode/join-away-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
@@ -1096,6 +1097,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === MEMBER_AWAY_SCENARIO) {
         const nonce = t.nonce;
         void memberAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 7218: a partner asks this device to be away while it writes two texts and
+      // deletes one „für mich", and what arrived after all. Not awaited, as above.
+      if (t.scenario === TAKE_BACK_SCENARIO) {
+        const nonce = t.nonce;
+        void takeBackRecipient(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 6525m: J asks the founder for a code and to step off while it joins

@@ -16,6 +16,9 @@
  * WebRTC connections already standing are not cut — the check reads what the
  * node handed, never what came another way.
  *
+ * 7218: nor is anything fetched from the relay mailbox in that window: a wake-up
+ * still reaches the page, and a closed app would take no parcel either.
+ *
  * 6932: while away, the device says so to the test server (over HTTP, which
  * stays open) — every other device's scenario that asked it in that window
  * waits for nothing: 24.12. the founder was off for `house.member-join-away`,
@@ -25,6 +28,8 @@
 
 /** Where a socket opened while away goes: refused at once, no mixed content. */
 const DEAD_ADDRESS = 'wss://127.0.0.1:9/away';
+
+const RELAY_HOST = 'relay.aregoland.eu';
 
 let installed = false;
 let awayUntil = 0;
@@ -50,6 +55,12 @@ export function installAwaySwitch(): void {
     }
   }
   window.WebSocket = AwayAware as typeof WebSocket;
+  const nativeFetch = window.fetch;
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (Date.now() < awayUntil && url.includes(RELAY_HOST)) return Promise.reject(new TypeError('test away'));
+    return nativeFetch.call(window, input, init);
+  };
 }
 
 /**
