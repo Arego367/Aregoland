@@ -37,7 +37,8 @@ import org.json.JSONTokener
  *    `clear`), and who was named without an anchor is noted for „Deine Familie"
  *    (`guardianNotes`). The same again when an anchor arrives from an own
  *    device ([GuardianAnchors.onTaken]): on a phone the child connected itself
- *    it comes after the sign-in.
+ *    it comes after the sign-in. The answer's `guardian_confirmed` stays
+ *    (`named`), and the guardian is asked for what he holds ([onLate], 4477apn).
  *  * `family_contacts` (1021k): every one passes the child's lock (card 2
  *    `guardianLock` `approve`), and becomes a contact once its key is known
  *    (374/454ax: the id is the key's own fingerprint, a foreign key never fits).
@@ -56,7 +57,13 @@ class ChildStatus internal constructor(private val core: AppCore, private val an
     private var named: JSONArray? = null
 
     init {
-        GuardianAnchors.onTaken = { safely("anchor") { synchronized(this) { named?.let { guardians(true, it) } } } }
+        GuardianAnchors.onTaken = {
+            safely("anchor") {
+                val before = facts.guardians()
+                synchronized(this) { named?.let { guardians(true, it) } }
+                if (facts.guardians() != before) onLate()
+            }
+        }
     }
 
     /**
@@ -105,7 +112,7 @@ class ChildStatus internal constructor(private val core: AppCore, private val an
         }
         if (isChild) {
             val held = facts.guardians()
-            for (id in anchored) if (id !in held) act(CARD_ACCOUNT, "identity", JSONObject().put("op", "setKind").put("id", id))
+            for (id in anchored) if (id !in held) act(CARD_ACCOUNT, "identity", JSONObject().put("op", "setKind").put("id", id).put("named", true))
             for (id in ids) act(CARD_ACCOUNT, "childLinkPending", JSONObject().put("op", "clear").put("parent", id))
             act(CARD_ACCOUNT, "guardianNotes", JSONObject().put("op", "noteClaimed").put("claimed", claimed).put("anchored", JSONArray(anchored)))
         } else {
@@ -148,7 +155,10 @@ class ChildStatus internal constructor(private val core: AppCore, private val an
     private fun act(card: UByte, part: String, action: JSONObject): Any? =
         JSONTokener(core.act(card, JSONObject().put(part, action).toString())).nextValue()
 
-    private companion object {
-        const val TAG = "ChildStatus"
+    companion object {
+        private const val TAG = "ChildStatus"
+
+        /** Set by [ChildPulls]: a guardian stands since his anchor came, after the sign-in that named him. */
+        @Volatile internal var onLate: () -> Unit = {}
     }
 }

@@ -1205,11 +1205,14 @@ export function wasEverVerwalter(deviceId: string): boolean {
  * 2942: `true` = stored. Without an identity nothing is written (no stub). If
  * the store refuses the write, the child status still holds for this session
  * (the flag in child-lock.ts) and `false` comes back.
+ *
+ * `named` (4477apn): the server's last proven answer names this guardian, so
+ * the `guardian_confirmed` stored from it stays.
  */
-export function setKindStatus(parentId: string): boolean {
+export function setKindStatus(parentId: string, named = false): boolean {
   // 3642: the record's rules (two guardians at most, `guardian_confirmed`
   // forgotten for a new one, the 1375h memory) run in the core.
-  const outcome = actIdentity<"stored" | "refused" | "unreadable" | "none">({ op: "setKind", id: parentId });
+  const outcome = actIdentity<"stored" | "refused" | "unreadable" | "none">({ op: "setKind", id: parentId, named });
   if (outcome === "stored") return true;
   if (outcome === "refused") {
     setChildStatusUnsaved(true);

@@ -39,7 +39,7 @@ export function isGuardianDropShown(): boolean {
 function repairDroppedGuardians(): void {
   const adoptable = queryCard<string[]>(CoreCard.Account, { guardianNotes: { q: "adoptable", anchored: getGuardianAnchorIds() } });
   for (const g of adoptable) {
-    setKindStatus(g);
+    setKindStatus(g, true);
     clearPendingChildLink(g);
     forgetDroppedGuardian(g);
   }

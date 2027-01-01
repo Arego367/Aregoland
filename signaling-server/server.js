@@ -7647,8 +7647,9 @@ const rooms        = new Map(); // roomId → Set<WebSocket>
 const founderTransferRateLimit = new Map();   // gruender_id → [timestamp, ...]
 const founderTransferIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
-// Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
-const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
+// The brake on what a guardian's word WRITES here: the age level, a contact or
+// house release. 20 an hour per guardian device, 5 per category.
+const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] }, done: Map(one order → ts) }
 
 // 379e: preKeyRateLimit / preKeyGetVictimLimit / preKeyGetIpLimit entfernt —
 // die /prekeys-Endpoints existieren nicht mehr (kein Server-Schlüssel-Vorrat).
@@ -9296,6 +9297,7 @@ setInterval(() => {
   }
   for (const [k, entry] of guardianRateLimit) {
     entry.total = entry.total.filter(t => t > hourAgo);
+    for (const [order, t] of entry.done) if (t <= hourAgo) entry.done.delete(order);
     for (const cat of Object.keys(entry.categories)) {
       const freshCat = entry.categories[cat].filter(t => t > hourAgo);
       if (freshCat.length === 0) delete entry.categories[cat];
@@ -16645,13 +16647,18 @@ function denyGuardianRateLimit(res, rateCheck) {
   res.end(JSON.stringify({ error: rateCheck.reason, retry_after: rateCheck.retryAfterSec ?? null }));
 }
 
-function checkGuardianRateLimit(guardianId, kategorie) {
+// 4477apn: `order` names one order of the guardian. It goes out once per device
+// of the child and once more when a device missed it; it counts once. Counted
+// per request, the second change on a child with three devices met the brake,
+// and the device connected last never got it.
+function checkGuardianRateLimit(guardianId, kategorie, order = null) {
   const now = Date.now();
   const hourAgo = now - 3_600_000;
   if (!guardianRateLimit.has(guardianId)) {
-    guardianRateLimit.set(guardianId, { total: [], categories: {} });
+    guardianRateLimit.set(guardianId, { total: [], categories: {}, done: new Map() });
   }
   const entry = guardianRateLimit.get(guardianId);
+  if (order !== null && entry.done.get(order) > hourAgo) return { allowed: true };
   entry.total = entry.total.filter(t => t > hourAgo);
   // 2958lx: the window slides — say when the oldest slot leaves it, so the
   // guardian's device can name the time instead of inviting retries that fail.
@@ -16662,6 +16669,7 @@ function checkGuardianRateLimit(guardianId, kategorie) {
   if (entry.categories[kategorie].length >= 5) return { allowed: false, reason: 'rate_limit_category', retryAfterSec: retryAfterSec(entry.categories[kategorie], 5) };
   entry.total.push(now);
   entry.categories[kategorie].push(now);
+  if (order !== null) entry.done.set(order, now);
   return { allowed: true };
 }
 
@@ -25582,7 +25590,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // (applyGuardianSetting 'fsk'); der Server braucht die nackte Zahl nur,
       // um Verzeichnis-Band + Verwalter-Inbox-Routing aktuell zu halten.
       // Autorisiert ist der Aufruf durch die oben geprüfte Verwalter-Signatur.
-      let guardianRateChecked = false;
       if (kategorie === 'fsk') {
         // 1346: … und setzen darf sie nur ein BESTÄTIGTER Verwalter. Das ist die
         // Stelle, an der das Loch aus 1345d saß: hier stand kein Wort über den
@@ -25618,12 +25625,11 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // zum ausgeblendeten Verwalter-UI (FamilyTab).
         // 2912v: the brake BEFORE the write — a 429 used to come back with the
         // stage already changed (and not pushed to the child).
-        const fskRateCheck = checkGuardianRateLimit(guardian_id, kategorie);
+        const fskRateCheck = checkGuardianRateLimit(guardian_id, kategorie, `${targetFsk}|${timestamp}`);
         if (!fskRateCheck.allowed) {
           denyGuardianRateLimit(res, fskRateCheck);
           return;
         }
-        guardianRateChecked = true;
         // Server-Wahrheit direkt setzen — hoch ODER runter, der Verwalter
         // entscheidet (nicht monoton wie die EUDI-Hochstufung).
         // 2912v: on EVERY row of the child's account. A child may have several
@@ -25651,12 +25657,10 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // Kein return — Audit + Zustellung (E2E-Payload ans Kind) laufen wie
         // bei jeder anderen Kategorie weiter.
       }
-      // Rate Limiting (the fsk branch took its slot before its write)
-      const rateCheck = guardianRateChecked ? { allowed: true } : checkGuardianRateLimit(guardian_id, kategorie);
-      if (!rateCheck.allowed) {
-        denyGuardianRateLimit(res, rateCheck);
-        return;
-      }
+      // 4477apn: no brake on the other categories — nothing of them is kept
+      // here, and the guardian's app sends an order the server held up past it
+      // after four minutes anyway (4306c). Five houses ticked off one by one
+      // were enough to leave the sixth „In Zustellung".
       // 1375j: Kein Server-Verlauf mehr. Das Kind schreibt seinen Eintrag selbst,
       // sobald es die Zustellung geprüft hat (`recordVerifiedGuardianAction`) —
       // mit genau der Unterschrift, die dieser Endpunkt oben ohnehin prüft.

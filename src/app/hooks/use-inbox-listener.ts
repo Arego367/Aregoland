@@ -1898,7 +1898,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (msg.is_child && Array.isArray(msg.guardians)) {
             for (const parentId of msg.guardians as string[]) {
               if (typeof parentId === 'string' && parentId && !getVerwalter().includes(parentId)) {
-                if (isGuardianAnchored(parentId)) setKindStatus(parentId);
+                if (isGuardianAnchored(parentId)) setKindStatus(parentId, true);
                 else console.warn('[834] auth_ok-Verwalter ohne bezeugten Anker verworfen:', parentId);
               }
               // 1353d: Steht dieser Verwalter, ist eine noch wartende Bitte an ihn

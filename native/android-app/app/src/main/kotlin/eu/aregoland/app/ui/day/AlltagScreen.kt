@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1169,38 +1171,52 @@ private fun monthLadder(locale: Locale, shown: String): List<Rung> {
 
 /* ----------------------------------------------------------------- the grid */
 
+/**
+ * The month as a grid of even rows. They share the height; where that would
+ * cut a cell (large font, a box above), every row takes the least height and
+ * the month scrolls, the weekday names with it (4477aqb).
+ */
 @Composable
 private fun MonthGrid(shown: String, today: String, read: MonthRead?, paint: DayPaint, onDay: (String) -> Unit) {
     val weekdays = stringArrayResource(R.array.calendar__weekdaysShort)
-    val rows = remember(shown.take(7)) { monthGrid(shown) }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(CELL_GAP)) {
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
-            weekdays.forEach { wd ->
-                Text(
-                    wd,
-                    modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Aregoland.colors.textMuted,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                )
+    val month = shown.take(7)
+    val rows = remember(month) { monthGrid(shown) }
+    // Another month starts at the top.
+    val scroll = rememberSaveable(month, saver = ScrollState.Saver) { ScrollState(0) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val names = MaterialTheme.typography.labelSmall.lineHeight
+        val least = with(LocalDensity.current) { names.toDp() } + WEEKDAY_PAD * 2 +
+            (MonthMetrics.leastRow(LocalDensity.current) + CELL_GAP) * rows.size
+        val scrolls = least > maxHeight
+        Column(Modifier.fillMaxSize().verticalScroll(scroll, enabled = scrolls).height(if (scrolls) least else maxHeight), verticalArrangement = Arrangement.spacedBy(CELL_GAP)) {
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+                weekdays.forEach { wd ->
+                    Text(
+                        wd,
+                        modifier = Modifier.weight(1f).padding(vertical = WEEKDAY_PAD),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Aregoland.colors.textMuted,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-        rows.forEach { row ->
-            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CELL_GAP)) {
-                row.forEachIndexed { column, date ->
-                    Box(Modifier.weight(1f).fillMaxSize()) {
-                        if (date != null) {
-                            DayCell(
-                                date = date,
-                                isToday = date == today,
-                                weekend = column >= 5,
-                                entries = read?.days?.get(date).orEmpty(),
-                                birthdays = read?.birthdays?.get(date).orEmpty(),
-                                childNames = read?.childNames.orEmpty(),
-                                paint = paint,
-                                onTap = { onDay(date) },
-                            )
+            rows.forEach { row ->
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(CELL_GAP)) {
+                    row.forEachIndexed { column, date ->
+                        Box(Modifier.weight(1f).fillMaxSize()) {
+                            if (date != null) {
+                                DayCell(
+                                    date = date,
+                                    isToday = date == today,
+                                    weekend = column >= 5,
+                                    entries = read?.days?.get(date).orEmpty(),
+                                    birthdays = read?.birthdays?.get(date).orEmpty(),
+                                    childNames = read?.childNames.orEmpty(),
+                                    paint = paint,
+                                    onTap = { onDay(date) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1305,7 +1321,7 @@ internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.opt
         tap.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text, style = pillStyle(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = pillStyle(), color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1334,7 +1350,7 @@ internal fun EntryPill(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = glyphSize(10.sp))
-            Text(title, style = pillStyle().copy(textDecoration = TextDecoration.LineThrough), color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = pillStyle().copy(textDecoration = TextDecoration.LineThrough), color = colors.text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
         return
     }
@@ -1350,7 +1366,7 @@ internal fun EntryPill(
         val nameLines = if (shape.time == TimePlace.ABOVE) shape.lines - 1 else shape.lines
         Column(tap.semantics(mergeDescendants = true) {}.fillMaxWidth().background(ground, corner).padding(horizontal = 4.dp, vertical = 2.dp)) {
             if (shape.time == TimePlace.ABOVE) {
-                Text(time, style = pillStyle(), color = ink.copy(alpha = 0.8f), maxLines = 1)
+                Text(time, style = pillStyle().let { it.copy(fontSize = it.fontSize * shape.timeScale) }, color = ink.copy(alpha = 0.8f), maxLines = 1, softWrap = false)
             }
             Row(verticalAlignment = Alignment.Top) {
                 if (roomTask) LineGlyph(R.drawable.ic_clipboard_check, 10.sp, pillStyle(), ink.copy(alpha = 0.9f), modifier = Modifier.padding(end = 4.dp))
@@ -1359,6 +1375,7 @@ internal fun EntryPill(
                     style = pillStyle(),
                     color = ink,
                     maxLines = maxOf(1, nameLines),
+                    softWrap = nameLines > 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -1387,6 +1404,8 @@ internal fun EntryPill(
             style = pillStyle(),
             color = ink,
             maxLines = 1,
+            // Cut within the word: wrapped, a word wider than the cell left nothing but „…" (4477apo).
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -1443,17 +1462,24 @@ private fun ChildMark(name: String) {
 /** Where a pill's start time stands. */
 internal enum class TimePlace { NONE, ABOVE, BEFORE }
 
-/** How a pill is drawn: its lines and its time. */
-internal data class PillShape(val lines: Int, val time: TimePlace)
+/** How a pill is drawn: its lines and its time; [timeScale] below 1 = the time smaller than the name, to stand whole. */
+internal data class PillShape(val lines: Int, val time: TimePlace, val timeScale: Float = 1f)
 
 /** A cell's room in dp, from its measured size, and the web's budgets (5.1 `slotsFit`, `slotsWithOverflow`). */
 private data class MonthMetrics(val available: Float, val textW: Float, val lineH: Float, val eventH: Float, val slotsFit: Int, val slotsWithOverflow: Int) {
     companion object {
+        /** The least height of a row: the day's number, one entry in one line, „+N weitere", the gaps and the cell's padding. */
+        fun leastRow(d: androidx.compose.ui.unit.Density): Dp = with(d) {
+            val texts = 20.sp.toDp() + 12.sp.toDp() + 14.sp.toDp()
+            // 1 dp for what the single heights are rounded up by.
+            texts + 2.dp + (PILL_GAP + 4.dp) + PILL_GAP + CELL_PAD * 2 + 1.dp
+        }
+
         fun of(d: androidx.compose.ui.unit.Density, width: Dp, height: Dp): MonthMetrics = with(d) {
             val lineH = 12.sp.toDp().value
             val eventH = lineH + 4f + PILL_GAP.value
             val dateH = 20.sp.toDp().value + 2f
-            val overflowH = 14.sp.toDp().value
+            val overflowH = PILL_GAP.value + 14.sp.toDp().value
             val available = height.value - dateH
             val textW = width.value - 8f
             MonthMetrics(
@@ -1487,6 +1513,9 @@ private fun planCell(
     val widthPx = with(density) { m.textW.dp.roundToPx() }.coerceAtLeast(1)
     val wide = m.textW >= WIDE_CELL_W
     val timeW = with(density) { measurer.measure("00:00 ", style).size.width.toDp().value }
+    // At a large system font the time alone is wider than a narrow cell: drawn smaller, never cut (4477apo).
+    val clockPx = measurer.measure("00:00", style).size.width
+    val timeScale = if (clockPx > widthPx) widthPx.toFloat() / (clockPx + 1) else 1f
     fun lines(text: String, indent: Float): Int {
         val s = if (indent > 0) style.copy(textIndent = TextIndent(firstLine = with(density) { indent.dp.toSp() })) else style
         return measurer.measure(text, s, constraints = Constraints(maxWidth = widthPx)).lineCount
@@ -1503,7 +1532,7 @@ private fun planCell(
             when {
                 oneLine -> PillShape(1, TimePlace.NONE)
                 timed && wide -> PillShape(minOf(max, natural), TimePlace.BEFORE)
-                timed -> PillShape(1 + minOf(max, natural), TimePlace.ABOVE)
+                timed -> PillShape(1 + minOf(max, natural), TimePlace.ABOVE, timeScale)
                 else -> PillShape(minOf(max, natural), TimePlace.NONE)
             }
         }
@@ -1603,6 +1632,8 @@ private val VIEWS = listOf(
 private val TAB_W = 40.dp
 private val CELL_GAP = 4.dp
 private val CELL_PAD = 2.dp
+/** Above and below the weekday names. */
+private val WEEKDAY_PAD = 4.dp
 private val PILL_GAP = 2.dp
 private val ONE_LINE_H = 16.dp
 private val BAR_ARROW = 44.dp

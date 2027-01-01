@@ -95,7 +95,8 @@ pub enum Action {
     /// `discardStagedLink`: the copy goes; answers the Android key's alias to delete.
     DiscardStaged,
     SetConfirmed { value: bool },
-    SetKind { id: String },
+    /// `named`: the server's last proven answer names this guardian, so its `guardian_confirmed` counts for it.
+    SetKind { id: String, named: bool },
     RemoveGuardian { id: String },
     /// `applyRecoverState`, first half: the anchor and the child status.
     Recovered { hash: String, is_child: bool, guardian_ids: Vec<Value>, anchors: Vec<String> },
@@ -192,7 +193,7 @@ impl Action {
             "dropChain" => Action::DropChain,
             "discardStaged" => Action::DiscardStaged,
             "setConfirmed" => Action::SetConfirmed { value: m.bool("value")? },
-            "setKind" => Action::SetKind { id: m.string("id")? },
+            "setKind" => Action::SetKind { id: m.string("id")?, named: m.opt_value("named")?.and_then(|v| v.as_bool()).unwrap_or(false) },
             "removeGuardian" => Action::RemoveGuardian { id: m.string("id")? },
             "recovered" => Action::Recovered {
                 hash: m.string("hash")?,
@@ -694,7 +695,7 @@ fn was_ever(io: &Io, id: &str) -> bool {
 /// the web holds the child lock for the session anyway, P16), `unreadable`
 /// (fail closed for the session too) or `none` (no identity: no stub is
 /// written, 2942).
-fn set_kind(io: &Io, id: &str) -> &'static str {
+fn set_kind(io: &Io, id: &str, named: bool) -> &'static str {
     let mut rec = match identity_record(io) {
         Err(()) => return "unreadable",
         Ok(None) => return "none",
@@ -707,8 +708,12 @@ fn set_kind(io: &Io, id: &str) -> &'static str {
         // The stored `guardian_confirmed` answered for the account BEFORE this
         // guardian (an account that was no child got `false`): unknown until
         // the server says it again, or it hid the house tile of a child freshly
-        // linked to a confirmed guardian.
-        rec.remove("guardian_confirmed");
+        // linked to a confirmed guardian. Named by that very answer and only
+        // witnessed later (`named`, 4477apn), it holds: dropped, a second
+        // device refused every setting of its guardian until the next sign-in.
+        if !named {
+            rec.remove("guardian_confirmed");
+        }
     }
     rec.set("guardians", Jv::Arr(guardians));
     // 1375h: the memory is written here, the ONE place a guardianship begins.
@@ -1067,7 +1072,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
         }
         Action::SetConfirmed { value } => json!(set_confirmed(&io, value)),
-        Action::SetKind { id } => json!(set_kind(&io, &id)),
+        Action::SetKind { id, named } => json!(set_kind(&io, &id, named)),
         Action::RemoveGuardian { id } => json!(remove_guardian(&io, &id)),
         Action::ServerChild { is_child, guardians, anchors } => server_child(&io, is_child, &guardians, &anchors),
         Action::Recovered { hash, is_child, guardian_ids, anchors } => {

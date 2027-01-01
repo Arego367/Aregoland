@@ -24,6 +24,9 @@ import java.util.concurrent.Executors
  *    guardians (q `provenTargets`) — the yes of a guardian's second device came
  *    before the proof and was refused for a moment.
  *
+ *  * When a guardian is added after the sign-in, his anchor came later
+ *    ([ChildStatus.onLate], 4477apn): that sign-in had nobody to ask.
+ *
  * Only on a child account ([OwnFacts.childAccount]). Each send is
  * [OwnSession.relayToInbox] with its few repeats. What comes back is taken by
  * [ChildSettings] and [ChildRevoke].
@@ -39,14 +42,18 @@ class ChildPulls(
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
 
+    init {
+        ChildStatus.onLate = { pull("late") }
+    }
+
     /** The line's roomless frames: a pull at every sign-in. */
     fun onFrame(type: String, @Suppress("UNUSED_PARAMETER") frame: JSONObject) {
-        if (type != "auth_ok") return
-        later("pull") {
-            val child = me() ?: return@later
-            if (!own.childAccount()) return@later
-            send(child, relay.deviceIds("pulls"), "connect")
-        }
+        if (type == "auth_ok") pull("connect")
+    }
+
+    private fun pull(why: String) = later("pull") {
+        val child = me() ?: return@later
+        if (own.childAccount()) send(child, relay.deviceIds("pulls"), why)
     }
 
     /** Devices of [contact] proven just now: asked once more when they are my guardian's. */
