@@ -34,7 +34,7 @@ import org.json.JSONTokener
  * the label of a person nothing names (`menschen.unknownLabel`).
  */
 /** Where an entry of the day map came from — the sources of [DayView.days] in their order. */
-enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, DONE_TASK, WITHDRAWN }
+enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, WITHDRAWN }
 
 /** Where a moved appointment goes (5.35): the occurrence it was, its new start, and whether the scope is asked first (a series). */
 data class Dragged(val id: String, val instanceDate: String, val date: String, val startTime: String, val asks: Boolean)
@@ -210,6 +210,9 @@ class DayView(
     /** The points the person collects for themselves (6791h). */
     val points = OwnPoints(core, tasks.answers.store)
 
+    /** What is over, and its deletion by age (7048). */
+    val past = DayPast(core, this, tasks.answers.store)
+
     /** The reward at the top of „Tag" (4477wy). */
     val reward = DayReward(core, tasks.answers.store, points)
 
@@ -217,12 +220,12 @@ class DayView(
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
      * the order the core names them. The sources in the web's order: the own
      * appointments, the house layers and the invitations (expanded), then at
-     * their day the room tasks, a child's room tasks, the done tasks — last
-     * but one, behind the real appointments (Forgejo #63) — and the cancelled
-     * appointments' Nachklang ([DayEchoes]).
+     * their day the room tasks, a child's room tasks and the cancelled
+     * appointments' Nachklang ([DayEchoes]). Done tasks stand in „Vergangenes"
+     * ([DayPast]), not here (7048).
      */
     fun days(rangeStart: String, rangeEnd: String): Map<String, List<DayEntry>> {
-        val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), doneTasks(rangeStart, rangeEnd), echoes.entries())
+        val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), echoes.entries())
         val sent = JSONArray()
         sources.forEachIndexed { i, list -> sent.put(JSONObject().put("expand", i < EXPANDED).put("list", JSONArray(list))) }
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
@@ -407,30 +410,6 @@ class DayView(
         return null
     }
 
-    /**
-     * `buildDoneTaskCalendarEvents`: the done tasks on their day (card 5
-     * `tasks` `doneEvents`). The core asks back the local day of a stored
-     * stamp (the web's `toDateStr(new Date(t))`), answered by [localDay].
-     */
-    internal fun doneTasks(rangeStart: String, rangeEnd: String): List<JSONObject> {
-        val days = JSONObject()
-        repeat(MAX_ROUNDS) {
-            val clock = JSONObject().put("walls", JSONObject()).put("days", days).put("parses", JSONObject())
-            val done = core.askDay("tasks", "doneEvents", JSONObject().put("rangeStart", rangeStart).put("rangeEnd", rangeEnd).put("clock", clock)) as? JSONObject
-                ?: return emptyList()
-            val need = done.optJSONArray("need")
-            if (need == null) {
-                val ret = done.optJSONArray("ret") ?: return emptyList()
-                return (0 until ret.length()).mapNotNull { ret.optJSONObject(it) }
-            }
-            for (i in 0 until need.length()) {
-                val t = need.optJSONObject(i)?.member("t") as? String ?: continue
-                days.put(t, localDay(t) ?: JSONObject.NULL)
-            }
-        }
-        return emptyList()
-    }
-
     /** Two appointments whose windows overlap on a day (`DayConflict`): records or their display copies. */
     data class Conflict(val date: String, val a: JSONObject, val b: JSONObject, val kind: String, val key: String)
 
@@ -533,7 +512,7 @@ class DayView(
      * `expand`/`resolve`), the repeat in words (`rrule` `label`), the
      * reminder, the invitees through the shared label and whether the stock
      * case of 1389 withheld the invitation (`invitations` `withheld`).
-     * Null for an entry that opens no card (room, child's and done tasks,
+     * Null for an entry that opens no card (room and child's tasks,
      * a cancelled one's Nachklang) and for an invitation that is gone.
      *
      * A received invitation (4477jj) adds my answer, the withdrawn state and
@@ -1262,7 +1241,7 @@ class DayView(
         private const val TASK_PLACES = "aregoland_task_places"
         private const val TIME_BLOCKS = "aregoland_calendar_time_blocks"
         /** Entries whose tap opens no appointment card (the web's `openDetail` sends them elsewhere). */
-        private val NO_CARD = setOf(DaySource.ROOM_TASK, DaySource.CHILD_TASK, DaySource.DONE_TASK, DaySource.WITHDRAWN)
+        private val NO_CARD = setOf(DaySource.ROOM_TASK, DaySource.CHILD_TASK, DaySource.WITHDRAWN)
         private const val REM_NONE = "calendar.remNone"
         /** `REMINDERS`: the presets and their texts. */
         private val PRESETS = mapOf(

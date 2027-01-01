@@ -87,6 +87,7 @@ import eu.aregoland.app.day.DaySearchChoices
 import eu.aregoland.app.day.DaySearchFound
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.PastTab
 import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.day.WithdrawnEvent
@@ -140,8 +141,7 @@ import java.util.Locale
  *
  * The magnifier in the header opens the search (4477hg, [AlltagSearch]).
  *
- * A tap on a done task opens its day in „Tag", one on a contact's birthday
- * the contact, one on a deleted appointment's Nachklang its card (4477jk).
+ * A tap on a contact's birthday opens the contact, one on a deleted appointment's Nachklang its card (4477jk).
  *
  * The gear before the avatar opens the settings of the shown view: Woche
  * (4477ahd, [AlltagWeekSettings]), Monat (4477ahe, [AlltagMonthSettings]),
@@ -156,7 +156,7 @@ data class CommentAt(val list: String, val message: String)
 
 /** The screen with its data; with [focus] it opens on that comment. The shown month's or days' entries are read off the main thread and again on every change. */
 @Composable
-fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, onContact: (person: String) -> Unit, tasks: HouseTaskPage?, onHouse: (house: String) -> Unit, focus: CommentAt? = null) {
+fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, onContact: (person: String) -> Unit, tasks: HouseTaskPage?, onHouse: (house: String) -> Unit, focus: CommentAt? = null, pastOnly: Boolean = false) {
     var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: the shown day (`dayViewDate`).
@@ -322,6 +322,9 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var settingsOf by rememberSaveable { mutableStateOf<String?>(null) }
     // 6791h: „Punkte · Privat", behind the reward card.
     var pointsOpen by rememberSaveable { mutableStateOf(false) }
+    // 7048: „Vergangenes", behind the card at the bottom of „Tag"; [pastOnly] = opened from the settings, its back leaves this screen.
+    var pastOpen by rememberSaveable { mutableStateOf(pastOnly) }
+    var pastTab by rememberSaveable { mutableStateOf(PastTab.EVENTS) }
     // 4477zk: the shopping list's page.
     var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
@@ -371,6 +374,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     if (settingsOf == VIEW_DAY) {
         AlltagDaySettings(day, paint, onBack = { settingsOf = null }, onMenu = onMenu)
+        return
+    }
+    if (settingsOf == VIEW_PAST) {
+        AlltagPastSettings(day, onBack = { settingsOf = null }, onMenu = onMenu)
         return
     }
     if (pointsOpen) {
@@ -651,6 +658,27 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
+    // Behind every page an entry of it opens: closing one shows it again.
+    if (pastOpen) {
+        AlltagPast(
+            day, paint, pastTab,
+            onTab = { pastTab = it },
+            onBack = { if (pastOnly) onBack() else pastOpen = false },
+            onMenu = onMenu,
+            onSettings = { settingsOf = VIEW_PAST },
+            onEvent = { row ->
+                cardWork.launch {
+                    val entry = withContext(Dispatchers.Default) { runCatching { day.past.entry(row) }.getOrNull() } ?: return@launch
+                    card = null
+                    opened = entry
+                }
+            },
+            onTask = { id -> taskAt = TaskStart(id) },
+            onList = { id -> listAt = ListStart(id) },
+            onReopen = { id -> write(id, true) { day.tasks.reopen(id) } },
+        )
+        return
+    }
     if (picking) {
         BackHandler { picking = false }
         AlltagDatePage(
@@ -679,10 +707,6 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     androidx.compose.runtime.CompositionLocalProvider(
         LocalOpenEntry provides { e ->
             when (e.source) {
-                DaySource.DONE_TASK -> {
-                    shownDay = e.event.optString("date")
-                    view = VIEW_DAY
-                }
                 DaySource.WITHDRAWN -> withdrawnAt = e.event.optString("id")
                 DaySource.ROOM_TASK, DaySource.CHILD_TASK -> day.houseOf(e)?.let(onHouse)
                 else -> {
@@ -811,6 +835,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 },
                 onSettings = { settingsOf = VIEW_DAY },
                 onPoints = { pointsOpen = true },
+                onPast = {
+                    pastTab = PastTab.EVENTS
+                    pastOpen = true
+                },
                 acts = TaskActs(
                     day = day,
                     finished = justFinished,
@@ -896,6 +924,9 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 
 /** How long the comment a pill led to stays lit (the web's `MiniChat`). */
 private const val LIT_MS = 1_800L
+
+/** The settings of „Vergangenes", as [settingsOf] names them. */
+private const val VIEW_PAST = "past"
 
 /** Which end of the search's range a day is picked for. */
 private const val SEARCH_FROM = "from"
@@ -1314,7 +1345,6 @@ internal fun EntryPill(
     }
     val roomTask = entry.source == DaySource.ROOM_TASK
     val childTask = entry.source == DaySource.CHILD_TASK
-    val done = entry.source == DaySource.DONE_TASK
     val time = ev.optString("startTime")
     if (shape != null && (shape.lines > 1 || shape.time != TimePlace.NONE)) {
         val nameLines = if (shape.time == TimePlace.ABOVE) shape.lines - 1 else shape.lines
@@ -1337,7 +1367,6 @@ internal fun EntryPill(
     }
     val childName = if (childTask) childNames[ev.optString("id")].orEmpty() else ""
     val spoken = when {
-        done -> "${label(R.string.calendar__doneTaskSr)} $title"
         childTask -> label(R.string.calendar__roomTaskChildTitle, childName, title)
         else -> title
     }
@@ -1345,19 +1374,18 @@ internal fun EntryPill(
         tap
             .fillMaxWidth()
             .heightIn(min = ONE_LINE_H)
-            .background(ground.copy(alpha = if (done) 0.6f else 1f), corner)
+            .background(ground, corner)
             .padding(horizontal = 4.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (roomTask || childTask) Glyph(R.drawable.ic_clipboard_check, null, tint = ink.copy(alpha = 0.9f), size = glyphSize(10.sp))
-        if (done) Glyph(R.drawable.ic_check, null, tint = ink, size = glyphSize(10.sp))
         if (childTask) ChildMark(childName)
         Text(
             title,
-            style = pillStyle().copy(textDecoration = if (done) TextDecoration.LineThrough else null),
-            color = ink.copy(alpha = if (done) 0.6f else 1f),
+            style = pillStyle(),
+            color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1366,9 +1394,8 @@ internal fun EntryPill(
 
 /**
  * Where a tap on an entry leads (`openDetail`): an appointment of the person,
- * a house or an invitation opens its card (4477hc), a done task its day in
- * „Tag", a Nachklang its card (4477jk), a house's task the house on its tasks
- * (4477acy).
+ * a house or an invitation opens its card (4477hc), a Nachklang its card
+ * (4477jk), a house's task the house on its tasks (4477acy).
  */
 internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
 
@@ -1444,7 +1471,7 @@ private data class MonthMetrics(val available: Float, val textW: Float, val line
 /**
  * `planMonthCell` (calendar-pill-layout.ts, 4927): from three name lines down
  * to one, whether every pill of the cell fits with its start time — above
- * the name in a narrow cell, before it in a wide one; birthdays, done tasks,
+ * the name in a narrow cell, before it in a wide one; birthdays,
  * cancelled ones and a child's task stay one line. Null = the cell falls back
  * to one line each. The lines are measured in the pill's own font.
  */
@@ -1466,7 +1493,7 @@ private fun planCell(
     }
     val measured = entries.map { e ->
         val ev = e.event
-        val oneLine = ev.member("withdrawal") != null || e.source == DaySource.DONE_TASK || e.source == DaySource.CHILD_TASK
+        val oneLine = ev.member("withdrawal") != null || e.source == DaySource.CHILD_TASK
         val icon = if (e.source == DaySource.ROOM_TASK) 14f else 0f
         val timed = ev.optString("duration") != "allday"
         Triple(oneLine, timed, if (oneLine) 1 else lines(ev.optString("title"), (if (timed && wide) timeW else 0f) + icon))

@@ -95,6 +95,21 @@ class HouseTasks internal constructor(private val core: AppCore, private val day
         return houses.map { (id, rows) -> of.getValue(id) to rows } to inLists
     }
 
+    /** The own lists an open house task stands in (this device's choice, 4894u; the web's `heldLists`). */
+    fun heldLists(): Set<String> {
+        val stages = tasks.places()?.optJSONObject("houses") ?: return emptySet()
+        val held = LinkedHashSet<String>()
+        for (id in stages.keys()) {
+            if ((stages.optJSONObject(id)?.member("stage") as? String ?: "none") == "none") continue
+            val own = core.local(OWN_CHOICES + id)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: continue
+            for (t in tasks.records(day.houseRoles("loadRoomTasks", JSONObject().put("spaceId", JSONObject.quote(id))) as? JSONArray)) {
+                val list = own.optJSONObject(t.optString("id"))?.member("listId") as? String
+                if (!list.isNullOrEmpty() && t.member("status") != "done") held += list
+            }
+        }
+        return held
+    }
+
     /** `loadChildrenAssignedRoomTasks`: my linked children's open tasks in the houses we share, each child's by due day. */
     private fun children(me: String): List<ChildTasks> = day.childTaskBundles(me).mapNotNull { (child, items) ->
         val id = (child.member("childId") as? String)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
