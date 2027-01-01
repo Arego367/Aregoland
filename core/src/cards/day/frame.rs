@@ -637,7 +637,7 @@ fn seg_date(seg: &Jv) -> Jv {
 /// record with no piece in the range still stands at its day, unless that day
 /// is a skipped one (4477agp: asked for this day alone, an appointment came
 /// back on the day it was taken off). A source that
-/// is not expanded (room tasks, done tasks, cancelled entries) stands at each
+/// is not expanded (room tasks, cancelled entries) stands at each
 /// record's `date`. Answers `[[date, [[source, index, piece, change]…]]…]` in
 /// the order the days were first met — the places, not copies, so the caller
 /// hands out its own record where nothing changes (`piece` null) and else

@@ -92,8 +92,7 @@ import java.util.Locale
  * the core's `days` `config`; the days themselves the core's `grid`
  * `rolling`). Over the grid the day heads (today in an accent circle), the
  * birthdays' row and the all-day row (5.26: a span over several days runs
- * through, round only at its real start and end; a done task on its day,
- * 5.57, struck through and dimmed). The grid: the hours in their own column,
+ * through, round only at its real start and end). The grid: the hours in their own column,
  * a line every half hour, the time blocks as bands with their name, the
  * appointments as pills on their minutes — overlapping ones side by side
  * (`assignLanes`) —, and the „jetzt" line over all days while today is shown.

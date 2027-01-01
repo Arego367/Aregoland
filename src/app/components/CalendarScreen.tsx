@@ -3653,7 +3653,7 @@ function CoveredWhile({ over, children }: { over: boolean; children: ReactNode }
 /** Support #71 — Monats-Tageszelle nach Termin-Uhrzeit ordnen (wie die
  *  Tagesansicht), NICHT nach Anlege-/Einfügereihenfolge. Getimte Termine zuerst
  *  aufsteigend nach `startTime`; Allday zuletzt in ihrer stabilen Einfüge-
- *  reihenfolge — hält das bewusste „Done-/Room-Tasks hinter den echten Terminen"
+ *  reihenfolge — hält das bewusste „Room-Tasks hinter den echten Terminen"
  *  aus dem eventsMap-Merge (siehe dort) erhalten. Kopiert, mutiert eventsMap nicht. */
 /**
  * React-Schlüssel einer Anzeige-Kopie (5.4.4). Ein Termin über Mitternacht
