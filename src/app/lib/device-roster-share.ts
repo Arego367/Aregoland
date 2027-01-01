@@ -125,12 +125,6 @@ export function isFamilyRosterPeer(peerId: string): boolean {
   return isMyChild(peerId) || getVerwalter().includes(peerId);
 }
 
-/** 3977: Ein Geräte-Eintrag ohne seinen Steckbrief. */
-function withoutProfile(device: AccountDevice): AccountDevice {
-  const { name: _name, kind: _kind, shell: _shell, appVersion: _appVersion, profileAt: _profileAt, ...rest } = device;
-  return rest;
-}
-
 /**
  * 3977: Steckbriefe, die gewöhnliche Kontakte vor 3977 mitbekamen, beim Start
  * aus deren gespeicherten Listen streichen. Nur Kontakte aus der Kontaktliste,
@@ -273,7 +267,9 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
   if (!roster.length) return null;
   // 3977: Steckbriefe nur an die Familien-Linie ({@link isFamilyRosterPeer}).
   // Die signierten Formen (Liste, Beweis) decken sie nicht — beide bleiben gleich.
-  const devices = peerId && isFamilyRosterPeer(peerId) ? roster : roster.map(withoutProfile);
+  // 4476ff: what an entry keeps without its Steckbrief is the core's, shared with the native app.
+  const family = !!peerId && isFamilyRosterPeer(peerId);
+  const devices = JSON.parse(rostersAsk<string>({ q: "forPeer", devices: JSON.stringify(roster), family })) as AccountDevice[];
   const updatedAt = getShareUpdatedAt();
 
   const canonical = canonicalRoster(devices, updatedAt);

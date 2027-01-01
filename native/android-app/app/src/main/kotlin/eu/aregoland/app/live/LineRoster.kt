@@ -44,6 +44,7 @@ import org.json.JSONTokener
  */
 class LineRoster(private val core: AppCore) {
     private val names = NameFacts(core)
+    private val peers = RosterPeers(core)
 
     /**
      * Takes a roster that came over [room] from [peer]; answers the receipt
@@ -52,7 +53,7 @@ class LineRoster(private val core: AppCore) {
     fun take(room: String, peer: String, text: String): String? {
         val msg = JSONObject(text)
         learnLineage(room, peer, msg)
-        if (!isRosterPeer(peer)) {
+        if (!peers.any(peer)) {
             log(room, "roster from a peer that is no contact, child or guardian: not taken")
             return null
         }
@@ -77,7 +78,7 @@ class LineRoster(private val core: AppCore) {
         }
         var v = ask(null)
         if (v.has("need")) {
-            val f = JSONObject().put("rosterPeer", isRosterPeer(peer))
+            val f = JSONObject().put("rosterPeer", peers.any(peer))
             v = ask(f)
             if (v.has("need")) v = ask(f.put("contactDevice", findContact(peer) != null))
         }
@@ -89,7 +90,7 @@ class LineRoster(private val core: AppCore) {
     private fun handle(room: String, peer: String, msg: JSONObject): Boolean {
         absorb(peer, msg)
         val wire = msg.toString()
-        if (peer in guardians()) {
+        if (peer in peers.guardians()) {
             if (msg.optString("senderDeviceId") != peer) return false.also { log(room, "guardian roster from another sender: dropped (834o)") }
             if (trust(JSONObject().put("q", "guardian").put("contact", peer).put("msg", wire)) != true) {
                 return false.also { log(room, "guardian roster without a valid chain: dropped (834o)") }
@@ -105,7 +106,7 @@ class LineRoster(private val core: AppCore) {
         if (!t.optBoolean("ok")) return false.also { log(room, "roster without a signature that holds: dropped (691)") }
         val key = msg.opt("accountKeyJwk") as? JSONObject
         val keyTrusted = t.optBoolean("accountKeyTrusted") && key != null && pinned(peer, key, msg.opt("accountKeyLineage"))
-        val withProfiles = isMyChild(peer) && trust(JSONObject().put("q", "profiles").put("msg", wire).put("trusted", keyTrusted)) == true
+        val withProfiles = peers.child(peer) && trust(JSONObject().put("q", "profiles").put("msg", wire).put("trusted", keyTrusted)) == true
         // 4220az: a Nest card counts only under the account key pinned to this contact.
         if (keyTrusted) takeNest(room, peer, msg)
         return save(peer, msg, withProfiles).also { forgetOutdatedNames(peer, msg, withProfiles) }
@@ -183,17 +184,6 @@ class LineRoster(private val core: AppCore) {
     }
 
     // ── facts ────────────────────────────────────────────────────────────────
-
-    /** `isRosterPeer`: a contact, a child of mine or a guardian of mine. */
-    private fun isRosterPeer(peer: String): Boolean =
-        peer.isNotEmpty() && (names.contacts().any { it.optString("deviceId") == peer } || isMyChild(peer) || peer in guardians())
-
-    private fun isMyChild(peer: String): Boolean =
-        rows(core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")).orNull() as? String).any { it.optString("childId") == peer }
-
-    private fun guardians(): Set<String> =
-        (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")).orNull() as? String)
-            ?.let { strings(JSONArray(it)) { x -> x as? String } }?.toSet().orEmpty()
 
     /** The account key bound to the contact (its record's `accountKeyJwk`). */
     private fun storedKey(peer: String): JSONObject? =

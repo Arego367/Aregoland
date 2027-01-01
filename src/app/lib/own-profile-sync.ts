@@ -28,23 +28,17 @@
  * → keine Schleife.
  *
  * 5455: what a received profile writes and what the local deletion marks are
- * the core's (card 4, part `profileShare`, queries `ownApply` and `ownClear`;
+ * the core's (card 4, part `profileShare`, queries `own`, `ownApply` and `ownClear`;
  * `core/src/cards/people/profile_share.rs`); this file reads and writes the
  * stores and fires the event.
  */
 
 import { registerSyncedValue, syncValueChanged, defineValuePot } from "@/app/lib/sync-engine";
-import {
-  readBirthdayParts,
-  readAgeUnits,
-  legacyPrecisionFor,
-  type BirthdayParts,
-  type AgeUnit,
-} from "@/app/lib/birthday";
+import type { BirthdayParts, AgeUnit } from "@/app/lib/birthday";
 import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { clearSyncedDisplayName, storedDisplayNameText, takeSyncedDisplayName } from "@/app/auth/identity";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
-import { readOwnAbsences, type OwnAbsence } from "@/app/lib/contact-absence";
+import type { OwnAbsence } from "@/app/lib/contact-absence";
 import { peopleAsk } from "@/app/lib/core/people-core";
 
 export const PROFILE_KEY = localKey("aregoland_profile", { travels: "pot", pot: "own_profile" });
@@ -96,34 +90,12 @@ export interface OwnProfileSync {
 
 /** Baut den vollständigen Profil-Payload aus dem lokalen Speicher. */
 export function loadOwnProfile(): OwnProfileSync | null {
-  let p: Record<string, unknown> | null;
-  try { p = JSON.parse(readLocal(PROFILE_KEY) ?? "null"); } catch { p = null; }
-  if (!p || typeof p !== "object") return null;
-
-  const displayName = storedDisplayNameText();
-
-  const parts = readBirthdayParts(p);
-  return {
-    firstName: typeof p.firstName === "string" ? p.firstName : "",
-    lastName: typeof p.lastName === "string" ? p.lastName : "",
-    nickname: typeof p.nickname === "string" ? p.nickname : "",
-    status: typeof p.status === "string" ? p.status : "",
-    birthday: typeof p.birthday === "string" ? p.birthday : "",
-    birthdayVisibility: typeof p.birthdayVisibility === "string" ? p.birthdayVisibility : "none",
-    // Übersetzt unterwegs auch eine alte `birthdayPrecision` mit — so kommt beim
-    // anderen Gerät die neue Form an, egal welchen Stand dieses hier liegen hat.
-    birthdayParts: parts,
-    birthdayAgeUnits: readAgeUnits(p),
-    // …und zurück in die alte Form, damit ein Gerät mit älterer App die
-    // Einstellung nicht auf `full` zurückfallen lässt (siehe legacyPrecisionFor).
-    birthdayPrecision: legacyPrecisionFor(parts),
-    socialLinks: Array.isArray(p.socialLinks) ? (p.socialLinks as OwnProfileSync["socialLinks"]) : [],
-    addresses: Array.isArray(p.addresses) ? (p.addresses as OwnProfileSync["addresses"]) : [],
-    contactEntries: Array.isArray(p.contactEntries) ? (p.contactEntries as OwnProfileSync["contactEntries"]) : [],
-    avatarBase64: typeof p.avatarBase64 === "string" ? p.avatarBase64 : null,
-    displayName,
-    absences: readOwnAbsences(p.absences),
-  };
+  // 4476ea: every member and its fallback are the core's (`own`), shared with the native app.
+  return JSON.parse(peopleAsk<string>("profileShare", {
+    q: "own",
+    stored: readLocal(PROFILE_KEY) ?? undefined,
+    name: storedDisplayNameText(),
+  })) as OwnProfileSync | null;
 }
 
 /**

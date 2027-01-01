@@ -142,6 +142,12 @@ internal class AccountKey(private val core: AppCore, private val keys: DeviceKey
     /** `getAccountKeyCertSig`: the certificate of the key in force, or null. */
     fun certificate(): String? = cert(JSONObject().put("q", "sig")) as? String
 
+    /** `getAccountPublicKeyJwk`: the key in force as others get it, or null. */
+    fun publicKey(): JSONObject? = (key(JSONObject().put("q", "publicJwk")) as? String)?.let(::JSONObject)
+
+    /** `getAccountKeyLineage`: the chain of the keys this one follows. */
+    fun chain(): JSONArray = JSONArray(key(JSONObject().put("q", "lineage")) as? String ?: "[]")
+
     /** Loads what this device knows about successions (`primeAccountKeyLineage`). */
     fun prime() {
         act("lineage", JSONObject().put("op", "prime"))

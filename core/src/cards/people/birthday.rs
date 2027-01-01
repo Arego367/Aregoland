@@ -58,8 +58,6 @@ pub enum Query {
     Consts {},
     /// `readBirthdayParts(profile)` — its `birthdayParts` and `birthdayPrecision`, JSON text each.
     Parts { parts: String, precision: String },
-    /// `legacyPrecisionFor(parts)`.
-    Legacy { parts: String },
     /// `readAgeUnits(profile)` — its `birthdayAgeUnits`.
     Units { raw: String },
     /// `parseBirthday(iso)`.
@@ -91,7 +89,6 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
     Ok(match q {
         "consts" => Query::Consts {},
         "parts" => Query::Parts { parts: m.string("parts")?, precision: m.string("precision")? },
-        "legacy" => Query::Legacy { parts: m.string("parts")? },
         "units" => Query::Units { raw: m.string("raw")? },
         "parse" => Query::Parse { iso: m.string("iso")? },
         "reduce" => Query::Reduce { iso: m.string("iso")?, parts: m.string("parts")?, units: m.string("units")? },
@@ -354,7 +351,6 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
     Ok(match q {
         Query::Consts {} => json!(ordered(vec![("units", units_jv(all_units())), ("all", ordered(vec![("day", Jv::Bool(true)), ("month", Jv::Bool(true)), ("year", Jv::Bool(true))]))]).text()),
         Query::Parts { parts: p, precision } => parts(&jv(&p)?, &jv(&precision)?),
-        Query::Legacy { parts } => json!(legacy(&jv(&parts)?)?),
         Query::Units { raw } => json!(units(&jv(&raw)?)?),
         Query::Parse { iso } => json!(match parse(&jv(&iso)?) {
             None => Jv::Null,

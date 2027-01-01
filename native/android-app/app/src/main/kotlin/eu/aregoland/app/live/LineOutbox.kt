@@ -117,6 +117,11 @@ class LineOutbox(
         runCatching(work).onFailure { log(room, "queue work failed: ${it::class.simpleName}") }
     }
 
+    /** Runs [work] on the outbox's thread after [delayMs]. */
+    internal fun later(delayMs: Long, work: () -> Unit) {
+        runCatching { timer.schedule({ runCatching(work) }, delayMs, TimeUnit.MILLISECONDS) }
+    }
+
     /** [room]'s queues are looked at again once a resend may be due. */
     internal fun lookAgain(room: String) = later(room, null)
 

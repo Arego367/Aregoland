@@ -9,6 +9,7 @@ import eu.aregoland.app.people.ContactBlock
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.PersonPurge
 import eu.aregoland.app.people.RequestAnswer
+import eu.aregoland.app.people.backfillContactChats
 import eu.aregoland.app.people.dropContact
 import eu.aregoland.app.people.storeContact
 import eu.aregoland.core.AppCore
@@ -23,7 +24,7 @@ import org.json.JSONObject
  */
 internal object SyncPots {
     fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
-        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices))
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core))
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
@@ -35,7 +36,8 @@ internal object SyncPots {
 
         override fun read() = facts.contacts()
 
-        override fun take(item: JSONObject) = core.storeContact(item).optBoolean("stored")
+        /** With its chat, else it had no pair room (2955ey). */
+        override fun take(item: JSONObject) = core.storeContact(item).optBoolean("stored").also { if (it) core.backfillContactChats(listOf(item)) }
 
         override fun drop(id: String) = core.dropContact(id)
     }

@@ -62,6 +62,9 @@ pub enum Query {
     CanonProfiles { devices: Jv },
     /// TS `canonicalPeerProfiles(rows)`.
     CanonPeer { rows: Jv },
+    /// The own list as one recipient gets it (3977): the profiles only for the
+    /// family line, the entries else without them.
+    ForPeer { devices: Jv, family: bool },
     /// TS `attestableDevices(devices)`.
     Attestable { devices: Jv },
     /// TS `canonicalRosterAttestation(sender, devices, updatedAt)`.
@@ -128,6 +131,7 @@ impl Query {
             "canonRoster" => Query::CanonRoster { devices: text(&mut m, "devices")?, updated_at: text(&mut m, "updatedAt")? },
             "canonProfiles" => Query::CanonProfiles { devices: text(&mut m, "devices")? },
             "canonPeer" => Query::CanonPeer { rows: text(&mut m, "rows")? },
+            "forPeer" => Query::ForPeer { devices: text(&mut m, "devices")?, family: m.bool("family")? },
             "attestable" => Query::Attestable { devices: text(&mut m, "devices")? },
             "canonAttestation" => Query::CanonAttestation { sender: text(&mut m, "sender")?, devices: text(&mut m, "devices")?, updated_at: text(&mut m, "updatedAt")? },
             "cachedSig" => Query::CachedSig { updated_at: m.string("updatedAt")? },
@@ -478,6 +482,28 @@ pub(super) fn kept(device: &Jv, with_profiles: bool, now: i64) -> Option<Jv> {
 /// The profile members of a device entry (941) — what [`sanitize`] keeps.
 const PROFILE_MEMBERS: [&str; 5] = ["name", "kind", "shell", "appVersion", "profileAt"];
 
+/// 3977: an ordinary contact shows my devices nowhere; it needs their ids,
+/// keys and the main mark, and gets no more (GDPR Art. 5 (1) c).
+fn for_peer(devices: Jv, family: bool) -> Jv {
+    let Jv::Arr(list) = devices else { return Jv::Arr(Vec::new()) };
+    if family {
+        return Jv::Arr(list);
+    }
+    Jv::Arr(
+        list.into_iter()
+            .map(|d| match d {
+                Jv::Obj(mut o) => {
+                    for k in PROFILE_MEMBERS {
+                        o.remove(k);
+                    }
+                    Jv::Obj(o)
+                }
+                other => other,
+            })
+            .collect(),
+    )
+}
+
 /// TS `keepNewerProfiles` (941): a stored profile newer than the incoming one
 /// stays — the entry then is its core members and that profile.
 fn keep_newer_profiles(next: Vec<Jv>, previous: &Jv, now: i64) -> Result<Vec<Jv>, CoreError> {
@@ -557,6 +583,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
         Query::CanonRoster { devices, updated_at } => json!(canon_roster(&devices, &updated_at)?),
         Query::CanonProfiles { devices } => json!(canon_profiles(&devices)?),
         Query::CanonPeer { rows } => json!(canon_peer(&rows)?),
+        Query::ForPeer { devices, family } => json!(for_peer(devices, family).text()),
         Query::Attestable { devices } => json!(Jv::Arr(attestable(&devices)).text()),
         Query::CanonAttestation { sender, devices, updated_at } => json!(canon_attestation(&sender, &devices, &updated_at)?),
         // TS `readSigCache`: an object with a text stamp and a text signature.

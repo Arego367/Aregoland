@@ -281,6 +281,9 @@ class PeerLinks(
         thread.submit<Boolean> { links[room]?.channel?.state() == DataChannel.State.OPEN }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
 
+    /** The rooms whose line stands and is proven: who hears a change at once. */
+    fun provenRooms(): List<String> = onLinks(emptyList()) { links.values.filter { isOpen(it) && introOf(it).onOlm() }.map { it.room } }
+
     // ── the pair line's notes ──────────────────────────────────────────────
 
     private fun heard(note: PairNote) {

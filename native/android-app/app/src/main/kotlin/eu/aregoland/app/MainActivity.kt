@@ -417,6 +417,8 @@ class MainActivity : ComponentActivity() {
                 ownDevices.onInitial = devices::start
                 key to devices
             }
+            // 4476ff: that list to my contacts.
+            val ownRoster = remember(core) { eu.aregoland.app.live.OwnRoster(core, lineSelf, peerLinks, lineOutbox, accountDevices.first, accountDevices.second) }
             val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
@@ -428,6 +430,7 @@ class MainActivity : ComponentActivity() {
                             lineWake.resume()
                             lineInbox.start()
                             lineOutbox.start()
+                            ownRoster.start()
                             nestLine.start()
                             lineTransfers.start()
                             peerLinks.start()
@@ -450,6 +453,7 @@ class MainActivity : ComponentActivity() {
                             // 6469: held wake catch-ups go before the app can be frozen.
                             lineWake.flush()
                             lineInbox.stop()
+                            ownRoster.stop()
                             lineOutbox.stop()
                             lineTransfers.stop()
                             nestLine.stop()

@@ -34,9 +34,15 @@ internal abstract class SyncPot(val name: String) {
     /** Takes a sibling's entry, newer wins; no word of it goes out again. True when it lies here now. */
     abstract fun take(item: JSONObject): Boolean
 
+    /** What lies here counts as sent, once before the first change (`wireValueSpec`). */
+    open fun wire() = Unit
+
     /** Takes an entry out, no word of it goes out again. True when something went. */
     abstract fun drop(id: String): Boolean
 }
+
+/** A pot cannot take an entry now but wants it again (`deferIncomingEntry`, 1730t). */
+internal class NotYet : Exception()
 
 /**
  * What travels over the line between the person's own devices (card 2
@@ -64,6 +70,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         line.stateRequest = ::request
         line.listen { event, from -> run { taken(event, from) } }
         engine = this
+        for (p in table) run { p.wire() }
     }
 
     // ── from outside, any thread ───────────────────────────────────────────
@@ -183,11 +190,19 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
                 .put("ts", if (spec != null && id != null) isoMs(spec.stampOf(item)) else 0L),
         ) as? JSONObject
         if (plan?.optBoolean("go") != true || spec == null || id == null) return outcome(plan)
-        val (applied, refused) = write { spec.take(item) }
+        var later = false
+        val (applied, refused) = write {
+            try {
+                spec.take(item)
+            } catch (e: NotYet) {
+                later = true
+                false
+            }
+        }
         return outcome(
             act(
                 JSONObject().put("op", "entryDone").put("pot", pot).put("id", id).put("origin", origin).put("accepted", true)
-                    .put("rejected", refused).put("applied", applied).put("deferred", false).apply { if (at != null) put("changed", at) },
+                    .put("rejected", refused).put("applied", applied).put("deferred", later).apply { if (at != null) put("changed", at) },
             ) as? JSONObject,
         )
     }

@@ -184,6 +184,7 @@ pub enum PeopleAction {
     SharedProfiles(shared_profiles::Action),
     Added(added::Action),
     Visibility(visibility::Action),
+    ProfileShare(profile_share::Action),
 }
 
 #[derive(Debug, Clone)]
@@ -321,6 +322,7 @@ impl ViewModel for People {
             PeopleAction::SharedProfiles(a) => shared_profiles::act(cx, a)?,
             PeopleAction::Added(a) => added::act(&mut self.announced, a)?,
             PeopleAction::Visibility(a) => visibility::act(cx, a)?,
+            PeopleAction::ProfileShare(a) => profile_share::act(cx, a)?,
         };
         cx.changes.changed(Card::People);
         Ok(done)
@@ -584,6 +586,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("menschen", "setUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::SetUnknownCalls { value: m.string("value")? }),
         ("menschen", "applyUnknownCalls") => PeopleAction::Menschen(menschen::MenschenAction::ApplyUnknownCalls { value: m.string("value")? }),
         ("visibility", o) => PeopleAction::Visibility(visibility::action_of(o, &mut m)?),
+        ("profileShare", o) => PeopleAction::ProfileShare(profile_share::action_of(o, &mut m)?),
         ("added", o) => PeopleAction::Added(added::action_of(o, &mut m)?),
         ("absence", o) => PeopleAction::Absence(absence::action_of(o, &mut m)?),
         ("sharedProfiles", o) => PeopleAction::SharedProfiles(shared_profiles::action_of(o, &mut m)?),

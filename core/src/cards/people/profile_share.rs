@@ -15,7 +15,9 @@
 //!   in a second write; the identity's name follows when it is set, and an
 //!   emptied one only when the profile carries no first or last name either.
 //!   The local deletion marks the withdrawal once and tells the page only
-//!   when something changed.
+//!   when something changed. What goes to the own devices is [`own`]; the
+//!   native app has no store door of its own, so [`Action::OwnTake`] writes
+//!   the plan here (4476ea).
 //! * **A profile's own card** (3301 U1c): the nickname trimmed, not empty, at
 //!   most [`MAX_IDENTITY_NICKNAME`] UTF-16 units; the picture emptied is none;
 //!   an unchanged card is no change; the Häuser bound to the profile hear the
@@ -36,11 +38,12 @@
 
 use serde_json::{json, Value};
 
-use super::js;
+use super::{absence, birthday, js};
+use crate::doors::keys;
 use crate::jsv::jv::{Jv, U16};
 use crate::jsv::text::trim;
 use crate::jsv::wire::Members;
-use crate::viewmodel::CoreError;
+use crate::viewmodel::{Context, CoreError};
 
 /// Longest nickname a profile can carry (a display, not an essay).
 pub const MAX_IDENTITY_NICKNAME: usize = 60;
@@ -55,6 +58,9 @@ pub enum Query {
     Sender { peer: Option<String>, claimed: Option<String> },
     /// `acceptSharedAlId` — `incoming` already through `normalizeAlId`.
     AlId { incoming: Option<String>, known: Option<String>, fresher: bool },
+    /// `loadOwnProfile()`: the stored profile as the own devices get it (JSON
+    /// text, `null` for none); `name` = the identity's stored name.
+    Own { stored: Option<String>, name: String },
     /// `applyProfile(value)` — `value` and the stored profile as JSON text.
     OwnApply { value: Option<String>, previous: Option<String> },
     /// `clearOwnProfileLocally`: what follows the removal.
@@ -75,8 +81,25 @@ pub enum Query {
     CardApply { known: Option<String>, share: String, al_id: Option<String>, share_at: f64, known_at: f64, row: Option<String> },
 }
 
+#[derive(Debug, Clone)]
+pub enum Action {
+    /// `applyProfile(value)` with its writes, for a caller without a store
+    /// door (4476ea): `{stored}` — `false` = the store refused, it comes again
+    /// — with `clear` (the identity's name goes too) or `takeName` and `name`
+    /// (JSON text) for the identity's record.
+    OwnTake { value: String },
+}
+
+pub fn action_of(op: &str, m: &mut Members) -> Result<Action, String> {
+    Ok(match op {
+        "ownTake" => Action::OwnTake { value: m.string("value")? },
+        other => return Err(format!("people action: unknown variant `profileShare.{other}`")),
+    })
+}
+
 pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
     Ok(match q {
+        "own" => Query::Own { stored: m.opt_string("stored")?, name: m.string("name")? },
         "sender" => Query::Sender { peer: m.opt_string("peer")?, claimed: m.opt_string("claimed")? },
         "alId" => Query::AlId { incoming: m.opt_string("incoming")?, known: m.opt_string("known")?, fresher: m.bool("fresher")? },
         "ownApply" => Query::OwnApply { value: m.opt_string("value")?, previous: m.opt_string("previous")? },
@@ -167,6 +190,70 @@ fn js_string(v: Option<&Jv>) -> U16 {
         }
     }
     v.map(of).unwrap_or_default()
+}
+
+/// `loadOwnProfile()`: every member the own devices know, a missing one empty.
+/// `birthdayPrecision` goes along for a device that knows only the old levels.
+pub fn own(stored: Option<&str>, name: &str) -> Result<Jv, CoreError> {
+    let Some(p) = stored.and_then(Jv::parse).filter(|p| matches!(p, Jv::Obj(_) | Jv::Arr(_))) else { return Ok(Jv::Null) };
+    let text = |k: &str, none: &str| match p.get(k) {
+        Some(s @ Jv::Str(_)) => s.clone(),
+        _ => Jv::s(none),
+    };
+    let list = |k: &str| match p.get(k) {
+        Some(a @ Jv::Arr(_)) => a.clone(),
+        _ => Jv::Arr(Vec::new()),
+    };
+    let any = |k: &str| p.get(k).cloned().unwrap_or(Jv::Null);
+    let parts = Jv::from_value(&birthday::parts(&any("birthdayParts"), &any("birthdayPrecision")));
+    let precision = birthday::legacy(&parts)?;
+    let units = birthday::units(&any("birthdayAgeUnits"))?.into_iter().map(Jv::s).collect();
+    let mut o = Jv::obj();
+    for k in ["firstName", "lastName", "nickname", "status", "birthday"] {
+        o.set(k, text(k, ""));
+    }
+    o.set("birthdayVisibility", text("birthdayVisibility", "none"));
+    o.set("birthdayParts", parts);
+    o.set("birthdayAgeUnits", Jv::Arr(units));
+    o.set("birthdayPrecision", Jv::s(precision));
+    for k in ["socialLinks", "addresses", "contactEntries"] {
+        o.set(k, list(k));
+    }
+    o.set("avatarBase64", p.get("avatarBase64").filter(|a| matches!(a, Jv::Str(_))).cloned().unwrap_or(Jv::Null));
+    o.set("displayName", Jv::s(name));
+    o.set("absences", Jv::Arr(absence::read_own(&any("absences"))));
+    Ok(Jv::Obj(o))
+}
+
+/// [`Action::OwnTake`]. The stamps are those the web keeps for sharing with
+/// the contacts: a change raises `aregoland_profile_updated_at` and lifts an
+/// earlier withdrawal, a deletion marks the withdrawal once.
+pub fn act(cx: &Context, a: Action) -> Result<Value, CoreError> {
+    let Action::OwnTake { value } = a;
+    let previous = js::read(cx, &keys::AREGOLAND_PROFILE);
+    let plan = own_apply(Some(&value), previous.as_deref())?;
+    let now = crate::js::iso(cx.clock.now());
+    if plan.get("clear").is_some() {
+        let withdrawn = previous.is_none_or(|p| p.is_empty()) && js::read(cx, &keys::AREGOLAND_PROFILE_DELETED_AT).is_some();
+        if !withdrawn {
+            // The mark first: a profile gone without it would never be withdrawn.
+            if !js::write(cx, &keys::AREGOLAND_PROFILE_DELETED_AT, &now) {
+                return Ok(json!({ "stored": false }));
+            }
+            js::write(cx, &keys::AREGOLAND_PROFILE_UPDATED_AT, &now);
+        }
+        js::drop(cx, &keys::AREGOLAND_PROFILE);
+        return Ok(json!({ "stored": true, "clear": true }));
+    }
+    let Some(writes) = plan.get("writes").and_then(Value::as_array) else { return Ok(json!({ "stored": true })) };
+    for w in writes.iter().filter_map(Value::as_str) {
+        if !js::write(cx, &keys::AREGOLAND_PROFILE, w) {
+            return Ok(json!({ "stored": false }));
+        }
+    }
+    js::write(cx, &keys::AREGOLAND_PROFILE_UPDATED_AT, &now);
+    js::drop(cx, &keys::AREGOLAND_PROFILE_DELETED_AT);
+    Ok(json!({ "stored": true, "takeName": plan["takeName"], "name": plan["name"] }))
 }
 
 /// `applyProfile(value)`'s plan.
@@ -380,6 +467,7 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             json!(!p.is_empty() && !c.is_empty() && p == c)
         }
         Query::AlId { incoming, known, fresher } => json!(accept_al_id(incoming.as_deref(), &trimmed(known.as_deref()), fresher)),
+        Query::Own { stored, name } => json!(own(stored.as_deref(), &name)?.text()),
         Query::OwnApply { value, previous } => own_apply(value.as_deref(), previous.as_deref())?,
         Query::OwnClear { withdrawn, name_cleared } => {
             if withdrawn && !name_cleared {

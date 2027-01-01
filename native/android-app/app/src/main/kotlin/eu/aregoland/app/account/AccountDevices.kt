@@ -31,6 +31,9 @@ internal class AccountDevices(
     /** This installation as the list names it: `kind`, `shell`, `appVersion`, and the kind in the person's language. */
     private val facts: () -> Pair<JSONObject, String>,
 ) {
+    /** `ACCOUNT_DEVICES_UPDATED_EVENT`: the list says something else now; my contacts get it anew ([eu.aregoland.app.live.OwnRoster]). */
+    @Volatile var onChanged: () -> Unit = {}
+
     init {
         accountKey.onChanged = ::keyChanged
     }
@@ -43,7 +46,7 @@ internal class AccountDevices(
         val me = keys.current() ?: return@safely
         seal.ensureCert(me)
         val (own, label) = facts()
-        roster(JSONObject().put("op", "refresh").put("selfId", me.deviceId).put("facts", own.toString()).put("label", label))
+        if (roster(JSONObject().put("op", "refresh").put("selfId", me.deviceId).put("facts", own.toString()).put("label", label)) == true) onChanged()
         announce()
         askBare(me.deviceId)
     }
@@ -59,6 +62,9 @@ internal class AccountDevices(
         val all = JSONArray(ask(JSONObject().put("q", "list")) as String)
         return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
     }
+
+    /** `getShareUpdatedAt`: the version the contacts tell two lists apart by. */
+    fun sharedAt(): String = roster(JSONObject().put("op", "shareAt")) as String
 
     /** `mergeDevice`: a sibling's entry, or its word about one. True when something changed here. */
     fun take(device: JSONObject): Boolean {
@@ -76,6 +82,7 @@ internal class AccountDevices(
         val changed = roster(JSONObject().put("op", "merge").put("device", text).put("selfId", me)) == true
         // 7180: a sibling held only a note about this device — it gets the whole entry.
         if (changed && id == me) announce()
+        if (changed) onChanged()
         return changed
     }
 
@@ -83,7 +90,10 @@ internal class AccountDevices(
     fun prune(listed: List<String>) = safely("prune") {
         val me = keys.current()?.deviceId ?: return@safely
         val cluster = JSONObject().put("self", "listed").put("devices", JSONArray(listed.map { JSONObject().put("deviceId", it) }))
-        if (roster(JSONObject().put("op", "prune").put("cluster", cluster.toString()).put("selfId", me)) == true) Log.i(TAG, "a device left the account's list")
+        if (roster(JSONObject().put("op", "prune").put("cluster", cluster.toString()).put("selfId", me)) == true) {
+            Log.i(TAG, "a device left the account's list")
+            onChanged()
+        }
     }
 
     /** `announceSelfDevice`: the own entry to the other devices, only when it says something new. */
@@ -112,7 +122,9 @@ internal class AccountDevices(
         accountKey.certificate()?.let { parts.put("accountKeyCert", JSONObject.quote(it)) }
         seal.ownCert()?.let { parts.put("sealCert", it) }
         line.bundle()?.let { parts.put("signalBundle", it) }
-        return (roster(parts) as? JSONObject)?.optString("entry")?.let(::JSONObject)
+        val made = roster(parts) as? JSONObject ?: return null
+        if (made.optBoolean("changed")) onChanged()
+        return JSONObject(made.getString("entry"))
     }
 
     private fun ask(q: JSONObject): Any? = core.ask(CARD_ACCOUNT, "roster", q).orNull()

@@ -79,15 +79,6 @@ export function readBirthdayParts(profile: Record<string, unknown> | null | unde
 }
 
 /**
- * Die alte feste Stufe, die zu dieser Teil-Auswahl passt — für eigene Geräte,
- * die die freie Auswahl noch nicht kennen (`own-profile-sync`). Höchstens die
- * freigegebenen Teile, davon möglichst viele; `none`, wo keine Stufe passt.
- */
-export function legacyPrecisionFor(parts: BirthdayParts): string {
-  return ask<string>("legacy", { parts: j(parts) });
-}
-
-/**
  * Liest die Alters-Einheiten aus einem gespeicherten oder empfangenen Profil.
  * Ohne Eintrag gelten alle; eine leere Liste ist eine echte Wahl.
  */

@@ -7,6 +7,8 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.day.provenOn
 import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.backfillContactChats
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
@@ -104,6 +106,8 @@ class PairRooms(
             rooms[room] = Room()
             pending += timer.schedule({ joinIfWanted(room) }, delayMs, TimeUnit.MILLISECONDS)
         }
+        // Contacts an earlier run took without a chat; a new one is joined by the watch above.
+        timer.execute { runCatching { core.backfillContactChats(NameFacts(core).contacts()) }.onFailure { Log.w(TAG, "chats not made: ${it::class.simpleName}") } }
         timer.execute { runCatching { owed().forEach(::reach) }.onFailure { Log.w(TAG, "waiting rooms not joined: ${it::class.simpleName}") } }
     }
 
