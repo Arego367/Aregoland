@@ -1840,8 +1840,6 @@
     "atTime": "kl. {{time}}",
     "moreEvents": "+{{count}} fler",
     "roomTaskChildTitle": "Uppgift för {{name}}: {{title}}",
-    "doneTaskSr": "Klart:",
-    "doneTaskAria": "Klar uppgift: {{title}} — tryck för att öppna dagen i Dag",
     "reminderLabel": "Påminnelse: {{label}}",
     "durAllDay": "Heldag",
     "remNone": "Ingen",

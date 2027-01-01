@@ -1840,8 +1840,6 @@
     "atTime": "{{time}} ч.",
     "moreEvents": "+{{count}} още",
     "roomTaskChildTitle": "Задача за {{name}}: {{title}}",
-    "doneTaskSr": "Изпълнено:",
-    "doneTaskAria": "Изпълнена задача: {{title}} — докосването отваря деня в Ден",
     "reminderLabel": "Напомняне: {{label}}",
     "durAllDay": "Целодневно",
     "remNone": "Без",

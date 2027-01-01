@@ -1841,8 +1841,6 @@
     "atTime": "plkst. {{time}}",
     "moreEvents": "+{{count}} vēl",
     "roomTaskChildTitle": "Uzdevums priekš {{name}}: {{title}}",
-    "doneTaskSr": "Izpildīts:",
-    "doneTaskAria": "Izpildīts uzdevums: {{title}} — pieskaroties atveras diena sadaļā Diena",
     "reminderLabel": "Atgādinājums: {{label}}",
     "durAllDay": "Visa diena",
     "remNone": "Nav",

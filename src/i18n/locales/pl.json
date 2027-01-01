@@ -1840,8 +1840,6 @@
     "atTime": "{{time}}",
     "moreEvents": "+{{count}} więcej",
     "roomTaskChildTitle": "Zadanie dla {{name}}: {{title}}",
-    "doneTaskSr": "Wykonano:",
-    "doneTaskAria": "Wykonane zadanie: {{title}} — dotknięcie otwiera ten dzień w module Dzień",
     "reminderLabel": "Przypomnienie: {{label}}",
     "durAllDay": "Cały dzień",
     "remNone": "Brak",

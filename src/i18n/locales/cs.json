@@ -1840,8 +1840,6 @@
     "atTime": "{{time}} hod.",
     "moreEvents": "+{{count}} dalších",
     "roomTaskChildTitle": "Úkol pro {{name}}: {{title}}",
-    "doneTaskSr": "Hotovo:",
-    "doneTaskAria": "Hotový úkol: {{title}} — klepnutím otevřeš den v modulu Den",
     "reminderLabel": "Připomínka: {{label}}",
     "durAllDay": "Celý den",
     "remNone": "Žádná",

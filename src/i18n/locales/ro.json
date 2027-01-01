@@ -2191,8 +2191,6 @@
     "atTime": "ora {{time}}",
     "moreEvents": "+{{count}} altele",
     "roomTaskChildTitle": "Sarcină pentru {{name}}: {{title}}",
-    "doneTaskSr": "Finalizat:",
-    "doneTaskAria": "Sarcină finalizată: {{title}} — atinge pentru a deschide ziua în Zi",
     "reminderLabel": "Memento: {{label}}",
     "durAllDay": "Toată ziua",
     "remNone": "Niciunul",

@@ -1842,8 +1842,6 @@
     "atTime": "{{time}}",
     "moreEvents": "+{{count}} oħra",
     "roomTaskChildTitle": "Kompitu għal {{name}}: {{title}}",
-    "doneTaskSr": "Lest:",
-    "doneTaskAria": "Kompitu lest: {{title}} — ittappja biex tiftaħ il-jum fis-sezzjoni Jum",
     "reminderLabel": "Tfakkira: {{label}}",
     "durAllDay": "Il-ġurnata kollha",
     "remNone": "Xejn",

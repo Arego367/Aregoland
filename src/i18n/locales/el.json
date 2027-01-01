@@ -1842,8 +1842,6 @@
     "atTime": "{{time}} η ώρα",
     "moreEvents": "+{{count}} ακόμη",
     "roomTaskChildTitle": "Εργασία για {{name}}: {{title}}",
-    "doneTaskSr": "Ολοκληρώθηκε:",
-    "doneTaskAria": "Ολοκληρωμένη εργασία: {{title}} — το πάτημα ανοίγει την ημέρα στην ενότητα «Ημέρα»",
     "reminderLabel": "Υπενθύμιση: {{label}}",
     "durAllDay": "Ολοήμερο",
     "remNone": "Καμία",

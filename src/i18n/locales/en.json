@@ -4329,8 +4329,6 @@
     "atTime": "{{time}}",
     "moreEvents": "+{{count}} more",
     "roomTaskChildTitle": "Task for {{name}}: {{title}}",
-    "doneTaskSr": "Done:",
-    "doneTaskAria": "Completed task: {{title}} — tap opens the day in the Day view",
     "reminderLabel": "Reminder: {{label}}",
     "durAllDay": "All Day",
     "remNone": "None",

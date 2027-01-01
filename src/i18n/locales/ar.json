@@ -1842,8 +1842,6 @@
     "atTime": "الساعة {{time}}",
     "moreEvents": "+{{count}} أخرى",
     "roomTaskChildTitle": "مهمة «{{title}}» لـ: {{name}}",
-    "doneTaskSr": "منجزة:",
-    "doneTaskAria": "مهمة منجزة «{{title}}» — انقر لفتح اليوم في وحدة يوم",
     "reminderLabel": "تذكير: {{label}}",
     "durAllDay": "طوال اليوم",
     "remNone": "بدون",

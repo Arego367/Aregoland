@@ -1842,8 +1842,6 @@
     "atTime": "{{time}} óra",
     "moreEvents": "+{{count}} további",
     "roomTaskChildTitle": "{{name}} feladata: {{title}}",
-    "doneTaskSr": "Kész:",
-    "doneTaskAria": "Elvégzett feladat: {{title}} — koppintásra megnyílik az adott nap a Nap nézetben",
     "reminderLabel": "Emlékeztető: {{label}}",
     "durAllDay": "Egész napos",
     "remNone": "Nincs",

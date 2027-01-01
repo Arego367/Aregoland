@@ -1840,8 +1840,6 @@
     "atTime": "{{time}} uur",
     "moreEvents": "+{{count}} meer",
     "roomTaskChildTitle": "Taak voor {{name}}: {{title}}",
-    "doneTaskSr": "Voltooid:",
-    "doneTaskAria": "Voltooide taak: {{title}} — tikken opent de dag in Dag",
     "reminderLabel": "Herinnering: {{label}}",
     "durAllDay": "Hele dag",
     "remNone": "Geen",

@@ -1840,8 +1840,6 @@
     "atTime": "ob {{time}}",
     "moreEvents": "+{{count}} več",
     "roomTaskChildTitle": "Naloga za {{name}}: {{title}}",
-    "doneTaskSr": "Opravljeno:",
-    "doneTaskAria": "Opravljena naloga: {{title}} — dotik odpre dan v Dnevu",
     "reminderLabel": "Opomnik: {{label}}",
     "durAllDay": "Celodnevno",
     "remNone": "Brez",

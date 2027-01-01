@@ -1841,8 +1841,6 @@
     "atTime": "{{time}} val.",
     "moreEvents": "+{{count}} daugiau",
     "roomTaskChildTitle": "Užduotis {{name}}: {{title}}",
-    "doneTaskSr": "Atlikta:",
-    "doneTaskAria": "Atlikta užduotis: {{title}} — paspaudus atsidaro diena skiltyje „Diena“",
     "reminderLabel": "Priminimas: {{label}}",
     "durAllDay": "Visa diena",
     "remNone": "Nėra",

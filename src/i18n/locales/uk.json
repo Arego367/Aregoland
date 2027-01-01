@@ -1841,8 +1841,6 @@
     "atTime": "{{time}} год",
     "moreEvents": "+{{count}} ще",
     "roomTaskChildTitle": "Завдання для {{name}}: {{title}}",
-    "doneTaskSr": "Виконано:",
-    "doneTaskAria": "Виконане завдання: {{title}} — торкніться, щоб відкрити день у розділі «День»",
     "reminderLabel": "Нагадування: {{label}}",
     "durAllDay": "Весь день",
     "remNone": "Без нагадування",

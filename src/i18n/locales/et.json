@@ -1842,8 +1842,6 @@
     "atTime": "kell {{time}}",
     "moreEvents": "+{{count}} veel",
     "roomTaskChildTitle": "Ülesanne {{name}}-le: {{title}}",
-    "doneTaskSr": "Tehtud:",
-    "doneTaskAria": "Tehtud ülesanne: {{title}} — puudutus avab päeva Päeva vaates",
     "reminderLabel": "Meeldetuletus: {{label}}",
     "durAllDay": "Terve päev",
     "remNone": "Puudub",

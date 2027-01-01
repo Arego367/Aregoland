@@ -1842,8 +1842,6 @@
     "atTime": "klo {{time}}",
     "moreEvents": "+{{count}} lisää",
     "roomTaskChildTitle": "Tehtävä käyttäjälle {{name}}: {{title}}",
-    "doneTaskSr": "Valmis:",
-    "doneTaskAria": "Valmis tehtävä: {{title}} — napauttamalla avaat päivän Päivä-näkymässä",
     "reminderLabel": "Muistutus: {{label}}",
     "durAllDay": "Koko päivä",
     "remNone": "Ei mitään",

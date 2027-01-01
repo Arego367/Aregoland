@@ -1841,8 +1841,6 @@
     "atTime": "{{time}} ч.",
     "moreEvents": "+{{count}} ещё",
     "roomTaskChildTitle": "Задача для {{name}}: {{title}}",
-    "doneTaskSr": "Выполнено:",
-    "doneTaskAria": "Выполненная задача: {{title}} — нажатие открывает этот день в модуле «День»",
     "reminderLabel": "Напоминание: {{label}}",
     "durAllDay": "Весь день",
     "remNone": "Нет",

@@ -1842,8 +1842,6 @@
     "atTime": "{{time}} h",
     "moreEvents": "+{{count}} mais",
     "roomTaskChildTitle": "Tarefa para {{name}}: {{title}}",
-    "doneTaskSr": "Concluída:",
-    "doneTaskAria": "Tarefa concluída: {{title}} — tocar abre o dia em Dia",
     "reminderLabel": "Lembrete: {{label}}",
     "durAllDay": "Dia inteiro",
     "remNone": "Nenhum",

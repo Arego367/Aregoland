@@ -1842,8 +1842,6 @@
     "atTime": "ore {{time}}",
     "moreEvents": "+{{count}} altri",
     "roomTaskChildTitle": "Attività per {{name}}: {{title}}",
-    "doneTaskSr": "Completata:",
-    "doneTaskAria": "Attività completata: {{title}} — toccando si apre il giorno nella Giornata",
     "reminderLabel": "Promemoria: {{label}}",
     "durAllDay": "Tutto il giorno",
     "remNone": "Nessuno",

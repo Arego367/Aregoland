@@ -1840,8 +1840,6 @@
     "atTime": "{{time}} sati",
     "moreEvents": "+{{count}} više",
     "roomTaskChildTitle": "Zadatak za {{name}}: {{title}}",
-    "doneTaskSr": "Obavljeno:",
-    "doneTaskAria": "Obavljen zadatak: {{title}} — dodirom se otvara dan u Danu",
     "reminderLabel": "Podsjetnik: {{label}}",
     "durAllDay": "Cijeli dan",
     "remNone": "Bez",

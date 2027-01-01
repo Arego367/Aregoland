@@ -1842,8 +1842,6 @@
     "atTime": "{{time}} h",
     "moreEvents": "+{{count}} más",
     "roomTaskChildTitle": "Tarea para {{name}}: {{title}}",
-    "doneTaskSr": "Hecho:",
-    "doneTaskAria": "Tarea hecha: {{title}} — al tocar se abre el día en el Día",
     "reminderLabel": "Recordatorio: {{label}}",
     "durAllDay": "Todo el día",
     "remNone": "Ninguno",

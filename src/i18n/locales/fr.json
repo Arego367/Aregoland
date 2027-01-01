@@ -1842,8 +1842,6 @@
     "atTime": "{{time}} h",
     "moreEvents": "+{{count}} autres",
     "roomTaskChildTitle": "Tâche pour {{name}} : {{title}}",
-    "doneTaskSr": "Fait :",
-    "doneTaskAria": "Tâche faite : {{title}} — appuyer ouvre le jour dans le Jour",
     "reminderLabel": "Rappel : {{label}}",
     "durAllDay": "Toute la journée",
     "remNone": "Aucun",
