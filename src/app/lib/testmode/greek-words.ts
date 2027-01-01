@@ -1,9 +1,11 @@
 /**
  * 6785 — is every word of a surface from the language files? The surface is
  * drawn while the app speaks Greek: whatever then still stands in Latin
- * letters is a text written into the code (or one the Greek file lacks). Read
- * are the visible words and what a screen reader or a tooltip says. The chosen
- * language stays as set and comes back when the check ends or is given up.
+ * letters is a text written into the code. A text the Greek file lacks is no
+ * finding — translations follow later (5530lb): for the time of the check it
+ * stands in Greek letters. Read are the visible words and what a screen reader
+ * or a tooltip says. The chosen language stays as set and comes back when the
+ * check ends or is given up.
  */
 
 import { flushSync } from 'react-dom';
@@ -21,10 +23,55 @@ export interface GreekProbe {
   draw(node: ReactNode): HTMLElement;
 }
 
-/** Runs `look` with a host on the page, behind everything and not reachable, while the app speaks Greek. */
-export async function drawnInGreek(signal: AbortSignal, look: (probe: GreekProbe) => void | Promise<void>): Promise<void> {
+const LATIN = 'abcdefghijklmnopqrstuvwxyz';
+const GREEK = [...'αβγδεζηθικλμνξοπρστυφχψωϊϋ'];
+/** What stays when a text is put into Greek letters: places for values, and tags. */
+const PLACES = /\{\{[^}]*\}\}|\{\w+\}|%\d\$s|<[^>]*>/;
+
+/** The text letter by letter in the other script, as long as before; `keep` and the places for values stay. */
+function inGreekLetters(text: string, keep: readonly string[]): string {
+  const stays = new RegExp([...keep.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), PLACES.source].join('|'), 'g');
+  const turn = (part: string) => part.normalize('NFD').replace(/\p{Script=Latin}/gu, (c) => GREEK[LATIN.indexOf(c.toLowerCase())] ?? 'ς');
+  let out = '';
+  let at = 0;
+  for (const m of text.matchAll(stays)) { out += turn(text.slice(at, m.index)) + m[0]; at = m.index + m[0].length; }
+  return out + turn(text.slice(at));
+}
+
+function everyText(value: unknown, turn: (text: string) => string): unknown {
+  if (typeof value === 'string') return turn(value);
+  if (Array.isArray(value)) return value.map((v) => everyText(v, turn));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, everyText(v, turn)]));
+  return value;
+}
+
+/** Puts every text the build took from German (`testmode.filledFromSource`) into Greek letters; gives the way back. */
+function coverUntranslated(keep: readonly string[]): () => void {
+  const tree = i18n.getResourceBundle(LANGUAGE);
+  const filled = (tree?.testmode as Record<string, unknown> | undefined)?.filledFromSource;
+  if (!Array.isArray(filled)) throw new Error('die griechische Sprachdatei sagt nicht, was ihr fehlt — nichts geprüft');
+  const undo: Array<() => void> = [];
+  for (const key of filled as string[]) {
+    const path = key.split('.');
+    const last = path.pop()!;
+    const node = path.reduce<unknown>((at, part) => (at as Record<string, unknown> | undefined)?.[part], tree) as Record<string, unknown> | undefined;
+    if (!node || !(last in node)) continue;
+    const was = node[last];
+    node[last] = everyText(was, (text) => inGreekLetters(text, keep));
+    undo.push(() => { node[last] = was; });
+  }
+  return () => { for (const back of undo.splice(0)) back(); };
+}
+
+/**
+ * Runs `look` with a host on the page, behind everything and not reachable, while
+ * the app speaks Greek. `keep`: names that stay as they are in a text whose
+ * translation is still missing.
+ */
+export async function drawnInGreek(signal: AbortSignal, look: (probe: GreekProbe) => void | Promise<void>, keep: readonly string[] = []): Promise<void> {
   const before = i18n.language;
-  const back = () => { if (i18n.language !== before) void i18n.changeLanguage(before); };
+  let uncover = () => {};
+  const back = () => { uncover(); if (i18n.language !== before) void i18n.changeLanguage(before); };
   signal.addEventListener('abort', back, { once: true });
   const { host, root, done } = probeRoot(
     signal,
@@ -34,9 +81,12 @@ export async function drawnInGreek(signal: AbortSignal, look: (probe: GreekProbe
   try {
     await i18n.changeLanguage(LANGUAGE);
     if (i18n.language !== LANGUAGE || languageLoadFailed(LANGUAGE)) throw new Error('die griechische Sprachdatei kam nicht — nichts geprüft');
+    signal.throwIfAborted();
+    uncover = coverUntranslated(keep);
     await look({ host, root, draw: (node) => { flushSync(() => root.render(node)); return host; } });
   } finally {
     done();
+    uncover();
     signal.removeEventListener('abort', back);
     if (i18n.language !== before) await i18n.changeLanguage(before);
   }

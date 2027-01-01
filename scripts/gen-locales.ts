@@ -47,6 +47,12 @@ export const LOCALES_REL = 'src/i18n/locales';
  * itself are left out — the test branch is no interface text a person reads.
  */
 export const FILLED_FROM_SOURCE_KEY = 'filledFromSource';
+/**
+ * The languages whose test bundle carries the list: English, which must not need
+ * the German file, and Greek, in which scenarios look for words written into the
+ * code (`testmode/greek-words.ts`, 5530lb) — a translation still to come is none.
+ */
+export const NAMES_FILLED: ReadonlySet<string> = new Set(['en', 'el']);
 export function withFilledFromSource(tree: LocaleNode, filledKeys: string[]): void {
   const branch = (tree[TEST_TEXTS_KEY] ?? {}) as LocaleNode;
   branch[FILLED_FROM_SOURCE_KEY] = filledKeys.filter((key) => key !== TEST_TEXTS_KEY && !key.startsWith(`${TEST_TEXTS_KEY}.`));

@@ -2,8 +2,7 @@
  * 6785 — what the phone itself shows for the app, in Greek (scenario
  * `connection.notif-texts`, step `greek`): the texts the page hands over for
  * notifications, their categories in the phone's settings, the vault and
- * passkey windows and the weather widget, and the labels of the day widget. A
- * text the language file lacks would come out in German here.
+ * passkey windows and the weather widget, and the labels of the day widget.
  */
 
 import i18n from '@/i18n/i18n';

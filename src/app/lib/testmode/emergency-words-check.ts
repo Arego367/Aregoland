@@ -38,11 +38,11 @@ function listStands(state: string, host: HTMLElement): void {
 export async function checkTabWords(signal: AbortSignal): Promise<void> {
   const { default: Tab } = await import('@/app/components/EmergencyContactsTab');
   const nothing = () => {};
-  await drawnInGreek(signal, ({ draw }) => listStands('Hilfe-Bereich', draw(createElement(Tab, { onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing }))));
+  await drawnInGreek(signal, ({ draw }) => listStands('Hilfe-Bereich', draw(createElement(Tab, { onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing }))), properNames());
 }
 
 /** The same list on a lock that covers the app. */
 export async function checkLockWords(signal: AbortSignal): Promise<void> {
   const { default: Panel } = await import('@/app/components/LockEmergencyPanel');
-  await drawnInGreek(signal, ({ draw }) => listStands('Sperre', draw(createElement(Panel, { onBack: () => {} }))));
+  await drawnInGreek(signal, ({ draw }) => listStands('Sperre', draw(createElement(Panel, { onBack: () => {} }))), properNames());
 }

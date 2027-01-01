@@ -2,9 +2,8 @@
  * 6785 — every word of the house and group call's screen comes from the
  * language files. The real call screen is drawn with made-up people while the
  * app speaks Greek: whatever then still stands in Latin letters is a text
- * written into the code (or one the Greek file lacks). Read are the visible
- * words and what a screen reader or a tooltip says. With them the line a chat's
- * row, a toast and a quote show for a picture and a voice message. Part of `calls.call-words`;
+ * written into the code. Read are the visible words and what a screen reader or
+ * a tooltip says. With them the line a chat's row, a toast and a quote show for a picture and a voice message. Part of `calls.call-words`;
  * no call, no camera, nothing sent or stored — the chosen language stays as set.
  */
 
