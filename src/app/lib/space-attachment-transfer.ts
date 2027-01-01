@@ -44,7 +44,11 @@
  * Modul bewegt nur die BEREITS verschlüsselten Bytes — es kennt den Klartext nie.
  */
 
-import { loadSpaces, saveSpaces } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberHasDevice, saveSpaces } from '@/app/lib/spaces-domain';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { SpaceVersionStore } from '@/app/lib/gossip';
+import { sendRosterChangeToRoster } from '@/app/lib/space-sync-send';
+import { scheduleHouseStateToNodes } from '@/app/lib/node-house-state';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { isDirectTransferSupported } from '@/app/lib/cloud-storage-adapter';
 import {
@@ -104,7 +108,17 @@ export async function setSpaceAttachmentFolder(
   const step = attachmentFolderNext(folderId, chain, spaces[si].attachmentCloudFolder, isDirectTransferSupported);
   if (!step.changed) return false; // kein direkt-fähiger Provider, oder nichts Neues
   spaces[si] = { ...spaces[si], attachmentCloudFolder: step.next };
-  saveSpaces(spaces);
+  if (!saveSpaces(spaces)) return false;
+  // 5530mp: a plain local save reached nobody — the members read „no storage"
+  // until something else in the house changed. Like a room's cloud folder
+  // (3248b): the house version goes up and every member and the node get it.
+  const me = hausIdentity(spaceId)?.deviceId;
+  if (me) {
+    const role = spaces[si].members.find((m) => memberHasDevice(m, me))?.role ?? 'guest';
+    SpaceVersionStore.increment(spaceId, me, role);
+    sendRosterChangeToRoster(spaces[si], me, []);
+    scheduleHouseStateToNodes(spaceId);
+  }
   return true;
 }
 

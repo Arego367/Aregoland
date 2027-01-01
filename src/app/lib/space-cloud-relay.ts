@@ -109,6 +109,7 @@ interface UploadOfferMsg extends RelayBase {
   storageKey: string;
   contentType: string;
   totalBytes: number;
+  flow?: unknown;
 }
 // Mitglied → Gewinner-Brücke
 interface UploadChunkMsg extends RelayBase {
@@ -137,6 +138,7 @@ interface DownloadRequestMsg extends RelayBase {
 // Mitglied → Gewinner-Brücke
 interface DownloadGoMsg extends RelayBase {
   op: 'download-go';
+  flow?: unknown;
 }
 // Brücke → Mitglied
 interface DownloadChunkMsg extends RelayBase {
@@ -153,6 +155,17 @@ interface DownloadResultMsg extends RelayBase {
 // Brücke → Mitglied: generische Zusage (Upload + Download)
 interface AcceptMsg extends RelayBase {
   op: 'accept';
+  flow?: unknown;
+}
+// 5530mp: whoever takes the pieces → their sender: the first piece still missing.
+interface ProgressMsg extends RelayBase {
+  op: 'progress';
+  next: number;
+  again?: boolean;
+}
+// 5530mp: bridge → member: still at the storage.
+interface BusyMsg extends RelayBase {
+  op: 'busy';
 }
 // Brücke → Mitglied: Ablehnung (denied = Recht fehlt; unsupported = keine Brücke/kein Adapter)
 interface RejectMsg extends RelayBase {
@@ -174,6 +187,8 @@ export type SpaceCloudRelayMessage =
   | DownloadResultMsg
   | AcceptMsg
   | RejectMsg
+  | ProgressMsg
+  | BusyMsg
   | CancelMsg;
 
 export function isSpaceCloudRelayMessage(payload: unknown): payload is SpaceCloudRelayMessage {
@@ -207,13 +222,17 @@ function decodeBase64(data: string): Uint8Array {
 // Verschlüsselungen ans selbe Ziel überlappen. Der Server reicht die Frames in
 // Empfangsreihenfolge ans Ziel weiter.
 const sendChains = new Map<string, Promise<unknown>>();
+/** The test mode's stand-in for the line of ONE made-up house (house.file-stream); nothing of a real house goes there. */
+let testWire: ((target: string, msg: SpaceCloudRelayMessage) => Promise<SpaceSyncResult> | null) | null = null;
+export function setTestRelayWire(wire: typeof testWire): void { testWire = wire; }
 function enqueueSend(target: string, msg: SpaceCloudRelayMessage): Promise<SpaceSyncResult> {
   const prev = sendChains.get(target) ?? Promise.resolve();
   // 1221: KEINE Auffächerung auf die Geschwister des Ziels — das hier ist ein
   // Punkt-zu-Punkt-Strom an genau eine Brücke. Aufgefächert gingen die
   // 256-KiB-Stücke N-fach raus, und die Geschwister der Brücke würden den
   // Handschlag mitbeantworten und die Gewinner-Kür zerlegen.
-  const result = prev.then(() => sendSpaceSync(target, msg, { noFanout: true }));
+  const wire = testWire?.(target, msg);
+  const result = wire ?? prev.then(() => sendSpaceSync(target, msg, { noFanout: true }));
   // Die Kette selbst bleibt fehler-tolerant (sendSpaceSync wirft nie, aber die
   // Kette darf auch künftig nicht an einem Glied hängenbleiben).
   const next = result.then(() => {}, () => {});
@@ -242,6 +261,144 @@ function send(target: string, msg: SpaceCloudRelayMessage): void {
 async function sendSeq(target: string, msg: SpaceCloudRelayMessage): Promise<void> {
   const r = await enqueueSend(target, msg);
   if (!r.ok) throw new Error(`relay_frame_${r.reason ?? 'failed'}${r.status ? `_${r.status}` : ''}`);
+}
+
+/** An answer that ends a transfer: said again while the line is on its way back (up to 20 s). */
+function sendResult(target: string, msg: SpaceCloudRelayMessage): void {
+  void (async () => {
+    for (let i = 0; i < 10; i++) {
+      if ((await enqueueSend(target, msg)).ok) return;
+      await pause(2_000);
+    }
+  })();
+}
+
+// ── 5530mp: a stream keeps to its receiver ───────────────────────────────────
+//
+// The node skips a recipient that has not read 16 MiB and tells nobody
+// (house-sync-line.js), and a line built anew loses what was on it. A stream
+// that only pushed lost pieces that way, and the other side gave up after 30 s
+// of silence. Now the receiver names the first piece it misses (`progress`),
+// the sender stays a window ahead of it and goes back there when asked, and a
+// bridge that loads from its storage says so (`busy`). Both sides announce it
+// (`flow`); a device from before gets and sends the plain stream. The numbers
+// are the core's (`house_relay_flow.rs`).
+
+interface FlowNumbers { window: number; every: number; stallMs: number; busyEveryMs: number; busyMax: number; paceFree: number; paceMs: number }
+let flowNumbers: FlowNumbers | null = null;
+const flow = (): FlowNumbers => (flowNumbers ??= ask<FlowNumbers>({ q: 'flow' }));
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The pieces this device sent in the last minute, per house: above the free part each waits a little. */
+const piecesSent = new Map<string, number[]>();
+async function pacePiece(spaceId: string): Promise<void> {
+  const now = Date.now();
+  const times = (piecesSent.get(spaceId) ?? []).filter((t) => t > now - 60_000);
+  times.push(now);
+  piecesSent.set(spaceId, times);
+  if (times.length > flow().paceFree) await pause(flow().paceMs);
+}
+
+/** A stream under way from this device, by its request: what the receiver has up to. */
+interface OutStream { to: string; spaceId: string; pieces: number; next: number; again: boolean; movedAt: number; wake: () => void }
+const outStreams = new Map<string, OutStream>();
+
+/** The receiver said where it stands. Only the one the stream goes to is heard. */
+function streamProgress(msg: ProgressMsg, from: string): void {
+  const st = outStreams.get(msg.requestId);
+  if (!st || st.to !== from || st.spaceId !== msg.space_id) return;
+  const next = ask<number>({ q: 'progress', known: st.next, next: J(msg.next), pieces: st.pieces });
+  if (next > st.next) { st.next = next; st.movedAt = Date.now(); }
+  if (msg.again === true) st.again = true;
+  st.wake();
+}
+
+/**
+ * Sends `bytes` in pieces. With `flowing` it ends when the receiver has them
+ * all, without it when all have left. Throws when nothing moves for 30 s.
+ */
+async function streamPieces(a: {
+  to: string; spaceId: string; requestId: string; op: 'upload-chunk' | 'download-chunk'; bytes: Uint8Array;
+  flowing: boolean; stopped: () => boolean; onSent?: () => void;
+}): Promise<void> {
+  const plan = chunkPlan(a.bytes.length);
+  // Das Weiterreichen ist eine eigene Übertragung — durch die gemeinsame Schleuse (894).
+  const pass = enterTransferGate('community', 'send');
+  const sendPiece = async (seq: number): Promise<void> => {
+    const [off, len, last] = plan[seq];
+    const slice = a.bytes.subarray(off, off + len);
+    await pass.bytes(slice.length);
+    await pacePiece(a.spaceId);
+    await sendSeq(a.to, relayMessage(a.op, a.spaceId, a.requestId, { seq, data: encodeBase64(slice), last }));
+    a.onSent?.();
+  };
+  const st: OutStream = { to: a.to, spaceId: a.spaceId, pieces: plan.length, next: 0, again: false, movedAt: Date.now(), wake: () => {} };
+  try {
+    if (!a.flowing) {
+      for (let seq = 0; seq < plan.length; seq++) {
+        if (a.stopped()) return;
+        await sendPiece(seq);
+      }
+      return;
+    }
+    outStreams.set(a.requestId, st);
+    let seq = 0;
+    while (!a.stopped() && st.next < plan.length) {
+      if (st.again) { st.again = false; seq = st.next; }
+      if (seq < st.next) seq = st.next;
+      if (seq < plan.length && seq < st.next + flow().window) {
+        try {
+          await sendPiece(seq);
+          seq++;
+          continue;
+        } catch (err) {
+          // The line is on its way back: the same piece again, within the same 30 s.
+          if (Date.now() - st.movedAt > INACTIVITY_TIMEOUT_MS) throw err;
+          await pause(1_000);
+          continue;
+        }
+      }
+      if (Date.now() - st.movedAt > INACTIVITY_TIMEOUT_MS) throw new Error('relay_no_progress');
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1_000);
+        st.wake = () => { clearTimeout(timer); resolve(); };
+      });
+      st.wake = () => {};
+    }
+  } finally {
+    if (outStreams.get(a.requestId) === st) outStreams.delete(a.requestId);
+    pass.done();
+  }
+}
+
+/** The receiving side of a stream: counts what came, says so, and asks again when nothing comes. */
+function watchPieces(a: { to: string; spaceId: string; requestId: string; has: (seq: number) => boolean; count: () => number }): { got: () => void; alive: () => void; stop: () => void } {
+  let next = 0;
+  let said = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const say = (again: boolean) => {
+    while (a.has(next)) next++;
+    said = a.count();
+    send(a.to, relayMessage('progress', a.spaceId, a.requestId, again ? { next, again } : { next }));
+  };
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { say(true); alive(); }, flow().stallMs);
+  };
+  alive();
+  return {
+    got: () => { alive(); if (a.count() - said >= flow().every) say(false); },
+    alive,
+    stop: () => { clearTimeout(timer); while (a.has(next)) next++; send(a.to, relayMessage('progress', a.spaceId, a.requestId, { next })); },
+  };
+}
+
+/** Runs the bridge's work at its storage and tells the waiting member that it goes on. */
+async function whileBusy<T>(to: string, spaceId: string, requestId: string, flowing: boolean, work: () => Promise<T>): Promise<T> {
+  let left = flow().busyMax;
+  const timer = flowing ? setInterval(() => { if (left-- > 0) send(to, relayMessage('busy', spaceId, requestId)); }, flow().busyEveryMs) : undefined;
+  try { return await work(); } finally { clearInterval(timer); }
 }
 
 /** 3301 (H1): this device's id in that Haus (its Haus identity). */
@@ -346,6 +503,9 @@ function relayMessage(op: SpaceCloudRelayMessage['op'], spaceId: string, request
 interface MemberUpload {
   type: 'upload';
   winner: string | null;
+  /** 5530mp: the bridge counts the pieces (its accept said so). */
+  flowing?: boolean;
+  bump?: () => void;
   settle: (err: Error | null, result?: { provider: string; storage_key: string }) => void;
 }
 interface MemberDownload {
@@ -355,6 +515,8 @@ interface MemberDownload {
   lastSeq: number | null;
   settle: (err: Error | null, bytes?: Uint8Array) => void;
   bump: () => void; // Inaktivitäts-Timer zurücksetzen
+  /** 5530mp: counts the pieces for the bridge, when it goes by that. */
+  watch?: ReturnType<typeof watchPieces>;
 }
 type MemberTransfer = MemberUpload | MemberDownload;
 
@@ -390,6 +552,7 @@ export async function relayUploadViaBridge(args: {
   const requestId = crypto.randomUUID();
   const bytes = new Uint8Array(await args.blob.arrayBuffer());
 
+  let flowing = false;
   const winner = await new Promise<string>((resolve, reject) => {
     let decided = false;
     // 5728: the bridges that answered „unsupported" (no provider slot for the folder).
@@ -419,6 +582,7 @@ export async function relayUploadViaBridge(args: {
         decided = true;
         clearTimeout(offerTimer);
         transfer.winner = from;
+        flowing = (msg as AcceptMsg).flow === true;
         // Verlierer-Brücken aufräumen (best effort).
         for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
@@ -449,6 +613,7 @@ export async function relayUploadViaBridge(args: {
         storageKey: args.storageKey,
         contentType: args.contentType,
         totalBytes: bytes.length,
+        flow: true,
       }));
     }
   });
@@ -480,33 +645,18 @@ export async function relayUploadViaBridge(args: {
         else resolve(result!);
       },
     };
-    (transfer as unknown as { bump?: () => void }).bump = bump;
+    transfer.bump = bump;
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
 
-    void (async () => {
-      // Auch der Relay-Weg zur Brücke ist eine echte Übertragung — durch die
-      // gemeinsame Schleuse (894), sonst liefe Weg B am Tempo-Deckel vorbei.
-      const pass = enterTransferGate('community', 'send');
-      try {
-        let seq = 0;
-        for (const [off, len, last] of chunkPlan(bytes.length)) {
-          if (done) return;
-          const slice = bytes.subarray(off, off + len);
-          await pass.bytes(slice.length);
-          await sendSeq(winner, relayMessage('upload-chunk', args.spaceId, requestId, { seq: seq++, data: encodeBase64(slice), last }));
-          bump();
-        }
-      } catch (err) {
-        if (!done) {
-          done = true;
-          clearTimeout(inactivity);
-          memberTransfers.delete(requestId);
-          reject(err instanceof Error ? err : new Error('relay_upload_send_failed'));
-        }
-      } finally {
-        pass.done();
-      }
-    })();
+    streamPieces({
+      to: winner, spaceId: args.spaceId, requestId, op: 'upload-chunk', bytes, flowing, stopped: () => done, onSent: bump,
+    }).catch((err) => {
+      if (done) return;
+      done = true;
+      clearTimeout(inactivity);
+      memberTransfers.delete(requestId);
+      reject(err instanceof Error ? err : new Error('relay_upload_send_failed'));
+    });
   });
 }
 
@@ -530,6 +680,7 @@ export async function relayDownloadViaBridge(args: {
 
   const requestId = crypto.randomUUID();
 
+  let flowing = false;
   const winner = await new Promise<string>((resolve, reject) => {
     let decided = false;
     const offerTimer = setTimeout(() => {
@@ -556,6 +707,7 @@ export async function relayDownloadViaBridge(args: {
       if (answer === 'win') {
         decided = true;
         clearTimeout(offerTimer);
+        flowing = (msg as AcceptMsg).flow === true;
         for (const b of bridges) if (b !== from) send(b, relayMessage('cancel', args.spaceId, requestId));
         resolve(from);
       } else if (answer === 'denied') {
@@ -590,6 +742,7 @@ export async function relayDownloadViaBridge(args: {
       if (done) return;
       done = true;
       memberTransfers.delete(requestId);
+      transfer.watch?.stop();
       send(winner, relayMessage('cancel', args.spaceId, requestId));
       reject(new Error('relay_download_timeout'));
     }
@@ -604,12 +757,16 @@ export async function relayDownloadViaBridge(args: {
         done = true;
         clearTimeout(inactivity);
         memberTransfers.delete(requestId);
+        transfer.watch?.stop();
         if (err) reject(err);
         else resolve(new Blob([bytes!.buffer as ArrayBuffer], { type: args.mimeType }));
       },
     };
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
-    send(winner, relayMessage('download-go', args.spaceId, requestId));
+    if (flowing) {
+      transfer.watch = watchPieces({ to: winner, spaceId: args.spaceId, requestId, has: (seq) => transfer.chunks.has(seq), count: () => transfer.chunks.size });
+    }
+    send(winner, relayMessage('download-go', args.spaceId, requestId, flowing ? { flow: true } : {}));
   });
 }
 
@@ -629,6 +786,8 @@ interface BridgeInbound {
   timer: ReturnType<typeof setTimeout>;
   /** Bytes held so far (upload). Never more than `totalBytes`. */
   receivedBytes?: number;
+  /** 5530mp: counts an upload's pieces for a member that goes by that. */
+  watch?: ReturnType<typeof watchPieces>;
 }
 
 function openTransfersOf(requester: string): number {
@@ -657,6 +816,7 @@ function abortBridgeUpload(requestId: string, st: BridgeInbound, error: string):
 function clearBridge(requestId: string): void {
   const st = bridgeInbound.get(requestId);
   if (st) clearTimeout(st.timer);
+  st?.watch?.stop();
   bridgeInbound.delete(requestId);
 }
 function bumpBridge(requestId: string): void {
@@ -738,7 +898,7 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
   // Ergebnis-Fehler, Mitglied fällt zurück / meldet.
   const broken = assembleCheck(lengths, st.totalBytes);
   if (broken) {
-    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: broken }));
+    sendResult(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: broken }));
     return;
   }
   const total = st.totalBytes;
@@ -757,12 +917,12 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
     const adapter = bridgeAdapter(st.spaceId, st.folderId, c.position, c.provider);
     if (!adapter) continue;
     try {
-      await uploadFile(adapter, c.storage_key, bytes, {
+      await whileBusy(st.requester, st.spaceId, requestId, !!st.watch, () => uploadFile(adapter, c.storage_key, bytes, {
         contentType: st.contentType,
         rateBytesPerSec: getUploadRateLimitBytesPerSec(),
         transferId: c.storage_key,
         kind: 'community',
-      });
+      }));
       result = { provider: c.provider, storage_key: c.storage_key };
       break;
     } catch (err) {
@@ -776,9 +936,9 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
     }
   }
   if (result) {
-    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: true, provider: result.provider, storage_key: result.storage_key }));
+    sendResult(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: true, provider: result.provider, storage_key: result.storage_key }));
   } else {
-    send(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: lastErr instanceof Error ? lastErr.message : 'upload_failed' }));
+    sendResult(st.requester, relayMessage('upload-result', st.spaceId, requestId, { ok: false, error: lastErr instanceof Error ? lastErr.message : 'upload_failed' }));
   }
 }
 
@@ -787,7 +947,7 @@ const bridgeDownloads = new Map<string, AbortController>();
 /** Who asked for each running bridge download (only he may cancel it). */
 const bridgeDownloadOwners = new Map<string, string>();
 
-async function bridgeDoDownload(spaceId: string, folderId: string, requester: string, requestId: string, provider: string, storageKey: string, _mimeType: string, size: number | undefined): Promise<void> {
+async function bridgeDoDownload(spaceId: string, folderId: string, requester: string, requestId: string, provider: string, storageKey: string, _mimeType: string, size: number | undefined, flowing: boolean): Promise<void> {
   // Rechte bereits beim accept gegen den ECHTEN Ordner geprüft; hier erneut hart
   // prüfen (Defense-in-Depth). Verweigerung → download-result (kein `reject`, das
   // das Mitglied in Phase 2 nicht mehr auswertet und nur in den Timeout liefe).
@@ -810,28 +970,17 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
   bridgeDownloads.set(requestId, ctrl);
   bridgeDownloadOwners.set(requestId, requester);
   try {
-    const bytes = await downloadFile(adapter, storageKey, {
+    const from = adapter;
+    const bytes = await whileBusy(requester, spaceId, requestId, flowing, () => downloadFile(from, storageKey, {
       size,
       signal: ctrl.signal,
       rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
       kind: 'community',
-    });
-    let seq = 0;
-    // Das Weiterreichen an das Mitglied ist eine eigene Übertragung (894).
-    const pass = enterTransferGate('community', 'send');
-    try {
-      for (const [off, len, last] of chunkPlan(bytes.length)) {
-        if (ctrl.signal.aborted) return; // Mitglied hat abgebrochen → Strom stoppen
-        const slice = bytes.subarray(off, off + len);
-        await pass.bytes(slice.length);
-        await sendSeq(requester, relayMessage('download-chunk', spaceId, requestId, { seq: seq++, data: encodeBase64(slice), last }));
-      }
-    } finally {
-      pass.done();
-    }
+    }));
+    await streamPieces({ to: requester, spaceId, requestId, op: 'download-chunk', bytes, flowing, stopped: () => ctrl.signal.aborted });
   } catch (err) {
     if (!ctrl.signal.aborted) {
-      send(requester, relayMessage('download-result', spaceId, requestId, { ok: false, error: err instanceof Error ? err.message : 'download_failed' }));
+      sendResult(requester, relayMessage('download-result', spaceId, requestId, { ok: false, error: err instanceof Error ? err.message : 'download_failed' }));
     }
   } finally {
     bridgeDownloads.delete(requestId);
@@ -888,8 +1037,7 @@ export async function applyIncomingSpaceCloudRelay(
       return;
     }
     if (own.type === 'upload' && routed.to === 'uploadResult' && msg.op === 'upload-result') {
-      const bump = (own as unknown as { bump?: () => void }).bump;
-      bump?.();
+      own.bump?.();
       if (msg.ok) own.settle(null, { provider: msg.provider ?? '', storage_key: msg.storage_key ?? '' });
       else own.settle(new Error(msg.error ?? 'relay_upload_failed'));
       return;
@@ -899,6 +1047,7 @@ export async function applyIncomingSpaceCloudRelay(
         own.bump();
         own.chunks.set(msg.seq, decodeBase64(msg.data));
         if (msg.last) own.lastSeq = msg.seq;
+        own.watch?.got();
         // Vollständig? (alle Seqs 0..lastSeq vorhanden)
         if (own.lastSeq != null && allPieces(own.chunks.size, own.lastSeq)) {
           let total = 0;
@@ -914,6 +1063,17 @@ export async function applyIncomingSpaceCloudRelay(
         own.settle(new Error(msg.error ?? 'relay_download_failed'));
         return;
       }
+    }
+    // 5530mp: the bridge has the pieces up to there, or is still at its storage.
+    if (routed.to === 'progress' && msg.op === 'progress') {
+      own.bump?.();
+      streamProgress(msg, senderDeviceId);
+      return;
+    }
+    if (routed.to === 'busy') {
+      own.bump?.();
+      if (own.type === 'download') own.watch?.alive();
+      return;
     }
     if (routed.to === 'cancel') {
       own.settle(new Error('relay_cancelled'));
@@ -975,7 +1135,10 @@ export async function applyIncomingSpaceCloudRelay(
       receivedBytes: 0,
     };
     bridgeInbound.set(msg.requestId, st);
-    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId));
+    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId, { flow: true }));
+    if (msg.flow === true) {
+      st.watch = watchPieces({ to: senderDeviceId, spaceId: msg.space_id, requestId: msg.requestId, has: (seq) => st.chunks.has(seq), count: () => st.chunks.size });
+    }
     return;
   }
   if (msg.op === 'upload-chunk') {
@@ -998,6 +1161,7 @@ export async function applyIncomingSpaceCloudRelay(
     st.chunks.set(msg.seq, piece);
     if (msg.last) st.lastSeq = msg.seq;
     bumpBridge(msg.requestId);
+    st.watch?.got();
     if (allPieces(st.chunks.size, st.lastSeq)) {
       const captured = st;
       clearBridge(msg.requestId);
@@ -1038,7 +1202,7 @@ export async function applyIncomingSpaceCloudRelay(
       provider: msg.provider, storageKey: msg.storageKey, mimeType: msg.mimeType, size: msg.size,
     };
     bridgeInbound.set(msg.requestId, st);
-    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId));
+    send(senderDeviceId, relayMessage('accept', msg.space_id, msg.requestId, { flow: true }));
     return;
   }
   if (msg.op === 'download-go') {
@@ -1046,7 +1210,11 @@ export async function applyIncomingSpaceCloudRelay(
     if (!st || !heldBy(st, senderDeviceId, msg.space_id)) return;
     const dl = (st as unknown as { dl?: { provider: string; storageKey: string; mimeType: string; size?: number } }).dl;
     clearBridge(msg.requestId);
-    if (dl) await bridgeDoDownload(st.spaceId, st.folderId, senderDeviceId, msg.requestId, dl.provider, dl.storageKey, dl.mimeType, dl.size);
+    if (dl) await bridgeDoDownload(st.spaceId, st.folderId, senderDeviceId, msg.requestId, dl.provider, dl.storageKey, dl.mimeType, dl.size, msg.flow === true);
+    return;
+  }
+  if (msg.op === 'progress') {
+    streamProgress(msg, senderDeviceId);
     return;
   }
   if (msg.op === 'cancel') {

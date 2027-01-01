@@ -230,13 +230,18 @@ pub fn other_bridges(cx: &Context, space_id: &str, space: Option<&Jv>, me: &str,
 /// The fields of each message, in the order they go out.
 fn fields_of(op: &str) -> Option<&'static [&'static str]> {
     Some(match op {
-        "upload-offer" => &["folderId", "storageKey", "contentType", "totalBytes"],
+        "upload-offer" => &["folderId", "storageKey", "contentType", "totalBytes", "flow"],
         "upload-chunk" | "download-chunk" => &["seq", "data", "last"],
         "upload-result" => &["ok", "provider", "storage_key", "error"],
         "download-request" => &["folderId", "provider", "storageKey", "mimeType", "size"],
         "download-result" => &["ok", "error"],
         "reject" => &["reason"],
-        "download-go" | "accept" | "cancel" => &[],
+        // 5530mp: `flow` — this side counts the pieces it gets and says so.
+        "download-go" | "accept" => &["flow"],
+        // From whoever takes the pieces: the first one still missing; `again` — send from there once more.
+        "progress" => &["next", "again"],
+        // From the bridge while it loads from or writes to the storage.
+        "busy" | "cancel" => &[],
         _ => return None,
     })
 }

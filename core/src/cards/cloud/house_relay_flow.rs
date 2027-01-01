@@ -13,7 +13,8 @@
 //! own transfer answered only by its winner); whether a bridge serves the
 //! sender at all and under the limits; whether a chunk or go belongs to the
 //! transfer it names; when all pieces are there; which folders an upload
-//! must be allowed in; who may cancel. The streams, timers, adapters, the
+//! must be allowed in; who may cancel; how a stream keeps to its receiver
+//! (5530mp: [`flow`], [`progress`]). The streams, timers, adapters, the
 //! room gates (card 6) and the bytes stay on the web.
 
 use super::house_index::HouseIndex;
@@ -88,6 +89,8 @@ pub fn route(sender: &str, me: &str, msg_space: Option<&Jv>, envelope_space: &st
         ("download", "download-chunk") => to("downloadChunk"),
         ("download", "download-result") if !ok => to("downloadResult"),
         (_, "cancel") => to("cancel"),
+        ("upload", "progress") => to("progress"),
+        (_, "busy") => to("busy"),
         _ => to("ignore"),
     }
 }
@@ -131,6 +134,42 @@ pub fn upload_gate(claimed: &Jv, real: &[Jv]) -> Vec<Jv> {
 /// Only the device that opened a transfer may cancel it.
 pub fn may_cancel(requester: Option<&Jv>, sender: &str) -> bool {
     requester.is_some_and(|r| r.is_str(sender))
+}
+
+// ── 5530mp: a stream keeps to its receiver ──────────────────────────────────
+//
+// The house's node skips a recipient that has more than 16 MiB unread and
+// tells nobody, and a line that is rebuilt loses what was on it. A stream that
+// only pushed lost pieces that way and ended in the 30 s silence. So the
+// receiver names the first piece it misses, the sender stays at most a window
+// ahead of it and goes back there when asked.
+
+/// Pieces on their way at once (each about 470 KB sealed: four such streams stay under the node's 16 MiB).
+pub const WINDOW: f64 = 8.0;
+/// The receiver answers every second piece.
+pub const PROGRESS_EVERY: f64 = 2.0;
+/// Without a piece this long the receiver asks again from the first one missing.
+pub const STALL_MS: f64 = 12_000.0;
+/// The bridge says this often that it is still at the storage.
+pub const BUSY_EVERY_MS: f64 = 10_000.0;
+/// … and this often at most (one hour): a storage that never ends is given up.
+pub const BUSY_MAX: f64 = 360.0;
+/// So many pieces a minute go at full speed; above it each waits `PACE_MS`, so a
+/// device stays under the 580 frames a minute its house line takes.
+pub const PACE_FREE: f64 = 240.0;
+pub const PACE_MS: f64 = 200.0;
+
+/// The numbers of a stream, in the order above.
+pub fn flow() -> Value {
+    json!({ "window": WINDOW, "every": PROGRESS_EVERY, "stallMs": STALL_MS, "busyEveryMs": BUSY_EVERY_MS, "busyMax": BUSY_MAX, "paceFree": PACE_FREE, "paceMs": PACE_MS })
+}
+
+/// A receiver's `next`: a whole number from what was known to the end of the stream; anything else changes nothing.
+pub fn progress(known: f64, next: Option<&Jv>, pieces: f64) -> f64 {
+    match next {
+        Some(Jv::Num(n)) if n.fract() == 0.0 && *n > known && *n <= pieces => *n,
+        _ => known,
+    }
 }
 
 // ── the questions (`{ houseRelay: … }`) ─────────────────────────────────────
@@ -207,6 +246,12 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
                 _ => Vec::new(),
             };
             Value::String(Jv::Arr(upload_gate(&claimed, &real)).text())
+        }
+        "flow" => flow(),
+        "progress" => {
+            let next = jv(m, "next")?;
+            let (known, pieces) = (num(m, "known"), num(m, "pieces"));
+            json!(progress(known, next.as_ref(), pieces))
         }
         "mayCancel" => {
             let (requester, sender) = (jv(m, "requester")?, s(m, "sender")?);
