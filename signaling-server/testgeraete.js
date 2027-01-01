@@ -697,6 +697,11 @@ export function readResultSections(raw) {
   return raw.filter((x) => typeof x === 'string' && x.length <= 24 && SECTION_RE.test(x)).slice(0, 20);
 }
 
+/** 7025: how much of a red's text is kept — the devices cut at the same length (`ERROR_MAX`, testmode/runner.ts). */
+const RESULT_ERROR_MAX = 2000;
+/** 7025: a red's text (up to three bytes a character) beside the metrics and the steps — at 4096 a long red was refused whole. */
+const RESULT_BODY_MAX = 16_384;
+
 /** Reads one result body; `{error}` names the first field that does not fit. */
 export function readResult(body) {
   if (!body || typeof body !== 'object') return { error: 'bad_body' };
@@ -724,7 +729,7 @@ export function readResult(body) {
       category,
       ok: body.ok,
       failedStep: body.ok ? null : cut(body.failedStep, 120),
-      error: body.ok ? null : cut(body.error, 500),
+      error: body.ok ? null : cut(body.error, RESULT_ERROR_MAX),
       durationMs,
       at: Math.round(at),
       platform: cut(body.platform, 20) ?? '',
@@ -1108,8 +1113,8 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
   }
-  async function readJson(req) {
-    try { return JSON.parse(await readBody(req, 4096)); } catch { return null; }
+  async function readJson(req, max = 4096) {
+    try { return JSON.parse(await readBody(req, max)); } catch { return null; }
   }
   return {
     /**
@@ -1259,7 +1264,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         const holder = roleOf(db, alIdOf(deviceId));
         if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
         if (!takeRateSlot(perRole, holder.role, RESULTS_PER_HOUR, 3_600_000)) { reply(res, 429, { error: 'rate_limit' }); return true; }
-        const r = readResult(await readJson(req));
+        const r = readResult(await readJson(req, RESULT_BODY_MAX));
         if (r.error) { reply(res, 400, { error: r.error }); return true; }
         storeResult(db, holder, r.value, now());
         reply(res, 200, { ok: true });

@@ -77,7 +77,7 @@
  * Counts, sizes, key names and code places only — never a value.
  */
 
-import type { ScenarioResult } from '@/app/lib/testmode/runner';
+import { ERROR_MAX, type ScenarioResult } from '@/app/lib/testmode/runner';
 import { storeCallDiff, storeCallSnapshot, type StoreCallCount } from '@/app/lib/native/store-call-stats';
 import { setDeliveryActWatch } from '@/app/lib/core/delivery-act-watch';
 import { setMuxDispatchWatch, setMuxPartWatch } from '@/app/lib/mux-dispatch-watch';
@@ -113,8 +113,6 @@ const ACT_SAMPLE_FIRST = 50;
 const ACT_SAMPLE_EVERY = 100;
 /** Distinct callers kept per op (the rest are not sampled). */
 const ACT_CALLERS = 12;
-/** What the server keeps of a result's text (signaling-server/testgeraete.js). */
-const ERROR_MAX = 500;
 /** A pulse that waited less than this was taken by a free page. */
 export const PULSE_WAIT_MS = 50;
 /** A worker pulse this late on its own clock: the system held the page (3794). */
@@ -368,7 +366,7 @@ function framesOf(stack: string | undefined): ({ file: string; text: string } | 
 export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
   const visible = visibleMs(w);
-  // The server keeps 500 characters: the lists shrink until the whole text fits.
+  // The server keeps `ERROR_MAX` characters: the lists shrink until the whole text fits.
   const textWith = (k: number, room = 140, tail = true): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
     + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
     + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '

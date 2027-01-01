@@ -7,7 +7,7 @@
  * CC fetches the results from there (`cc-action dev-testlauf`).
  *
  * What travels: the scenario's id and category, ok, the failed step and the
- * error text (cut to 500 characters by the runner), duration, start time, the
+ * error text (cut to `ERROR_MAX` characters by the runner), duration, start time, the
  * app's platform and version. No content of a chat or a picture — a scenario
  * names what it did, not what it carried.
  *

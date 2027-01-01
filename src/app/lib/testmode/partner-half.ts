@@ -120,9 +120,9 @@ export function noteWaiting(waiting: Map<string, Waiting>, from: string, now: nu
 const callNotes: { t: number; text: string; peer?: string }[] = [];
 const NOTES_MAX = 200;
 /** How much of its own call steps the callee's side carries — its notes come first. */
-const CALLEE_STEPS_MAX = 120;
+const CALLEE_STEPS_MAX = 500;
 /** How many notes the callee's side carries — of the asking caller's call its first, else the newest. */
-const CALLEE_NOTES_SHOWN = 5;
+const CALLEE_NOTES_SHOWN = 8;
 
 export function noteCall(text: string, now = Date.now(), peer?: string): void {
   callNotes.push({ t: now, text, peer });

@@ -42,7 +42,13 @@ export const NOT_REACHED = 'not reached';
 export const WHY_MAX = 120;
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
-export const ERROR_MAX = 500;
+/**
+ * 7025: 2000, as the server keeps (`RESULT_ERROR_MAX`, signaling-server/testgeraete.js).
+ * At 500 a red call lost what its partner saw: the caller's steps, the ICE
+ * tallies and the list of what ran before filled the text, and every new fact
+ * pushed another one out.
+ */
+export const ERROR_MAX = 2000;
 
 class ScenarioTimeout extends Error {
   // 6150: a time-out between steps names the last step that ended — the bare
