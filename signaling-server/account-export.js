@@ -117,6 +117,11 @@ const WUNSCH_PERSON = 'Die Zufalls-Kennung, unter der wir deine Beiträge bei de
  * `spalten` + Schlüssel von `weggelassen` müssen zusammen GENAU die Spalten der
  * Tabelle ergeben. Der Smoke prüft das; deshalb steht auch jede weggelassene
  * Spalte mit ihrem Grund da statt einfach zu fehlen.
+ *
+ * 6785: a new or changed `beschreibung` goes into all 27 tables of
+ * `src/app/lib/gdpr-export-words/` in the same go (`group_<gruppe>`, German word
+ * for word as here): the app finds the translation by this sentence. Without it
+ * people read German, and the scenario `connection.export-words` is red.
  */
 export const EXPORT_TABELLEN = {
   // ── Konto und Geräte ────────────────────────────────────────────────────
@@ -984,6 +989,8 @@ function eintragsVorschlag(tabelle, spalten) {
     `         spalten: [${liste}],`,
     '         weggelassen: {},',
     '       },',
+    '       Die `beschreibung` im selben Zug in alle 27 Sprachen übersetzen:',
+    `       src/app/lib/gdpr-export-words/<sprache>.json, Schlüssel group_${tabelle} (gruppe).`,
     '',
     '    b) Nur als Kategorie nennen (der Sperren-Fall):',
     `       ${tabelle}: { nur_kategorie: '<Grund>' },`,
