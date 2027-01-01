@@ -733,6 +733,8 @@ export function openMailStore(db, { now = () => Date.now(), bodiesDir = null, ch
     /** 5975: the mailbox hears every outcome (`{ id, outcome, from }`, `from` null when not known this run). */
     setOutcomeListener(fn) { onOutcome = typeof fn === 'function' ? fn : () => {}; },
     count: () => db.prepare('SELECT COUNT(*) AS n FROM nest_mail').get().n,
+    /** 7434: does this mail still wait for one of my devices? */
+    waits: (id) => !!db.prepare('SELECT 1 FROM nest_mail WHERE id = ?').get(String(id)),
     /** 5815: the rows still waiting for my devices (found items not counted). */
     waitingCount,
     /** 4220bo: what the kept mail takes — counts against the Nest's storage limit like the sync store. */
@@ -751,7 +753,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
   // 5355: an inbox mail kept by its sender because this Nest said no — counted for the owner's Diagnose card.
   const refused = (why) => { try { onRefuse(why); } catch { /* the ring is extra */ } };
   // 6291: a NEWLY kept mail (not a double, not an outcome) wakes the owner's devices (nest-mail-wake.js).
-  const keptNew = (kept) => { if (kept === true) { try { onKept(); } catch { /* the wake is extra */ } } };
+  const keptNew = (kept, item) => { if (kept === true) { try { onKept(item); } catch { /* the wake is extra */ } } };
   const inbox = `inbox:${nestId}`;
   // 5975: who sent (in the form its inbox room is named) and who carried a mail
   // this run (`ackTo`), so its later answer reaches both.
@@ -824,7 +826,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
       const kept = await mailStore.put(r.item, r.body ? { path: body.path, size, sha, rest: body.rest ?? null } : null);
       if (kept === null) return { ok: false, why: 'full' };
       if (kept === 'taken') { log('[nest-mail] Leitungspost verworfen: id eines anderen Absenders'); return { ok: false, why: 'id-taken' }; }
-      keptNew(kept);
+      keptNew(kept, r.item);
       // 4354g: a carried mail names its carrier — the later answer (5975) goes there too.
       noteCarrier(r.item.id, r.item.from, v === 1 ? peerId : null);
       return { ok: true, extra: await buildMailAnswer({ kind: answerOf(kept, r.hold), id: r.item.id, from: r.item.from, nestId, identity }) };
@@ -878,7 +880,7 @@ export function createNestMailbox({ line, nestId, identity, mailStore, inboxClos
         if (kept === null) { log('[nest-mail] Postfach voll — keine Quittung, der Absender behält es.'); refused('full'); return; }
         // 5125: the id is kept for another sender — no receipt, the sender keeps it and sends again.
         if (kept === 'taken') { log('[nest-mail] verworfen: id eines anderen Absenders — keine Quittung.'); refused('id_taken'); return; }
-        keptNew(kept);
+        keptNew(kept, r.item);
         noteCarrier(r.item.id, r.item.from, msg.ackTo);
         await sendAnswer(answerOf(kept, r.hold), r.item.id, r.item.from, msg.ackTo);
       })().catch((err) => log(`[nest-mail] Fehler: ${err.message}`));

@@ -2722,7 +2722,9 @@ export default function App() {
         });
         return r[0]?.delivered === true;
       },
-      wake: (t, how) => sendDeliveryWake(waker(me), t, how),
+      // 7434: only the new group itself is news; a new name, a member more or
+      // less and „catch me up" bring the device up to date without a notice.
+      wake: (t, how) => sendDeliveryWake(waker(me), t, evt.action !== 'group_announce' && how.via === 'wakeup' ? { ...how, kind: 'revoke' } : how),
     });
     return groupFanoutServed(recipients, out);
   }, [manager]);

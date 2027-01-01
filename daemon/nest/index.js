@@ -54,6 +54,7 @@ import { readStatusFile } from './nest-update.js';
 import { listOwnDevices } from './nest-peers.js';
 import { createNestAttention, nestAttentionState } from './nest-attention.js';
 import { createNestMailWake, memoryStore } from './nest-mail-wake.js';
+import { wakeKindOfMail } from './nest-mail-kind.js';
 import { createLineHttp } from './nest-line-http.js';
 import { openMailStore, createNestMailbox, foundCapOf } from './nest-mail.js';
 import { createNestCarrier } from './nest-carrier.js';
@@ -338,11 +339,12 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   if (line && account.eudiHash) {
     mailWake = createNestMailWake({
       store: child ? memoryStore() : store, line, nestId: account.deviceId, log,
+      waits: (id) => mailStore?.waits(id) ?? false,
       listDevices: () => listOwnDevices({ serverUrl: cfg.serverUrl, eudiHash: account.eudiHash, nestId: account.deviceId, identity }),
     });
   }
   // 5675: a leaving place takes no new mail either — no receipt, the sender keeps it.
-  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log, onRefuse: noteRefused, onKept: () => mailWake?.kept() });
+  if (line && mailStore) mailbox = createNestMailbox({ line, nestId: account.deviceId, identity, mailStore, inboxClosed: child, takesNew: () => leaving() == null, log, onRefuse: noteRefused, onKept: (item) => mailWake?.kept({ id: item.id, kind: wakeKindOfMail(item.inner) }) });
   // 5679: the relay's outside check — the owner's place only (the relay is the
   // machine's), asked over the line's proven session; the root updater has none.
   let reachTimer = null;

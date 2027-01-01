@@ -6458,7 +6458,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const sent = await manager.sendMlsWelcome(roomId, detail.inner);
       if (!sent) {
         addWelcomePending(roomId, detail.inner);
-        void sendMessageWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId, me.publicKeyJwk);
+        // 7434: house news, not „New message" — no chat holds anything. Not the
+        // silent kind: that one asks no sleeping founder back (`shouldWakeBack`).
+        void sendWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId, me.publicKeyJwk, 'space');
       }
     };
     listenEarly(window, 'aregoland-send-mls-welcome', onSendMlsWelcome, 'use-p2p-handlers');

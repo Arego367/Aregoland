@@ -1774,7 +1774,7 @@
         },
         "wake": {
           "audience": "all",
-          "kind": "message",
+          "kind": "revoke",
           "via": "call-push+wakeup"
         }
       },
@@ -1791,18 +1791,18 @@
       "wake": {
         "channelsRevoke": {
           "callPush": true,
-          "wakeup": "message"
+          "wakeup": "revoke"
         },
         "channelsSend": {
           "callPush": true,
-          "wakeup": "message"
+          "wakeup": "revoke"
         },
         "revoke": {
-          "kind": "message",
+          "kind": "revoke",
           "via": "call-push+wakeup"
         },
         "send": {
-          "kind": "message",
+          "kind": "revoke",
           "via": "call-push+wakeup"
         }
       }
@@ -2177,7 +2177,7 @@
         "wake": {
           "audience": "unreached",
           "capPerSend": null,
-          "kind": "message",
+          "kind": "moment",
           "onRevoke": null,
           "via": "wakeup"
         }
@@ -2222,11 +2222,11 @@
         },
         "channelsSend": {
           "callPush": false,
-          "wakeup": "message"
+          "wakeup": "moment"
         },
         "revoke": null,
         "send": {
-          "kind": "message",
+          "kind": "moment",
           "via": "wakeup"
         }
       }

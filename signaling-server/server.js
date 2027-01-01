@@ -16941,14 +16941,20 @@ function testgeraeteRoutes(checkAdminAuth) {
 // its whole rate, and the own-device rule of 3495 does not hush it.
 // 6291: `nestmail` — a Nest wakes its OWN account's devices when it kept new
 // mail for them (6259, Aras 6259am). Own devices only, as `nest`; the device
-// gets it as a plain `message` wake-up with no pair room and no chat
-// (`pushKindOf`) — the shells and the app need nothing new, and the app takes
-// its Nest mail on a message wake-up. Its sound counts in the `direct` pot of
-// the target: anyone may leave mail at a Nest, so a flood of it must not
-// ring more than a flood of messages would.
+// gets it as a wake-up of the kind the Nest names (`pushKindOf`, 7434) with no
+// pair room and no chat — the app takes its Nest mail on every such kind. Its
+// sound counts in that kind's pot of the target: anyone may leave mail at a
+// Nest, so a flood of it must not ring more than a flood from contacts would.
 const PUSH_WAKEUP_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian', 'revoke', 'deliver', 'nest', 'nestmail']);
-/** 6291: the kind the target's device reads — a Nest's mail wake reads as a message. */
-const pushKindOf = (wakeKind) => (wakeKind === 'nestmail' ? 'message' : wakeKind);
+/**
+ * 6291: the kind the target's device reads. 7434: a Nest's mail wake names it
+ * (`as`) — not every mail is a message; `revoke` is the silent one. A Nest
+ * before 1.107 names none and reads as a message, as before.
+ */
+const pushKindOf = (wakeKind, as) => {
+  if (wakeKind !== 'nestmail') return wakeKind;
+  return as === 'revoke' || Object.hasOwn(WAKEUP_SOUND_POT, as ?? '') ? as : 'message';
+};
 
 /**
  * 5207h: everything after the proof of a wake-up — sender slot, IP slot, the
@@ -16960,6 +16966,7 @@ const pushKindOf = (wakeKind) => (wakeKind === 'nestmail' ? 'message' : wakeKind
  */
 async function pushWakeupAfterProof(c, reply) {
   const { device_id, target_device_id, wakeKind, isTest, delayMs, wakeChat, rateMap, rateMax } = c;
+  const pushKind = pushKindOf(wakeKind, c.as);
   // The check above only spares the signature work. The slot is taken here,
   // after the last `await`, so concurrent requests cannot all pass it.
   // 6728: per pair and sender-wide (`takeWakeupSenderSlot`).
@@ -17141,7 +17148,7 @@ async function pushWakeupAfterProof(c, reply) {
   // dass ein Kind den eigenen Verwalter zuschüttet, ist eine Familiensache,
   // kein Angriff. Und er verrät nichts: die Antwort ist oben schon raus, die
   // Frage nach der Beziehung fällt erst danach.
-  const soundPot = wakeKind === 'nestmail' ? WAKEUP_SOUND_POT.message : WAKEUP_SOUND_POT[wakeKind];
+  const soundPot = WAKEUP_SOUND_POT[pushKind];
   const bond = !isSelf && !!soundPot && isWakeupGuardianBond(device_id, target_device_id);
   const quiet = !isSelf
     && !!soundPot
@@ -17182,7 +17189,6 @@ async function pushWakeupAfterProof(c, reply) {
   const pairRoom = device_id === target_device_id || wakeKind === 'nestmail'
     ? null
     : [device_id, target_device_id].sort().join(':');
-  const pushKind = pushKindOf(wakeKind);
   const deliver = async () => {
     for (const [token, provider] of rows[0].values) {
       try {
@@ -17246,7 +17252,7 @@ async function pushWakeupAfterProof(c, reply) {
     return;
   }
   await deliver();
-  if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} tokens=${rows[0].values.length} pushed=${pushed}`);
+  if (!isTest) console.log(`[push/wakeup] kind=${wakeKind}${wakeKind === 'nestmail' ? ` as=${pushKind}` : ''} tokens=${rows[0].values.length} pushed=${pushed}`);
   if (isSelf) {
     reply(200, { ok: true, pushed });
   }
@@ -32951,7 +32957,7 @@ wss.on('connection', (ws, req) => {
       let answered = false;
       try {
         await pushWakeupAfterProof(
-          { device_id: sender, target_device_id: target, wakeKind, isTest: false, delayMs: 0, wakeChat, ip: ws._callerIp || '', rateMap, rateMax: 5 },
+          { device_id: sender, target_device_id: target, wakeKind, as: typeof msg.as === 'string' ? msg.as : null, isTest: false, delayMs: 0, wakeChat, ip: ws._callerIp || '', rateMap, rateMax: 5 },
           (status) => { if (!answered) { answered = true; answer(status); } });
         if (!answered) answer(200);
       } catch {
