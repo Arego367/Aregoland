@@ -29,6 +29,7 @@
  */
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { isOwnKey } from "@/app/lib/own-key";
+import { tellFileFailure, usePageShown } from "@/app/lib/file-failure";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from "@/i18n/react";
 import {
@@ -259,6 +260,7 @@ export default function SpaceCloudTab({
     return null;
   }, [t]);
 
+  const { pageRef, pageShown } = usePageShown();
   const [crumbs, setCrumbs] = useState<BreadcrumbEntry[]>([{ id: null, name: spaceName }]);
   const [folders, setFolders] = useState<SpaceCloudFolder[]>([]);
   const [files, setFiles] = useState<SpaceCloudFile[]>([]);
@@ -370,6 +372,10 @@ export default function SpaceCloudTab({
   // Dateien des Hauses, Restore + Purge + Alles-Leeren. Nur sichtbar für
   // Mitglieder mit Lösch-Rolle (`canDelete`).
   const [showTrash, setShowTrash] = useState(false);
+  // 5530lw: the list and its error line stand on the screen — not behind the trash, not gone with the page.
+  const showTrashRef = useRef(showTrash);
+  showTrashRef.current = showTrash;
+  const listShown = useCallback(() => pageShown() && !showTrashRef.current, [pageShown]);
   const [trashFiles, setTrashFiles] = useState<SpaceCloudFile[]>([]);
   // 7102, 7106: what the others' devices take from this one — a button stands
   // only for that. The lists stand in the deps because the offers read the
@@ -391,6 +397,8 @@ export default function SpaceCloudTab({
 
   // 1243: Versionen-Sheet pro Datei.
   const [versionsTarget, setVersionsTarget] = useState<SpaceCloudFile | null>(null);
+  const versionsTargetRef = useRef(versionsTarget);
+  versionsTargetRef.current = versionsTarget;
   const [versionsData, setVersionsData] = useState<SpaceFileVersionsResponse | null>(null);
   const [versionsBusy, setVersionsBusy] = useState(false);
   const [versionsError, setVersionsError] = useState<string | null>(null);
@@ -485,10 +493,14 @@ export default function SpaceCloudTab({
   // missing-key fallback turned `trainer` into „Role trainer".
   const roleLabel = useCallback((role: string): string => roleLabelOf(role, (k, v) => t(k, v ?? {}) as string), [t]);
 
-  const reload = useCallback(async () => {
+  // 5530lw: a re-read nobody asked for (another member's change, a key that came in) leaves
+  // the sentence about a failed upload or download standing; it takes only its own away.
+  const loadFailed = useRef(false);
+  const reload = useCallback(async (quiet = false) => {
     if (!actorDeviceId || !spaceId) return;
     setLoading(true);
-    setError(null);
+    if (!quiet || loadFailed.current) setError(null);
+    loadFailed.current = false;
     try {
       // Die Datei-Liste verlangt eine Signatur des Aufrufers (seit 418i Riegel-
       // Abbau jedes Mitglied, nicht mehr nur der Gründer). Ohne signingKey
@@ -512,21 +524,24 @@ export default function SpaceCloudTab({
         setPendingDeleteRequests([]);
       }
     } catch (err) {
+      loadFailed.current = true;
       setError(err instanceof Error ? err.message : 'load_failed');
     } finally {
       setLoading(false);
     }
   }, [actorDeviceId, spaceId, currentParentId, mayDecide, signingKey]);
 
-  useEffect(() => { void reload(); }, [reload]);
+  const reloadQuiet = useCallback(() => reload(true), [reload]);
+  useEffect(() => { setError(null); }, [spaceId, currentParentId]);
+  useEffect(() => { void reloadQuiet(); }, [reloadQuiet]);
 
-  const reloadRef = useRef(reload);
-  useEffect(() => { reloadRef.current = reload; }, [reload]);
+  const reloadRef = useRef(reloadQuiet);
+  useEffect(() => { reloadRef.current = reloadQuiet; }, [reloadQuiet]);
 
   // 524a A5 / 5729: every house-index change (delete requests too) re-reads the
   // open view; back online, the house line open or the page in front asks the
   // members again (`use-space-cloud-live`).
-  useSpaceCloudLive(spaceId, reload, !!(spaceId && actorDeviceId && signingKey && getOpeningKey(hausIdentity(spaceId))));
+  useSpaceCloudLive(spaceId, reloadQuiet, !!(spaceId && actorDeviceId && signingKey && getOpeningKey(hausIdentity(spaceId))));
   useEffect(() => {
     if (!spaceId || !actorDeviceId || !signingKey) return;
     const identity = hausIdentity(spaceId);
@@ -777,6 +792,7 @@ export default function SpaceCloudTab({
     setPendingRecipient(null);
     setBusy('upload');
     setError(null);
+    let inHouse = false; // the house holds the file; what fails from here on is the copy
     try {
       setCrossOwnerNotice(null);
       // ── Haus-Wolke-Upload — die Haus behält IHRE Kopie (Standard-Pfad, client-
@@ -813,6 +829,7 @@ export default function SpaceCloudTab({
         content_hash: await spaceContentHash(plaintext),
         storage_provider: result.provider,
       });
+      inHouse = true;
       // ── Cross-Owner-Kopie P2P an das Mitglied (Option A, 548l) ───────
       if (recipient) {
         const recipientInfo = await lookupRecipientPublicKey(recipient.deviceId);
@@ -841,22 +858,21 @@ export default function SpaceCloudTab({
     } catch (err) {
       // 374-A: Schlüssel des Mitglieds noch nicht gelernt — beide waren nie
       // gleichzeitig online. Klare Ansage statt Roh-Fehlercode.
-      const relayMsg = relayErrorMessage(err);
-      if (relayMsg) {
-        setError(relayMsg);
-      } else if (err instanceof Error && err.message === 'cross_owner_recipient_key_not_learned') {
-        setError(t('spaceCloud.crossOwnerKeyNotLearned'));
-      } else if (err instanceof Error && err.message === 'cross_owner_file_too_large') {
-        setError(t('spaceCloud.crossOwnerTooLarge'));
-      } else if (err instanceof Error && err.message === 'cross_owner_outbox_full') {
-        setError(t('spaceCloud.crossOwnerOutboxFull', { name: recipient?.displayName ?? '' }));
-      } else {
-        setError(err instanceof Error ? err.message : 'upload_failed');
-      }
+      const code = err instanceof Error ? err.message : '';
+      const reason = relayErrorMessage(err)
+        ?? (code === 'cross_owner_recipient_key_not_learned' ? t('spaceCloud.crossOwnerKeyNotLearned')
+          : code === 'cross_owner_file_too_large' ? t('spaceCloud.crossOwnerTooLarge')
+            : code === 'cross_owner_outbox_full' ? t('spaceCloud.crossOwnerOutboxFull', { name: recipient?.displayName ?? '' })
+              : null);
+      const what = inHouse && recipient
+        ? t('spaceCloud.copyNotSent', { file: file.name, name: recipient.displayName })
+        : t('spaceCloud.notUploaded', { file: file.name });
+      if (listShown()) setError(reason ?? what);
+      else tellFileFailure(what, reason);
     } finally {
       setBusy(null);
     }
-  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, relayErrorMessage, t]);
+  }, [signingKey, actorDeviceId, spaceId, spaceName, currentParentId, reload, pendingRecipient, resolveUploadEncryption, relayErrorMessage, listShown, t]);
 
   // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
   // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
@@ -981,24 +997,22 @@ export default function SpaceCloudTab({
         folder_key_id: folderKeyId,
         content_hash: await spaceContentHash(plaintext),
       });
-      setVersionsTarget(updated);
-      await refreshSpaceVersions();
+      // Closed (or another file's) meanwhile: the sheet stays as the person left it.
+      if (versionsTargetRef.current?.id === updated.id) {
+        setVersionsTarget(updated);
+        await refreshSpaceVersions();
+      }
       await reload();
     } catch (err) {
-      const relayMsg = relayErrorMessage(err);
-      if (relayMsg) {
-        setVersionsError(relayMsg);
-      } else {
-        // 1966ap: Kein `DesktopCloudOfflineError`-Zweig mehr. Der Haus-Versions-
-        // Upload geht über `uploadBlobToSpaceChain` (Brücke, `NoBridgeOnlineError`
-        // → `relayErrorMessage`); den PC-Weg (`cloud-api.ts`) berührt er nie, der
-        // Zweig konnte also nie greifen. Der PC-Weg steht in `CloudScreen`.
-        setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
-      }
+      // 5530lw: the sheet of this file says it while it is open, one toast once it is not.
+      const what = t('spaceCloud.notUploaded', { file: file.name });
+      const reason = relayErrorMessage(err);
+      if (pageShown() && versionsTargetRef.current?.id === versionsTarget.id) setVersionsError(reason ?? what);
+      else tellFileFailure(what, reason);
     } finally {
       setVersionsBusy(false);
     }
-  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, resolveUploadEncryption, relayErrorMessage]);
+  }, [signingKey, actorDeviceId, spaceId, versionsTarget, canWrite, t, refreshSpaceVersions, reload, resolveUploadEncryption, relayErrorMessage, pageShown]);
 
   const handleRestoreSpaceVersion = useCallback(async (versionId: string) => {
     if (!signingKey || !versionsTarget || !canWrite) return;
@@ -1125,11 +1139,14 @@ export default function SpaceCloudTab({
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
     } catch (err) {
-      setError(relayErrorMessage(err) ?? (err instanceof Error ? err.message : 'download_failed'));
+      const what = t('spaceCloud.notDownloaded', { file: file.name });
+      const reason = relayErrorMessage(err);
+      if (listShown()) setError(reason ?? what);
+      else tellFileFailure(what, reason);
     } finally {
       setBusy(null);
     }
-  }, [loadSpaceFileBlob, relayErrorMessage]);
+  }, [loadSpaceFileBlob, relayErrorMessage, listShown, t]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey) return;
@@ -1596,7 +1613,7 @@ export default function SpaceCloudTab({
   }, [fileMenuActions, t]);
 
   return (
-    <div className="space-y-3">
+    <div ref={pageRef} className="space-y-3">
       {/* 5201cy: in a folder the path needs 14rem beside the buttons; where that
           is not there (a phone, a narrow column) the buttons go under it — else
           it was cut to „P… › Hau" and nobody read which folder was open. */}

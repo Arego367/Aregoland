@@ -5608,6 +5608,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleOpenReportTarget = (report: SpaceReport) => {
     if (!selectedSpace) return;
     if (report.type === "message" && report.channelId) {
+      // 5530lw: a chat this person may not see, or one that is gone, is not jumped to.
+      if (!seesHouseChat(selectedSpace, report.channelId, identity?.deviceId ?? "")) {
+        showAppToast({ text: t('spaces.reportChatHidden'), type: "info" });
+        return;
+      }
       const houseChannel = (selectedSpace.channels ?? []).find(c => c.id === report.channelId);
       if (houseChannel) {
         setActiveTab("chats");
@@ -12975,6 +12980,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                        bewusst KEINE zweite Rechte-Ableitung daneben. */}
                     {roomSubTab === "downloads" && identity && (
                       <SpaceDownloadsTab
+                        key={`${selectedSpace.id}:${rmOpen.id}`}
                         spaceId={selectedSpace.id}
                         roomId={rmOpen.id}
                         actorDeviceId={identity.deviceId}
@@ -12992,6 +12998,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       // ein Gast liest (3248g), jede Rolle sieht den Tab.
                       return (
                         <SpaceCloudTab
+                          key={selectedSpace.id}
                           spaceId={selectedSpace.id}
                           spaceName={selectedSpace.name}
                           actorDeviceId={identity.deviceId}

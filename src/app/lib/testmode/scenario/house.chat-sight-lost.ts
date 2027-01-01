@@ -27,7 +27,9 @@ import i18n from '@/i18n/i18n';
  *  - `page`, `above`, `own-room` (5530lr): the same for an open room page — from
  *    Chats, Dateien and Downloads, up to the nearest room that may be seen, one
  *    toast, none when this device did it; a room that comes back stays closed;
- *  - `report`: a report being filled in about a message of it stays open.
+ *  - `report`: a report being filled in about a message of it stays open;
+ *  - `jump` (5530lw): the way from a received report to its message leads nowhere
+ *    when the chat may not be seen or is gone — the reports stay, one toast says it.
  */
 const LOOK_MS = 15_000;
 const HOUSE_CHAT = 'Testlauf Chat';
@@ -47,6 +49,7 @@ export default scenarioOf({
       page: 'Eine offene Raum-Seite schließt auf jedem ihrer Reiter zu den Chats des Hauses, ein Hinweis sagt es',
       above: 'Ein Unterraum schließt zum Raum darüber, und gehen beide, zum Haus; mit offenem Chat kommt nur ein Hinweis',
       'own-room': 'Einen Raum, den dieses Gerät selbst gelöscht hat, schließt es ohne Hinweis',
+      jump: 'Aus einer Meldung führt kein Sprung in einen Chat, den man nicht sehen darf oder den es nicht mehr gibt; ein Hinweis sagt es',
     },
   },
   timeoutMs: NO_CALL_WAIT_MS + 180_000,
@@ -278,6 +281,36 @@ export default scenarioOf({
           noteOwnHouseChange(next);
           change(() => next);
           await roomClosed(room, ROOM, null, []);
+        });
+        await ctx.step('jump', async () => {
+          layRooms();
+          change((s) => ({
+            ...s,
+            reports: [{ id: `rep-${nonce}`, spaceId: id, type: 'message', targetId: `msg-${nonce}`, channelId: roomChat, preview: 'Testlauf', targetRoleId: 'guest', reporterId: 'testlauf-kollege', reporterAnonymous: false, createdAt: new Date().toISOString() }],
+          }) as Space);
+          way!.link(id, 'reports');
+          const go = () => button(i18n.t('spaces.reportOpenMessage'));
+          const words = i18n.t('spaces.reportChatHidden') as string;
+          const stays = async (why: string) => {
+            await until(() => !!go(), () => 'die Meldung steht nicht unter „Meldungen“');
+            await rest();
+            hideAppToast();
+            said.length = 0;
+            go()!.click();
+            await rest(1_000);
+            if (said.join(' | ') !== words) throw new Error(`${why}: Hinweise ${said.join(' | ') || 'keiner'}`);
+            if (way!.house()?.tab !== 'reports' || roomNow() || openNow()) throw new Error(`${why}: der Sprung führte von den Meldungen weg`);
+          };
+          roomRights(without);
+          await stays('Chat ohne Leserecht');
+          change((s) => ({ ...s, rooms: [] }));
+          await stays('Chat, den es nicht mehr gibt');
+          layRooms();
+          await rest();
+          said.length = 0;
+          go()!.click();
+          await until(() => openNow() === roomChat, () => 'mit dem Recht führt der Sprung nicht in den Chat');
+          if (said.length) throw new Error(`ein Hinweis beim erlaubten Sprung: ${said[0]}`);
         });
       });
     } finally {

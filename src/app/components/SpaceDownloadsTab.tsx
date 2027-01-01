@@ -30,6 +30,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { seesHouseRoom } from '@/app/lib/open-house-chat';
+import { tellFileFailure, usePageShown } from '@/app/lib/file-failure';
 import { useTranslation } from "@/i18n/react";
 import {
   CenteredDialog, DialogTitle, DialogDescription, DialogClose,
@@ -132,6 +133,7 @@ export default function SpaceDownloadsTab({
   spaceId, roomId, actorDeviceId, spaceMembers,
 }: SpaceDownloadsTabProps) {
   const { t } = useTranslation();
+  const { pageRef, pageShown } = usePageShown();
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -288,7 +290,7 @@ export default function SpaceDownloadsTab({
     if (fileInputRef.current) fileInputRef.current.value = '';
   }, []);
 
-  const openNew = useCallback(() => { resetForm(); setFormOpen(true); }, [resetForm]);
+  const openNew = useCallback(() => { resetForm(); setError(null); setFormOpen(true); }, [resetForm]);
 
   const openEdit = useCallback((entry: SpaceIndexDownloadRecord) => {
     setEditId(entry.id);
@@ -297,11 +299,12 @@ export default function SpaceDownloadsTab({
     setFVersion(entry.version);
     setFAccess(entry.access);
     setFFile(null);
+    setError(null);
     setFormOpen(true);
   }, []);
 
-  /** Fehler in einen Satz übersetzen, den ein Mensch versteht. */
-  const explain = useCallback((err: unknown): string => {
+  /** The reason in a sentence a person understands; null = none is known. */
+  const knownReason = useCallback((err: unknown): string | null => {
     if (err instanceof NoSpaceStorageError) return t('spaceDownloads.errNoStorage');
     if (err instanceof NoBridgeOnlineError) return t('spaceDownloads.errNoBridge');
     if (err instanceof RoomCloudAccessDeniedError) return t('spaceDownloads.errNotAllowed');
@@ -321,13 +324,27 @@ export default function SpaceDownloadsTab({
     const msg = err instanceof Error ? err.message : '';
     if (msg === 'space_download_hash_mismatch') return t('spaceDownloads.errHashMismatch');
     if (msg === 'space_download_no_entry_key') return t('spaceDownloads.errNoEntitlement');
-    return t('spaceDownloads.errGeneric');
+    return null;
   }, [t]);
+  const explain = useCallback((err: unknown): string => knownReason(err) ?? t('spaceDownloads.errGeneric'), [knownReason, t]);
+
+  /** 5530lw: the page says it while it is on the screen, one toast once it is gone. */
+  const downloadFailed = useCallback((entry: SpaceIndexDownloadRecord, err: unknown) => {
+    if (pageShown()) setError(explain(err));
+    else tellFileFailure(t('spaceCloud.notDownloaded', { file: entry.title }), knownReason(err));
+  }, [pageShown, explain, knownReason, t]);
 
   const handleSave = useCallback(async () => {
     const existing = editId ? getSpaceDownload(editId) : undefined;
     if (!fTitle.trim()) return;
     if (!existing && !fFile) return;
+    const title = fTitle.trim();
+    const roomName = loadSpaces().find((h) => h.id === spaceId)?.rooms?.find((r) => r.id === roomId)?.name ?? '';
+    /** Is the room still there, and may this person still see it? */
+    const roomSeen = () => {
+      const house = loadSpaces().find((h) => h.id === spaceId);
+      return !!house && seesHouseRoom(house, roomId, actorDeviceId);
+    };
     setBusy(editId ?? 'new');
     setError(null);
     try {
@@ -390,8 +407,8 @@ export default function SpaceDownloadsTab({
       try {
         // 5530lr: the upload takes its time. Gone meanwhile, the room (or the right in it) takes no
         // entry: nobody would see it, and its bytes would stay in the house's storage.
-        const house = loadSpaces().find((h) => h.id === spaceId);
-        if (!house || !seesHouseRoom(house, roomId, actorDeviceId) || !mayPublishDownload(spaceId, roomId, actorDeviceId)) throw new Error('space_download_room_closed');
+        if (!roomSeen()) throw new Error('space_download_room_closed');
+        if (!mayPublishDownload(spaceId, roomId, actorDeviceId)) throw new RoomCloudAccessDeniedError('upload', roomId);
         const seal = await sealSpaceDownload(draft);
         saveSpaceDownload(seal ? { ...draft, seal } : draft, existing ? 'update' : 'add');
       } catch (err) {
@@ -413,12 +430,15 @@ export default function SpaceDownloadsTab({
       // dann muss die Datei auch draussen verschwinden.
       if (isFounder) void broadcastPublicDownloads(spaceId);
     } catch (err) {
-      setError(explain(err));
+      if (fFile && !roomSeen()) tellFileFailure(t('spaceDownloads.notUploadedRoomHidden', { file: title, room: roomName }));
+      else if (pageShown()) setError(explain(err));
+      // A change without a new file went with its room or its page: no file was lost.
+      else if (fFile) tellFileFailure(t('spaceCloud.notUploaded', { file: title }), knownReason(err));
     } finally {
       setBusy(null);
       setProgress(null);
     }
-  }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, isFounder, resetForm, explain, t]);
+  }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, isFounder, resetForm, explain, knownReason, pageShown, t]);
 
   /**
    * OFFENER Eintrag: als Datei heraus. Das ist der Sinn der Sorte — sie darf
@@ -432,15 +452,15 @@ export default function SpaceDownloadsTab({
         entry,
         onProgress: (done, total) => setProgress(total > 0 ? done / total : null),
       });
-      if (!content) { setError(t('spaceDownloads.errNoBridge')); return; }
+      if (!content) throw new NoBridgeOnlineError();
       saveToDisk(entry, content);
     } catch (err) {
-      setError(explain(err));
+      downloadFailed(entry, err);
     } finally {
       setBusy(null);
       setProgress(null);
     }
-  }, [explain, t]);
+  }, [downloadFailed]);
 
   /**
    * GEBUNDENER Eintrag: in der App ansehen. Es gibt hier bewusst keinen Weg in
@@ -454,14 +474,16 @@ export default function SpaceDownloadsTab({
     setEvictedNote(false);
     try {
       const content = await openBoundDownload(entry);
+      // The page went meanwhile: nothing shows the content any more, so it is given back here.
+      if (!pageShown()) { content.release(); return; }
       setEvictedNote(!!content.wasEvicted);
       setViewing({ content, title: entry.title });
     } catch (err) {
-      setError(explain(err));
+      downloadFailed(entry, err);
     } finally {
       setBusy(null);
     }
-  }, [explain]);
+  }, [downloadFailed, pageShown]);
 
   /** Die lokale Kopie wieder hergeben — der Eintrag bleibt, nur die Bytes gehen. */
   const handleDropFromDevice = useCallback(async (entry: SpaceIndexDownloadRecord) => {
@@ -544,12 +566,12 @@ export default function SpaceDownloadsTab({
   }, [canPublish, canRemove, isFounder, maySeal, onDevice, t, openEdit, handleRemove, handleDropFromDevice]);
 
   return (
-    <div className="space-y-3">
+    <div ref={pageRef} className="space-y-3">
       {!hasStorage && (
         <NoticeBox tone="accent">{t('spaceDownloads.noStorage')}</NoticeBox>
       )}
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
-      <InlineError>{error}</InlineError>
+      <InlineError>{formOpen ? null : error}</InlineError>
       {/* Große Dateien laufen in Stücken — ohne Zahl sähe es aus, als hinge es. */}
       {/* Ansage-Bereich steht vorher schon da (0.1.64), wie bei den beiden folgenden. */}
       <LiveRegion tone="polite">
@@ -775,6 +797,8 @@ export default function SpaceDownloadsTab({
             </NoticeBox>
           )}
         </div>
+        {/* 5530lw: what stopped the save stands in the form; on the page behind it nobody saw it. */}
+        <InlineError className="mt-3">{error}</InlineError>
         <div className="flex justify-end gap-2 mt-4">
           <DialogClose asChild>
             <Button variant="ghost">{t('common.cancel')}</Button>

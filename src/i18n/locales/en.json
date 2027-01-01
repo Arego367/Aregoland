@@ -6154,6 +6154,9 @@
     "crossOwnerNoCloud": "{{name}} hasn't set up their own Documents yet — the copy can't be delivered yet. It will be delivered automatically as soon as the member has their own Documents.",
     "crossOwnerKeyNotLearned": "This member's key isn't known yet. The member needs to have been online at the same time as you once, then you can store the file for them.",
     "crossOwnerTooLarge": "The file is too large to deliver to a member (at most 100 MB).",
+    "notUploaded": "“{{file}}” was not uploaded.",
+    "notDownloaded": "“{{file}}” was not downloaded.",
+    "copyNotSent": "The copy of “{{file}}” for {{name}} was not sent.",
     "crossOwnerOutboxFull": "The copy for {{name}} couldn't be queued – this device's storage is full or too many deliveries are already waiting. Please send it again later."
   },
   "spaces": {
@@ -6482,6 +6485,7 @@
     "reportAnonymousLabel": "Anonymous report",
     "reportTypeMessage": "Message",
     "reportTypeMember": "Member",
+    "reportChatHidden": "You can't see the chat this message is in.",
     "reportOpenMessage": "Jump to the message",
     "reportOpenMember": "Open {{name}} in the Members tab",
     "reportMemberGone": "{{name}} is no longer in this house",
@@ -9824,6 +9828,7 @@
     "storeIssueLimit": "Shown, but not kept on the device: your storage limit is {{capacity}}. You can raise it under Settings › Documents › Storage.",
     "storeIssueDevice": "Shown, but not kept on the device: the browser gives the app at most {{capacity}}. The content will be fetched again the next time you open it.",
     "storeIssueError": "Shown, but not kept on the device: the device storage didn't accept it. The content will be fetched again the next time you open it.",
+    "notUploadedRoomHidden": "“{{file}}” was not uploaded. You can no longer see the Room “{{room}}”.",
     "errNotAllowed": "You're not allowed to do that in this Room.",
     "errHashMismatch": "The file that was loaded is not the one listed here. It was discarded.",
     "errNoEntitlement": "You don't have permission from the Space for this file.",
