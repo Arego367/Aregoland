@@ -64,12 +64,29 @@ export function delegationPolicyToSave(spaceId: string): DelegationPolicy | null
   return text === null ? null : JSON.parse(text);
 }
 
+/** 7102k: fired after the note of a house was saved or cleared (`detail` = the house's id). */
+const POLICY_CHANGED_EVENT = 'aregoland-space-delegation-policy-changed';
+const changed = (spaceId: string) => { window.dispatchEvent(new CustomEvent<string>(POLICY_CHANGED_EVENT, { detail: spaceId })); };
+
+/**
+ * Hears every change of the note. The authorisation the others accept is signed
+ * from it (`role-delegation-upkeep.ts`); without this it was signed only at the
+ * next change of the houses. Answers the way to stop.
+ */
+export function onDelegationPolicyChange(hear: (spaceId: string) => void): () => void {
+  const on = (e: Event) => hear((e as CustomEvent<string>).detail);
+  window.addEventListener(POLICY_CHANGED_EVENT, on);
+  return () => { window.removeEventListener(POLICY_CHANGED_EVENT, on); };
+}
+
 /** Speichert den Merker. */
 export function saveDelegationPolicy(spaceId: string, policy: DelegationPolicy): void {
   actCard(CoreCard.Cloud, { houseKeys: { op: 'savePolicy', spaceId, policy: JSON.stringify(policy) } });
+  changed(spaceId);
 }
 
 /** Entfernt den Merker (Delegation komplett widerrufen). */
 export function clearDelegationPolicy(spaceId: string): void {
   actCard(CoreCard.Cloud, { houseKeys: { op: 'clearPolicy', spaceId } });
+  changed(spaceId);
 }

@@ -1,5 +1,5 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
-import { getSigningKey, loadIdentity } from '@/app/auth/identity';
+import { getSigningKey, loadIdentity, requiresTouchToSign } from '@/app/auth/identity';
 import { whenCards } from '@/app/lib/core/app-core';
 
 /**
@@ -14,6 +14,8 @@ import { whenCards } from '@/app/lib/core/app-core';
  * authorisation declines by the button, and the signed record is taken.
  * `room`: in a room's folder the tick there counts for
  * an admin too. `trash`: the same for bringing back and deleting for good.
+ * `switched`: the founder's „Wer darf verwalten“ signs the admin's right at
+ * once and takes it back at once (7102k); skipped where signing needs a touch.
  * That another account takes such a decision stays with two devices.
  */
 export default scenarioOf({
@@ -28,6 +30,7 @@ export default scenarioOf({
       second: 'Zweites Gerät einer Person mit Vollmacht lehnt ab, und die anderen nehmen es an',
       room: 'Im Ordner eines Raums steht „Löschen“ nur mit Häkchen dort',
       trash: 'Im Papierkorb gilt dasselbe',
+      switched: 'Ein umgestelltes „Wer darf verwalten“ gilt sofort, auch beim Entziehen',
     },
   },
   timeoutMs: 300_000,
@@ -51,6 +54,8 @@ export default scenarioOf({
       } finally {
         p.done();
       }
+      if (requiresTouchToSign(me)) ctx.skip('switched', 'diese Identität unterschreibt nur mit Berührung — der Testlauf berührt nicht');
+      else await ctx.step('switched', () => check.switchedAtOnce(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) }));
     });
   },
 });

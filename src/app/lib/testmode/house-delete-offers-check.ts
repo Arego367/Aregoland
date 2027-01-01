@@ -14,10 +14,12 @@ import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { getSigningKey } from '@/app/auth/identity';
 import {
-  internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, SPACE_INDEX_CHANGE_EVENTS, SPACE_INDEX_UNSIGNED_EVENT,
+  indexRecipients, internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, SPACE_INDEX_CHANGE_EVENTS, SPACE_INDEX_UNSIGNED_EVENT,
   type SpaceIndexFileDeleteRequestRecord, type SpaceIndexFileRecord, type SpaceIndexFolderRecord,
 } from '@/app/lib/space-cloud-index-sync';
 import { mayDecideDeleteRequests, mayDeviceWriteIndexRecord } from '@/app/lib/space-room-cloud';
+import { upkeepRoleDelegations } from '@/app/lib/role-delegation-upkeep';
+import { clearDelegationPolicy, onDelegationPolicyChange, saveDelegationPolicy } from '@/app/lib/space-cloud-delegation-policy';
 import { dropMadeUpHouse, layMadeUpHouse, NOBODY, type MadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
@@ -235,4 +237,41 @@ export async function authorisedSecondDevice(p: OffersProbe): Promise<void> {
   if (taken({ ...decided, updatedAt: new Date().toISOString() }, decided.writeProof!.signer_id)) throw new Error('nach dem Ende der Vollmacht zählt das zweite Gerät noch');
   p.as({});
   await back(p);
+}
+
+const [ADMIN, MEMBER] = ['testlauf-verwalter', 'testlauf-mitglied'];
+/**
+ * 7102k: the founder saves „Wer darf verwalten" and stays where they are. The
+ * authorisation the others accept is signed from that note at once, and goes
+ * with the note; every member gets the house, not the admin alone. What runs
+ * is the code the houses' screen runs when it hears the note change.
+ */
+export async function switchedAtOnce(signal: AbortSignal, who: OffersWho): Promise<void> {
+  const settled = new Map<string, string>();
+  const runs: ReturnType<typeof upkeepRoleDelegations>[] = [];
+  const run = () => upkeepRoleDelegations(HOUSE, { deviceId: who.deviceId }, settled);
+  const at = new Date().toISOString();
+  const request: SpaceIndexFileDeleteRequestRecord = {
+    id: 'testlauf-anfrage', spaceId: HOUSE, updatedAt: at, spaceFileId: 'testlauf-datei', requestedByDeviceId: MEMBER, reason: REASON, status: 'pending',
+    decidedByDeviceId: '', decidedAt: '', decidedReason: '', createdAt: at,
+  };
+  const decides = () => indexRecipients(HOUSE, { kind: 'space-cloud-index', op: 'update', space_id: HOUSE, record_kind: 'fileDeleteRequest', record: request, ts: at }).includes(ADMIN);
+  const stop = onDelegationPolicyChange((id) => { if (id === HOUSE) runs.push(run()); });
+  try {
+    layMadeUpHouse({ id: HOUSE, me: who.deviceId, role: 'founder', founder: who.deviceId, others: [{ deviceId: ADMIN, role: 'admin' }, MEMBER] });
+    await run(); // the admin's right to give roles, as any house has it
+    if (decides()) throw new Error('der Admin gilt schon vor dem Umstellen als Entscheider');
+    saveDelegationPolicy(HOUSE, { roles: ['admin'], issuedDeviceIds: [ADMIN], lastIssuedAt: at, expiresAt: Date.now() + 3_600_000 });
+    await until({ signal }, 'nach dem Speichern von „Wer darf verwalten" bekommt der Admin das Recht nicht', decides);
+    const to = (await runs[0])?.to;
+    if (to && !(to.includes(ADMIN) && to.includes(MEMBER))) throw new Error(`das neue Recht ginge nur an ${to.join(', ')}`);
+    await wait(5);
+    clearDelegationPolicy(HOUSE);
+    await until({ signal }, 'nach dem Entziehen gilt der Admin noch als Entscheider', () => !decides());
+  } finally {
+    stop();
+    await Promise.allSettled(runs);
+    clearDelegationPolicy(HOUSE);
+    tidy();
+  }
 }
