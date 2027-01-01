@@ -3,12 +3,19 @@ package eu.aregoland.app.live
 import eu.aregoland.app.account.AccountDevices
 import eu.aregoland.app.account.AccountKey
 import eu.aregoland.app.account.GuardianAnchors
+import eu.aregoland.app.account.GuardianReceipts
 import eu.aregoland.app.cloud.cloudPots
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.alltagPots
 import eu.aregoland.app.day.calendarPots
+import eu.aregoland.app.day.isoMs
+import eu.aregoland.app.day.pointPots
+import eu.aregoland.app.people.ChatView
 import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.ContactDetail
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.PersonPurge
 import eu.aregoland.app.people.RequestAnswer
@@ -18,16 +25,17 @@ import eu.aregoland.app.people.storeContact
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * The pot table: every kind of data that travels between the person's own
  * devices, one row each (the web's `registerSyncPot` calls). A kind the native
- * app keeps a store for gets its row here; what is still missing stands in
- * card 2 (4476hw).
+ * app keeps a store for gets its row here; the kinds that wait for their
+ * screen stand in card 2 (2.7.12) and are passed over until then.
  */
 internal object SyncPots {
     fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
-        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core)) + cloudPots(core) + calendarPots(core) + alltagPots(core)
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core), chatRead(core), categories(core), childAudit(core)) + cloudPots(core) + calendarPots(core) + alltagPots(core) + pointPots(core)
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
@@ -119,6 +127,75 @@ internal object SyncPots {
 
         override fun drop(id: String) = false
     }
+
+    /** `chat_read` (`lib/chat-read-sync.ts`, 4.129): a chat read on one own device is read on all; the unread here follows a mark. */
+    private fun chatRead(core: AppCore) = object : SyncPot(ChatView.POT_CHAT_READ) {
+        override val late = true
+
+        override fun idOf(item: JSONObject) = item.opt("id") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+        override fun read() = list(core.ask(CARD_PEOPLE, "read", JSONObject().put("q", "marks")))
+
+        override fun take(item: JSONObject): Boolean {
+            val done = act(core, CARD_PEOPLE, "read", JSONObject().put("op", "take").put("mark", item.toString())) as? JSONObject
+            if (done?.optBoolean("refused") == true) throw NotYet()
+            return done?.optBoolean("stored") == true
+        }
+
+        override fun drop(id: String) = act(core, CARD_PEOPLE, "read", JSONObject().put("op", "drop").put("id", id)) == true
+    }
+
+    /** `contact_category` (`lib/contact-categories.ts`, 4.3): which circles and own tabs a contact is sorted into. */
+    private fun categories(core: AppCore) = object : SyncPot(ContactDetail.POT_CONTACT_CATEGORY) {
+        override val late = true
+
+        override fun idOf(item: JSONObject) = item.opt("deviceId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+        override fun read() = list(core.ask(CARD_PEOPLE, "categories", JSONObject().put("q", "state")))
+
+        override fun take(item: JSONObject): Boolean {
+            if (act(core, CARD_PEOPLE, "categories", JSONObject().put("op", "apply").put("entry", item.toString())) == true) return true
+            // Not taken is „older" or „the store refused it"; only what still lies older here has to come again.
+            if (item.optJSONArray("categories") == null) return false
+            val here = read().firstOrNull { idOf(it) == idOf(item) } ?: throw NotYet()
+            if (isoMs(stampOf(here)) < isoMs(stampOf(item))) throw NotYet()
+            return false
+        }
+
+        override fun drop(id: String) = act(core, CARD_PEOPLE, "categories", JSONObject().put("op", "removeLocal").put("id", id)) == true
+    }
+
+    /** `child_guardian_audit` (`lib/child-guardian-audit.ts`): the child's own log of what its guardians did; an entry is never overwritten. */
+    private fun childAudit(core: AppCore) = object : SyncPot(GuardianReceipts.POT_CHILD_AUDIT) {
+        override val late = true
+
+        override fun idOf(item: JSONObject) = item.opt("id") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("zeitstempel") as? String ?: ""
+
+        override fun read() = list(core.ask(CARD_ACCOUNT, "guardianAudit", JSONObject().put("q", "childLog")))
+
+        override fun take(item: JSONObject): Boolean {
+            val done = act(core, CARD_ACCOUNT, "guardianAudit", JSONObject().put("op", "childTake").put("entry", item.toString())) as? JSONObject
+            if (done?.optBoolean("refused") == true) throw NotYet()
+            return done?.optBoolean("taken") == true
+        }
+
+        override fun drop(id: String) = act(core, CARD_ACCOUNT, "guardianAudit", JSONObject().put("op", "childDrop").put("id", id)) == true
+    }
+
+    /** A list the core answers as JSON text. */
+    private fun list(answer: Any?): List<JSONObject> {
+        val all = JSONArray(answer as? String ?: return emptyList())
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+    }
+
+    private fun act(core: AppCore, card: UByte, part: String, action: JSONObject): Any? =
+        JSONTokener(core.act(card, JSONObject().put(part, action).toString())).nextValue().orNull()
 
     /** What a guardian's devices tell each other about a child (4476bs). [roundTaken]: the other guardian's pair room may be wanted now. */
     fun ofChildren(core: AppCore, roundTaken: () -> Unit): List<SyncPot> = listOf(familyRounds(core, roundTaken), childAliasMemory(core))

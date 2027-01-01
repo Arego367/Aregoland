@@ -5,6 +5,7 @@ import android.util.Log
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
@@ -117,6 +118,8 @@ class OwnDeviceLine(
     private var healTick: ScheduledFuture<*>? = null
     private var wakeTimer: ScheduledFuture<*>? = null
     private var startTimer: ScheduledFuture<*>? = null
+    private var seenWake: ScheduledFuture<*>? = null
+    private var seenWakeAt = 0L
     private var seenTimer: ScheduledFuture<*>? = null
     private var outboxTimer: ScheduledFuture<*>? = null
 
@@ -229,10 +232,11 @@ class OwnDeviceLine(
     }
 
     private fun stopNow() {
-        for (t in listOf(healTick, wakeTimer, startTimer)) t?.cancel(false)
+        for (t in listOf(healTick, wakeTimer, startTimer, seenWake)) t?.cancel(false)
         healTick = null
         wakeTimer = null
         startTimer = null
+        seenWake = null
         links?.stop()
         links = null
         flushSeen()
@@ -556,6 +560,24 @@ class OwnDeviceLine(
         }
     }
 
+    /**
+     * `scheduleSeenWake` (3495j): nothing is unread here any more, so a sleeping
+     * sibling takes its message notices away. One per pause of the core's
+     * (card 4 `read` `seenWait`); what came in meanwhile keeps its notice.
+     */
+    fun wakeSeen() = run {
+        if (links == null || seenWake != null) return@run
+        val read = { q: JSONObject -> core.ask(CARD_PEOPLE, "read", q) }
+        val wait = (read(JSONObject().put("q", "seenWait").put("last", seenWakeAt).put("now", now())) as? Number)?.toLong() ?: return@run
+        seenWake = later(wait) {
+            seenWake = null
+            if (links != null && read(JSONObject().put("q", "noneUnread")) == true) {
+                seenWakeAt = now()
+                for (target in known) if (target != me) ask { knock(target, seen = true) }
+            }
+        }
+    }
+
     private fun healText(): String = healText ?: core.local(HEAL_WAKES).orEmpty().also { healText = it }
 
     private fun keepHeal(text: String, save: Boolean) {
@@ -568,13 +590,14 @@ class OwnDeviceLine(
      * this device's key. One per target in 15 s and one open at a time is the
      * core's rule (`wsSync`).
      */
-    private fun knock(target: String) {
-        val slot = { op: String -> JSONObject().put("op", op).put("target", target).put("seen", false).put("hidden", false) }
+    private fun knock(target: String, seen: Boolean = false) {
+        val slot = { op: String -> JSONObject().put("op", op).put("target", target).put("seen", seen).put("hidden", false) }
         if (delivery(slot("wsSync").put("now", now())) != true) return
         var status: Int? = null
         try {
             val identity = keys.current() ?: return
             val body = JSONArray().put(JSONArray().put("target_device_id").put(target))
+            if (seen) body.put(JSONArray().put("seen").put(true))
             status = NetProbe.timed("push-sync-wakeup", body) { b ->
                 server.call("push-sync-wakeup", identity.deviceId, emptyList(), "[]", b, identity.publicKeyJwk, null, keys.signer(identity))
             }.status.toInt()
@@ -583,7 +606,7 @@ class OwnDeviceLine(
         } finally {
             delivery(slot("wsSyncDone").put("answered", status != null).put("timedOut", false))
         }
-        Log.i(TAG, "${target.takeLast(8)} woken: ${status ?: "none"}")
+        Log.i(TAG, "${target.takeLast(8)} woken${if (seen) " (read)" else ""}: ${status ?: "none"}")
     }
 
     // ── the core ───────────────────────────────────────────────────────────

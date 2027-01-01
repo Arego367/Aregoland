@@ -98,8 +98,8 @@ class GuardianReceipts(
     private fun actOf(part: String, action: JSONObject): Any? =
         JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put(part, action).toString())).nextValue()
 
-    private companion object {
-        const val TAG = "GuardianReceipts"
+    internal companion object {
+        private const val TAG = "GuardianReceipts"
         const val POT_CHILD_AUDIT = "child_guardian_audit"
 
         /** `new Date().toISOString()` (no java.time: minSdk 24). */

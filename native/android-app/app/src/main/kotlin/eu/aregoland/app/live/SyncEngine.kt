@@ -77,6 +77,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         line.stateRequest = ::request
         line.listen { event, from -> run { taken(event, from) } }
         engine = this
+        run { again() }
         for (p in table) run { p.wire() }
         for (p in table) if (p.late) run { backfill(p) }
     }
@@ -120,6 +121,11 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
                     .put("updatedAt", s.optString("updatedAt")).put("origin", core.ownDeviceName()).put("ts", s.optString("ts")),
             )
         }
+    }
+
+    /** A pot has its row now and was passed over before: every sibling is asked for its full state again (card 2 `sync` `passedHere`). */
+    private fun again() {
+        if (act(JSONObject().put("op", "passedHere").put("pots", JSONArray(pots.keys))) == true) Log.i(TAG, "a passed pot has its row now: full states again")
     }
 
     /**
@@ -278,6 +284,11 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         fun miss(pot: String, why: String?) {
             misses.put(JSONArray().put(pot).put(why ?: UNKNOWN_POT))
         }
+        // A pot without a row here is passed over and noted, so it holds no watermark; not noted = missed.
+        val passed = mutableMapOf<String, Boolean>()
+        fun pass(pot: String) {
+            if (!passed.getOrPut(pot) { act(JSONObject().put("op", "pass").put("pot", pot)) == true }) miss(pot, UNKNOWN_POT)
+        }
         val asked = JSONArray()
         for ((pot, items) in lists) {
             val spec = pots[pot]
@@ -294,7 +305,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
             val p = plan.optJSONObject(k) ?: return@forEachIndexed
             val each = p.optJSONArray("items")
             if (each == null) {
-                if (p.optBoolean("missed")) miss(pot, UNKNOWN_POT)
+                if (p.optBoolean("missed")) pass(pot)
                 return@forEachIndexed
             }
             for (i in 0 until items.length()) {
@@ -309,14 +320,14 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         for (pot in removes.keys()) for (e in rows(removes.optJSONArray(pot))) {
             val id = e.opt("id") as? String ?: continue
             val done = removal(pot, id, JSONObject().apply { e.opt("at").orNull()?.let { put("rawAt", it) } }, origin)
-            if (done.applied) removed++ else if (done.outcome == "missed") miss(pot, done.why)
+            if (done.applied) removed++ else if (done.outcome == "missed") { if (pot in pots) miss(pot, done.why) else pass(pot) }
         }
         // A full state's deletion notes may cover entries that lie here.
         if (full) for (spec in pots.values) removed += prune(spec)
         val end = JSONObject().put("op", "stateEnd").put("from", from).put("full", full).put("notesRefused", notesRefused).put("misses", misses)
         for (k in listOf("answers", "maxSeq")) if (event.has(k)) end.put(k, event.get(k))
         val done = act(end) as? JSONObject
-        Log.i(TAG, "${from.takeLast(8)} state ${if (full) "full" else "since"}: taken=$applied removed=$removed missed=${misses.length()} ${done?.opt("ev").orNull() ?: ""}")
+        Log.i(TAG, "${from.takeLast(8)} state ${if (full) "full" else "since"}: taken=$applied removed=$removed missed=${misses.length()} passed=${passed.count { it.value }} ${done?.opt("ev").orNull() ?: ""}")
         if (done?.optBoolean("complete") == true) core.act(CARD_ACCOUNT, JSONObject().put("restore", JSONObject().put("op", "complete")).toString())
     }
 
@@ -459,6 +470,10 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
             engine?.changed(pot, id, plan, item)
         }
 
+        fun toldAllRead() {
+            engine?.line?.wakeSeen()
+        }
+
         fun toldRemoved(pot: String, plan: JSONObject) {
             engine?.removed(pot, plan)
         }
@@ -488,3 +503,6 @@ internal fun AppCore.syncRemoved(pot: String, id: String) {
     val plan = JSONTokener(act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())).nextValue() as? JSONObject ?: return
     SyncEngine.toldRemoved(pot, plan)
 }
+
+/** Nothing unread is left on this device: a sleeping own device may take its message notices away. */
+internal fun AppCore.allRead() = SyncEngine.toldAllRead()

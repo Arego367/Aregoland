@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.live.LineMedia
+import eu.aregoland.app.live.allRead
 import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -136,6 +137,13 @@ class ChatView(
         val markText = answer.opt("mark").orNull() as? String ?: return
         val mark = JSONTokener(markText).nextValue() as? JSONObject ?: return
         core.syncChanged(POT_CHAT_READ, mark.optString("id"), mark.optString("updatedAt"))
+        if (answer.optBoolean("noneUnread")) core.allRead()
+    }
+
+    /** A message came into the chat while it is open and looked at: read as well. Nothing to do without one. */
+    fun markArrived(id: String, now: Long) {
+        val rows = JSONArray(core.ask(CARD_PEOPLE, "chats", JSONObject().put("q", "list")) as String)
+        if ((0 until rows.length()).any { i -> rows.optJSONObject(i)?.let { it.optString("id") == id && it.optInt("unreadCount") > 0 } == true }) markRead(id, now)
     }
 
     /**
@@ -230,8 +238,9 @@ class ChatView(
     private fun act(card: UByte, part: String, action: JSONObject): Any? =
         JSONTokener(core.act(card, JSONObject().put(part, action).toString())).nextValue().orNull()
 
-    private companion object {
+    internal companion object {
         const val POT_CHAT_READ = "chat_read"
+
         /** A medium read whole into memory for a bubble: at most this many bytes. */
         const val MEDIA_MAX_BYTES = 32L * 1024 * 1024
     }

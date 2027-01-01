@@ -37,10 +37,19 @@ pub enum ReadAction {
     Mark { id: String, now: f64 },
     /// `applyRemoteMark(mark)` — JSON text.
     Apply { mark: String },
+    /// 4476hw: a mark from another own device, stored when it is newer than
+    /// the one here and then applied: `{stored, refused}` and, stored, what
+    /// `apply` answers. `refused` = the store did not take it (it has to come
+    /// again). For a shell without the web's own array pot.
+    Take { mark: String },
+    /// 4476hw: the mark with this id goes, no unread changes; `true` when one went.
+    Drop { id: String },
 }
 
 #[derive(Debug, Clone)]
 pub enum ReadQuery {
+    /// 4476hw: every mark that lies here (JSON text of an array).
+    Marks {},
     /// `readMarkOf(chatId)` (JSON text or `null`).
     MarkOf { id: String },
     /// `unreadAfterMark(history, mark)` — both as JSON text.
@@ -127,6 +136,37 @@ fn none_unread(rows: &[Jv]) -> Result<bool, CoreError> {
     Ok(true)
 }
 
+/// One mark by the array pot's rule (`registerJsonArrayPot`): by its id, newer
+/// wins, a tie keeps what is here.
+fn take(cx: &Context, text: &str) -> Result<Value, CoreError> {
+    let mark = js::parse(text)?;
+    let no = json!({ "stored": false, "refused": false });
+    if !js::as_str(mark.get("id")).is_some_and(|s| !s.is_empty()) {
+        return Ok(no);
+    }
+    let at = |m: &Jv| js::date_ms(m.get("updatedAt")).filter(|t| !t.is_nan()).unwrap_or(0.0);
+    let mut all = marks(cx);
+    match all.iter().position(|m| js::same(m.get("id"), mark.get("id"))) {
+        Some(i) if crate::transport::sync::pot::keeps_own(at(&all[i]), at(&mark)) => return Ok(no),
+        Some(i) => all[i] = mark,
+        None => all.push(mark),
+    }
+    if !js::write(cx, &keys::AREGOLAND_CHAT_READ, &Jv::Arr(all).text()) {
+        return Ok(json!({ "stored": false, "refused": true }));
+    }
+    // The mark lies here; one that cannot be applied stays stored, as on the web.
+    let mut out = act(cx, ReadAction::Apply { mark: text.to_string() }).unwrap_or_else(|_| json!({ "row": null }));
+    out["stored"] = json!(true);
+    out["refused"] = json!(false);
+    Ok(out)
+}
+
+fn drop_mark(cx: &Context, id: &str) -> bool {
+    let all = marks(cx);
+    let left: Vec<Jv> = all.iter().filter(|m| !m.get("id").is_some_and(|v| v.is_str(id))).cloned().collect();
+    left.len() != all.len() && js::write(cx, &keys::AREGOLAND_CHAT_READ, &Jv::Arr(left).text())
+}
+
 pub fn act(cx: &Context, a: ReadAction) -> Result<Value, CoreError> {
     Ok(match a {
         ReadAction::Mark { id, now } => {
@@ -182,6 +222,8 @@ pub fn act(cx: &Context, a: ReadAction) -> Result<Value, CoreError> {
             }
             json!({ "mark": mark.text(), "noneUnread": none_unread(&chat_rows(cx)?)? })
         }
+        ReadAction::Take { mark } => take(cx, &mark)?,
+        ReadAction::Drop { id } => json!(drop_mark(cx, &id)),
         ReadAction::Apply { mark } => {
             let mark = js::parse(&mark)?;
             let rows = chat_rows(cx)?;
@@ -202,6 +244,7 @@ pub fn act(cx: &Context, a: ReadAction) -> Result<Value, CoreError> {
 
 pub fn query(cx: &Context, q: ReadQuery) -> Result<Value, CoreError> {
     Ok(match q {
+        ReadQuery::Marks {} => json!(Jv::Arr(marks(cx)).text()),
         ReadQuery::MarkOf { id } => match marks(cx).into_iter().find(|m| m.get("id").is_some_and(|v| v.is_str(&id))) {
             None => Value::Null,
             Some(m) => json!(m.text()),

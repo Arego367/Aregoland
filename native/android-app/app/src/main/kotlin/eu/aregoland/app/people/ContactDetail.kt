@@ -269,7 +269,7 @@ class ContactDetail(
         /** „Aktivität": a tab of the list, no tab to sort into (`DEFAULT_TAB_ID`). */
         private const val ACTIVITY_TAB = "default-activity"
 
-        private const val POT_CONTACT_CATEGORY = "contact_category"
+        internal const val POT_CONTACT_CATEGORY = "contact_category"
 
         /** `new Date().toISOString()`: the stamp the core compares (last write wins). */
         private fun iso(at: Long): String =

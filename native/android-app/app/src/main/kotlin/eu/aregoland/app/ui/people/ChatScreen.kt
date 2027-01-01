@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import eu.aregoland.app.ui.PageTop
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -141,6 +144,13 @@ fun ChatHost(
     // Opened is read (the web's clearChatUnread + noteChatRead), once per opening.
     LaunchedEffect(id) {
         withContext(Dispatchers.Default) { runCatching { chat.markRead(id, System.currentTimeMillis()) } }
+    }
+    // What comes in while the chat is looked at is read too (the web's live message into the open chat).
+    val window = LocalWindowInfo.current
+    LaunchedEffect(id) {
+        snapshotFlow { tick to window.isWindowFocused }.conflate().collect { (_, looking) ->
+            if (looking) withContext(Dispatchers.Default) { runCatching { chat.markArrived(id, System.currentTimeMillis()) } }
+        }
     }
     val scope = rememberCoroutineScope()
     val send: ((String) -> Unit)? = if (!chat.canSend) null else { text ->

@@ -81,6 +81,12 @@ pub enum Action {
     RecordOwn { me: String, kategorie: String, aktion: String },
     /// TS `recordVerifiedGuardianAction`: `{inserted, entry}`.
     RecordVerified { guardian: String, kategorie: String, aktion: String, timestamp: String },
+    /// 4476hw: an entry of the child log from another own device (`entry` as
+    /// JSON text): `{taken, refused}`; an id already here stays as it is,
+    /// `refused` = the store did not take it.
+    ChildTake { entry: String },
+    /// 4476hw: the entry of the child log with this id goes: `true` when one went.
+    ChildDrop { id: String },
     /// The rest of `acceptGuardianAuditNote` with the resolved key (JSON text):
     /// `{accepted: true, inserted, entry}` or `{refused}`.
     NoteAccept { me: String, payload: String, jwk: String },
@@ -117,6 +123,8 @@ impl Action {
             "guardianInsert" => Action::GuardianInsert { entry: m.string("entry")? },
             "recordOwn" => Action::RecordOwn { me: m.string("me")?, kategorie: m.string("kategorie")?, aktion: m.string("aktion")? },
             "recordVerified" => Action::RecordVerified { guardian: m.string("guardian")?, kategorie: m.string("kategorie")?, aktion: m.string("aktion")?, timestamp: m.string("timestamp")? },
+            "childTake" => Action::ChildTake { entry: m.string("entry")? },
+            "childDrop" => Action::ChildDrop { id: m.string("id")? },
             "noteAccept" => Action::NoteAccept { me: m.string("me")?, payload: m.string("payload")?, jwk: m.string("jwk")? },
             "rebindAccept" => Action::RebindAccept { me: m.string("me")?, payload: m.string("payload")?, jwk: m.string("jwk")? },
             other => return Err(format!("guardian audit action: unknown variant `{other}`")),
@@ -524,6 +532,22 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                 let at = if valid_time(&timestamp) { timestamp } else { crate::transport::delivery::json::iso(cx.clock.now()) };
                 inserted(cx, entry(&guardian, &kategorie, &aktion, &at))?
             }
+        }
+        Action::ChildTake { entry } => {
+            let e = payload(&entry)?;
+            let taken = child_insert(cx, &e)?;
+            let lies = taken && child_load(cx).iter().any(|x| strict(x.get("id"), e.get("id")));
+            json!({ "taken": lies, "refused": taken && !lies })
+        }
+        Action::ChildDrop { id } => {
+            let list = child_load(cx);
+            let is = |e: &Jv| matches!(e.get("id"), Some(Jv::Str(s)) if *s == u16s(&id));
+            let left: Vec<Jv> = list.iter().filter(|e| !is(e)).cloned().collect();
+            let went = left.len() != list.len();
+            if went {
+                write(cx, &keys::AREGOLAND_CHILD_GUARDIAN_AUDIT, &left);
+            }
+            json!(went && !child_load(cx).iter().any(is))
         }
         Action::NoteAccept { me, payload: text, jwk } => {
             let p = payload(&text)?;

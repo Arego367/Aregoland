@@ -4478,6 +4478,14 @@
       "declaredIn": "src/app/lib/sync-engine.ts"
     },
     {
+      "name": "aregoland_sync_passed_",
+      "family": true,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/sync-backfill.ts"
+    },
+    {
       "name": "aregoland_sync_peer_seq",
       "family": false,
       "reach": {

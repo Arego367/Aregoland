@@ -40,6 +40,13 @@ void localKeyFamily(MARKER_PREFIX, {
   why: "Einmal-Merker je Topf: der Bestand wurde schon an den Verteiler nachgereicht.",
 });
 
+// 4476hw: pots a build without a row for them passed over (the native app); the
+// core writes it (card 2 part `sync` `pass`), the web has a row for every pot.
+void localKeyFamily("aregoland_sync_passed_", {
+  stays: "marker",
+  why: "Entries of this pot came from an own device before this build could keep them; once it can, the full state is asked for again.",
+});
+
 export function syncBackfillOnce<T>(pot: SyncPot<T>, items: () => T[], cap?: number): void {
   if (!actCard<boolean>(CoreCard.Account, { sync: { op: "backfillStart", pot: String(pot) } })) return;
   const all = items();

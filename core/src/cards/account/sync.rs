@@ -462,6 +462,14 @@ pub enum Action {
     /// 4928h: the backfill ran — the marker with the time (a refused write:
     /// it runs again next start).
     BackfillDone { pot: String },
+    /// 4476hw: entries of a pot this build has no row for came and are passed
+    /// over: `true` when that is noted, and then they hold no watermark;
+    /// `false` = not noted, they count as missed.
+    Pass { pot: String },
+    /// 4476hw: the pots this build has a row for. One of them that was passed
+    /// over before drops every watermark, so the next question to each sibling
+    /// is for the full state and brings what was passed: `true` when one was.
+    PassedHere { pots: Vec<String> },
 }
 
 impl Query {
@@ -745,6 +753,8 @@ impl Action {
             },
             "valueSend" => Action::ValueSend { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
             "backfillStart" => Action::BackfillStart { pot: m.string("pot")? },
+            "pass" => Action::Pass { pot: m.string("pot")? },
+            "passedHere" => Action::PassedHere { pots: m.strings("pots")? },
             "backfillDone" => Action::BackfillDone { pot: m.string("pot")? },
             "valueWire" => Action::ValueWire { pot: m.string("pot")?, key: m.string("key")?, ser: m.string("ser")? },
             "valueTake" => Action::ValueTake {
@@ -1500,6 +1510,26 @@ pub fn act(sync: &mut Sync, cx: &Context, a: Action) -> Result<(Value, bool), Co
         Action::BackfillDone { pot } => {
             let _ = cx.store.put(&crate::doors::families::AREGOLAND_SYNC_BACKFILL_.key(&pot), iso(now).as_bytes());
             (Value::Null, false)
+        }
+        Action::Pass { pot } => {
+            let marker = crate::doors::families::AREGOLAND_SYNC_PASSED_.key(&pot);
+            let lies = || cx.store.get_committed(&marker).ok().flatten().is_some_and(|b| !b.is_empty());
+            (json!(!pot.is_empty() && (lies() || (cx.store.put(&marker, iso(now).as_bytes()).is_ok() && lies()))), false)
+        }
+        Action::PassedHere { pots } => {
+            let markers: Vec<_> = pots
+                .iter()
+                .map(|p| crate::doors::families::AREGOLAND_SYNC_PASSED_.key(p))
+                .filter(|k| cx.store.get(k).ok().flatten().is_some_and(|b| !b.is_empty()))
+                .collect();
+            // The watermarks first: a marker goes only once the full state is sure to be asked for.
+            let again = !markers.is_empty() && cx.store.remove(&crate::doors::keys::AREGOLAND_SYNC_PEER_SEQ).is_ok();
+            if again {
+                for k in &markers {
+                    let _ = cx.store.remove(k);
+                }
+            }
+            (json!(again), false)
         }
         Action::ValueWire { pot, key, ser } => {
             stamp_key(&key)?;
