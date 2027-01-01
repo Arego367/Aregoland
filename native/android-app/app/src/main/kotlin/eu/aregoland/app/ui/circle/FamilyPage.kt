@@ -79,13 +79,13 @@ import java.util.Locale
 /*
  * „Familie & Kinder" on the guardian's side (card 2 2.5, card 11 11.76; cover
  * 4478b), the web's FamilyTab main view: the requests of children who scanned
- * my code, my linked children, and „Kind hinzufügen" with the code. A child's
- * own page (4478bu), the question about a second guardian (4478bt) and the
- * logs (4478bx) follow.
+ * my code, the question whether a second guardian may join (1586), my linked
+ * children, and „Kind hinzufügen" with the code. A child's own page is
+ * [ChildPage]; the logs (7283g) follow.
  */
 
 /** What became of the answer to one request (7135): the card stays for its sentence when the refusal ended the request. */
-private class Answered(val row: ChildLink.Request, val at: Int, val busy: Boolean, val refusal: ChildLink.Refusal?)
+private class Answered(val row: ChildLink.Asked, val at: Int, val busy: Boolean, val refusal: ChildLink.Refusal?)
 
 @Composable
 internal fun FamilyPage(
@@ -98,21 +98,29 @@ internal fun FamilyPage(
 ) {
     val scope = rememberCoroutineScope()
     val answers = remember { mutableStateMapOf<String, Answered>() }
+    val answer = { at: Int, row: ChildLink.Asked, yes: Boolean ->
+        answers[row.key] = Answered(row, at, busy = true, refusal = null)
+        scope.launch {
+            val refusal = withContext(Dispatchers.IO) {
+                runCatching {
+                    when (row) {
+                        is ChildLink.Request -> if (yes) family.confirm(row) else { family.decline(row); null }
+                        is ChildLink.Question -> family.decide(row, yes)
+                    }
+                }.getOrElse { ChildLink.Refusal(R.string.common__error, null, ended = false) }
+            }
+            if (refusal == null) answers.remove(row.key) else answers[row.key] = Answered(row, at, busy = false, refusal = refusal)
+        }
+        Unit
+    }
     var sheet by rememberSaveable { mutableStateOf(adding) }
     CircleFrame(label(R.string.settings__familyChildren), onBack, onMenu) {
         if (view == null || view.childAccount) return@CircleFrame
-        val cards = cardsOf(view.requests, answers)
-        if (cards.isNotEmpty()) {
-            Requests(view.requests.size, cards, answers) { at, req, yes ->
-                answers[req.key] = Answered(req, at, busy = true, refusal = null)
-                scope.launch {
-                    val refusal = withContext(Dispatchers.IO) {
-                        runCatching { if (yes) family.confirm(req) else { family.decline(req); null } }
-                            .getOrElse { ChildLink.Refusal(R.string.common__error, null, ended = false) }
-                    }
-                    if (refusal == null) answers.remove(req.key) else answers[req.key] = Answered(req, at, busy = false, refusal = refusal)
-                }
-            }
+        Waiting(label(R.string.settings__childLinkRequestTitle), view.requests.size, cardsOf(view.requests, answers)) { at, req ->
+            RequestCard(req, answers[req.key]) { yes -> answer(at, req, yes) }
+        }
+        Waiting(label(R.string.settings__childLinkConsentTitle), view.questions.size, cardsOf(view.questions, answers)) { at, question ->
+            QuestionCard(question, answers[question.key]) { yes -> answer(at, question, yes) }
         }
         Children(view.children, onChild)
         // 1057m: below 18 there is no button at all; the unconfirmed device is a state the person can end, so it is named.
@@ -120,27 +128,30 @@ internal fun FamilyPage(
     }
 }
 
-/** The live requests, and at their old place those whose answer still runs or ended them — unless the same child asked anew. */
-private fun cardsOf(live: List<ChildLink.Request>, answers: Map<String, Answered>): List<ChildLink.Request> {
+/** The live requests, and at their old place those whose answer still runs or ended them — unless the same asker asked anew. */
+private inline fun <reified T : ChildLink.Asked> cardsOf(live: List<T>, answers: Map<String, Answered>): List<T> {
     val cards = live.toMutableList()
-    answers.filter { (key, a) -> (a.busy || a.refusal?.ended == true) && live.none { it.key == key || it.child == a.row.child } }
-        .values.sortedBy { it.at }.forEach { cards.add(it.at.coerceIn(0, cards.size), it.row) }
+    for (a in answers.values.filter { it.busy || it.refusal?.ended == true }.sortedBy { it.at }) {
+        val row = a.row as? T ?: continue
+        if (live.none { it.key == row.key || it.asker == row.asker }) cards.add(a.at.coerceIn(0, cards.size), row)
+    }
     return cards
 }
 
+/** One kind of question that waits for me: its heading with the count, one card each. Nothing at all when none waits. */
 @Composable
-private fun Requests(count: Int, cards: List<ChildLink.Request>, answers: Map<String, Answered>, onAnswer: (Int, ChildLink.Request, Boolean) -> Unit) {
+private fun <T : ChildLink.Asked> Waiting(title: String, count: Int, cards: List<T>, card: @Composable (Int, T) -> Unit) {
     val c = Aregoland.colors
-    val title = label(R.string.settings__childLinkRequestTitle)
+    if (cards.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Heading(title, Modifier.weight(1f, fill = false))
             if (count > 0) Badge(containerColor = c.accent, contentColor = c.accentFg, modifier = Modifier.clearAndSetSemantics { contentDescription = "$title: $count" }) { Text("$count") }
         }
         Panel {
-            cards.forEachIndexed { at, req ->
+            cards.forEachIndexed { at, row ->
                 if (at > 0) HorizontalDivider(color = c.line)
-                RequestCard(req, answers[req.key]) { yes -> onAnswer(at, req, yes) }
+                card(at, row)
             }
         }
     }
@@ -148,32 +159,67 @@ private fun Requests(count: Int, cards: List<ChildLink.Request>, answers: Map<St
 
 @Composable
 private fun RequestCard(req: ChildLink.Request, answered: Answered?, onAnswer: (Boolean) -> Unit) {
+    val title = req.name ?: label(R.string.settings__childLinkRequestFrom)
+    AskCard(
+        R.drawable.ic_baby, title, req.alId, about = null, req.at, NoticeKind.INFO, label(R.string.settings__childLinkRequestHint),
+        yes = label(R.string.settings__childLinkRequestAccept), no = label(R.string.settings__childLinkRequestReject), answered, onAnswer,
+    )
+}
+
+/** Who wants to join stands first, then what it is about (7105); nobody known: the sentence leads. */
+@Composable
+private fun QuestionCard(question: ChildLink.Question, answered: Answered?, onAnswer: (Boolean) -> Unit) {
+    val child = question.childName ?: label(R.string.menschen__unknownLabel)
+    val about = label(R.string.settings__childLinkConsentFrom, child)
+    AskCard(
+        R.drawable.ic_users, question.who ?: about, question.alId, about.takeIf { question.who != null }, question.at,
+        NoticeKind.WARNING, label(R.string.settings__childLinkConsentHint, child),
+        yes = label(R.string.settings__childLinkConsentAccept), no = label(R.string.settings__childLinkConsentReject), answered, onAnswer,
+    )
+}
+
+/** One question: who asks, what a yes means, the two answers and the sentence of a refused one. */
+@Composable
+private fun AskCard(
+    glyph: Int,
+    title: String,
+    alId: String?,
+    about: String?,
+    at: Long,
+    kind: NoticeKind,
+    hint: String,
+    yes: String,
+    no: String,
+    answered: Answered?,
+    onAnswer: (Boolean) -> Unit,
+) {
     val c = Aregoland.colors
     val busy = answered?.busy == true
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(40.dp).background(c.iconPinkSolid, CircleShape), contentAlignment = Alignment.Center) {
-                Glyph(R.drawable.ic_baby, contentDescription = null, tint = Color.White, size = 18.dp)
+                Glyph(glyph, contentDescription = null, tint = Color.White, size = 18.dp)
             }
             Column(Modifier.weight(1f)) {
-                Text(req.name ?: label(R.string.settings__childLinkRequestFrom), style = MaterialTheme.typography.titleSmall, color = c.text)
+                Text(title, style = MaterialTheme.typography.titleSmall, color = c.text)
                 // Never the raw device id: the AL-ID, else that it is unknown (1101a).
-                if (req.alId == null || req.alId != req.name) {
-                    Text(req.alId ?: label(R.string.profile__alIdUnknown), style = MaterialTheme.typography.bodySmall, fontFamily = if (req.alId != null) FontFamily.Monospace else null, color = c.textMuted)
+                if (alId == null || alId != title) {
+                    Text(alId ?: label(R.string.profile__alIdUnknown), style = MaterialTheme.typography.bodySmall, fontFamily = if (alId != null) FontFamily.Monospace else null, color = c.textMuted)
                 }
-                Text(label(R.string.settings__activityOnDate, day(req.at)), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                if (about != null) Text(about, style = MaterialTheme.typography.bodySmall, color = c.accent)
+                Text(label(R.string.settings__activityOnDate, day(at)), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
         }
         if (answered?.refusal?.ended != true) {
-            NoticeBox(NoticeKind.INFO, label(R.string.settings__childLinkRequestHint))
+            NoticeBox(kind, hint)
             ActionRow(Modifier.fillMaxWidth()) {
                 Button(onClick = { onAnswer(true) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = c.accent, contentColor = c.accentFg)) {
                     if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) else Glyph(R.drawable.ic_check, contentDescription = null, size = 16.dp)
-                    ButtonLabel(label(R.string.settings__childLinkRequestAccept), afterGlyph = 6.dp)
+                    ButtonLabel(yes, afterGlyph = 6.dp)
                 }
                 OutlinedButton(onClick = { onAnswer(false) }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
                     Glyph(R.drawable.ic_x, contentDescription = null, size = 16.dp)
-                    ButtonLabel(label(R.string.settings__childLinkRequestReject), afterGlyph = 6.dp)
+                    ButtonLabel(no, afterGlyph = 6.dp)
                 }
             }
         }
@@ -338,7 +384,7 @@ private fun Heading(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(Aregoland.colors.surface).border(1.dp, Aregoland.colors.line, shape), content = content)
 }

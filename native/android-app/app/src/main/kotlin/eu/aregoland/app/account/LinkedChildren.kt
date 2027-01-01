@@ -8,6 +8,7 @@ import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.app.live.NotYet
 import eu.aregoland.app.live.syncChanged
+import eu.aregoland.app.live.syncRemoved
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,9 +27,22 @@ import org.json.JSONTokener
  * children's devices over the COMPLETE new list (`remember`, 1347h). What the
  * memory learned is noted for the own devices (pot `child_alias_memory`).
  *
+ * Who else is guardian of a child stands only in this raw answer, no store
+ * keeps it: [others] is what the last proven answer of this run said (cover
+ * 7283c), so „nobody else" is never claimed from memory.
+ *
  * Blocking (core store): off the main thread.
  */
 internal class LinkedChildren(private val core: AppCore) {
+    /** The guardians beside me on one child device; [senior] = those who are it longer than I am. */
+    class Others(val ids: List<String>, val senior: Set<String>)
+
+    @Volatile
+    private var guardians: Map<String, Others> = emptyMap()
+
+    /** Null: no proven answer of this run named the child yet. */
+    fun others(child: String): Others? = guardians[child]
+
     /**
      * Takes the list from the proven answer [body]. An answer without the
      * list (the proof was not accepted, 287) leaves the stored one as it is:
@@ -39,6 +53,7 @@ internal class LinkedChildren(private val core: AppCore) {
             Log.i(TAG, "no children list in the proven answer, the stored one stays")
             return
         }
+        guardians = othersOf(raw)
         val rows = JSONArray(aliases(JSONObject().put("q", "rawRows").put("raw", raw)) as String)
         val done = act(
             CARD_PEOPLE, "family",
@@ -48,10 +63,55 @@ internal class LinkedChildren(private val core: AppCore) {
                 .put("me", core.myDeviceId() ?: JSONObject.NULL),
         ) as? JSONObject
         val cleaned = done?.opt("cleaned") as? String ?: return
-        val learned = (act(CARD_ACCOUNT, "childAliases", JSONObject().put("op", "remember").put("rows", cleaned)) as? JSONObject)
-            ?.takeIf { it.optBoolean("stored") }?.optJSONArray("learned")
-        if (learned != null && learned.length() > 0) noteLearned((0 until learned.length()).mapNotNull { learned.opt(it) as? String }.toSet())
+        remember(cleaned)
+        keepYeses(cleaned, raw.length())
         Log.i(TAG, "linked children: ${JSONArray(cleaned).length()} devices")
+    }
+
+    private fun othersOf(raw: JSONArray): Map<String, Others> = buildMap {
+        for (i in 0 until raw.length()) {
+            val row = raw.optJSONObject(i) ?: continue
+            val id = (row.opt("child_id") as? String)?.ifEmpty { null } ?: continue
+            // A server that does not say leaves it unknown.
+            val ids = row.optJSONArray("co_guardians") ?: continue
+            put(id, Others(texts(ids), texts(row.optJSONArray("co_guardians_senior")).toSet()))
+        }
+    }
+
+    private fun texts(list: JSONArray?): List<String> = (0 until (list?.length() ?: 0)).mapNotNull { list!!.opt(it) as? String }
+
+    /** `removeLinkedChildFromCache` and `removeChildProfile`: a child device that is no longer mine leaves this device. */
+    fun remove(child: String) {
+        val left = act(CARD_PEOPLE, "family", JSONObject().put("op", "removeChild").put("id", child)) as? String ?: return
+        remember(left)
+        act(CARD_PEOPLE, "family", JSONObject().put("op", "removeProfile").put("id", child))
+        core.syncRemoved(POT_PROFILES, child)
+        guardians = guardians - child
+    }
+
+    /**
+     * My yeses to a co-guardian witness only for a child of mine (4616a): those
+     * of a child the proven list no longer names go. Which ids stay is the
+     * core's rule; null = the server has children and this device lists none,
+     * then nothing is touched.
+     */
+    private fun keepYeses(cleaned: String, serverChildren: Int) {
+        val rows = JSONArray(cleaned)
+        val earlier = JSONObject(aliases(JSONObject().put("q", "aliasMap").put("rows", rows).put("plain", false)) as String)
+        val known = JSONArray()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONObject(i)
+            known.put(JSONObject().put("groupId", row.opt("groupId") ?: JSONObject.NULL).put("aliases", earlier.optJSONArray(row.optString("childId")) ?: JSONArray()))
+        }
+        val keep = core.ask(CARD_ACCOUNT, "guardianMirror", JSONObject().put("q", "keepIds").put("rows", known).put("serverChildCount", serverChildren)).orNull() as? JSONArray ?: return
+        act(CARD_ACCOUNT, "childConsent", JSONObject().put("op", "forgetCoGuardianChildren").put("keep", keep))
+    }
+
+    /** `rememberChildAliases` over the complete list [rows]; what the memory learned is noted for the own devices. */
+    private fun remember(rows: String) {
+        val learned = (act(CARD_ACCOUNT, "childAliases", JSONObject().put("op", "remember").put("rows", rows)) as? JSONObject)
+            ?.takeIf { it.optBoolean("stored") }?.optJSONArray("learned") ?: return
+        if (learned.length() > 0) noteLearned(texts(learned).toSet())
     }
 
     /**
@@ -109,6 +169,9 @@ internal class LinkedChildren(private val core: AppCore) {
 
         /** The pot of the children's device memory (`child-alias-memory-sync.ts`). */
         const val POT_ALIASES = "child_alias_memory"
+
+        /** The pot of the children's profiles (`child-profile-sync.ts`). */
+        const val POT_PROFILES = "child_profile"
     }
 }
 

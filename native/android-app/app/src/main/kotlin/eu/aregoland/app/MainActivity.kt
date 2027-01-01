@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.GuardianRelay
+import eu.aregoland.app.account.ChildGrant
 import eu.aregoland.app.account.GuardianReceipts
 import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.HeldCalendarInvites
@@ -278,6 +279,8 @@ class MainActivity : ComponentActivity() {
             // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
             val receipts = remember(core) { GuardianReceipts(core, session, lineSelf::sign, lineSelf::publicJwk) }
             val childSettings = remember(core) { ChildSettings(core, seal, { lineSelf.me() }, receipts) { k, g -> settingNotice(core, k, g) } }
+            // 7283v: a contact a guardian released for a child account.
+            val childGrant = remember(core) { ChildGrant(core, seal, { lineSelf.me() }, receipts) { RequestAnswer(core, bans, pairing) } }
             // 4478u: the child status of the sign-in answer, before every other listener.
             val childStatus = remember(core) { ChildStatus(core) { RequestAnswer(core, bans, pairing) } }
             // 4478m: a child account asks its guardians for what they hold, at sign-in and on a newly proven guardian device.
@@ -285,6 +288,7 @@ class MainActivity : ComponentActivity() {
             val childState = remember(core) {
                 ChildGuardianState(core, session, guardianRelay, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk).also { st ->
                     childRevoke.stateChanged = st::changed
+                    childGrant.stateChanged = st::changed
                     childSettings.stateChanged = st::changed
                 }
             }
@@ -298,6 +302,7 @@ class MainActivity : ComponentActivity() {
                     f.listen(childStatus::onFrame)
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)
+                    f.listen(childGrant::onFrame)
                     f.listen(childSettings::onFrame)
                     f.listen(childPulls::onFrame)
                     f.listen(childState::onFrame)
@@ -339,7 +344,7 @@ class MainActivity : ComponentActivity() {
             }
             // 4478b: linking a child on the guardian's side — the code, the child's request, my yes, my card to the child.
             val childLink = remember(core) {
-                eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(R.string.guardianNotice__childLinkedParent)) }
+                eu.aregoland.app.account.ChildLink(core, keys, line, session, seal, pairing, accountEnd, lineSelf::sign) { notice(getString(it)) }
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 4476bw: a scanned device joins this account; the acknowledgement comes into the own inbox room.

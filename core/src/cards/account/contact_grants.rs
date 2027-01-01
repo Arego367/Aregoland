@@ -54,6 +54,12 @@ pub enum Query {
     /// id, named back as `learn`) and the signature. `{drop: why}` or
     /// `{ok, contact, parent, timestamp, deliveryAt, learn}`.
     ChildRevoke { msg: Value, me: String, my_guardian: bool, known: Option<Value> },
+    /// Its counterpart, a guardian's release (TS `applyApprovedContact`; native
+    /// 7283v), up to the replay ledger: the same steps, and an unconfirmed
+    /// guardian (`confirmed`, 1346) releases nothing. A drop as `not_guardian`
+    /// carries `signedData`, what the caller's signed refusal proves with; the
+    /// sealed name is covered by the signature, so no other can be hung on.
+    ChildGrant { msg: Value, me: String, my_guardian: bool, confirmed: bool, known: Option<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -98,6 +104,13 @@ impl Query {
                 msg: m.opt_value("msg")?.unwrap_or(Value::Null),
                 me: m.string("me")?,
                 my_guardian: m.bool("myGuardian")?,
+                known: m.opt_value("known")?.filter(|k| !k.is_null()),
+            },
+            "childGrant" => Query::ChildGrant {
+                msg: m.opt_value("msg")?.unwrap_or(Value::Null),
+                me: m.string("me")?,
+                my_guardian: m.bool("myGuardian")?,
+                confirmed: m.bool("confirmed")?,
                 known: m.opt_value("known")?.filter(|k| !k.is_null()),
             },
             other => return Err(format!("contact grants question: unknown variant `{other}`")),
@@ -373,10 +386,17 @@ fn ack(cx: &Context, msg: &Value) -> Result<Value, CoreError> {
     Ok(json!({ "child": child, "contact": contact, "jwk": jwk, "signature": signature, "timestamp": timestamp, "deliveryAt": at, "outcome": out, "data": data }))
 }
 
-/// TS `handleChildContactRevoked` before the store: every check that drops
-/// the revoke unanswered. The order is the web's: the contact, this child,
+/// TS `handleChildContactRevoked` and `applyApprovedContact` before the
+/// store: every check that drops a guardian's word on a contact. The order is the web's: the contact, this child,
 /// the signature fields, one of my guardians, the key, the signature.
-fn child_revoke(msg: &Value, me: &str, my_guardian: bool, known: Option<&Value>) -> Result<Value, CoreError> {
+fn guardian_word(
+    msg: &Value,
+    me: &str,
+    my_guardian: bool,
+    confirmed: bool,
+    known: Option<&Value>,
+    data: impl Fn(&str, &str) -> Result<String, CoreError>,
+) -> Result<Value, CoreError> {
     let s = |k: &str| msg.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from);
     let drop = |why: &str| Ok(json!({ "drop": why }));
     let Some(contact) = s("contact_device_id") else { return drop("fields") };
@@ -392,7 +412,10 @@ fn child_revoke(msg: &Value, me: &str, my_guardian: bool, known: Option<&Value>)
         return drop("unsigned");
     };
     if !my_guardian {
-        return drop("not_guardian");
+        return Ok(json!({ "drop": "not_guardian", "signedData": data(&contact, &timestamp)? }));
+    }
+    if !confirmed {
+        return drop("guardian_not_confirmed");
     }
     // `resolveGuardianPublicKey`: the known key first; the frame's own only
     // when it certifies itself to the guardian's id.
@@ -406,7 +429,7 @@ fn child_revoke(msg: &Value, me: &str, my_guardian: bool, known: Option<&Value>)
             }
         }
     };
-    if !verify_any_identity_signature(&key, &signature, &signed("revoke", me, &contact, &timestamp, "", "")?) {
+    if !verify_any_identity_signature(&key, &signature, &data(&contact, &timestamp)?) {
         return drop("bad_signature");
     }
     let at = delivery_at(msg.get("delivery_at").unwrap_or(&Value::Null));
@@ -520,7 +543,14 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             Value::Array(out)
         }
         Query::Ack { msg } => ack(cx, &msg)?,
-        Query::ChildRevoke { msg, me, my_guardian, known } => child_revoke(&msg, &me, my_guardian, known.as_ref())?,
+        Query::ChildRevoke { msg, me, my_guardian, known } => {
+            guardian_word(&msg, &me, my_guardian, true, known.as_ref(), |contact, ts| signed("revoke", &me, contact, ts, "", ""))?
+        }
+        Query::ChildGrant { msg, me, my_guardian, confirmed, known } => {
+            // TS `contactApprovalSignedData`; the server's route signs the same (`child-approve-contact`).
+            let name = msg.get("display_name_encrypted").and_then(Value::as_str).unwrap_or("");
+            guardian_word(&msg, &me, my_guardian, confirmed, known.as_ref(), |contact, ts| Ok(format!("{me}approve_contact{contact}{ts}{name}")))?
+        }
         Query::RateLimit { body, header } => {
             // `Number(body?.retry_after ?? resp.headers.get("Retry-After"))`.
             let v = match body.get("retry_after") {

@@ -93,7 +93,7 @@ class AccountEnd(
     @Volatile
     private var childrenMoved = false
 
-    private val children = LinkedChildren(core)
+    internal val children = LinkedChildren(core)
 
     /** The children's list of a proven answer is stored (cover 4478b: a new link is finished then). */
     @Volatile

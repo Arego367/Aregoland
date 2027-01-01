@@ -69,8 +69,8 @@ import kotlinx.coroutines.withContext
  * The page „Kreis" (card 11 11.1, 11.10, 11.16; cover 4478b), the web's
  * KreisScreen drawn through the Native-Bausteine mapping: one row per area,
  * then the ways to add. Native so far are the children of a guardian: the row
- * „Kinder" with its window, „+ Kind" and the page „Familie & Kinder"
- * ([FamilyPage]). The groups (4478bz) and a child's own view (4478by) stand
+ * „Kinder" with its window, „+ Kind", the page „Familie & Kinder"
+ * ([FamilyPage]) and the page of one child ([ChildPage]). The groups (4478bz) and a child's own view (4478by) stand
  * as rows to the placeholder page, so nobody takes the page for empty.
  */
 
@@ -78,7 +78,10 @@ private const val KIDS = "kids"
 private const val FAMILY = "family"
 private const val ADD_CHILD = "add"
 private const val GROUPS = "groups"
-private const val ONE_CHILD = "child"
+/** The page of one child, its device id behind the colon. */
+private const val ONE_CHILD = "child:"
+/** A part of that page that is not native yet, its name behind the colon. */
+private const val CHILD_SOON = "soon:"
 private const val OWN_FAMILY = "own"
 
 @Composable
@@ -97,30 +100,49 @@ fun CircleHost(family: ChildLink, onBack: () -> Unit, onMenu: (MenuEntry) -> Uni
     val back = { above = above.dropLast(1) }
     BackHandler(enabled = above.isNotEmpty(), onBack = back)
     val shown = view
-    when (above.lastOrNull()) {
-        null -> CirclePage(shown, onBack, onMenu, open)
-        KIDS -> KidsPage(shown, back, onMenu, open)
-        FAMILY, ADD_CHILD -> FamilyPage(family, shown, adding = above.last() == ADD_CHILD, onBack = back, onMenu = onMenu, onChild = { open(ONE_CHILD) })
-        GROUPS -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.menschen__kinds__group), R.drawable.ic_users, tone = null), back, onMenu)
-        OWN_FAMILY -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.kreis__childrenTitleOwn), R.drawable.ic_baby, tone = null), back, onMenu)
-        ONE_CHILD -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.settings__familyChildren), R.drawable.ic_baby, tone = null), back, onMenu)
+    val top = above.lastOrNull()
+    when {
+        top == null -> CirclePage(shown, onBack, onMenu, open)
+        top == KIDS -> KidsPage(shown, back, onMenu, open)
+        top == FAMILY || top == ADD_CHILD -> FamilyPage(family, shown, adding = top == ADD_CHILD, onBack = back, onMenu = onMenu, onChild = { open(ONE_CHILD + it) })
+        top == GROUPS -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.menschen__kinds__group), R.drawable.ic_users, tone = null), back, onMenu)
+        top == OWN_FAMILY -> ModulePlaceholderScreen(PlaceholderPage(label(R.string.kreis__childrenTitleOwn), R.drawable.ic_baby, tone = null), back, onMenu)
+        top.startsWith(ONE_CHILD) -> ChildPage(family, shown, top.removePrefix(ONE_CHILD), back, onMenu) { open(CHILD_SOON + it.name) }
+        top.startsWith(CHILD_SOON) -> ChildSoon.valueOf(top.removePrefix(CHILD_SOON)).let { ModulePlaceholderScreen(PlaceholderPage(label(it.title), it.glyph, tone = null), back, onMenu) }
         else -> ModulePlaceholderScreen(placeholderFor("kreis"), back, onMenu)
     }
 }
 
-/** One page of the Circle: header, and its cards in one scrolling column. */
+/** One page of the Circle: header ([sign] before its title, [under] below it), and its cards in one scrolling column. */
 @Composable
-internal fun CircleFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun CircleFrame(
+    title: String,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    sign: (@Composable () -> Unit)? = null,
+    under: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(
         topBar = {
             PageTop(
-                title = { BarTitle(title) },
+                title = {
+                    if (sign == null) {
+                        BarTitle(title)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            sign()
+                            BarTitle(title)
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
                 actions = { AvatarMenu(onMenu) },
+                under = under,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -163,7 +185,7 @@ private fun KidsPage(view: ChildLink.View?, onBack: () -> Unit, onMenu: (MenuEnt
                 Initial(name)
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Aregoland.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val spoken = label(R.string.kreis__childManageAria, name)
-                OutlinedButton(onClick = { onOpen(ONE_CHILD) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = spoken }) {
+                OutlinedButton(onClick = { onOpen(ONE_CHILD + child.id) }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = spoken }) {
                     Glyph(R.drawable.ic_settings_2, contentDescription = null, size = 16.dp)
                     Box(Modifier.clearAndSetSemantics {}) { ButtonLabel(label(R.string.kreis__childManage), afterGlyph = 6.dp) }
                 }
@@ -187,7 +209,7 @@ private fun CardRow(modifier: Modifier = Modifier, content: @Composable RowScope
 
 /** One row of the page (3110): sign, name, a quiet second line, the chevron. [soon]: its area is not native yet. */
 @Composable
-private fun RowCard(@DrawableRes glyph: Int, title: String, subtitle: String?, soon: Boolean = false, onOpen: () -> Unit) {
+internal fun RowCard(@DrawableRes glyph: Int, title: String, subtitle: String?, soon: Boolean = false, onOpen: () -> Unit) {
     val c = Aregoland.colors
     CardRow(Modifier.clickable(role = Role.Button, onClick = onOpen)) {
         Box(Modifier.size(40.dp).background(c.iconGreenSoft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {

@@ -34,7 +34,9 @@ import org.json.JSONTokener
  *  * `note` — the person's removal note (pot `person_removed`, 3641);
  *  * `status`, `chat` — `chats` `deleteStatus`, `remove`;
  *  * `roster` — card 2 `rosters` `remove`; `kids` — `persons` `kids`;
- *    `deviceNames` — card 2 `rosters` `forgetPeerNames`.
+ *    `deviceNames` — card 2 `rosters` `forgetPeerNames`;
+ *  * `consents` — the co-guardians I agreed to for a child of that id (card 2
+ *    `childConsent` `forgetCoGuardianChildren`).
  *
  * A removal note is written to the core's history, its tombstone stands, and
  * it goes to the own devices where the kind has its row in the pot table
@@ -45,16 +47,16 @@ import org.json.JSONTokener
  * read-only): the call log and its seen mark (`callLog`, `callsSeen`), the
  * 1:1 room's history (`pairRoom` — no native chat yet, 4477u), the shared
  * profile (`sharedProfile`), the guardian target (`guardianTarget`), „zuletzt
- * gesehen" (`lastSeen`), the co-guardian consents (`consents`), and the call
- * grants of my children (`callGrants`, and `removeContact`'s own grant revoke
- * — the native app links no children, 4478d). A step the plan names that this
+ * gesehen" (`lastSeen`), and the call grants of my children (`callGrants`,
+ * and `removeContact`'s own grant revoke — the native app gives none yet,
+ * 7283f). A step the plan names that this
  * list does not know throws, as on the web.
  */
 class PersonPurge(private val core: AppCore) {
 
-    /** Purges [id] and every device of the same person. Returns the ids purged. */
-    fun person(id: String): Set<String> {
-        val ids = targets(id)
+    /** Purges [id] and every device of the same person, with the devices the caller [knows] beside it. Returns the ids purged. */
+    fun person(id: String, knows: Collection<String> = emptyList()): Set<String> {
+        val ids = targets(id, knows)
         purge("person", ids)
         return ids
     }
@@ -109,6 +111,7 @@ class PersonPurge(private val core: AppCore) {
             "roster" -> act(CARD_ACCOUNT, "rosters", JSONObject().put("op", "remove").put("contact", id))
             "kids" -> act(CARD_PEOPLE, "persons", JSONObject().put("op", "kids").put("ids", JSONArray(ids)))
             "deviceNames" -> act(CARD_ACCOUNT, "rosters", JSONObject().put("op", "forgetPeerNames").put("ids", JSONArray(ids)))
+            "consents" -> act(CARD_ACCOUNT, "childConsent", JSONObject().put("op", "forgetCoGuardianChildren").put("drop", JSONArray(ids)))
             in NOT_HELD -> Unit
             else -> throw IllegalStateException("purge: unknown step $op")
         }
@@ -122,9 +125,9 @@ class PersonPurge(private val core: AppCore) {
     }
 
     /** `purgeTargets(id, [], gatherPersonInputs())`: card 4 `persons` `targets` over the proven index. */
-    private fun targets(id: String): Set<String> {
+    private fun targets(id: String, knows: Collection<String>): Set<String> {
         val input = core.personInputs()
-        val q = JSONObject().put("q", "targets").put("id", id).put("extra", JSONArray())
+        val q = JSONObject().put("q", "targets").put("id", id).put("extra", JSONArray(knows))
             .put("rosters", input.getJSONArray("rosters").toString())
             .put("verbund", input.getJSONArray("verbund").toString())
             .put("pairs", input.getJSONArray("pairs").toString())
@@ -143,6 +146,6 @@ class PersonPurge(private val core: AppCore) {
         internal const val POT_PERSON_REMOVED = "person_removed"
 
         /** The plan's steps on stores the native app does not hold yet (see the head). */
-        private val NOT_HELD = setOf("callLog", "callsSeen", "pairRoom", "sharedProfile", "guardianTarget", "lastSeen", "consents", "callGrants")
+        private val NOT_HELD = setOf("callLog", "callsSeen", "pairRoom", "sharedProfile", "guardianTarget", "lastSeen", "callGrants")
     }
 }
