@@ -6,6 +6,7 @@
  * end of the check, and at its start in case a page ended in the middle.
  */
 import { loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
+import { setMadeUpHouse } from '@/app/lib/testmode/test-text';
 
 export const NOBODY = 'testlauf-niemand';
 
@@ -62,6 +63,7 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
       ...others.filter((o) => o.authorised).map((o) => delegation(o.deviceId, false)),
     ],
   } as unknown as Space;
+  setMadeUpHouse(h.id, true);
   if (!saveSpaces([...loadSpaces().filter((s) => s.id !== h.id), house])) throw new Error('das Prüf-Haus ließ sich nicht ablegen');
 }
 
@@ -69,4 +71,5 @@ export function dropMadeUpHouse(id: string): void {
   const all = loadSpaces();
   const rest = all.filter((s) => s.id !== id);
   if (rest.length !== all.length) saveSpaces(rest);
+  setMadeUpHouse(id, false);
 }

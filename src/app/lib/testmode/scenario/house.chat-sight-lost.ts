@@ -28,6 +28,8 @@ import i18n from '@/i18n/i18n';
  *    Chats, Dateien and Downloads, up to the nearest room that may be seen, one
  *    toast, none when this device did it; a room that comes back stays closed;
  *  - `report`: a report being filled in about a message of it stays open;
+ *  - `house-change` (5530lz): a tapped notification leads from an open room into
+ *    another house — the room is left, not lost: no toast;
  *  - `jump` (5530lw): the way from a received report to its message leads nowhere
  *    when the chat may not be seen or is gone — the reports stay, one toast says it.
  */
@@ -49,6 +51,7 @@ export default scenarioOf({
       page: 'Eine offene Raum-Seite schließt auf jedem ihrer Reiter zu den Chats des Hauses, ein Hinweis sagt es',
       above: 'Ein Unterraum schließt zum Raum darüber, und gehen beide, zum Haus; mit offenem Chat kommt nur ein Hinweis',
       'own-room': 'Einen Raum, den dieses Gerät selbst gelöscht hat, schließt es ohne Hinweis',
+      'house-change': 'Wer aus einem offenen Raum in ein anderes Haus geführt wird, liest nicht, der Raum sei weg',
       jump: 'Aus einer Meldung führt kein Sprung in einen Chat, den man nicht sehen darf oder den es nicht mehr gibt; ein Hinweis sagt es',
     },
   },
@@ -60,6 +63,7 @@ export default scenarioOf({
     const chat = `ch-${id}`;
     const roomChat = `ch-raum-${id}`;
     const room = `raum-${id}`;
+    const other = `testlauf-anderes-${nonce}`;
     const said: string[] = [];
     const seenToasts = new Set<number>();
     const offToasts = subscribeAppToast((all) => {
@@ -282,6 +286,19 @@ export default scenarioOf({
           change(() => next);
           await roomClosed(room, ROOM, null, []);
         });
+        await ctx.step('house-change', async () => {
+          layRooms();
+          await openRoomPage(ROOM, room);
+          layMadeUpHouse({ id: other, me: identity.deviceId, role: 'guest', others: [], channels: [{ id: `ch-${other}`, readRoles: all, writeRoles: all }] });
+          way!.link(other, 'chats');
+          await until(() => way!.house()?.spaceId === other && !roomNow(), () => 'das andere Haus ging nicht auf, oder der Raum steht darin noch offen');
+          await rest(1_000);
+          if (said.length) throw new Error(`ein Hinweis beim Wechsel in ein anderes Haus: ${said.join(' | ')}`);
+          way!.link(id, 'chats');
+          await until(() => way!.house()?.spaceId === id && !!roomRow(ROOM), () => 'der Raum steht nach dem Rückweg nicht mehr in der Liste');
+          await rest();
+          if (said.length) throw new Error(`ein Hinweis beim Rückweg: ${said.join(' | ')}`);
+        });
         await ctx.step('jump', async () => {
           layRooms();
           change((s) => ({
@@ -317,7 +334,7 @@ export default scenarioOf({
       offToasts();
       way?.open('dashboard');
       await rest();
-      dropMadeUpHouse(id);
+      for (const h of [id, other]) dropMadeUpHouse(h);
       await Promise.all([chat, roomChat].map((c) => purgeChannelData(c)));
     }
   },

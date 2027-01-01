@@ -13,7 +13,7 @@ import { setTestHooks } from '@/app/lib/test-app';
 import { initTestWorld, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isTestMode, noteArrival, testCallsSilent, TEST_MODE_EVENT } from '@/app/lib/testmode/test-mode-state';
 import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
-import { isServerlessTestHouse, isTestHouseName } from '@/app/lib/testmode/test-text';
+import { isMadeUpHouse, isServerlessTestHouse, isTestHouseName } from '@/app/lib/testmode/test-text';
 import { hasChosenLanguage, setLanguage } from '@/i18n/i18n';
 import { loadTestCoreRetrying } from '@/app/lib/testmode/testmode-core';
 import { noteRenewal } from '@/app/lib/testmode/metrics';
@@ -39,7 +39,7 @@ export async function startTestMode(): Promise<void> {
     },
     callsSilent: testCallsSilent,
     houseStaysOpen: (spaceId, name) => {
-      try { return isTestHouseName(name) && !isServerlessTestHouse(spaceId); } catch { return false; } // the test core is not loaded yet
+      try { return !isServerlessTestHouse(spaceId) && (isMadeUpHouse(spaceId) || isTestHouseName(name)); } catch { return false; } // the test core is not loaded yet
     },
     isPartnerDevice: async (deviceId) => (await import('@/app/lib/testmode/peer')).isPartnerDevice(deviceId),
   });

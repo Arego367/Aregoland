@@ -131,6 +131,12 @@ let serverless: string | null = null;
 export function setServerlessTestHouse(spaceId: string | null): void { serverless = spaceId; }
 export function isServerlessTestHouse(spaceId: string): boolean { return serverless === spaceId; }
 
+// 5530mb: a made-up house (made-up-house.ts) has no server either. It carries no test house's
+// name, and the app closed it on every real device while a scenario stood on its pages.
+const madeUp = new Set<string>();
+export function setMadeUpHouse(spaceId: string, there: boolean): void { if (there) madeUp.add(spaceId); else madeUp.delete(spaceId); }
+export function isMadeUpHouse(spaceId: string): boolean { return madeUp.has(spaceId); }
+
 export function isTestHouseName(name: string | undefined): boolean {
   return askTestCore({ q: 'isTestHouseName', name });
 }

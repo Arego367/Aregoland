@@ -8239,6 +8239,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     focusChatListSoon();
   };
 
+  const closeRoomWindows = (room: Room) => {
+    if (deleteRoomId === room.id) setDeleteRoomId(null);
+    if (membersRoomId === room.id) setMembersRoomId(null);
+    if (pendingParentRoomId === room.id) { setShowCreateRoom(false); setPendingParentRoomId(null); }
+  };
+
   /**
    * 5530lr: the open room page is one this person may not see any more, or the
    * house no longer holds the room. It closes as its own back arrow does, and
@@ -8250,9 +8256,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const shown = was?.roomId === room.id ? was : null;
     const untold = roomEndUntold(room.id);
     setOpenRoom(shown ? nearestRoomAbove(space, shown.above, shown.me) : null);
-    if (deleteRoomId === room.id) setDeleteRoomId(null);
-    if (membersRoomId === room.id) setMembersRoomId(null);
-    if (pendingParentRoomId === room.id) { setShowCreateRoom(false); setPendingParentRoomId(null); }
+    closeRoomWindows(room);
     if (untold) showAppToast({ text: roomHiddenText(shown?.name ?? room.name), type: "info" });
     if (shown) focusChatListSoon(true);
   };
@@ -8313,7 +8317,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 5530lr: the same for the open room page, on whichever of its tabs. After the
   // chat's effect: a chat that goes with its room speaks for both.
   const roomSeen = useMemo(
-    () => !!openRoom && !!selectedSpace && openRoom.spaceId === selectedSpace.id
+    () => !!openRoom && !!selectedSpace
       && seesHouseRoom(selectedSpace, openRoom.id, identity?.deviceId ?? ""),
     [openRoom?.id, openRoom?.spaceId, selectedSpace, identity?.deviceId], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -8322,6 +8326,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     && (houseWide || activeTab === "chats") && !spaceContentBlockedFor(selectedSpace);
   useLayoutEffect(() => {
     if (!openRoom || !selectedSpace) { setOpenHouseRoomPage(null); return; }
+    // 5530lz: a room of the house that stood here before (a tapped notification led on) is not lost, only left.
+    if (openRoom.spaceId !== selectedSpace.id) {
+      setOpenHouseRoomPage(null);
+      setOpenRoom(null);
+      closeRoomWindows(openRoom);
+      return;
+    }
     if (roomSeen && roomPageUp) {
       setOpenHouseRoomPage({
         spaceId: selectedSpace.id, roomId: openRoom.id, name: openRoom.name,
@@ -8331,7 +8342,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     if (!roomPageUp) setOpenHouseRoomPage(null);
     if (!roomSeen) closeLostRoom(selectedSpace, openRoom);
-  }, [openRoom?.id, roomSeen, roomPageUp, selectedSpace]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openRoom?.id, openRoom?.spaceId, roomSeen, roomPageUp, selectedSpace]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { setOpenHouseChat(null); setOpenHouseRoomPage(null); }, []);
 
   /**
