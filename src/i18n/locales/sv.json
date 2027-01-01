@@ -2944,6 +2944,7 @@
       "noRoles": "I det här huset finns det, förutom dig, ännu inga roller som du kan ge rätt att administrera.",
       "toggleRoleAria": "Rollen {{role}} får administrera",
       "founderAlways": "Du som grundare får alltid administrera — det går inte att stänga av.",
+      "guestReads": "Gäster kan bara läsa och kan inte administrera något.",
       "revokeHint": "Stänga av reglaget = ta bort rättigheten: Behörighetsbeviset förnyas inte längre och löper automatiskt ut inom 30 dagar. Du kan bara spärra en person direkt och hårt via husets avstängning.",
       "save": "Spara",
       "saved": "Sparat. {{count}} medlem(mar) får nu administrera.",
@@ -2967,6 +2968,7 @@
       "remove": "Ta bort",
       "removeAria": "Ta bort åtkomsten till det här rummet för {{name}}",
       "removeDisabledHint": "Den här medlemmen har ännu inga rättigheter i det här rummet.",
+      "guestReads": "Gäster kan bara läsa. Ge först den här personen en annan roll.",
       "noMembers": "I det här rummet finns det ännu inga medlemmar som du kan ge rättigheter till.",
       "noRooms": "Det här huset har ännu inga rum."
     }

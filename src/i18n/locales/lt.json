@@ -2946,6 +2946,7 @@
       "noRoles": "Šioje erdvėje, be jūsų, dar nėra rolių, kurioms galėtumėte suteikti tvarkymo teisę.",
       "toggleRoleAria": "Rolė {{role}} gali tvarkyti",
       "founderAlways": "Jūs, kaip įkūrėjas, visada galite tvarkyti — to išjungti negalima.",
+      "guestReads": "Svečiai gali tik skaityti ir negali nieko valdyti.",
       "revokeHint": "Jungiklio išjungimas reiškia teisės atšaukimą: leidimas nebebus atnaujinamas ir savaime nustos galioti per 30 dienų. Nedelsiant ir visiškai užblokuoti asmenį galite tik per erdvės nuolatinį blokavimą.",
       "save": "Išsaugoti",
       "saved": "Išsaugota. Narių, kurie dabar gali tvarkyti, skaičius: {{count}}.",
@@ -2969,6 +2970,7 @@
       "remove": "Panaikinti",
       "removeAria": "Panaikinti nario {{name}} prieigą prie šio kambario",
       "removeDisabledHint": "Šis narys šiame kambaryje dar neturi jokių teisių.",
+      "guestReads": "Svečiai gali tik skaityti. Pirmiausia suteik šiam žmogui kitą rolę.",
       "noMembers": "Šiame kambaryje dar nėra narių, kuriems galėtumėte suteikti teises.",
       "noRooms": "Ši erdvė dar neturi kambarių."
     }

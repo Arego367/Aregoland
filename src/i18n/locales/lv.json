@@ -2946,6 +2946,7 @@
       "noRoles": "Šajā mājā, izņemot tevi, vēl nav lomu, kurām tu varētu piešķirt pārvaldīšanas tiesības.",
       "toggleRoleAria": "Loma {{role}} drīkst pārvaldīt",
       "founderAlways": "Tu kā dibinātājs drīksti pārvaldīt vienmēr — to nevar izslēgt.",
+      "guestReads": "Viesi var tikai lasīt un nevar neko pārvaldīt.",
       "revokeHint": "Izslēgt slēdzi = atņemt tiesības: atļaujas dokuments vairs netiek atjaunots un 30 dienu laikā izbeidzas pats no sevis. Nekavējoties un pilnībā bloķēt personu vari tikai ar mājas pastāvīgo bloķēšanu.",
       "save": "Saglabāt",
       "saved": "Saglabāts. {{count}} dalībnieks(-i) tagad drīkst pārvaldīt.",
@@ -2969,6 +2970,7 @@
       "remove": "Noņemt",
       "removeAria": "Noņemt {{name}} piekļuvi šai istabai",
       "removeDisabledHint": "Šim dalībniekam šajā istabā vēl nav tiesību.",
+      "guestReads": "Viesi var tikai lasīt. Vispirms piešķir šai personai citu lomu.",
       "noMembers": "Šajā istabā vēl nav dalībnieku, kuriem tu varētu piešķirt tiesības.",
       "noRooms": "Šajai mājai vēl nav istabu."
     }

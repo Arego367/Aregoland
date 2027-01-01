@@ -2947,6 +2947,7 @@
       "noRoles": "Neste espaço, além de ti, ainda não há funções a que possas dar a gestão.",
       "toggleRoleAria": "A função {{role}} pode gerir",
       "founderAlways": "Como Fundador podes gerir sempre — isto não pode ser desligado.",
+      "guestReads": "Os convidados só podem ler e não podem gerir nada.",
       "revokeHint": "Desligar o interruptor = retirar o direito: o certificado de autorização deixa de ser renovado e expira sozinho no prazo de 30 dias. Bloquear uma pessoa de imediato e por completo só é possível através do banimento do espaço.",
       "save": "Guardar",
       "saved": "Guardado. {{count}} membro(s) podem agora gerir.",
@@ -2970,6 +2971,7 @@
       "remove": "Remover",
       "removeAria": "Remover o acesso de {{name}} a esta sala",
       "removeDisabledHint": "Este membro ainda não tem direitos nesta sala.",
+      "guestReads": "Os convidados só podem ler. Atribui primeiro outra função a esta pessoa.",
       "noMembers": "Nesta sala ainda não há membros a quem possas dar direitos.",
       "noRooms": "Este espaço ainda não tem salas."
     }

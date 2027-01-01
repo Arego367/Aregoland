@@ -2947,6 +2947,7 @@
       "noRoles": "Dans cet espace, il n'y a encore, à part toi, aucun rôle à qui tu pourrais donner la gestion.",
       "toggleRoleAria": "Le rôle {{role}} peut gérer",
       "founderAlways": "En tant que fondateur, tu peux toujours gérer — cela ne peut pas être désactivé.",
+      "guestReads": "Les invités peuvent seulement lire et ne peuvent rien gérer.",
       "revokeHint": "Éteindre l'interrupteur = retirer le droit : l'autorisation n'est plus renouvelée et expire d'elle-même sous 30 jours. Bloquer une personne immédiatement et fermement n'est possible que via le bannissement de l'espace.",
       "save": "Enregistrer",
       "saved": "Enregistré. {{count}} membre(s) peuvent maintenant gérer.",
@@ -2970,6 +2971,7 @@
       "remove": "Enlever",
       "removeAria": "Retirer l'accès de {{name}} à cette salle",
       "removeDisabledHint": "Ce membre n'a encore aucun droit dans cette salle.",
+      "guestReads": "Les invités peuvent seulement lire. Donne d'abord un autre rôle à cette personne.",
       "noMembers": "Dans cette salle, il n'y a encore aucun membre à qui tu pourrais donner des droits.",
       "noRooms": "Cet espace n'a encore aucune salle."
     }

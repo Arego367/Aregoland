@@ -2947,6 +2947,7 @@
       "noRoles": "En este espacio no hay todavía, aparte de ti, ningún rol al que pudieras dar la gestión.",
       "toggleRoleAria": "El rol {{role}} puede gestionar",
       "founderAlways": "Tú, como fundador, siempre puedes gestionar — eso no se puede desactivar.",
+      "guestReads": "Los invitados solo pueden leer y no pueden gestionar nada.",
       "revokeHint": "Apagar el interruptor = retirar el derecho: el permiso ya no se renueva y caduca por sí solo en un plazo de 30 días. Bloquear a una persona de forma inmediata y tajante solo puedes hacerlo con el veto del espacio.",
       "save": "Guardar",
       "saved": "Guardado. {{count}} miembro(s) pueden gestionar ahora.",
@@ -2970,6 +2971,7 @@
       "remove": "Quitar",
       "removeAria": "Quitar el acceso de {{name}} a esta sala",
       "removeDisabledHint": "Este miembro aún no tiene derechos en esta sala.",
+      "guestReads": "Los invitados solo pueden leer. Dale primero otro rol a esta persona.",
       "noMembers": "En esta sala aún no hay miembros a los que pudieras dar derechos.",
       "noRooms": "Este espacio aún no tiene salas."
     }

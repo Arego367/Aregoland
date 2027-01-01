@@ -2944,6 +2944,7 @@
       "noRoles": "In dit huis zijn er, behalve jij, nog geen rollen waaraan je het beheren zou kunnen geven.",
       "toggleRoleAria": "Rol {{role}} mag beheren",
       "founderAlways": "Jij mag als oprichter altijd beheren — dat kan niet worden uitgeschakeld.",
+      "guestReads": "Gasten kunnen alleen lezen en niets beheren.",
       "revokeHint": "Schakelaar uitzetten = recht intrekken: het machtigingsbewijs wordt niet meer vernieuwd en verloopt binnen 30 dagen vanzelf. Direct en hard blokkeren kun je een persoon alleen via de huisban.",
       "save": "Opslaan",
       "saved": "Opgeslagen. {{count}} leden mogen nu beheren.",
@@ -2967,6 +2968,7 @@
       "remove": "Verwijderen",
       "removeAria": "Toegang van {{name}} tot deze kamer verwijderen",
       "removeDisabledHint": "Dit lid heeft in deze kamer nog geen rechten.",
+      "guestReads": "Gasten kunnen alleen lezen. Geef deze persoon eerst een andere rol.",
       "noMembers": "In deze kamer zijn nog geen leden aan wie je rechten zou kunnen geven.",
       "noRooms": "Dit huis heeft nog geen kamers."
     }

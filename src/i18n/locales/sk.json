@@ -2944,6 +2944,7 @@
       "noRoles": "V tomto dome zatiaľ okrem teba nie sú žiadne roly, ktorým by bolo možné dať právo spravovať.",
       "toggleRoleAria": "Rola {{role}} smie spravovať",
       "founderAlways": "Ty ako zakladateľ smieš spravovať vždy — to sa nedá vypnúť.",
+      "guestReads": "Hostia môžu len čítať a nemôžu nič spravovať.",
       "revokeHint": "Vypnutie prepínača = odobratie práva: oprávnenie sa už neobnoví a samo vyprší do 30 dní. Okamžite a natvrdo zablokovať osobu môžeš len cez zákaz v dome.",
       "save": "Uložiť",
       "saved": "Uložené. Teraz smie spravovať {{count}} členov.",
@@ -2967,6 +2968,7 @@
       "remove": "Odobrať",
       "removeAria": "Odobrať prístup pre {{name}} do tejto miestnosti",
       "removeDisabledHint": "Tento člen zatiaľ nemá v tejto miestnosti žiadne práva.",
+      "guestReads": "Hostia môžu len čítať. Najprv daj tejto osobe inú rolu.",
       "noMembers": "V tejto miestnosti zatiaľ nie sú žiadni členovia, ktorým by bolo možné dať práva.",
       "noRooms": "Tento dom zatiaľ nemá žiadne miestnosti."
     }

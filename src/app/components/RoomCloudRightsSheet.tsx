@@ -44,6 +44,7 @@ import { loadSpaces, memberDisplayName, memberHasDevice, type Room, type SpaceMe
 import { getRoomEffectiveMembers } from '@/app/lib/room-membership';
 import { listSpaceFolders, type SpaceCloudFolder } from '@/app/lib/space-cloud-api';
 import { setRoomCloudFolder } from '@/app/lib/space-room-cloud';
+import { houseCloudRights } from '@/app/lib/house-cloud-rights';
 import {
   getMemberRoomRights,
   setMemberRoomRights,
@@ -249,6 +250,8 @@ export default function RoomCloudRightsSheet({
                         const rights = getMemberRoomRights(spaceId, room.id, m.deviceId);
                         const hasGrant = rights != null;
                         const r = rights ?? EMPTY_RIGHTS;
+                        // 7106e: a guest only reads; the core counts no other tick of theirs.
+                        const guest = !houseCloudRights(m.role).canWrite;
                         // 1101a: NIE die Geräte-ID als Name — sie steht nirgends
                         // mehr in der Oberfläche. `memberDisplayName` läuft die
                         // übliche Kaskade (Name → Kontakt/Profil/Chat → AL-ID →
@@ -266,16 +269,17 @@ export default function RoomCloudRightsSheet({
                               disabled={!maySign}
                               onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canSee', v)}
                             />
+                            {guest && <NoticeBox tone="info">{t('spaceCloud.roomRights.guestReads')}</NoticeBox>}
                             <SettingRow
                               title={t('spaceCloud.roomRights.canUpload')}
-                              checked={r.canUpload}
-                              disabled={!maySign}
+                              checked={!guest && r.canUpload}
+                              disabled={!maySign || guest}
                               onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canUpload', v)}
                             />
                             <SettingRow
                               title={t('spaceCloud.roomRights.canDelete')}
-                              checked={r.canDelete}
-                              disabled={!maySign}
+                              checked={!guest && r.canDelete}
+                              disabled={!maySign || guest}
                               onChange={(v) => void handleToggleRight(room.id, m.deviceId, 'canDelete', v)}
                             />
                             <ActionRow

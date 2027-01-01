@@ -28,6 +28,9 @@
 //!   carries the house's seal on exactly this entry), and only the founder
 //!   writes the public switch. A room's tick „löschen" alone lets a member set
 //!   and take back a file's deletion mark, nothing else in its record (7106).
+//! * **A guest only reads** (7106e): a room's ticks „hochladen" and „löschen"
+//!   and the founder's delegation count only for a member with a role; what is
+//!   stored for a guest takes effect once the guest gets one.
 //! * **Setting a room's folder** (2949r, 3248b): the house record after the
 //!   change, stamped, with the role this device writes the version under and
 //!   to whom the house goes.
@@ -188,15 +191,23 @@ fn founders(space: &Jv, device: &Jv) -> S<bool> {
 }
 
 /// The room ticks of a device: its own record, else its person's — they are
-/// given to the member, whose record names one device (7102e).
+/// given to the member, whose record names one device (7102e). Of a guest's
+/// only „sehen" counts (7106e): every offer and every gate reads them here.
 pub(super) fn ticks(r: &mut Run, space_id: Option<&Jv>, room: Option<&Jv>, device: &Jv) -> S<Jv> {
-    let devices = match house(r, space_id) {
-        Some(h) => person(&h, device)?,
+    let space = house(r, space_id);
+    let devices = match &space {
+        Some(h) => person(h, device)?,
         None => vec![device.clone()],
     };
     for d in &devices {
         let rights = super::room_rights::member_rights_of(r, space_id, room, Some(d));
         if rights.truthy() {
+            if space.as_ref().map_or(Ok(false), |h| is_guest(h, device))? {
+                let mut read_only = rights.spread();
+                read_only.set("canUpload", Jv::Bool(false));
+                read_only.set("canDelete", Jv::Bool(false));
+                return Ok(Jv::Obj(read_only));
+            }
             return Ok(rights);
         }
     }
@@ -324,6 +335,11 @@ fn roomless_role(space: &Jv, device: Option<&Jv>) -> S<Option<Role>> {
         }
     }
     Ok(Some(Role::Writer))
+}
+
+/// A member of this house with no role but „Gast".
+fn is_guest(space: &Jv, device: &Jv) -> S<bool> {
+    Ok(roomless_role(space, Some(device))? == Some(Role::Guest))
 }
 
 /// `isOwnEntry(space, deviceId, createdBy)`.
@@ -549,10 +565,13 @@ fn now_of(r: &Run, args: Option<&Jv>) -> S<f64> {
 
 /// The founder or a carrying delegation, on any device of that person: EVERY
 /// member's device accepts their record, because the house record names both
-/// and each person's devices (7102).
+/// and each person's devices (7102). A guest's delegation does not count (7106e).
 fn accepted_by_all(space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
     if founders(space, signer)? {
         return Ok(true);
+    }
+    if is_guest(space, signer)? {
+        return Ok(false);
     }
     for d in person(space, signer)? {
         if delegation_carries(space, &d, at, now)? {

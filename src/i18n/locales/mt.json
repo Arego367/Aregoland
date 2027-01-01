@@ -2947,6 +2947,7 @@
       "noRoles": "F’dan l-ispazju, barra minnek, għad m’hemmx rwoli li tista’ tagħtihom l-amministrazzjoni.",
       "toggleRoleAria": "Ir-rwol {{role}} jista’ jamministra",
       "founderAlways": "Int bħala fundatur dejjem tista’ tamministra — dan ma jistax jintefa’.",
+      "guestReads": "Il-mistednin jistgħu jaqraw biss u ma jistgħu jamministraw xejn.",
       "revokeHint": "Titfi s-swiċċ = tneħħi d-dritt: il-permess ma jiġġeddidx aktar u jiskadi waħdu fi żmien 30 jum. Biex timblokka persuna mill-ewwel u bis-sħiħ trid tuża l-projbizzjoni permanenti mill-ispazju.",
       "save": "Issejvja",
       "saved": "Issejvjat. {{count}} membru/i issa jistgħu jamministraw.",
@@ -2970,6 +2971,7 @@
       "remove": "Neħħi",
       "removeAria": "Neħħi l-aċċess ta’ {{name}} għal din il-kamra",
       "removeDisabledHint": "Dan il-membru għadu m’għandu l-ebda dritt f’din il-kamra.",
+      "guestReads": "Il-mistednin jistgħu jaqraw biss. L-ewwel agħti rwol ieħor lil din il-persuna.",
       "noMembers": "F’din il-kamra għad m’hemmx membri li tista’ tagħtihom drittijiet.",
       "noRooms": "Dan l-ispazju għadu m’għandu l-ebda kamra."
     }

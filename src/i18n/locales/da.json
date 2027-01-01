@@ -2944,6 +2944,7 @@
       "noRoles": "I dette hus er der ud over dig endnu ingen roller, du kan give administrationsret.",
       "toggleRoleAria": "Rollen {{role}} må administrere",
       "founderAlways": "Du som grundlægger må altid administrere — det kan ikke slås fra.",
+      "guestReads": "Gæster kan kun læse og ikke administrere noget.",
       "revokeHint": "Slå kontakten fra = fjern rettighed: Tilladelsessedlen bliver ikke fornyet mere og udløber automatisk inden for 30 dage. Du kan kun spærre en person med det samme og hårdt via husets bandlysning.",
       "save": "Gem",
       "saved": "Gemt. {{count}} medlem(mer) må nu administrere.",
@@ -2967,6 +2968,7 @@
       "remove": "Fjern",
       "removeAria": "Fjern adgang for {{name}} til dette rum",
       "removeDisabledHint": "Dette medlem har endnu ingen rettigheder i dette rum.",
+      "guestReads": "Gæster kan kun læse. Giv først personen en anden rolle.",
       "noMembers": "I dette rum er der endnu ingen medlemmer, du kan give rettigheder.",
       "noRooms": "Dette hus har endnu ingen rum."
     }

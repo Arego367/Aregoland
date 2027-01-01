@@ -9,13 +9,15 @@ import { loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 import { setMadeUpHouse } from '@/app/lib/testmode/test-text';
 
 export const NOBODY = 'testlauf-niemand';
+/** A role of the house's own, without any right. */
+export const ORDINARY_ROLE = 'Testlauf Rolle';
 
 export interface MadeUpMember { deviceId: string; devices?: string[]; authorised?: boolean; role?: string }
 
 export interface MadeUpHouse {
   id: string;
   me: string;
-  /** The role of this device. */
+  /** The role of this device. `member` = an ordinary role; for a guest say `guest` (the store reads the old label `member` as guest, 7106e). */
   role: string;
   /** With the founder's authorisation that every member's device accepts; `ended` = run out. */
   authorised?: boolean | 'ended';
@@ -42,7 +44,7 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
   if (others.some((o) => o.deviceId === h.me || o.deviceId === mine)) throw new Error('Prüf-Haus: dieses Gerät steht unter den anderen Mitgliedern, seine Geräte gehören in further oder owner');
   const further = (deviceId: string) => (deviceId === h.owner ? [h.me] : deviceId === h.me ? h.further ?? [] : others.find((o) => o.deviceId === deviceId)?.devices ?? []);
   const member = (deviceId: string, role: string) => ({
-    deviceId, displayName: 'Testlauf', role, joinedAt,
+    deviceId, displayName: 'Testlauf', role: role === 'member' ? ORDINARY_ROLE : role, joinedAt,
     ...(further(deviceId).length > 0 ? { memberDevices: { devices: further(deviceId).map((d) => ({ deviceId: d })), issuedAt: joinedAt } } : {}),
   });
   const delegation = (deviceId: string, ended: boolean) => ({

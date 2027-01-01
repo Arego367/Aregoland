@@ -2944,6 +2944,7 @@
       "noRoles": "U ovoj kući osim tebe još nema uloga kojima se može dati pravo upravljanja.",
       "toggleRoleAria": "Uloga {{role}} smije upravljati",
       "founderAlways": "Ti kao osnivač uvijek smiješ upravljati — to se ne može isključiti.",
+      "guestReads": "Gosti mogu samo čitati i ne mogu ničim upravljati.",
       "revokeHint": "Isključivanje prekidača = oduzimanje prava: Dozvola se više ne obnavlja i sama istječe u roku od 30 dana. Odmah i potpuno blokirati osobu možeš samo putem trajnog isključenja iz kuće.",
       "save": "Spremi",
       "saved": "Spremljeno. {{count}} član(ovi) sada smiju upravljati.",
@@ -2967,6 +2968,7 @@
       "remove": "Ukloni",
       "removeAria": "Ukloni pristup člana {{name}} ovoj sobi",
       "removeDisabledHint": "Ovaj član još nema prava u ovoj sobi.",
+      "guestReads": "Gosti mogu samo čitati. Najprije dodijeli toj osobi drugu ulogu.",
       "noMembers": "U ovoj sobi još nema članova kojima se mogu dodijeliti prava.",
       "noRooms": "Ova kuća još nema soba."
     }

@@ -2944,6 +2944,7 @@
       "noRoles": "I dette huset finnes det foruten deg ingen roller du kan gi administrering til ennå.",
       "toggleRoleAria": "Rollen {{role}} får administrere",
       "founderAlways": "Du som grunnlegger får alltid administrere — det kan ikke slås av.",
+      "guestReads": "Gjester kan bare lese og ikke administrere noe.",
       "revokeHint": "Slå av bryteren = trekk tilbake retten: Tillatelsesbeviset blir ikke fornyet lenger og utløper av seg selv innen 30 dager. Umiddelbar og hard sperring av en person kan du bare gjøre via husets utestengelse.",
       "save": "Lagre",
       "saved": "Lagret. {{count}} medlem(mer) får nå administrere.",
@@ -2967,6 +2968,7 @@
       "remove": "Fjern",
       "removeAria": "Fjern tilgangen til {{name}} for dette rommet",
       "removeDisabledHint": "Dette medlemmet har ingen rettigheter i dette rommet ennå.",
+      "guestReads": "Gjester kan bare lese. Gi denne personen en annen rolle først.",
       "noMembers": "I dette rommet er det ingen medlemmer du kan gi rettigheter til ennå.",
       "noRooms": "Dette huset har ingen rom ennå."
     }

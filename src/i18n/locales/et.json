@@ -2947,6 +2947,7 @@
       "noRoles": "Selles majas ei ole peale sinu veel ühtegi rolli, kellele saaksid haldamise anda.",
       "toggleRoleAria": "Roll {{role}} tohib hallata",
       "founderAlways": "Sina kui asutaja tohid alati hallata — seda ei saa välja lülitada.",
+      "guestReads": "Külalised saavad ainult lugeda ega saa midagi hallata.",
       "revokeHint": "Lüliti väljalülitamine = õiguse tühistamine: luba enam ei uuendata ja see aegub iseenesest 30 päeva jooksul. Kohe ja karmilt saad inimese blokeerida ainult maja püsiva blokeeringuga.",
       "save": "Salvesta",
       "saved": "Salvestatud. {{count}} liiget tohib nüüd hallata.",
@@ -2970,6 +2971,7 @@
       "remove": "Eemalda",
       "removeAria": "Eemalda {{name}} ligipääs sellele toale",
       "removeDisabledHint": "Sellel liikmel ei ole selles toas veel õigusi.",
+      "guestReads": "Külalised saavad ainult lugeda. Anna sellele inimesele kõigepealt mõni muu roll.",
       "noMembers": "Selles toas ei ole veel liikmeid, kellele saaksid õigusi anda.",
       "noRooms": "Sellel majal ei ole veel tube."
     }

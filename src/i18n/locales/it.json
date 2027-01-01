@@ -2947,6 +2947,7 @@
       "noRoles": "In questo spazio, oltre a te, non ci sono ancora ruoli a cui potresti dare l'amministrazione.",
       "toggleRoleAria": "Il ruolo {{role}} può amministrare",
       "founderAlways": "Tu come fondatore puoi sempre amministrare — non si può disattivare.",
+      "guestReads": "Gli ospiti possono solo leggere e non possono gestire nulla.",
       "revokeHint": "Disattivare l'interruttore = revocare il diritto: il permesso non viene più rinnovato e scade da sé entro 30 giorni. Puoi bloccare una persona subito e in modo netto solo tramite il bando dallo spazio.",
       "save": "Salva",
       "saved": "Salvato. {{count}} membro/i possono ora amministrare.",
@@ -2970,6 +2971,7 @@
       "remove": "Rimuovi",
       "removeAria": "Rimuovi l'accesso di {{name}} a questa stanza",
       "removeDisabledHint": "Questo membro non ha ancora diritti in questa stanza.",
+      "guestReads": "Gli ospiti possono solo leggere. Assegna prima un altro ruolo a questa persona.",
       "noMembers": "In questa stanza non ci sono ancora membri a cui potresti dare diritti.",
       "noRooms": "Questo spazio non ha ancora stanze."
     }

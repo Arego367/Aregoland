@@ -2944,6 +2944,7 @@
       "noRoles": "V tej hiši razen tebe še ni vlog, ki jim lahko daš pravico upravljanja.",
       "toggleRoleAria": "Vloga {{role}} sme upravljati",
       "founderAlways": "Kot ustanovitelj smeš vedno upravljati — tega ni mogoče izklopiti.",
+      "guestReads": "Gostje lahko samo berejo in ne morejo ničesar upravljati.",
       "revokeHint": "Izklop stikala = odvzem pravice: dovoljenje se ne obnavlja več in samodejno poteče v 30 dneh. Osebo lahko takoj in dokončno blokiraš samo s trajno izključitvijo iz hiše.",
       "save": "Shrani",
       "saved": "Shranjeno. Zdaj lahko upravlja {{count}} članov.",
@@ -2967,6 +2968,7 @@
       "remove": "Odstrani",
       "removeAria": "Odstrani dostop osebe {{name}} do te sobe",
       "removeDisabledHint": "Ta član v tej sobi še nima pravic.",
+      "guestReads": "Gostje lahko samo berejo. Tej osebi najprej dodeli drugo vlogo.",
       "noMembers": "V tej sobi še ni članov, ki jim lahko daš pravice.",
       "noRooms": "Ta hiša še nima sob."
     }

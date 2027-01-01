@@ -2947,6 +2947,7 @@
       "noRoles": "Ebben a térben rajtad kívül még nincsenek szerepkörök, amelyeknek átadhatnád a kezelést.",
       "toggleRoleAria": "A(z) {{role}} szerepkör kezelheti a fájlokat",
       "founderAlways": "Alapítóként mindig kezelheted a fájlokat — ezt nem lehet kikapcsolni.",
+      "guestReads": "A vendégek csak olvashatnak, és semmit sem kezelhetnek.",
       "revokeHint": "A kapcsoló kikapcsolása = a jog visszavonása: az engedély már nem újul meg, és 30 napon belül magától lejár. Egy személyt azonnal és keményen csak a térből való végleges kitiltással zárhatsz ki.",
       "save": "Mentés",
       "saved": "Mentve. Mostantól {{count}} tag kezelheti a fájlokat.",
@@ -2970,6 +2971,7 @@
       "remove": "Eltávolítás",
       "removeAria": "{{name}} hozzáférésének eltávolítása ebből a szobából",
       "removeDisabledHint": "Ennek a tagnak még nincsenek jogosultságai ebben a szobában.",
+      "guestReads": "A vendégek csak olvashatnak. Előbb adj ennek a személynek egy másik szerepkört.",
       "noMembers": "Ebben a szobában még nincsenek tagok, akiknek jogosultságot adhatnál.",
       "noRooms": "Ennek a térnek még nincsenek szobái."
     }

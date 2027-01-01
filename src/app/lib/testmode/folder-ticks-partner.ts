@@ -5,15 +5,19 @@
  *
  *   `[Testlauf] house.folder-ticks-pair <nonce>` from a member → once its own
  *   round is free this side
- *    1. adds the room and the house folder „Prüf-Ordner <nonce>" with one file
+ *    1. gives the member an ordinary role (a Testhaus member is a guest, and
+ *       a guest only reads; 7106e), adds the room and the house folder „Prüf-Ordner <nonce>" with one file
  *       entry (no bytes) and gives the member there only „löschen"; `made`;
  *    2. says `trashed` once the file lies in the trash HERE, `restored` once
  *       it is back;
  *    3. gives the member only „hochladen" instead; `upload`; says `changed`
  *       once the delete date, the tag and the new folder, renamed and moved,
  *       stand here;
- *    4. on the member's `end` (or when it went silent) removes the room, the
- *       ticks and every entry; the receipt `<nonce>`, or
+ *    4. makes the member a guest again and gives it every tick; `guest`; on the
+ *       member's `tried` (it marked the file as an altered app would) watches
+ *       that the file stays here; `refused`;
+ *    5. on the member's `end` (or when it went silent) gives back the old role,
+ *       removes the room, the ticks and every entry; the receipt `<nonce>`, or
  *       `[Testlauf-Spur] <nonce> <why>`.
  */
 import { getSigningKey } from '@/app/auth/identity';
@@ -27,8 +31,9 @@ import { createSpaceItemId } from '@/app/lib/space-id';
 import { noteListDeleted } from '@/app/lib/space-list-deleted';
 import { removeMemberRoomRights, setMemberRoomRights } from '@/app/lib/space-room-rights-sync';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
-import { loadSpaces, memberHasDevice, type Room } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberHasDevice, memberRoleList, type Room } from '@/app/lib/spaces-domain';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { assignRoles, showHouse } from '@/app/lib/testmode/chat-away-partner';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { receiptText, sendText } from '@/app/lib/testmode/peer';
 import { ownTesthaus, pause, waitHeard, writeHouse } from '@/app/lib/testmode/post-block-partner';
@@ -40,6 +45,11 @@ export const FOLDER_TICKS_FREE_WAIT_MS = 4 * 60_000;
 /** How long either side waits for the other's next word or change. */
 export const FOLDER_TICKS_STEP_WAIT_MS = 2 * 60_000;
 
+/** The member's role for the run: no right of its own, but more than a guest. */
+export const FOLDER_TICKS_ROLE = 'Prüf-Rolle';
+/** How long a guest's deletion may take to arrive before it counts as refused. */
+const REFUSED_AFTER_MS = 20_000;
+
 /** Trail nonces: one per thing said, so the final answer stays apart. */
 export const folderTicksNonce = {
   made: (n: string) => `${n}k`,
@@ -47,6 +57,9 @@ export const folderTicksNonce = {
   restored: (n: string) => `${n}r`,
   upload: (n: string) => `${n}u`,
   changed: (n: string) => `${n}c`,
+  guest: (n: string) => `${n}g`,
+  tried: (n: string) => `${n}t`,
+  refused: (n: string) => `${n}x`,
   end: (n: string) => `${n}e`,
 };
 
@@ -71,12 +84,21 @@ export async function folderTicksFounder(peer: string, nonce: string): Promise<v
     if (Date.now() > giveUp) return say(nonce, `das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
     await pause(2_000);
   }
-  holdForHouseCall(Date.now() + 6 * FOLDER_TICKS_STEP_WAIT_MS);
+  holdForHouseCall(Date.now() + 8 * FOLDER_TICKS_STEP_WAIT_MS);
 
   const names = folderTicksNames(nonce);
   const roomId = createSpaceItemId('sub');
   const fileId = `scfile-${crypto.randomUUID()}`;
   let folderId = '';
+  // A role left by a run that died is not taken as the old one.
+  const rolesBefore = memberRoleList(row).map(String).filter((r) => r !== FOLDER_TICKS_ROLE);
+  let roled = false;
+  const role = async (roles: readonly string[]) => {
+    const after = await assignRoles(sp.id, me, row.deviceId, roles);
+    if (!after) throw new Error(`die Rolle „${roles.join(', ')}" ließ sich dem Mitglied nicht geben (kein Rollen-Nachweis)`);
+    roled = true;
+    showHouse(after, me, [peer]);
+  };
   const errors: string[] = [];
   const sendHouse = async () => {
     const now = loadSpaces().find((s) => s.id === sp.id);
@@ -91,6 +113,7 @@ export async function folderTicksFounder(peer: string, nonce: string): Promise<v
   const file = () => readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
   const below = () => readSpaceRecords<SpaceIndexFolderRecord>('folder', sp.id);
   try {
+    await role([FOLDER_TICKS_ROLE]);
     folderId = (await createSpaceFolder(getSigningKey(identity), me, sp.id, names.folder, null)).id;
     const at = new Date().toISOString();
     saveAndBroadcastSpaceRecord('file', {
@@ -117,6 +140,15 @@ export async function folderTicksFounder(peer: string, nonce: string): Promise<v
     ];
     await seen(() => missing().length === 0, 'Änderungen mit dem Häkchen „hochladen" fehlen beim Gründer').catch((e: Error) => { throw new Error(`${e.message}: ${missing().join(', ')}`); });
     await say(folderTicksNonce.changed(nonce), 'geändert');
+
+    await role(['guest']);
+    await ticks(true, true);
+    await say(folderTicksNonce.guest(nonce), 'gast');
+    if (await waitHeard(peer, folderTicksNonce.tried(nonce), FOLDER_TICKS_STEP_WAIT_MS) === null) throw new Error('das Mitglied sagte nicht, dass es als Gast gelöscht hat');
+    for (const end = Date.now() + REFUSED_AFTER_MS; Date.now() < end; await pause(500)) {
+      if (!file() || file()?.deletedAt) throw new Error('der Gründer nahm das Löschen eines Gastes an');
+    }
+    await say(folderTicksNonce.refused(nonce), 'abgewiesen');
     if (await waitHeard(peer, folderTicksNonce.end(nonce), FOLDER_TICKS_STEP_WAIT_MS) === null) errors.push('das Mitglied sagte kein Ende');
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));
@@ -127,6 +159,7 @@ export async function folderTicksFounder(peer: string, nonce: string): Promise<v
       if (file()) await removeAndBroadcastSpaceRecord('file', sp.id, fileId);
       if (folderId) for (const id of spaceFolderSubtree(sp.id, folderId).reverse()) await removeAndBroadcastSpaceRecord('folder', sp.id, id);
       await removeMemberRoomRights(sp.id, roomId, row.deviceId);
+      if (roled) await role(rolesBefore.length ? rolesBefore : ['guest']);
       if ((ownTesthaus(identity.deviceId)?.rooms ?? []).some((r) => r.id === roomId)) {
         await writeHouse(sp.id, me, (fresh) => ({ ...fresh, rooms: (fresh.rooms ?? []).filter((r) => r.id !== roomId), listDeletedIds: noteListDeleted(fresh.listDeletedIds, [roomId]) }));
         await sendHouse();

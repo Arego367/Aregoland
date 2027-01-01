@@ -2944,6 +2944,7 @@
       "noRoles": "V tomto domě zatím kromě tebe nejsou žádné role, kterým bys mohl/a dát právo spravovat.",
       "toggleRoleAria": "Role {{role}} smí spravovat",
       "founderAlways": "Ty jako zakladatel smíš spravovat vždy — to nejde vypnout.",
+      "guestReads": "Hosté mohou jen číst a nemohou nic spravovat.",
       "revokeHint": "Vypnutí přepínače = odebrání práva: Pověřovací lístek se už neobnoví a do 30 dnů sám od sebe vyprší. Okamžitě a natvrdo můžeš osobu zablokovat jen trvalým vyloučením z domu.",
       "save": "Uložit",
       "saved": "Uloženo. Počet členů, kteří teď smí spravovat: {{count}}.",
@@ -2967,6 +2968,7 @@
       "remove": "Odebrat",
       "removeAria": "Odebrat přístup členovi {{name}} do této místnosti",
       "removeDisabledHint": "Tento člen v této místnosti zatím nemá žádná práva.",
+      "guestReads": "Hosté mohou jen číst. Nejdřív dej této osobě jinou roli.",
       "noMembers": "V této místnosti zatím nejsou žádní členové, kterým bys mohl/a dát práva.",
       "noRooms": "Tento dům zatím nemá žádné místnosti."
     }

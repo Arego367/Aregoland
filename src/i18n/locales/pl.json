@@ -2944,6 +2944,7 @@
       "noRoles": "W tym domu poza Tobą nie ma jeszcze ról, którym można by nadać uprawnienia do zarządzania.",
       "toggleRoleAria": "Rola {{role}} może zarządzać",
       "founderAlways": "Ty jako założyciel zawsze możesz zarządzać — tego nie można wyłączyć.",
+      "guestReads": "Goście mogą tylko czytać i nie mogą niczym zarządzać.",
       "revokeHint": "Wyłączenie przełącznika = odebranie uprawnienia: Dokument uprawnienia nie jest już odnawiany i wygasa samoczynnie w ciągu 30 dni. Natychmiast i twardo zablokować osobę możesz tylko przez trwałe wykluczenie z domu.",
       "save": "Zapisz",
       "saved": "Zapisano. {{count}} członek(ów) może teraz zarządzać.",
@@ -2967,6 +2968,7 @@
       "remove": "Usuń",
       "removeAria": "Usuń dostęp {{name}} do tego pokoju",
       "removeDisabledHint": "Ten członek nie ma jeszcze żadnych uprawnień w tym pokoju.",
+      "guestReads": "Goście mogą tylko czytać. Najpierw nadaj tej osobie inną rolę.",
       "noMembers": "W tym pokoju nie ma jeszcze członków, którym można by nadać uprawnienia.",
       "noRooms": "Ten dom nie ma jeszcze pokoi."
     }

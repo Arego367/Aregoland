@@ -81,6 +81,7 @@ import {
 } from '@/app/lib/space-cloud-api';
 import { NoBridgeOnlineError, NoStorageProviderError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError, mayDecideDeleteRequests, spaceCloudOffers } from '@/app/lib/space-room-cloud';
+import { houseCloudRights } from '@/app/lib/house-cloud-rights';
 import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
@@ -325,7 +326,9 @@ export default function SpaceCloudTab({
   // ODER ein Mitglied mit gültigem Verwalter-Nachweis (`hasManageGrant`). Das
   // ist die Rolle allein — ob die Geräte der anderen eine Löschung annehmen,
   // sagt `offers` (7102), und ein Knopf steht nur da, wenn beides gilt.
-  const effectiveCanDelete = canDelete || hasManageGrant;
+  // 7106e: a guest (`canWrite` off) only reads, whatever grant this device still holds.
+  const manages = canWrite && hasManageGrant;
+  const effectiveCanDelete = canDelete || manages;
   // 7102: a new authorisation, a new founder or another tick in the room rights
   // changes what this device may offer, while the view stays open.
   const [rightsTick, setRightsTick] = useState(0);
@@ -341,7 +344,7 @@ export default function SpaceCloudTab({
   // (founder or holder of a manage grant) may set it — every other device's
   // push is refused by the receivers (`maySendSecrets`), so the editor stays
   // closed for plain writers instead of saving a chain nobody takes.
-  const mayEditChain = isFounder || hasManageGrant;
+  const mayEditChain = isFounder || manages;
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -629,7 +632,7 @@ export default function SpaceCloudTab({
     // role taken away on a full store would get fresh proofs. A role only the
     // refused write names gets none yet.
     const policy = delegationPolicyToSave(spaceId);
-    if (!policy || policy.roles.length === 0) return;
+    if (!policy || (policy.roles.length === 0 && policy.issuedDeviceIds.length === 0)) return;
     const storedRoles = loadDelegationPolicy(spaceId)?.roles ?? [];
     const identity = hausIdentity(spaceId);
     if (!identity?.publicKeyJwk) return;
@@ -2414,6 +2417,7 @@ export default function SpaceCloudTab({
               <ul className="space-y-1">
                 {availableRoles.map((role) => {
                   const isFounderRole = role === 'founder';
+                  const isGuestRole = !houseCloudRights(role).canWrite; // 7106e: a guest only reads
                   return (
                     <li key={`delegation-role-${role}`}>
                       <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background min-h-[44px]">
@@ -2422,11 +2426,14 @@ export default function SpaceCloudTab({
                           {isFounderRole && (
                             <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.delegation.founderAlways')}</span>
                           )}
+                          {isGuestRole && (
+                            <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.delegation.guestReads')}</span>
+                          )}
                         </span>
                         <Toggle
                           tone="teal"
                           checked={isFounderRole ? true : delegationRoles.has(role)}
-                          disabled={isFounderRole || delegationBusy}
+                          disabled={isFounderRole || isGuestRole || delegationBusy}
                           onChange={(on) => toggleDelegationRole(role, on)}
                           aria-label={t('spaceCloud.delegation.toggleRoleAria', { role: roleLabel(role) })}
                         />

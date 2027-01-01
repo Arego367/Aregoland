@@ -282,6 +282,8 @@ fn policy_to_save(cx: &Context, space: &str) -> Option<Jv> {
     policy_of(cx.store.get(&policy_key(space)).ok().flatten().and_then(|b| String::from_utf8(b).ok()))
 }
 
+/// The stored choice. „Gast" in it does not count (7106e): a guest only reads,
+/// and nobody gets a grant or the storage access for that role.
 fn policy_of(text: Option<String>) -> Option<Jv> {
     let text = text.filter(|t| !t.is_empty())?;
     let p = Jv::parse(&text)?;
@@ -289,7 +291,11 @@ fn policy_of(text: Option<String>) -> Option<Jv> {
         return None;
     }
     let mut o = Jv::obj();
-    o.set("roles", strings(p.get("roles")));
+    let roles = match strings(p.get("roles")) {
+        Jv::Arr(a) => a.into_iter().filter(|r| !r.is_str("guest")).collect(),
+        _ => Vec::new(),
+    };
+    o.set("roles", Jv::Arr(roles));
     o.set("issuedDeviceIds", strings(p.get("issuedDeviceIds")));
     o.set("lastIssuedAt", match p.get("lastIssuedAt") {
         Some(s @ Jv::Str(_)) => s.clone(),

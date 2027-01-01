@@ -2947,6 +2947,7 @@
       "noRoles": "Tässä tilassa ei ole sinun lisäksesi vielä rooleja, joille voisit antaa hallintaoikeuden.",
       "toggleRoleAria": "Rooli {{role}} saa hallita",
       "founderAlways": "Sinä perustajana saat aina hallita — tätä ei voi kytkeä pois.",
+      "guestReads": "Vieraat voivat vain lukea eivätkä voi hallita mitään.",
       "revokeHint": "Kytkimen sammuttaminen = oikeuden peruminen: Lupakirjaa ei enää uusita, ja se vanhenee itsestään 30 päivän kuluessa. Henkilön voit estää välittömästi ja täysin vain tilan pysyvällä estolla.",
       "save": "Tallenna",
       "saved": "Tallennettu. {{count}} jäsentä saa nyt hallita.",
@@ -2970,6 +2971,7 @@
       "remove": "Poista",
       "removeAria": "Poista käyttäjän {{name}} pääsy tähän huoneeseen",
       "removeDisabledHint": "Tällä jäsenellä ei ole vielä oikeuksia tässä huoneessa.",
+      "guestReads": "Vieraat voivat vain lukea. Anna tälle henkilölle ensin jokin muu rooli.",
       "noMembers": "Tässä huoneessa ei ole vielä jäseniä, joille voisit antaa oikeuksia.",
       "noRooms": "Tässä tilassa ei ole vielä huoneita."
     }
