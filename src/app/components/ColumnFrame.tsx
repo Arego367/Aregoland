@@ -49,7 +49,9 @@ export interface ColumnLevel {
   /**
    * 4873aj: what is open in this level (a task id, a filter id …). When it
    * changes under the same `id`, the level counts as a new page: its
-   * „unsaved" mark starts again.
+   * „unsaved" mark starts again. The frame does not remount `node`: the page in
+   * it needs the same React `key` itself, or what one entry showed or held as a
+   * draft stands in the next (7245: one Nest's name in the other's page).
    */
   key?: string;
 }

@@ -117,6 +117,14 @@ export function noteNestReasons(nestKey: string, url: string, current: readonly 
   return kept;
 }
 
+/** Forget what this device last saw at this Nest (7245: a test run's made-up Nest). */
+export function forgetNestSeenReasons(nestKey: string): void {
+  const all = readSeenAll();
+  if (!(nestKey in all)) return;
+  delete all[nestKey];
+  writeLocal(SEEN_KEY, JSON.stringify(all));
+}
+
 let wired = false;
 
 /** Once in the start chain (BackgroundPiece, before initSyncEngine). */

@@ -1377,6 +1377,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 4225x: the page of one byte area (from the root rows or the Nest page).
   const areaNode = owner && nestArea ? (
       <NestAreaPage
+        // 7245: another area or Nest is another page — no folder left open from the one before.
+        key={`${nestArea.fromNest ?? ''}|${nestArea.area}`}
         area={nestArea.area}
         nestName={nestArea.nestName}
         onBack={() => { setNestPageUrl(nestArea.fromNest); setNestArea(null); }}

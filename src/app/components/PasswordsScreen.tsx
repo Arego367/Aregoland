@@ -543,6 +543,8 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
     <>
       {viewing && !editing && (
         <EntryView
+          // 7245: another entry is another page — a password shown in the one before stays hidden here.
+          key={viewing.id}
           entry={viewing}
           passkeys={passkeys.filter((p) => p.entryId === viewing.id)}
           onClose={() => setViewingId(null)}
@@ -551,6 +553,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
       )}
       {editing && (
         <PasswordForm
+          key={editing.entry?.id ?? "new"}
           entry={editing.entry}
           entries={entries}
           onClose={() => setEditing(null)}
@@ -568,6 +571,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
       )}
       {cardEditing?.kind === "card" && (
         <CardForm
+          key={cardEditing.card?.id ?? "new"}
           card={cardEditing.card}
           prefill={cardEditing.prefill}
           onClose={() => setCardEditing(null)}
@@ -583,6 +587,7 @@ export default function PasswordsScreen({ onBack, onOpenProfile, onOpenQRCode, o
       )}
       {cardEditing?.kind === "ticket" && (
         <TicketForm
+          key={cardEditing.ticket?.id ?? "new"}
           ticket={cardEditing.ticket}
           scanned={cardEditing.scanned}
           wallet={cardEditing.wallet}

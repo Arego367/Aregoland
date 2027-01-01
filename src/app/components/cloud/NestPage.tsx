@@ -163,8 +163,9 @@ const RELAY_CHECK_WAIT_TRIES = 24;
  * left kept „Version 1.62" after the Nest updated itself to 1.66, while the
  * page beside it already said 1.66. detail = { url, state }; only the page tells.
  */
-const NEST_STATE_EVENT = "aregoland:nest-state";
-type NestStateNews = { url: string; state: NestDeviceState };
+export const NEST_STATE_EVENT = "aregoland:nest-state";
+export type NestStateNews = { url: string; state: NestDeviceState };
+const NEST_LOADING: NestDeviceState = { kind: "loading" };
 
 function nestUrlKey(url: string): string {
   return url.replace(/\/+$/, "");
@@ -172,7 +173,13 @@ function nestUrlKey(url: string): string {
 
 export function useNestDevice(url: string, force: boolean, endpoint?: NestDeviceEndpoint) {
   const transport = useMemo(() => getNestByteTransport(), []);
-  const [state, setOwnState] = useState<NestDeviceState>({ kind: "loading" });
+  // 7245: what was learned belongs to the address it was asked at. When the
+  // reader moves on to another Nest, the one before must not speak for it until
+  // the new one answers (an unreachable one answers late): its name was stored
+  // under the other Nest's id.
+  const [known, setKnown] = useState<{ url: string; state: NestDeviceState }>({ url, state: NEST_LOADING });
+  const state = known.url === url ? known.state : NEST_LOADING;
+  const setOwnState = useCallback((next: NestDeviceState) => setKnown({ url, state: next }), [url]);
   // 6114: what the open page learns (a `force` reader: it asks even while the
   // Nest waits out its backoff), the other readers of the same Nest learn too.
   // A card's own read may be only the backoff's „does not answer" — it tells no one.
@@ -180,7 +187,7 @@ export function useNestDevice(url: string, force: boolean, endpoint?: NestDevice
     setOwnState(next);
     if (!force || next.kind === "loading") return;
     window.dispatchEvent(new CustomEvent<NestStateNews>(NEST_STATE_EVENT, { detail: { url: nestUrlKey(url), state: next } }));
-  }, [url, force]);
+  }, [url, force, setOwnState]);
   useEffect(() => {
     const onNews = (e: Event) => {
       const news = (e as CustomEvent<NestStateNews>).detail;
@@ -188,7 +195,7 @@ export function useNestDevice(url: string, force: boolean, endpoint?: NestDevice
     };
     window.addEventListener(NEST_STATE_EVENT, onNews);
     return () => window.removeEventListener(NEST_STATE_EVENT, onNews);
-  }, [url]);
+  }, [url, setOwnState]);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
@@ -531,7 +538,7 @@ function limitToCapacity(settings: NestSettings): { value: string; unit: Capacit
   return bytesToCapacity(settings.limitBytes);
 }
 
-export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOpenRescue, ...header }: HeaderProps & {
+type NestPageProps = HeaderProps & {
   /** 4225y (designer 4225ae): the row „Konto-Rettung" opens its own page. */
   onOpenRescue?: () => void;
   endpoint: NestDeviceEndpoint;
@@ -540,7 +547,19 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   onOpenArea?: (area: "photos" | "videos" | "documents", nestName: string) => void;
   /** 6280d: the Nest was removed from the account — the page closes. */
   onRemoved: () => void;
-}) {
+};
+
+/**
+ * 7245: one page per Nest. In the wide layout a tap on another Nest's card
+ * swaps the Nest under the open page; its drafts (name, limit, internet
+ * address, ports), errors and open questions belong to the Nest before and
+ * start anew here, whoever renders the page.
+ */
+export default function NestPage(props: NestPageProps) {
+  return <NestPageOfOne key={props.endpoint.url} {...props} />;
+}
+
+function NestPageOfOne({ endpoint, onBack, onRemoved, onOpenArea, onOpenRescue, ...header }: NestPageProps) {
   const { t } = useTranslation();
   const { state, setState, refresh, transport } = useNestDevice(endpoint.url, true, endpoint);
   // 5740: a place on someone else's Nest — no owner controls, its share, its end.
