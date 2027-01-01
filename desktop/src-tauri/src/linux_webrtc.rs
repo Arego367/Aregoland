@@ -5,7 +5,7 @@
 //! WebKitGTK 2.52.6: with `enable-webrtc` on, `RTCPeerConnection` stays
 //! undefined). The AppImage therefore carries a WebKitGTK built from Ubuntu's
 //! own source with `ENABLE_WEB_RTC` and the GStreamer backend switched on
-//! (`desktop/linux-webkit/`), and the GStreamer plugins it needs.
+//! (built by `desktop/linux-webkit/` until the Linux app was retired, 7415), and the GStreamer plugins it needs.
 //!
 //! WHAT THIS FILE DOES. WebRTC in WebKitGTK is still off by default even when
 //! it is compiled in: the setting `enable-webrtc` switches it on (and with it

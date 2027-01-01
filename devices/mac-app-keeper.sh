@@ -1,102 +1,58 @@
 #!/bin/bash
-# Renews the Mac test app when its WebKit network process runs out of flows
-# (cover sheets 3837, 3989). After about a day and a half of the test loop the
-# network process of the test app (eu.aregoland.app.test) refuses every new
-# connection: the Mac's log reads `NECP_CLIENT_ACTION_ADD_FLOW … [12: Cannot
-# allocate memory]` thousands of times an hour (3837: from 25.10 ~06:00 UTC,
-# 3989: from 28.10 06:29 UTC, 8,111 in the hour to 09:00). The page sees its
-# lines hang (line-proof, world), and a call gathers only its host candidates —
-# no STUN, no TURN answer ever comes back (calls.video-accept, freund and
-# chrome-laptop → grosseltern). Safari on the same Mac has none of it, and a
-# fresh start of the test app cures it.
+# Keeps the Mac's two test roles going (3837, 7415). Both run in Safari: `kind`
+# in the Safari profile „Kind" (6816a), `grosseltern` in the default profile
+# „Persönlich" (7415; until then in the WKWebView test app). Two windows side by
+# side, both visible: a hidden page is slowed down and answers late.
 #
-# A start that never finishes is the second case (4069): on 29.10 at 15:13 UTC
-# grosseltern's page reloaded for new code and hung on „Der Start ist nicht
-# fertig geworden." — no refused flow anywhere in the Mac's log, a tap on
-# „Erneut versuchen" hung again, only a fresh start of the app cured it. Forty
-# minutes nobody tapped, and every scenario of freund and chrome-laptop that
-# needs grosseltern went red. So the keeper also asks the test server when the
-# app's role last sent a result (GET /testgeraete/rollen, `lastAt`): silent for
-# SILENT_MIN minutes while the app has run at least as long = renewed, under
-# the same once-an-hour bound. Since 4994 Safari is watched the same way
-# (safari-mac silent SILENT_MIN minutes while Safari has run that long =
-# Safari renewed, under Safari's own once-an-hour bound): on 17.11 its page
-# hung on that same notice after a build reload, the retry hung again, and
-# every partner's pair room with safari-mac stood red for 50 minutes.
-#
-# Safari's own network process is the third case (4625): on 09.11, after 18
-# days of running, Safari's WebKit network process (the one serving safari-mac)
-# had its kernel flow table full — the kernel logged `com.apple.WebKit(<pid>)
-# failed to add flow … flow advisory table full: num 1024 max 1024` some
-# 570,000 times in 14 hours, in a burst every half hour. safari-mac's requests
-# to dev then hung for minutes (`/whoami`, `/version`, „Server per HTTP: keine
-# Antwort") and its results reached dev up to 12 minutes late, while
-# grosseltern on the same Mac stayed on time. Those lines come from the kernel,
-# not from the process, so they are counted by the process id they name; the
-# test app's process is counted the same way. From 4625 to 4910 only that
-# network process got the signal (WebKit started a new one at the next request).
-# Its own once-an-hour bound, and it does not wait for the test app to run.
-#
-# Ending only that network process broke Safari's WebRTC (4910), as it did the
-# iPhone's (4640): the page's HTTP came back, but from that kill on 09.11
-# 23:03 local every peer connection of safari-mac gathered not one candidate —
-# no host, no STUN, no TURN, ICE „gathering" for good — through every reload
-# and even in page processes started days later; pair rooms, calls and
-# calls.camera-switch (both ends in the same page) stayed red until 15.11. So
-# the cure is Safari itself, ended and started anew: `open -a Safari` brings
-# back its own window, and when safari-mac sends no result within
-# SAFARI_BACK_S its page is opened (SAFARI_URL) — never both, so no second
-# tab runs the role.
-#
-# A closed lid is the fourth case (4670), and no restart cures it: from 08.11
-# ~15:37 UTC the MacBook stood clamshelled (sleep is off, so it ran on), its
-# built-in microphone cut off in hardware. Every capture start of a call then
-# waited coreaudiod's 10 s for a microphone timeline that never came
-# („could not establish a timeline after waiting 10000000 microseconds"), and
-# WebKit held the page that long — grosseltern's `connection.page-load` read a
-# 10 s block in every window with a call. `count` names the lid; opening it is
-# a person's job — and not enough: the microphone stayed dead after the lid
-# was opened until coreaudiod was restarted (`sudo killall coreaudiod`, launchd
-# starts it again) and the test app renewed.
-#
-# So the Mac watches: every five minutes it counts those lines of the test
-# app's own network process (the one whose open files lie in the app's
-# container) over the last ten minutes. At BOUND or more the app is ended and
-# started anew, at most once an hour. Nothing happens while a job runs (the
-# runner's lock), nor when the test app is not running — starting it is not
-# this keeper's business.
+# What goes wrong, each measured on this Mac:
+#  - Safari's WebKit network process fills its kernel flow table after days
+#    (4625: „flow advisory table full", requests to dev hang for minutes). Ending
+#    only that process leaves the page with a dead WebRTC (4910), so Safari itself
+#    is ended and started anew.
+#  - A page hangs on „Der Start ist nicht fertig geworden." (4994) or Safari is
+#    gone (5081): a role silent SILENT_MIN minutes = Safari started anew.
+#  - Safari's „Erlauben" for camera and microphone ends after 30 days (6960): set
+#    anew every GRANT_DAYS, in both profiles.
+#  - A closed lid cuts the built-in microphone off (4670): a person opens it.
+#  - coreaudiod hangs with the lid open (6554): restarted, then Safari.
+#  - Safari deletes what a site stored when nobody clicked on it for a long time
+#    (7415l, 1.1.2027: 13 s after the window opened, grosseltern's vault lost its
+#    header and its next start stopped). So Safari > Einstellungen > Datenschutz >
+#    „Websiteübergreifendes Tracking verhindern" stands OFF. Set by hand.
+#  - „Websitedaten verwalten" removes a site from EVERY profile, whatever its
+#    profile filter says (7415n): a removal meant for „Persönlich" took kind's
+#    vault too, and kind stopped at its next reload. To empty one profile, use the
+#    Web Inspector's console in that window (devices/README.md).
+# At most one renewal an hour; nothing happens while a job runs.
 #
 #   kz-device mac start <folder> mac-app-keeper install   lays it on the Mac as
 #       ~/kz/mac-app-keeper.sh with a launchd agent (one round every 5 minutes);
 #       again = the newer script replaces the old one
-#   kz-device mac start <folder> mac-app-keeper log       its last 40 lines
-#   kz-device mac start <folder> mac-app-keeper count     the counts right now, and the lid (4670)
-#   kz-device mac start <folder> mac-app-keeper renew     a renewal at once
-#   kz-device mac start <folder> mac-app-keeper renew-safari   Safari ended and
-#       started anew at once, its network process with it (4625, 4910)
-#   kz-device mac start <folder> mac-app-keeper renew-audio    coreaudiod restarted,
-#       then the test app and Safari renewed (6554)
-#   kz-device mac start <folder> mac-app-keeper safari-grants  Safari's site settings
-#       camera and microphone for dev set to „Erlauben" at once (6960)
-#   (no word)                                             one round — launchd's call
+#   … mac-app-keeper log            its last 40 lines
+#   … mac-app-keeper count          the counts right now, and the lid (4670)
+#   … mac-app-keeper renew-safari   Safari ended and started anew at once
+#   … mac-app-keeper renew-audio    coreaudiod restarted, then Safari (6554)
+#   … mac-app-keeper safari-grants  camera and microphone for dev set to
+#                                   „Erlauben" at once (6960)
+#   … mac-app-keeper windows        a window for each role that has none
+#   (no word)                       one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 BASE=$HOME/kz
 LOG=$BASE/mac-app-keeper.log
-STATE=$BASE/mac-app-keeper.renewed
 LABEL=de.aregoland.macappkeeper
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
-BUNDLE=eu.aregoland.app.test
 # 4625: Safari's container, and when its network process was last renewed
 SAFARI_BUNDLE=com.apple.Safari
 SAFARI_STATE=$BASE/mac-app-keeper.safari-renewed
-# 4910: Safari's role, its page, and how long a fresh Safari may take to send
-# 6816a: Safari carries `kind` in a Safari profile of its own, „Kind". The
-# account of safari-mac sleeps untouched in the default profile. Safari >
-# Einstellungen > Websites > „Links mit Profil öffnen" sends dev.aregoland.eu
-# to „Kind", so the page opened below lands with the right account.
-SAFARI_ROLE=kind
+# The roles, each in its own Safari profile (role|profile as Safari's menu names
+# it), their page, and how long a fresh Safari may take to send. Safari sends a
+# link of dev.aregoland.eu to „Kind" („Websites > Links mit Profil öffnen"), so a
+# page is opened by typing its address into a window of the right profile.
+ROLES='kind|Kind
+grosseltern|Persönlich'
+PROFILES=(Kind Persönlich) # left, right
 SAFARI_URL='https://dev.aregoland.eu/#testwelt=1'
 SAFARI_BACK_S=180
 # 6960: Safari's „Erlauben" for camera and microphone does not last: set on
@@ -111,10 +67,8 @@ GRANT_RETRY_S=21600
 # a sick one some 1,300.
 BOUND=50
 SPACING=3600
-# 4069: the role the test app holds, and how long it may stay silent — the
-# longest scenario waits about 6 minutes on its partner, a loop round is far
-# shorter than this.
-ROLE=grosseltern
+# 4069: how long a role may stay silent — the longest scenario waits about
+# 6 minutes on its partner, a loop round is far shorter than this.
 SILENT_MIN=20
 ROLES_URL=https://dev.aregoland.eu/testgeraete/rollen
 # 6554: coreaudiod's microphone that hangs with the lid open — its own state,
@@ -126,23 +80,17 @@ say() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"
 }
 
-# The test app's process id (its executable inside AregolandTest.app).
-app_pid() {
-	pgrep -f '/AregolandTest\.app/Contents/MacOS/AregolandTest$' | sed -n 1p
-}
-
-# The WebKit network process serving the container $1 (default the test app):
-# its open files lie in that container (Safari's in com.apple.Safari's).
+# Safari's WebKit network process: its open files lie in Safari's container. Both
+# profiles share it (measured 01.01.2027: one process, both data stores open).
 net_pid() {
-	local p box=${1:-$BUNDLE}
+	local p box=$SAFARI_BUNDLE
 	for p in $(pgrep -f com.apple.WebKit.Networking); do
 		# grep reads to the end: with -q lsof would die on a closed pipe, and pipefail fail the match
 		lsof -p "$p" 2>/dev/null | grep -F "/Library/Containers/$box/" >/dev/null && { echo "$p"; return; }
 	done
 }
 
-# 4069: the last result of the role $1 (default the test app's) on the test
-# server, in ms; nothing when the server does not answer or does not say.
+# 4069: the last result of the role $1 on the test server, in ms; nothing when the server does not answer or does not say.
 last_at() {
 	curl -s -m 15 "$ROLES_URL" 2>/dev/null | /usr/bin/python3 -I -c '
 import json, sys
@@ -150,13 +98,13 @@ try:
     r = [x for x in json.load(sys.stdin)["roles"] if x["role"] == sys.argv[1]]
     print(int(r[0]["lastAt"]) if r and r[0].get("lastAt") else "")
 except Exception:
-    print("")' "${1:-$ROLE}" 2>/dev/null
+    print("")' "$1" 2>/dev/null
 }
 
-# 4069: minutes since the role $1's last result (default the test app's role).
+# 4069: minutes since the role $1's last result.
 silent_minutes() {
 	local last
-	last=$(last_at "${1:-}")
+	last=$(last_at "$1")
 	[ -n "$last" ] || return
 	echo $((($(date +%s) - last / 1000) / 60))
 }
@@ -182,51 +130,60 @@ safari_pid() {
 	pgrep -f '/Safari\.app/Contents/MacOS/Safari$' | sed -n 1p
 }
 
-# 4910: Safari ended and started anew; $1 its network process, $2 says why.
+# The roles that have sent nothing since $1 (ms), one name per line.
+silent_since() {
+	local role profile at
+	while IFS='|' read -r role profile; do
+		at=$(last_at "$role")
+		[ -n "$at" ] && [ "$at" -gt "$1" ] || echo "$role"
+	done <<<"$ROLES"
+}
+# 4910: Safari ended and started anew; $1 says why.
 renew_safari() {
-	local app net=$1 since back
+	local app net since left i
+	net=$(net_pid)
 	date +%s >"$SAFARI_STATE"
 	app=$(safari_pid)
-	say "$2 — ending Safari ${app:-(not running)} and its network process $net"
+	say "$1 — ending Safari ${app:-(not running)} and its network process $net"
 	# a signal, not an AppleEvent (no automation permission on a Mac nobody sits at)
 	[ -n "$app" ] && kill "$app" 2>/dev/null
-	for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "${app:-0}" 2>/dev/null || break; sleep 1; done
+	for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 "${app:-0}" 2>/dev/null || break; sleep 1; done
 	[ -n "$app" ] && kill -0 "$app" 2>/dev/null && kill -9 "$app" 2>/dev/null
 	# the network process goes with Safari; one left over would serve the new one
 	[ -n "$net" ] && kill -0 "$net" 2>/dev/null && { kill "$net" 2>/dev/null; sleep 2; kill -9 "$net" 2>/dev/null; }
 	sleep 3
 	since=$(($(date +%s) * 1000))
+	# Safari brings back its own windows
 	open -a Safari 2>/dev/null
-	for _ in $(seq 1 $((SAFARI_BACK_S / 15))); do
+	for i in $(seq 1 $((SAFARI_BACK_S / 15))); do
 		sleep 15
-		back=$(last_at "$SAFARI_ROLE")
-		[ -n "$back" ] && [ "$back" -gt "$since" ] && { say "Safari $(safari_pid) back, $SAFARI_ROLE sends again"; return; }
+		left=$(silent_since "$since")
+		[ -z "$left" ] && { say "Safari $(safari_pid) back, both roles send again"; return; }
 	done
-	open -a Safari "$SAFARI_URL" 2>/dev/null
-	say "Safari $(safari_pid): $SAFARI_ROLE silent ${SAFARI_BACK_S} s after the start — its page opened"
+	say "Safari $(safari_pid): $(echo $left) silent ${SAFARI_BACK_S} s after the start"
+	open_windows
 }
 
-# 4625: one round for Safari (safari-mac) — its own bound and spacing.
-# 4994: and a silent safari-mac, as 4069 for the test app — on 17.11 its page
-# reloaded for new code at 02:27 UTC and hung on „Der Start ist nicht fertig
-# geworden."; „Erneut versuchen" hung again in the same web process, only
-# Safari ended and started anew cured it. Every pair room with safari-mac
-# stood red for 50 minutes meanwhile.
-# 5081: and a Safari that is gone — on 18.11 macOS ran out of application
-# memory („Dein System hat keinen Programmspeicher mehr.") at about 19:04 UTC
-# and Safari ended; with no Safari process the round above never fired, and
-# safari-mac stayed silent 80 minutes until it was started by hand. Silent
-# SILENT_MIN minutes with no Safari at all = Safari started, same bound.
+# 7415: a window for each role whose profile has none, its page opened in it.
+open_windows() {
+	local out
+	out=$(safari_windows 2>&1)
+	say "windows: $(tail -1 <<<"$out")"
+}
+
+# One round for Safari: a role silent for SILENT_MIN minutes, or its network
+# process out of flows.
 safari_round() {
-	local net n now last app silent why=
-	net=$(net_pid "$SAFARI_BUNDLE")
+	local net n now last app role profile silent why=
 	app=$(safari_pid)
-	silent=$(silent_minutes "$SAFARI_ROLE")
-	if [ -z "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ]; then
-		why="$SAFARI_ROLE sent no result for $silent min and Safari is not running"
-	elif [ -n "$app" ] && [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
-		why="$SAFARI_ROLE sent no result for $silent min"
-	else
+	while IFS='|' read -r role profile; do
+		silent=$(silent_minutes "$role")
+		[ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] || continue
+		if [ -z "$app" ]; then why="$role sent no result for $silent min and Safari is not running"
+		elif [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then why="$role sent no result for $silent min"; fi
+	done <<<"$ROLES"
+	if [ -z "$why" ]; then
+		net=$(net_pid)
 		[ -n "$net" ] || return 0
 		n=$(refusals "$net")
 		[ "${n:-0}" -ge "$BOUND" ] || return 0
@@ -238,16 +195,16 @@ safari_round() {
 		say "$why — renewed $(((now - last) / 60)) min ago, waits"
 		return 0
 	fi
-	renew_safari "$net" "$why"
+	renew_safari "$why"
 }
 
-# 6960: one walk through Safari > Einstellungen > Websites with the Mac hand.
-# Every place is read from the element tree, never a fixed point; it ends 0 only
-# when both rows read „Erlauben" afterwards.
-safari_grants() {
-	PATH=/opt/homebrew/bin:/usr/local/bin:$PATH python3 - "$BASE/hand/kz-hand" dev.aregoland.eu <<'PY'
+# The Mac hand for the walks below: every place is read from the element tree,
+# never a fixed point. (Bash 3.2 cannot read a here-document inside $(…) when it
+# holds an apostrophe, so the lines go through a pipe.)
+hand_py() {
+	cat <<'PY'
 import re, subprocess, sys, time
-HAND, SITE = sys.argv[1], sys.argv[2]
+HAND = sys.argv[1]
 LINE = re.compile(r'^\s*(\S+)\s+"([^"]*)"(?: = "([^"]*)")?.*?\[(-?\d+),(-?\d+) (\d+)x(\d+)\]')
 
 def hand(*args):
@@ -271,7 +228,60 @@ def tap(e):
 
 def find(t, kind, label):
     return next((e for e in t if e[0] == kind and e[1] == label), None)
+PY
+}
+hand_walk() { # the walk's own lines on stdin, its arguments
+	{ hand_py; cat; } | PATH=/opt/homebrew/bin:/usr/local/bin:$PATH python3 - "$BASE/hand/kz-hand" "$@"
+}
 
+# 7415: each profile (arguments 2…) has a window; one without gets a new one with
+# the page (argument 1). The first window stands left, the second right, both
+# whole on the screen: a hidden page is slowed down.
+safari_windows() {
+	hand_walk "$SAFARI_URL" "${PROFILES[@]}" <<'PY'
+url, profiles = sys.argv[2], sys.argv[3:]
+def windows(t):
+    return [e for e in t if e[0] == 'window' and any(e[1].startswith(p + ' — ') for p in profiles)]
+hand('launch', 'com.apple.Safari')
+said = []
+for p in profiles:
+    if any(e[1].startswith(p + ' — ') for e in windows(tree())):
+        said.append(f'{p} there')
+        continue
+    hand('tap', 'Ablage', '--app', 'Safari')
+    item = find(tree(), 'menuitem', f'Neues Fenster „{p}“')
+    if not item:
+        hand('key', 'escape', '--app', 'Safari')
+        sys.exit(f'no menu line for a window of {p}')
+    tap(item)
+    hand('key', 'l', '--mod', 'cmd', '--app', 'Safari')
+    hand('type', url, '--app', 'Safari')
+    hand('key', 'enter', '--app', 'Safari')
+    time.sleep(4)
+    said.append(f'{p} opened')
+for side, p in enumerate(profiles):
+    w = next((e for e in windows(tree()) if e[1].startswith(p + ' — ')), None)
+    if not w or abs(w[3] - side * 703) <= 30:
+        continue
+    # Fenster > the window's own line (to the front), then Bewegen & Skalieren
+    hand('tap', 'Fenster', '--app', 'Safari')
+    line = next((e for e in tree() if e[0] == 'menuitem' and e[1].startswith(p + ' — ')), None)
+    if not line:
+        hand('key', 'escape', '--app', 'Safari')
+        sys.exit(f'no menu line for the window of {p}')
+    tap(line)
+    for word in ('Fenster', 'Bewegen & Skalieren', ('Links', 'Rechts')[side]):
+        hand('tap', word, '--app', 'Safari')
+    said.append(f'{p} moved')
+print(', '.join(said))
+PY
+}
+
+# 6960: one walk through Safari > Einstellungen > Websites; it ends 0 only when
+# both rows read „Erlauben" afterwards.
+safari_grants() {
+	hand_walk dev.aregoland.eu <<'PY'
+SITE = sys.argv[2]
 def pane(cell, words):
     # the first click on a window that is not in front only brings it there
     for _ in range(4):
@@ -362,19 +372,12 @@ lid_closed() {
 	grep -q '"AppleClamshellState" = Yes' <<<"$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null)"
 }
 
-# 6554: the fifth case — coreaudiod hangs with the lid OPEN. On 17.12 from
-# 02:30 to 04:30 UTC every capture start waited coreaudiod's 10 s for a
-# microphone timeline (37 waits, none after the restart; the Mac's log clock
-# reads UTC+1; `process != "log"` keeps log show's own argument lines out
-# of every count — they quote the search words) while the lid stood
-# open: grosseltern's and safari-mac's connection.page-load read ~10 s blocks
-# together, and media.moment-camera's recorder never fired its stop (6538
-# safari-mac 02:00Z, 6554 grosseltern 03:53Z). Same cure as 3899 and 4670d,
-# done by hand each time so far: coreaudiod restarted (launchd starts it
-# again; the job user's sudo needs no password), then both WebKit apps
-# renewed — their GPU processes hold the dead audio session. At AUDIO_BOUND
-# waits in 10 minutes with the lid open, at most once an hour. A closed lid
-# is a person's job (4670) and is only named.
+# 6554: coreaudiod hangs with the lid OPEN: every capture start waits its 10 s for
+# a microphone timeline (17.12: 37 waits in two hours, none after the restart).
+# Restarted (launchd starts it again; the job user's sudo needs no password), then
+# Safari renewed — its GPU process holds the dead audio session. At AUDIO_BOUND
+# waits in 10 minutes, at most once an hour. `process != "log"` keeps log show's
+# own argument lines out of the count. A closed lid is a person's job (4670).
 audio_round() {
 	local n now last app
 	n=$(timeline_waits 10m)
@@ -392,36 +395,15 @@ audio_round() {
 	renew_audio "coreaudiod: $n microphone timeline waits in 10 min, lid open"
 }
 
-# 6554: coreaudiod restarted, then the test app and Safari renewed; $1 says why.
+# 6554: coreaudiod restarted, then Safari renewed; $1 says why.
 renew_audio() {
-	local app out
+	local out
 	date +%s >"$AUDIO_STATE"
 	if out=$(sudo -n killall coreaudiod 2>&1); then say "$1 — coreaudiod restarted"
 	else say "$1 — coreaudiod restart refused: $out"; return 0; fi
 	sleep 5
-	app=$(app_pid)
-	[ -n "$app" ] && renew "$app" "after the coreaudiod restart"
-	[ -n "$(safari_pid)" ] && renew_safari "$(net_pid "$SAFARI_BUNDLE")" "after the coreaudiod restart"
+	[ -n "$(safari_pid)" ] && renew_safari "after the coreaudiod restart"
 	return 0
-}
-
-# Ends the test app $1 and starts it anew from where it ran; $2 says why.
-renew() {
-	local app=$1 path out
-	path=$(ps -o comm= -p "$app" | sed 's#/Contents/MacOS/AregolandTest$##')
-	date +%s >"$STATE"
-	say "$2 — ending the test app $app"
-	# a signal, not an AppleEvent: telling the app to quit would ask for an
-	# automation permission on a Mac nobody sits at
-	kill "$app" 2>/dev/null
-	for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$app" 2>/dev/null || break; sleep 1; done
-	kill -0 "$app" 2>/dev/null && { kill -9 "$app" 2>/dev/null; sleep 2; }
-	if out=$(open "$path" 2>&1); then
-		sleep 5
-		say "started anew: app $(app_pid) ($path)"
-	else
-		say "start failed: $out"
-	fi
 }
 
 case "${1:-}" in
@@ -461,16 +443,14 @@ EOF
 		tail -40 "$LOG" 2>/dev/null || echo "no log yet"
 		exit 0
 		;;
-	renew)
-		app=$(app_pid)
-		[ -n "$app" ] || { echo "the test app is not running"; exit 0; }
-		renew "$app" "asked by hand"
-		tail -2 "$LOG"
+	renew-safari)
+		renew_safari "asked by hand"
+		tail -3 "$LOG"
 		exit 0
 		;;
-	renew-safari)
-		renew_safari "$(net_pid "$SAFARI_BUNDLE")" "asked by hand"
-		tail -3 "$LOG"
+	windows)
+		open_windows
+		tail -1 "$LOG"
 		exit 0
 		;;
 	safari-grants)
@@ -499,17 +479,15 @@ EOF
 		exit 0
 		;;
 	count)
-		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
-		echo "$SAFARI_ROLE silent for $(silent_minutes "$SAFARI_ROLE") min (bound $SILENT_MIN)"
+		while IFS='|' read -r role profile; do
+			echo "$role ($profile) silent for $(silent_minutes "$role") min (bound $SILENT_MIN)"
+		done <<<"$ROLES"
 		net=$(net_pid)
-		if [ -n "$net" ]; then echo "network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
-		else echo "no network process of the test app"; fi
-		net=$(net_pid "$SAFARI_BUNDLE")
 		if [ -n "$net" ]; then echo "Safari's network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
 		else echo "no network process of Safari"; fi
 		# 4670: a closed lid cuts the built-in microphone off — every call's capture waits 10 s
 		if lid_closed; then
-			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); a person opens it, then sudo killall coreaudiod (on the Mac) and a renew"
+			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the page 10 s (4670); a person opens it, then sudo killall coreaudiod (on the Mac) and renew-safari"
 		else echo "lid: open"; fi
 		# 6554: the microphone can hang with the lid open too — coreaudiod's
 		# 10 s timeline waits, per hour of the last three, with the first and last
@@ -525,29 +503,8 @@ esac
 
 # a job drives the devices right now — its own starts are its business
 [ -f "$BASE/runner.lock/current" ] && exit 0
-# 6554: a hung coreaudiod first — its cure renews both apps
+# 6554: a hung coreaudiod first — its cure renews Safari
 audio_round
-# 4625: Safari first — it does not depend on the test app running
 safari_round
 grant_round
-app=$(app_pid)
-[ -n "$app" ] || exit 0
-why=
-silent=$(silent_minutes)
-if [ -n "$silent" ] && [ "$silent" -ge "$SILENT_MIN" ] && [ "$(app_minutes "$app")" -ge "$SILENT_MIN" ]; then
-	why="$ROLE sent no result for $silent min"
-else
-	net=$(net_pid)
-	[ -n "$net" ] || exit 0
-	n=$(refusals "$net")
-	[ "${n:-0}" -ge "$BOUND" ] || exit 0
-	why="network process $net refused $n flows in 10 min"
-fi
-now=$(date +%s)
-last=$(cat "$STATE" 2>/dev/null || echo 0)
-if [ $((now - last)) -lt "$SPACING" ]; then
-	say "$why — renewed $(((now - last) / 60)) min ago, waits"
-	exit 0
-fi
-renew "$app" "$why"
 exit 0

@@ -2,7 +2,7 @@ name: Build Aregoland Desktop (Windows)
 
 # Tauri-Wrapper-Release (Aufgabe 1227a, Card 10.4 PC-Wolke). Erzeugt die
 # .msi/.exe-Installer fuer Windows (cargo-xwin-Cross-Compile aus Linux).
-# Linux baut seit 2650w auf seinem eigenen Konto (linux.yml), nicht hier.
+# Die Tauri-App für Linux ist seit 7415 abgeschaltet.
 #
 # Trigger:
 #   - workflow_dispatch  (manuell aus der Forgejo-UI)
@@ -39,7 +39,7 @@ jobs:
             && git checkout -q FETCH_HEAD -- .forgejo/scripts
 
       # Only Windows builds here, for a windows-v* tag and for a dispatch alike
-      # (2650w: Linux builds in linux.yml).
+      # (7415: the Linux app is retired).
       - name: Build desktop bundles + upload to release
         env:
           COMMIT: ${{ github.sha }}

@@ -7,7 +7,7 @@ import AppKit
 /// Where a Debug start stands, into the system log (3435ag). A UI test's app
 /// writes its stdout nowhere the job can read, and the Mac probe launch came up
 /// with no window and no trace; `log show` reads these lines back after the
-/// tests (devices/mac-build.sh). NSLog because print does not reach the log.
+/// tests. NSLog because print does not reach the log.
 enum DebugStage {
     static func note(_ what: String) {
         NSLog("KZSTAGE %@", what)

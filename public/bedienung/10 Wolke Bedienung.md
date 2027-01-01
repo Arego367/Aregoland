@@ -22,7 +22,7 @@ Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** b
 
 Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Heute gibt es zwei Wege:
 
-* **„Auf deinem PC"** — die App zeigt dir Knöpfe für **„Aregoland für Windows"** und **„Aregoland für Linux"**. Du lädst die Aregoland-App für den PC herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
+* **„Auf deinem PC"** — die App zeigt dir den Knopf **„Aregoland für Windows"**. Du lädst die Aregoland-App für den PC herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Für Mac und Linux gibt es derzeit keinen Download.)
 * **„Eigener Server (für Technik-affine)"** — NAS, Raspberry Pi, Heim-Server, ein Speicher-Dienst (S3, WebDAV) oder deine eigene **NextCloud**. NextCloud ist kein eigener Knopf im Setup, sondern läuft über diesen Weg. Aregoland legt dafür einen ersten Ordner „Meine Wolke" an, und du trägst dort deinen Server ein.
 
 Ein dritter Weg, **„Mit deinem Google-Konto verbinden"** (Google Drive), erscheint erst, wenn Aregoland die Google-Anbindung freigeschaltet hat — derzeit ist er nicht da. In der PC-App gibt es ihn auch dann nicht. Aregoland würde deine Dateien auch dort vor dem Hochladen verschlüsseln; Google sähe nur unlesbaren Daten-Brei.

@@ -219,10 +219,6 @@ export function CloudFirstSetupWizard({
                   title={t('cloud.firstSetup.pcWindows')}
                   onClick={() => handlePcPlatform(desktopDownloadUrl('windows'))}
                 />
-                <PlatformButton
-                  title={t('cloud.firstSetup.pcLinux')}
-                  onClick={() => handlePcPlatform(desktopDownloadUrl('linux'))}
-                />
               </div>
 
               <p className="text-xs text-fg-muted mt-4 leading-relaxed">

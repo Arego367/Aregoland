@@ -35,7 +35,6 @@
     "active": true,
     "createUpdaterArtifacts": true,
     "targets": [
-      "appimage",
       "msi",
       "nsis"
     ],
@@ -52,16 +51,6 @@
     "windows": {
       "nsis": {
         "installerHooks": "installer-hooks.nsh"
-      }
-    },
-    "linux": {
-      "appimage": {
-        "bundleMediaFramework": true,
-        "files": {
-          "/usr/lib/libwebkit2gtk-4.1.so.0": "/mnt/HC_Volume_106260231/cache/webkit-webrtc/current/usr/lib/x86_64-linux-gnu/libwebkit2gtk-4.1.so.0",
-          "/usr/lib/libjavascriptcoregtk-4.1.so.0": "/mnt/HC_Volume_106260231/cache/webkit-webrtc/current/usr/lib/x86_64-linux-gnu/libjavascriptcoregtk-4.1.so.0",
-          "/usr/lib/gstreamer-1.0/libgstpipewire.so": "/mnt/HC_Volume_106260231/cache/webkit-webrtc/current/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstpipewire.so"
-        }
       }
     }
   }

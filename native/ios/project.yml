@@ -1,7 +1,8 @@
-# The Xcode project of the Apple shell — one app for iPhone, iPad and Mac
-# (cover sheet 3375, Aras 3375f: everything Apple, no Tauri). The project file
-# itself is never committed: `xcodegen generate` makes it from this file on
-# the Mac, inside the job (devices/ios-device.sh, devices/mac-build.sh).
+# The Xcode project of the Apple WebView shell, RETIRED since 7415 (Aras, 7412):
+# no job builds, installs or uploads the app targets any more. They stay as the
+# source the SwiftUI app (N8) replaces. Still built: AregolandHand, the test
+# hand of the iPhone and the Mac (devices/hand.sh). The project file itself is
+# never committed: `xcodegen generate` makes it from this file on the Mac.
 #
 # Signing is automatic with the App Store Connect API key the job reads from
 # $KZ_CONFIG; the team is Aras' individual Apple account.
@@ -16,12 +17,9 @@ settings:
     DEVELOPMENT_TEAM: X76H4B3YAG
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    # The visible version comes from versions.json → .apple, the build number
-    # from the job (UTC minute), so every upload counts up.
     MARKETING_VERSION: "0.0.1"
     CURRENT_PROJECT_VERSION: "1"
-    # 6480: the commit the shell is built from; the job sets it (APPLE_COMMIT,
-    # devices/apple-common.sh), Info.plist carries it as AregolandBuildCommit.
+    # Info.plist carries it as AregolandBuildCommit (6480).
     AREGOLAND_BUILD_COMMIT: ""
 targets:
   Aregoland:
@@ -98,8 +96,7 @@ targets:
     # bundle id and keychain group, so the system keeps it apart from the real
     # app on the same device. The embed step runs as for the store app — it
     # brings the IPC shim and the notification texts; the bundle beside them
-    # is never shown. Built for the test devices only
-    # (devices/apple-testworld.sh), never archived or uploaded.
+    # is never shown. No device runs it any more (7415).
     type: application
     supportedDestinations: [iOS, macOS]
     sources:
@@ -217,8 +214,7 @@ targets:
     # The remote hand for the test devices (cover sheet 3643): one test that
     # serves commands and drives any app (AregolandHand/HandTests.swift). No
     # target app, so starting it never reinstalls the test-world app, and its
-    # own scheme, so the Aregoland scheme's runs (mac-build, ios-device) never
-    # run it. A test tool, never shipped (3273c). devices/hand.sh builds it.
+    # own scheme, so the Aregoland scheme's runs never run it. A test tool, never shipped (3273c). devices/hand.sh builds it.
     type: bundle.ui-testing
     supportedDestinations: [iOS, macOS]
     sources:

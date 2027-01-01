@@ -4,15 +4,10 @@
 # as the Mac's user, a launchd agent in the GUI session (like the hands,
 # devices/hand.sh), on the Mac's loopback only (127.0.0.1:8765).
 #
-# WHICH APP (measured 03.11.2026): the REAL Mac app reaches a plain-http Nest —
-# its page is the embedded bundle (aregoland://app.localhost, shell CSP
-# connect-src *); a no-cors call from it reached this Nest on 127.0.0.1 and
-# Aras' LAN Nest alike (mac-build run 20261103-010521-69648). The Mac TEST app
-# does not: its page comes from https://dev.aregoland.eu, whose CSP allows no
-# http: in connect-src, and WebKit blocks http from an https page as mixed
-# content even for 127.0.0.1 („[blocked] … requested insecure content", Safari
-# on dev and on example.com). So the walk runs in the real app's Debug build
-# (`nest-local app`), on live: the Nest pairs through app.aregoland.eu.
+# WHICH PAGE: a page from https://dev.aregoland.eu or https://app.aregoland.eu
+# cannot reach this Nest directly over plain http (CSP and WebKit's mixed-content
+# rule, measured 03.11.2026); in Safari its bytes travel over the other ways. The
+# Mac app that could is retired (7415), its `app` word with it.
 # (The Nest-Test VM sits on the laptop's Hyper-V network, out of the Mac's reach.)
 #
 #   kz-device mac start <folder> nest-local install [live|dev]
@@ -22,9 +17,6 @@
 #       byte port 8765 on 127.0.0.1 only) and the agent de.aregoland.nest-local
 #       (always on). One world at a time; again = the newer daemon replaces the
 #       old one, each world's data and pairing stay in its folder.
-#   kz-device mac start <folder> nest-local app
-#       starts the real app's newest Debug build (the one mac-build made,
-#       ~/kz/derived/mac/…/Aregoland.app) — the app P61 is walked in.
 #   kz-device mac start <folder> nest-local code
 #       the Nest's pairing code S (12 characters, card 10 „Mutual terminal
 #       pairing") — fresh: one older than 4 minutes is replaced first. Enter it
@@ -53,7 +45,6 @@ uid=$(id -u)
 LOG=$NEST/nest.log
 CODE_A=$NEST/code-a
 PORT=8765
-APP=$HOME/kz/derived/mac/Build/Products/Debug/Aregoland.app
 
 health() { curl -s -m 5 "http://127.0.0.1:$PORT/nest/health" 2>/dev/null || echo "(port $PORT answers nothing)"; }
 state() { launchctl print "gui/$uid/$LABEL" 2>/dev/null | awk '/^\tstate =/ {print $3; exit}'; }
@@ -154,13 +145,6 @@ EOF
 	echo "nest-local ($world, $SERVER): node $(node -v), daemon $(node -p "require('$NEST/app/nest/version.json').version" 2>/dev/null || echo ?), agent $LABEL laid"
 	sleep 8
 	echo "— state: $(state)"; echo "— health: $(health)"; echo "— log:"; tail -25 "$LOG"
-	;;
-app)
-	[ -d "$APP" ] || { echo "error: no Debug build of the real app — kz-device mac start <folder> mac-build first"; exit 2; }
-	open -n "$APP"
-	sleep 5
-	echo "started: $APP ($(defaults read "$APP/Contents/Info" CFBundleShortVersionString 2>/dev/null), built $(stat -f '%Sm' "$APP/Contents/MacOS/Aregoland"))"
-	pgrep -fl "$APP/Contents/MacOS" | sed -n 1,2p
 	;;
 code)
 	[ -f "$PLIST" ] || { echo "error: no test Nest — nest-local install first"; exit 2; }

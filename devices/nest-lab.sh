@@ -22,8 +22,8 @@
 #       a THIRD Nest, aregoland-nest3 on port 8767, data /var/lib/aregoland-nest3,
 #       unpaired, running <name> (default: installed) — e.g. the „Nest on 1.17“.
 #       `dev` (6179): it talks to dev (AREGOLAND_SERVER_URL/WS_URL of dev, as
-#       devices/testknoten.sh), so a TEST app pairs to it — the test app of the
-#       Linux VM (kind2) with devices/nest-test-app.sh. Default `live` = the
+#       devices/testknoten.sh), so a TEST app pairs to it — the Windows
+#       test app with `start-test-app nest <code>`. Default `live` = the
 #       first Nest's env as it is. Another world than its data was paired in:
 #       `third remove` first (the job refuses).
 #   kz-device nest start <folder> nest-lab third code | wait | code-a <A> | remove

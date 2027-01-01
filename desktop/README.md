@@ -4,8 +4,13 @@ Standalone-App, die die bestehende Aregoland-Web-App in einem nativen Tauri-Webv
 und gleichzeitig den lokalen Storage-Endpoint für den `aregoland-desktop`-Cloud-Provider stellt
 (Card 10.4 PC-Wolke, Aufgabe 1227a).
 
-Seit Aufgabe 497 deckt **dieselbe** Tauri-Hülle (`src-tauri`) neben Windows/Mac/Linux auch
-**Android** ab (iOS folgt) — sie ist die einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle
+**Since 7415 (01.01.2027) only Windows and Android are built from this shell.** The Linux app
+and the Apple apps (Mac, iPhone; `native/ios`) are retired: not built, not offered, not checked.
+Their native apps come last (Vision#91). The Linux code in `src-tauri` stays until the whole
+Tauri shell goes (N9); what built it is in the git history before task 7415.
+
+Seit Aufgabe 497 deckt **dieselbe** Tauri-Hülle (`src-tauri`) neben Windows auch
+**Android** ab — sie ist die einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle
 `android/` ist entfernt, Aufgabe 508p).
 Desktop und Mobil teilen sich Rust-Code, Konfiguration und Werkzeugkette; pro Plattform kommen
 nur die nativen Zusatzstücke dazu. Der WebView lädt überall das EINGEBETTETE Web-Bundle;
@@ -47,7 +52,7 @@ Voraussetzungen: Node 22.23.2 (fest gepinnt: `.nvmrc`, `toolchain.lock`, `REPROD
 cd /pfad/zu/aregoland
 pnpm install && pnpm exec vite build --outDir dist --emptyOutDir   # Web-Bundle nach dist/
 cd desktop/src-tauri
-cargo tauri build                # nativer Build (.AppImage auf Linux, .exe/.msi auf Windows)
+cargo tauri build                # nativer Build (.exe/.msi auf Windows)
 ```
 
 Der Web-Build ist PFLICHT und läuft zuerst: `frontendDist` zeigt auf `../../dist`, die Hülle
@@ -94,19 +99,17 @@ cargo tauri android build --apk --debug        # Debug-APK (Sideload-Test)
 ## CI-Builds
 
 Jede Fassung hat ihre eigene Zahl in `versions.json` im Repo-Wurzelordner
-(`android`, `windows`, `linux`, Schema `0.0.<n>`, Deckblatt 1003) — das ist die
+(`android`, `windows`, Schema `0.0.<n>`, Deckblatt 1003) — das ist die
 einzige Versions-Quelle; die Release-Skripte schreiben sie nur für den Bau
 ephemer in `tauri.conf.json` und stellen die Datei danach wieder her. Die Tags
-heißen `windows-v0.0.<n>`, `linux-v0.0.<n>` und `android-v0.0.<n>`.
+heißen `windows-v0.0.<n>` und `android-v0.0.<n>` (`linux-v0.0.<n>` bis 0.0.59, 7415).
 
 Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut manuell via
-`workflow_dispatch` oder auf einen Tag `windows-v*` die Windows-Installer
-(Linux baut seit 2650w `.forgejo/workflows/linux.yml` auf eigenem Konto) und hängt sie samt `SHA256SUMS` ans Forgejo-Release. Der eigentliche
+`workflow_dispatch` oder auf einen Tag `windows-v*` die Windows-Installer und hängt sie samt `SHA256SUMS` ans Forgejo-Release. Der eigentliche
 Build läuft seit 2981 auf dem Bau-Konto `build-linux` (ohne root; die
 Updater-Signatur gibt das Signier-Konto, `aregoland-sign updater-windows`). `release.sh`
 nimmt **kein Tag-Argument** mehr (ein altes `./release.sh desktop-v0.0.48`
-bricht ab); die Plattformen wählt `DESKTOP_PLATFORMS`, die Zahl kommt aus
-`versions.json`, und Tag + Release legt das Skript selbst über die Forgejo-API an.
+bricht ab); die Zahl kommt aus `versions.json`, und Tag + Release legt das Skript selbst über die Forgejo-API an.
 
 **Android:** `.forgejo/workflows/android.yml` baut auf Tag `android-v*` (oder
 `workflow_dispatch`) AAB **und** APK auf dem eigenen Bau-Konto `build-android`
@@ -125,14 +128,9 @@ den versionCode um +1, committet beides auf `release/android-v0.0.<n>`; der Tag
 root-Weg `android-release.yml` ist mit 2981 entfernt; die frühere
 Kotlin-Eigenbau-Hülle samt ihrer Workflows ist entfernt (Aufgabe 508p).
 
-`DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
-Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
-und `desktop-autobuild.yml`) rufen `release.sh` seit 2650w nur noch mit
-`DESKTOP_PLATFORMS=windows` auf — Linux (seit 497b im Download-Tab) baut
-`linux.yml` (2912z). Windows-Installer (`*-setup.exe`, NSIS)
-werden via `cargo-xwin` aus Linux cross-kompiliert; das Linux-Paket — seit 3425af
-nur noch das `.AppImage`, kein `.deb`/`.rpm` — baut der Server nativ (Build-Pakete siehe `release.sh`-Kopf). MSI/WiX
-(braucht Wine) bleibt ausgelassen.
+`release.sh` baut nur Windows: Die Installer (`*-setup.exe`, NSIS) werden via
+`cargo-xwin` auf dem Linux-Bau-Server cross-kompiliert. MSI/WiX (braucht Wine)
+bleibt ausgelassen.
 
 Das Installer-Icon wird in `desktop/release.sh` (Schritt 2) bei JEDEM Build frisch
 aus `src-tauri/icons/icon.png` erzeugt (`cargo tauri icon`). Wer das App-Icon ändern
@@ -142,14 +140,12 @@ will, ersetzt nur diese eine Quell-PNG — das vollständige Set (`icon.ico`/`ic
 ### Auto-Release bei Desktop-Änderung (Aufgabe 493q)
 
 Regel für den Developer: **Bei einer Desktop-Änderung in `versions.json` die Zahl
-der Fassung um +1 heben, für die es etwas Neues gibt** (`windows` und/oder
-`linux` — jede Fassung zählt für sich). Sobald die Änderung auf `main` ist, baut
-`.forgejo/workflows/desktop-autobuild.yml` automatisch: Es liest je Fassung die
+`windows` um +1 heben.** Sobald die Änderung auf `main` ist, baut
+`.forgejo/workflows/desktop-autobuild.yml` automatisch: Es liest die
 Zahl aus `versions.json`, prüft per Forgejo-API, ob das Release
-`windows-v0.0.<n>` bzw. `linux-v0.0.<n>` schon existiert, und ruft für die
-fehlenden `DESKTOP_PLATFORMS=<liste> desktop/release.sh` auf — derselbe signierte
-Build wie ein Tag-Release. Ohne Versions-Bump (z.B. reine Doku-Änderung unter
-`desktop/`) existieren die Releases schon und es wird nichts gebaut. So baut sich „nur wenn etwas geändert werden muss"
+`windows-v0.0.<n>` schon existiert, und ruft sonst `desktop/release.sh` auf —
+derselbe signierte Build wie ein Tag-Release. Ohne Versions-Bump (z.B. reine Doku-Änderung unter
+`desktop/`) existiert das Release schon und es wird nichts gebaut. So baut sich „nur wenn etwas geändert werden muss"
 von selbst. Scheitert der Auto-Build, legt der Workflow ein Forgejo-Issue an (wird
 zur Developer-Aufgabe) — kein stilles Scheitern. Der installierte Selbst-Updater
 zieht das neue Release beim nächsten Start.

@@ -6,7 +6,7 @@
 # never leaves it — and returns only the certificate request,
 # result/developer-id.csr, which Aras uploads at developer.apple.com. The
 # certificate he downloads goes to ~/kz/developer-id.cer on the Mac;
-# mac-direct.sh imports it from there.
+# the Mac download imported it from there (retired, 7415).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 signing_keychain

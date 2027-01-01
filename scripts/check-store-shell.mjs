@@ -19,7 +19,7 @@
 //
 // Runs as:  node scripts/check-store-shell.mjs <apk | exe | binary | .app> [--test]
 // Called by: scripts/seat-build.sh (every shell kind), native/android/build-shell.sh,
-// devices/mac-build.sh and devices/apple-testworld.sh.
+// the Apple jobs, until the WebView app was retired (7415).
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";

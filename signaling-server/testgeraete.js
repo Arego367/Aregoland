@@ -73,9 +73,11 @@ export const TEST_ROLES = Object.freeze([
  * and the role stay. Nobody gets one as a partner (`partnersOf`), so no scenario
  * waits for it; woken for a check, it is still answered (7198). CC keeps the same list, name for name (`SCHLAFENDE_ROLLEN`,
  * server/testgeraete.ts): no silence, figure or red of such a role counts there.
- *   kind2  the Linux app: asleep until Linux starts, then one complete check.
+ *   kind2  had the Linux app, retired with 7415: asleep until the native one.
  *   chrome-laptop, firefox-laptop, safari-mac  (6816a) six roles run all the
- *          time; Edge stands for Chromium, and Safari on the Mac is `kind` now.
+ *          time; Edge stands for Chromium. Safari on the Mac is `kind` and,
+ *          since 7415, `grosseltern` (the Apple apps are retired), Safari on the
+ *          iPhone is `elternteil`.
  *          Firefox gets a thorough check before the broad public.
  */
 export const ASLEEP_ROLES = Object.freeze(['kind2', 'chrome-laptop', 'firefox-laptop', 'safari-mac']);
@@ -91,7 +93,7 @@ const ROLE_ORDER_SQL = `CASE role ${TEST_ROLES.map((r, i) => `WHEN '${r.role}' T
 // and edge-laptop started media.moment-camera 91 ms apart and the second got
 // NotReadableError. A camera scenario on a role of a shared computer first takes
 // that computer's camera lease (`takeCameraLease`); a role on a computer of its
-// own (iPhone, Galaxy) always gets it. kind2 is the Ubuntu VM on the laptop.
+// own (iPhone, Galaxy) always gets it. kind2 was the Ubuntu VM on the laptop.
 export const CAMERA_MACHINE = Object.freeze({
   freund: 'laptop',
   'edge-laptop': 'laptop',
@@ -99,7 +101,7 @@ export const CAMERA_MACHINE = Object.freeze({
   'firefox-laptop': 'laptop',
   kind2: 'laptop',
   grosseltern: 'mac',
-  // 6816a: Safari on the Mac carries `kind` instead of safari-mac.
+  // 6816a, 7415: two profiles of Safari on the Mac.
   kind: 'mac',
   'safari-mac': 'mac',
 });

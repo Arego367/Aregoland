@@ -5334,7 +5334,6 @@
       "pcIntro": "Download the Aregoland app for your PC. The first time you start it, it asks which folder should be your Cloud — pick an empty folder with plenty of space on the hard drive.",
       "pcPlatformAria": "Platforms for the PC app",
       "pcWindows": "Aregoland for Windows",
-      "pcLinux": "Aregoland for Linux",
       "pcFooter": "If a download won't start, message us in the help chat — we're happy to help.",
       "redirecting": "Taking you to the provider …",
       "oauthStartFailed": "Couldn't reach the provider. Please try again."

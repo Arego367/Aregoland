@@ -2583,7 +2583,6 @@
       "pcIntro": "Ladda ner Aregoland-skrivbordsappen för din plattform. Vid första starten frågar den dig vilken mapp som ska vara ditt moln — välj en tom mapp med gott om plats på hårddisken.",
       "pcPlatformAria": "Plattformar för Aregoland-skrivbordsappen",
       "pcWindows": "Aregoland för Windows",
-      "pcLinux": "Aregoland för Linux",
       "pcFooter": "Om en nedladdning inte startar, hör av dig i hjälpchatten — vi hjälper dig gärna.",
       "redirecting": "Omdirigerar till leverantören …",
       "oauthStartFailed": "Det gick inte att nå leverantören. Försök igen."

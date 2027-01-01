@@ -1130,9 +1130,8 @@ function dedupeAssetsByName(assets) {
 //   android : `android-v*`         (vorher `android-tauri-v*`, davor `v<zahl>`
 //                                   für die alte Kotlin-Eigenbau-Hülle)
 //   windows : `windows-v*`         (vorher gemeinsam mit Linux als `desktop-v*`)
-//   linux   : `linux-v*`           (dito)
+// Linux is out since 7415: its Tauri app is retired, nothing offers it.
 const WINDOWS_TAG_PREFIXES = ['windows-v', 'desktop-v'];
-const LINUX_TAG_PREFIXES = ['linux-v', 'desktop-v'];
 
 // Jüngster Release, dessen Tag mit einem der Präfixe beginnt. `releases` kommt
 // neueste-zuerst von Forgejo; die Präfix-Reihenfolge schlägt das Alter, damit
@@ -1184,7 +1183,6 @@ function tauriTargetForAsset(name) {
   // hätte Windows nach der Umbenennung STILL keinen Updater-Eintrag mehr.
   // `.sig` fällt nicht herein: eine Signatur endet auf `.sig`, nicht auf `.exe`.
   if (n.endsWith('.exe')) return 'windows-x86_64';
-  if (n.endsWith('.appimage')) return 'linux-x86_64';
   return null;
 }
 
@@ -1226,7 +1224,6 @@ async function buildDesktopUpdateEntries() {
   // nach Reihenfolge verlöre mal die eine, mal die andere.)
   const EDITIONS = [
     { prefixes: WINDOWS_TAG_PREFIXES, targets: ['windows-x86_64'] },
-    { prefixes: LINUX_TAG_PREFIXES, targets: ['linux-x86_64'] },
   ];
 
   const entries = {};
@@ -19029,7 +19026,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     }
   }
 
-  // ── GET /release/desktop-<windows|linux>/latest — the newest PC app (7208) ──
+  // ── GET /release/desktop-windows/latest — the newest PC app (7208) ──
   //
   // The storage wizard of the Cloud opens these addresses on aregoland.eu, and
   // installed apps carry them: they have to stay. A redirect to the file of the
@@ -19039,6 +19036,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     const pcAppMatch = req.method === 'GET' || req.method === 'HEAD'
       ? String(req.url).split('?')[0].match(/^\/release\/desktop-(windows|linux)\/latest$/)
       : null;
+    // 7415: the Linux app is retired. An app that still carries its button gets
+    // to the web app, which Linux keeps.
+    if (pcAppMatch?.[1] === 'linux') {
+      res.writeHead(302, { Location: 'https://app.aregoland.eu', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
     if (pcAppMatch) {
       if (!_desktopUpdateCache.fetched || (Date.now() - _desktopUpdateCache.at) >= RELEASES_CACHE_TTL_MS) {
         try {
@@ -19048,7 +19052,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           console.error('[PcApp-7208] releases not read:', err.message);
         }
       }
-      const file = _desktopUpdateCache.data?.[`${pcAppMatch[1]}-x86_64`]?.url;
+      const file = _desktopUpdateCache.data?.['windows-x86_64']?.url;
       if (file) res.writeHead(302, { Location: file, 'Cache-Control': 'no-store' });
       else res.writeHead(_desktopUpdateCache.fetched ? 404 : 503);
       res.end();

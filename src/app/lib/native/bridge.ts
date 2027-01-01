@@ -550,7 +550,7 @@ export function probeWakePaths(): void {
 
 export function nativeDeviceLog(line: string): void {
   // 4892ac: the iPhone app too — it prints the line on its console (`AregoPage …`),
-  // which `apple-testworld bgwake` reads; an older iPhone shell answers „unknown"
+  // which the iPhone test app's log check read until 7415; an older iPhone shell answers „unknown"
   // and the catch below swallows it.
   if (!line || !hasPhoneShell()) return;
   void invokeNativePlugin<void>('log_line', { line: line.slice(0, 300) }).catch(() => {});

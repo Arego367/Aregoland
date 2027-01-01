@@ -29,7 +29,7 @@
 #       (6116er) after `install`: points this Nest at the test world (dev, never
 #       live — a test app's account lives there), runs its updater once (it lays
 #       the emergency console), starts the pairing and prints the 12 characters.
-#       A test app enters them: `kz-device linux job nest-test-app pair <code>`.
+#       A test app enters them: `kz-device windows job start-test-app nest <code>`.
 #   kz-device nest start <folder> nest-fresh wait
 #       waits up to 3 min for „Verbunden mit …", then the Nest's state.
 #   kz-device nest start <folder> nest-fresh console-file

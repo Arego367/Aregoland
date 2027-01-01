@@ -17,7 +17,6 @@
 #                      and packed by scripts/build-msix.ts — a test package with
 #                      the unsigned test identity, and the Store package when
 #                      desktop/msix/identity.env holds Partner Center's identity
-#             linux    the AppImage
 #             wasm-write
 #                      the core's modules REBUILT on this commit
 #                      (scripts/core-wasm.sh, write mode) and packed as
@@ -33,7 +32,7 @@
 #                      without cargo lays its files into
 #                      native/shared/generated/bindings. No comparison and no
 #                      smokes since 6091 (Aras Q1449).
-#             android-test, windows-test, linux-test
+#             android-test, windows-test
 #                      the TEST APP of that shell (3653d, card 0.130): the same
 #                      source built with AREGOLAND_TEST_APP=1 under its own
 #                      identifier (tauri.android-test.conf.json / tauri.test.conf.json),
@@ -300,51 +299,16 @@ kind_msix() {
 	rm -rf "$tmp"
 }
 
-# 7125: the plugins the AppImage takes, with our PulseAudio plugin (as in desktop/release.sh).
-# A work folder from before it has no build-pulse.sh and takes the system's.
-gst_plugins() {
-	[ -x "$REPO_ROOT/desktop/linux-pulse/build-pulse.sh" ] || return 0
-	export GSTREAMER_PLUGINS_DIR="$TAURI_DIR/target/gst-plugins"
-	"$REPO_ROOT/desktop/linux-pulse/build-pulse.sh" "$GSTREAMER_PLUGINS_DIR"
-}
-
-kind_linux() {
-	cd "$TAURI_DIR" || return 1
-	cargo tauri icon icons/icon.png || return 1
-	rm -f target/release/bundle/appimage/*.AppImage
-	gst_plugins || return 1
-	cargo tauri build --bundles appimage --config "$ohne_updater" || return 1
-	local f
-	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
-	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop || return 1
-	ablegen linux "$f" "aregoland-linux-$SHORT.AppImage"
-}
-
-kind_linux_test() {
-	cd "$TAURI_DIR" || return 1
-	export AREGOLAND_TEST_APP=1
-	cargo tauri icon icons/icon.png || return 1
-	rm -f target/release/bundle/appimage/*.AppImage
-	gst_plugins || return 1
-	cargo tauri build --bundles appimage --config tauri.test.conf.json || return 1
-	local f
-	f=$(ls target/release/bundle/appimage/*.AppImage 2>/dev/null | sed -n 1p)
-	[ -n "$f" ] || { log "no AppImage under target/release/bundle/appimage"; return 1; }
-	node "$REPO_ROOT/scripts/check-store-shell.mjs" target/release/aregoland-desktop --test || return 1
-	ablegen linux-test "$f" "aregoland-test-linux-$SHORT.AppImage"
-}
-
 export OUT SHORT REPO_ROOT TAURI_DIR ohne_updater
-export -f log ablegen gst_plugins kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_linux kind_linux_test kind_wasm_write kind_bindings
+export -f log ablegen kind_android kind_android_test kind_android_native kind_shell kind_windows kind_windows_test kind_msix kind_wasm_write kind_bindings
 
 # ── run them ─────────────────────────────────────────────────────────────
 declare -A gewollt=()
 IFS=',' read -r -a liste <<<"$KINDS"
 for k in "${liste[@]}"; do
 	case "$k" in
-		android | android-test | android-native | shell | windows | windows-test | msix | linux | linux-test | wasm-write | bindings) gewollt[$k]=1 ;;
-		*) log "unknown kind '$k' (android, android-test, android-native, shell, windows, windows-test, msix, linux, linux-test, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
+		android | android-test | android-native | shell | windows | windows-test | msix | wasm-write | bindings) gewollt[$k]=1 ;;
+		*) log "unknown kind '$k' (android, android-test, android-native, shell, windows, windows-test, msix, wasm-write, bindings)"; log "RESULT red"; exit 2 ;;
 	esac
 done
 
@@ -363,18 +327,18 @@ schluss() { # kind rc seconds
 	fi
 }
 
-if [[ -n "${gewollt[android]:-}${gewollt[android-test]:-}${gewollt[windows]:-}${gewollt[windows-test]:-}${gewollt[msix]:-}${gewollt[linux]:-}${gewollt[linux-test]:-}" ]]; then
+if [[ -n "${gewollt[android]:-}${gewollt[android-test]:-}${gewollt[windows]:-}${gewollt[windows-test]:-}${gewollt[msix]:-}" ]]; then
 	t=$SECONDS
 	( web ) >"$OUT/web.log" 2>&1
 	rc=$?
 	schluss web "$rc" $((SECONDS - t))
 	if [ "$rc" -ne 0 ]; then
-		log "the web bundle is red — android, windows, msix and linux need it and were not built"
-		unset 'gewollt[android]' 'gewollt[android-test]' 'gewollt[windows]' 'gewollt[windows-test]' 'gewollt[msix]' 'gewollt[linux]' 'gewollt[linux-test]'
+		log "the web bundle is red — android, windows and msix need it and were not built"
+		unset 'gewollt[android]' 'gewollt[android-test]' 'gewollt[windows]' 'gewollt[windows-test]' 'gewollt[msix]'
 	fi
 fi
 
-for k in android android-test android-native shell windows windows-test msix linux linux-test wasm-write bindings; do
+for k in android android-test android-native shell windows windows-test msix wasm-write bindings; do
 	[ -n "${gewollt[$k]:-}" ] || continue
 	t=$SECONDS
 	log "$k: building…"

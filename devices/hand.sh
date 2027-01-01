@@ -2,7 +2,7 @@
 # The hands on the Mac (cover sheet 3643): the iPhone hand and the Mac hand,
 # both the XCUITest of native/ios/AregolandHand (HandTests.testServe), and the
 # command line devices/hand/kz-hand. A test tool, never shipped (3273c).
-# kz-job-needs: native/ios versions.json
+# kz-job-needs: native/ios
 #   (6405d: `kz-device mac job hand install` sends these beside devices/)
 #
 #   kz-device mac start <folder> hand install [iphone|mac]

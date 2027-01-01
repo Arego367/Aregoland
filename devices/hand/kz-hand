@@ -35,7 +35,7 @@ linux (the Ubuntu VM's desktop: the real app and the test app, 5929)
 Linux (5929): one window — the app in front, or `--app aregoland` (the
 REAL app, the AppImage paired to the first Nest) / `--app aregoland-test` (the
 test app, kind2) / `--app aregoland-checkapp` (5375j: the second, free dev app
-for checks under a fresh account, devices/start-check-app.sh; `launch` brings it to the
+for checks under a fresh account; the Linux apps are retired, 7415, no job installs one; `launch` brings it to the
 front, `close` ends it); a tap/type/key needs that app in front: `launch aregoland`
 puts the real app there (linux-clip front start; --fresh: front restart) over
 the test app, which is never minimised (6140: kind2's calls went red) —
@@ -425,19 +425,6 @@ def running(device):
     return "state = running" in r.stdout
 
 
-def ui_test_job():
-    """The device runner's job that runs its own UI tests right now, if any."""
-    base = os.path.expanduser("~/kz")
-    try:
-        with open(os.path.join(base, "runner.lock", "current")) as f:
-            run = f.read().strip()
-        with open(os.path.join(base, "runs", run, "job")) as f:
-            job = f.readline().strip()
-    except OSError:
-        return None
-    return job if job == "mac-build" else None
-
-
 def linux_hand():
     """5929: the Linux hand lies beside this file (devices/hand/linux_hand.py)."""
     import importlib.util
@@ -482,11 +469,7 @@ def local(command):
         return {"ok": True, "note": "the hand was not up"}
     # both hands start on demand and end themselves when idle (iPhone 3 min,
     # Mac 10): an always-on UI test made the hot iPhone's SpringBoard restart
-    # every few minutes (3643), and the Mac hand must not sit beside the UI
-    # tests of mac-build (they stop it first)
-    job = ui_test_job() if device == "mac" else None
-    if job:
-        return {"ok": False, "error": f"the Mac runs {job}'s UI tests right now — try again after it"}
+    # every few minutes (3643)
     # a start can fail on the runner's install (IXRemoteErrorDomain 6, „Connection
     # interrupted" — three of five starts on 23.10.): started again whenever the
     # agent ended without answering, for up to 4 minutes

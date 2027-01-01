@@ -20,7 +20,7 @@
 # (Wolke -> Menue -> "Nest hinzufuegen" -> card "Adresse des Nests"). The
 # address list travels between an account's devices (4237t, value pot
 # nest_endpoints): every device of the first Nest's account uses this ONE
-# address - the Linux VM through its own relay (devices/nest-linux-relay.sh).
+# address.
 # The Android app's page is its bundle (http://tauri.localhost), so a plain-http
 # Nest is no mixed content; the plugin's network_security_config.xml allows
 # cleartext for all but app.aregoland.eu (4239ad).

@@ -67,13 +67,12 @@ export interface FamilyRound {
    *
    * WANN ES WEG KANN — nachsehbar, nicht geschätzt: sobald jede ausgelieferte
    * Fassung die Marke trägt. Nachgesehen wird beim nächsten Release, nach dem
-   * alle drei Plattformen einen Stand von nach dieser Marke tragen — vorher ist
-   * die Antwort sicher 0 (gemessen an `android-v0.0.55`, `windows-v0.0.51`,
-   * `linux-v0.0.51`). Im Repo-Wurzelordner liefert dann jede der drei
+   * beide Plattformen einen Stand von nach dieser Marke tragen — vorher ist
+   * die Antwort sicher 0 (gemessen an `android-v0.0.55`, `windows-v0.0.51`). Im Repo-Wurzelordner liefert dann jede der zwei
    * Zeilen eine Zahl größer 0 (die Web-App trägt ohnehin immer den Stand von
    * `main`):
    *
-   *   for p in android windows linux; do
+   *   for p in android windows; do
    *     v=$(node -p "require('./versions.json').$p")
    *     git show "$p-v$v:src/app/lib/family-round.ts" | grep -c "siblingIds-optional"
    *   done

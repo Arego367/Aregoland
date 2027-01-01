@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Aregoland Desktop — nächsten Release für Windows und/oder Linux vergeben.
+# Aregoland Desktop — nächsten Release für Windows vergeben.
 #
 # Das Gegenstück zu `desktop/android-next-release.sh`. Die Zahl jeder Fassung
 # steht in `versions.json`; bisher hob sie jemand von Hand, und
@@ -8,7 +8,7 @@
 # CC (Deckblatt 2085, server/nativeBuildTrigger.ts in der KZ).
 #
 # JEDE FASSUNG ZÄHLT FÜR SICH (P7): gehoben wird nur, was `--fassungen` nennt,
-# und jede genannte genau um +1. Eine Windows-Änderung zieht Linux nicht mit.
+# und jede genannte genau um +1.
 #
 # ZWEI SPERREN GEGEN EINE VERSCHWENDETE NUMMER:
 #   * Die heutige Zahl muss schon veröffentlicht sein (Tag `<fassung>-v<zahl>`
@@ -22,9 +22,9 @@
 # bringt ihn CCs Tür (2941j: hier stand noch „mit `--atomic` hoch").
 #
 # Usage:
-#   ./desktop/desktop-next-release.sh --fassungen windows,linux
-#   ./desktop/desktop-next-release.sh --fassungen linux --dry-run
-#   ./desktop/desktop-next-release.sh --fassungen windows,linux --expect <sha>
+#   ./desktop/desktop-next-release.sh --fassungen windows
+#   ./desktop/desktop-next-release.sh --fassungen windows --dry-run
+#   ./desktop/desktop-next-release.sh --fassungen windows --expect <sha>
 #       nur heben, wenn main nach dem Holen GENAU auf <sha> steht (CC hat den
 #       grünen Deploy genau dieses Commits gesehen).
 #
@@ -49,7 +49,7 @@ while [[ $# -gt 0 ]]; do
       [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || fail "--expect braucht eine volle Commit-SHA"
       EXPECT="$2"; shift 2 ;;
     --fassungen)
-      [[ "${2:-}" =~ ^(windows|linux)(,(windows|linux))?$ ]] || fail "--fassungen: windows, linux oder windows,linux"
+      [[ "${2:-}" =~ ^windows$ ]] || fail "--fassungen: nur windows (Linux ist seit 7415 abgeschaltet)"
       FASSUNGEN="$2"; shift 2 ;;
     *) fail "unbekanntes Argument '$1'" ;;
   esac

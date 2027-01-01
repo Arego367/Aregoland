@@ -58,7 +58,7 @@ jobs:
 
       # Nur die Fassungen bauen, deren Zahl noch kein Release hat — sonst zoege
       # eine Windows-Aenderung eine Linux-Version mit hoch, die es als
-      # Linux-Bau nie gab. 2650w: Linux baut linux.yml, hier nur Windows.
+      # Linux-Bau nie gab. 7415: die Linux-App ist abgeschaltet, hier baut nur Windows.
       - name: On a new version, build automatically + create the release
         env:
           COMMIT: ${{ github.sha }}

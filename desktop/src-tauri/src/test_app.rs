@@ -42,7 +42,7 @@ pub fn start_url<I: IntoIterator<Item = String>>(args: I) -> String {
 
 /// 5375j: `--check-instance` starts a SECOND test app beside kind2's on the
 /// Linux VM — a free dev app for a check under a fresh check account (card 4
-/// P86), started by devices/start-check-app.sh. It takes its own single-instance
+/// P86), started by a job that went with the Linux app, 7415. It takes its own single-instance
 /// place (else kind2's app answered „already running" and this start ended), its
 /// own window title (the hand tells the two apart) and must run on a profile of
 /// its own: the start script points XDG_DATA_HOME, XDG_CONFIG_HOME and

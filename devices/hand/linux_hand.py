@@ -10,7 +10,7 @@ No server: every command runs at once in the door's call.
                Test“, role kind2) or `aregoland-checkapp` (5375j: the second,
                free dev app for checks, ~/Applications/aregoland-checkapp.AppImage,
                window „Aregoland Check“, found by its process; started by
-               devices/start-check-app.sh, never kind2's). Pictures, frames and points are in pixels
+               a job retired with the Linux apps, 7415). Pictures, frames and points are in pixels
                of that window, its top left corner 0,0.
   the elements the window's accessibility tree over AT-SPI (gir1.2-atspi-2.0):
                WebKitGTK hands the page's buttons, fields and texts there.

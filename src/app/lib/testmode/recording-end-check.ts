@@ -12,6 +12,8 @@ export async function playsToItsEnd(file: Blob, what: string, waitMs: number): P
   // A page nobody touched may play a muted video element, but no audio element, muted or not.
   const el = document.createElement('video');
   el.muted = true;
+  // Safari on the iPhone would open it full screen, and refuses that without a tap (7415).
+  el.playsInline = true;
   try {
     await new Promise<void>((resolve, reject) => {
       const stopped = (why: string) => reject(new Error(`${what} stops at ${el.currentTime.toFixed(2)} of ${el.duration.toFixed(2)} s (${why})`));

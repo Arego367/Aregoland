@@ -4,8 +4,8 @@ import { fetchUntilAnswered } from '@/app/lib/testmode/scenario-shared';
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 
 /**
- * 7208 (10.4): „Aregoland für Windows/Linux" in the storage wizard leads to a
- * file. The two addresses answered 404 — nothing stood behind them. Asked at
+ * 7208 (10.4): „Aregoland für Windows" in the storage wizard leads to a
+ * file. The address answered 404 — nothing stood behind it. Asked at
  * this device's own server world, without following: the file lies at another
  * origin and weighs up to 100 MB. A browser shows such an answer as
  * `opaqueredirect`, status 0; a 404 page or the app's own page is neither.
@@ -23,13 +23,11 @@ export default scenarioOf({
     title: 'PC-App herunterladen',
     steps: {
       windows: 'Adresse für Windows führt zur Datei',
-      linux: 'Adresse für Linux führt zur Datei',
     },
   },
-  // Two reads, each with its three asks and the stall probe.
+  // One read with its three asks and the stall probe.
   timeoutMs: 60_000,
   async run(ctx) {
     await ctx.step('windows', () => leadsToFile('windows', ctx.signal));
-    await ctx.step('linux', () => leadsToFile('linux', ctx.signal));
   },
 });

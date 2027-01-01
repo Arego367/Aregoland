@@ -5,7 +5,7 @@
  * newest released version — the same source the PC app's updater reads. nginx
  * routes it on aregoland.eu and on the app hosts.
  */
-export const DESKTOP_PLATFORMS = ['windows', 'linux'] as const;
+export const DESKTOP_PLATFORMS = ['windows'] as const; // 7415: the Linux app is retired
 export type DesktopPlatform = (typeof DESKTOP_PLATFORMS)[number];
 
 /** The public site; installed apps carry this address, so it has to stay. */

@@ -9,8 +9,7 @@
 #                          automation on, and the hot iPhone's SpringBoard
 #                          restarted every few minutes under it (3643)
 #   hand-serve.sh mac      the hand test on the Mac, port 8702; it ends itself
-#                          after 10 minutes without a command, so it never sits
-#                          beside the UI tests of mac-build
+#                          after 10 minutes without a command
 # kz-hand starts either again with its next command (launchctl kickstart).
 # The test gets its port and token as TEST_RUNNER_KZ_HAND_* (xcodebuild hands
 # TEST_RUNNER_<name> to the test runner as <name>).

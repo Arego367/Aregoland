@@ -13,8 +13,7 @@ import AppKit
 /// the Aregoland Mac app on the Mac). A test tool, never shipped (3273c).
 ///
 /// Its own target without a target app (project.yml `AregolandHand`), so
-/// starting it never reinstalls the test-world app, and the normal runs of
-/// mac-build and ios-device never run it. Started by the Mac's hand job
+/// starting it installs no other app. Started by the Mac's hand job
 /// (devices/hand.sh → ~/kz/hand/hand-serve.sh) with `xcodebuild
 /// test-without-building`; the environment comes as TEST_RUNNER_KZ_HAND_*:
 ///   KZ_HAND_PORT   the port (iPhone 8701, reached from the Mac by iproxy; Mac 8702)
@@ -110,14 +109,13 @@ final class Hand {
         giveBackFront(found)
     }
 
-    /// The test world's app (TestApp.swift): the test device's role lives in it.
-    static let testWorld = "eu.aregoland.app.test"
+    /// Where the iPhone's test role lives: Safari's page of dev (7415).
+    static let testWorld = "com.apple.mobilesafari"
 
-    /// 5690: the hand leaves the test world's app in front as it found it. A
-    /// walk in the real app (5662e) left „Aregoland Test" — the role elternteil —
-    /// in the background for an hour: its page hidden, it answered no other
-    /// role and took no update. Only the test world's app is given back; any
-    /// other app in front at the start is the walker's own business.
+    /// 5690: the hand leaves the test role's app in front as it found it. A walk
+    /// elsewhere left it in the background for an hour: its page hidden, it
+    /// answered no other role and took no update. Only that app is given back;
+    /// any other one in front at the start is the walker's own business.
     private func giveBackFront(_ found: String) {
         guard found == Hand.testWorld else { return }
         let app = Hand.app(found)

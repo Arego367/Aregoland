@@ -4,19 +4,11 @@ The same embedded web bundle as every shell, in a `WKWebView`; the seam from
 `native/shared/ipc-shim.js`, the contract in `0 App Module.md` 0.91. Everything
 Apple, no Tauri (Aras, 3375f). Updates only through the App Store.
 
-Built only on the Mac at Aras' through the device jobs (`devices/`, run with
-`kz-device mac start <work folder> <job>`), never by hand and never on a
-simulator:
-
-| Job | What it does |
-| --- | --- |
-| `ios-device` | builds, signs for development, installs on the iPhone at the Mac, launch check + screenshot; `ios-device probe` measures inside the page instead (below) |
-| `mac-build` | the same for the Mac itself, with its single start (UI test `LaunchTests`) |
-| `apple-pair` | the Mac app makes an account, the iPhone app joins it as a second device (both driven, see below) |
-| `ios-upload` / `mac-upload` | archive, store signing, upload to App Store Connect |
-| `mac-direct` | Developer ID signed, notarized `.dmg` for our own download |
-| `asc-builds` | what App Store Connect made of the uploads |
-| `mac-devid-csr` | once: the certificate request for the Developer ID certificate |
+**Retired since 7415** (01.01.2027, Aras in 7412): no job builds, installs,
+uploads or publishes this app any more, the iPhone and the Mac use Aregoland in
+Safari until the SwiftUI app (N8) replaces this folder. What is still built from
+here is the test hand `AregolandHand` (`devices/hand.sh`). The text below
+describes the app as it was; the jobs it names are gone.
 
 The Xcode project is generated in the job from `project.yml` (XcodeGen); the
 icon set from `desktop/src-tauri/icons/icon.png`; the web bundle, the shim and
@@ -41,8 +33,7 @@ by their visible German text, each printed as `KZSTEP <n> ok|skipped|missing`,
 the end as `KZDRIVE ok|fail …`, also laid over the page
 (`AregolandShell/DebugDriver.swift`). Scenarios: `account` (a new account to
 the start page), `pairhost` and `pairjoin` (the two sides of pairing; values
-the other side shows come in through the job). Run by `ios-device drive
-[account]` and `apple-pair`. Every
+the other side shows come in through the job). The jobs that ran them went with the app (7415). Every
 flag carries a value: on the Mac a bare word after a flag pair is read as a
 file to open, and the app then opens no window. Every run leaves one test
 account on the server.
@@ -51,9 +42,8 @@ account on the server.
 registers with APNs (`PushWake.swift`); `aps-environment` by configuration
 (`APS_ENVIRONMENT`: Debug `development`, Release `production`). The iPhone at
 the Mac never opens the development push connection, so a development build
-gets no token there — `ios-device … adhoc` builds the Debug code ad-hoc signed
-with production push instead, and `ios-device drive pushtest adhoc` sends the
-notification test with the app in the background.
+gets no token there — only the Debug code signed ad hoc with production push
+does.
 
 **Notification texts (3375ac):** the extension `AregolandNotifications`
 (iPhone/iPad only, embedded in the app) opens the sealed kind of a wake-up and

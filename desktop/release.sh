@@ -9,15 +9,11 @@
 #
 # ── Jede Fassung zählt für sich (Aras, Deckblatt 904/1003) ───────────────────
 #
-# Windows und Linux sind zwei Fassungen mit zwei eigenen Zahlen in der
-# committeten `versions.json`. Ein Bau erhöht nur die Zahl der Fassung, die
-# tatsächlich gebaut wurde — deshalb bekommt jede ihren eigenen Release und
-# ihren eigenen Tag:
+# Jede Fassung hat ihre eigene Zahl in der committeten `versions.json`, ihren
+# eigenen Release und ihren eigenen Tag. Gebaut wird hier nur noch Windows; die
+# Tauri-App für Linux ist seit 7415 abgeschaltet.
 #
 #   windows-v0.0.<n>   Assets: der Windows-Installer (+ Updater-Signatur)
-#   linux-v0.0.<n>     Assets: das AppImage (+ Updater-Signatur) — seit 3425af
-#                      das einzige Linux-Paket: es trägt unsere eigene WebKit-
-#                      Fassung; .deb und .rpm (System-WebKit) gibt es nicht mehr.
 #
 # Vorher lief beides unter EINEM Tag `desktop-v<version>`, und die Zahl kam aus
 # `tauri.conf.json` — die wiederum bei jedem Android-Release mitgehoben wurde.
@@ -30,15 +26,13 @@
 # ephemer und stellt ihn danach wieder her.
 #
 # Plattform-Auswahl:
-#   DESKTOP_PLATFORMS  Komma-Liste aus { windows, linux }. Default: windows.
-#                      Mac folgt später (nur auf einem Mac baubar).
+#   DESKTOP_PLATFORMS  nur { windows }. Linux und Mac gibt es seit 7415 nicht mehr.
 #
 # Windows-Installer (NSIS) werden via cargo-xwin aus Linux cross-kompiliert.
 # MSI/WiX braucht zusätzlich Wine und ist hier bewusst ausgelassen — der
 # NSIS-Setup-Installer deckt den Windows-Download ab.
 #
 # Usage:  ./release.sh                                  # nur Windows
-#         DESKTOP_PLATFORMS=windows,linux ./release.sh  # beide
 #
 # Server-Voraussetzungen (einmaliges Setup):
 #   - rustup with the Rust version from rust-toolchain.toml, also as the
@@ -55,9 +49,6 @@
 #                                  sie fehlen — kein manueller Schritt mehr.)
 #               nsis             (`makensis`, baut den NSIS-Setup-Installer;
 #                                  apt-Paket `nsis`)
-#   - Linux:    Build-Pakete     (libwebkit2gtk-4.1-dev libssl-dev libgtk-3-dev
-#                                  libayatana-appindicator3-dev librsvg2-dev
-#                                  patchelf file fakeroot)
 #   - pnpm 9+
 #   - secrets/forgejo.env        (FORGEJO_BASE, FORGEJO_REPO, FORGEJO_TOKEN)
 set -euo pipefail
@@ -91,7 +82,7 @@ fail() { printf "[desktop-release] FEHLER: %s\n" "$*" >&2; exit 1; }
 # `./release.sh desktop-v0.0.48` ruft, erwartet, dass diese Zahl gilt — sie tut
 # es nicht mehr.
 if [[ -n "${1:-}" ]]; then
-  fail "Dieses Skript nimmt kein Tag-Argument mehr (bekommen: '$1'). Jede Fassung hat ihre eigene Zahl in versions.json; die Tags heißen windows-v0.0.<n> / linux-v0.0.<n> und entstehen hier. Plattformen über DESKTOP_PLATFORMS wählen."
+  fail "Dieses Skript nimmt kein Tag-Argument mehr (bekommen: '$1'). Jede Fassung hat ihre eigene Zahl in versions.json; die Tags heißen windows-v0.0.<n> und entstehen hier. Plattformen über DESKTOP_PLATFORMS wählen."
 fi
 
 # Arbeitsbaum nach dem Bau sauber lassen (wie android-release.sh): dieses Skript
@@ -137,18 +128,17 @@ fi
 
 # Plattform-Auswahl. Default windows (Aufgabe 375c).
 PLATFORMS="${DESKTOP_PLATFORMS:-windows}"
-build_linux=false; build_windows=false
+build_windows=false
 IFS=',' read -ra _plats <<< "${PLATFORMS}"
 for p in "${_plats[@]}"; do
   case "$(echo "$p" | tr -d '[:space:]')" in
-    linux)   build_linux=true ;;
     windows) build_windows=true ;;
     "")      ;;
-    *) fail "Unbekannte Plattform '${p}' in DESKTOP_PLATFORMS (erlaubt: windows, linux)" ;;
+    *) fail "Unbekannte Plattform '${p}' in DESKTOP_PLATFORMS (erlaubt: windows; die Linux-App ist seit 7415 abgeschaltet)" ;;
   esac
 done
-${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
-log "Plattformen: linux=${build_linux} windows=${build_windows}"
+${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
+log "Plattformen: windows=${build_windows}"
 
 # Sichtbare Version je Fassung aus der committeten versions.json.
 [[ -f "${VERSIONS_FILE}" ]] || fail "versions.json fehlt (${VERSIONS_FILE}) — ohne sie ist die Version nicht nachbaubar."
@@ -159,12 +149,11 @@ version_for() {
     || fail "versions.json → .${platform} ist '${v:-<fehlt>}', erwartet wird das Schema 0.0.<n>."
   printf '%s' "${v}"
 }
-WINDOWS_VERSION=""; LINUX_VERSION=""
+WINDOWS_VERSION=""
 # Getrennte if-Blöcke, keine `&&`-Kette: `fail` in einer Kommando-Ersetzung
 # beendet nur die Unter-Shell. Als eigenständige Zuweisung schlägt sie damit
 # durch `set -e` sauber durch, in einer `&&`-Kette liefe das Skript weiter.
 if ${build_windows}; then WINDOWS_VERSION="$(version_for windows)"; log "Windows-Fassung: ${WINDOWS_VERSION}"; fi
-if ${build_linux};   then LINUX_VERSION="$(version_for linux)";     log "Linux-Fassung:   ${LINUX_VERSION}"; fi
 
 # The crate graph is pinned like the tools: build only from the committed
 # Cargo.lock (cover sheet 2177).
@@ -201,9 +190,7 @@ log "Icon-Set aus icons/icon.png erzeugen…"
 # bliebe sonst liegen und würde beim Einsammeln an den neuen Release gehängt
 # (Aufgabe 481e). Aufgabe 493: auch die alten Updater-Signaturen (*.sig)
 # wegräumen, sonst hängt eine Signatur einer früheren Version am neuen Release.
-LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
 WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
-${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
 ${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe.sig 2>/dev/null || true
 
 # Die sichtbare Version dieser Fassung ephemer in tauri.conf.json setzen. Tauri
@@ -216,89 +203,6 @@ set_config_version() {
     && mv "${tmp}" "${DESKTOP_DIR}/tauri.conf.json"
   log "tauri.conf.json → version = ${v} (ephemer)"
 }
-
-# Schritt 3 — Linux-Bundle nativ (optional).
-if [[ "${build_linux}" == true ]]; then
-  set_config_version "${LINUX_VERSION}"
-  log "Linux-Bundle (AppImage)…"
-  # 7125: the plugins the bundler takes, with our PulseAudio plugin instead of Ubuntu's.
-  export GSTREAMER_PLUGINS_DIR="${DESKTOP_DIR}/target/gst-plugins"
-  "${REPO_ROOT}/desktop/linux-pulse/build-pulse.sh" "${GSTREAMER_PLUGINS_DIR}" || fail "PulseAudio-Baustein"
-  if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
-    # Ohne Schlüssel baut Tauri die Updater-Signaturen nicht — sie kommen danach
-    # vom Signier-Konto, Datei für Datei (2650w).
-    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles appimage --config '{"bundle":{"createUpdaterArtifacts":false}}' )
-    commit="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
-    for f in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage; do
-      [[ -f "$f" ]] || continue
-      sig="$(sudo -n -u "${AREGOLAND_SIGNER}" /usr/local/sbin/aregoland-sign updater-linux "${commit}" < "$f")" \
-        && [[ -n "${sig}" ]] || fail "Signier-Konto hat $(basename "$f") nicht signiert"
-      printf '%s' "${sig}" > "$f.sig"
-      log "  signiert: $(basename "$f").sig"
-    done
-  else
-    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles appimage )
-  fi
-  # 3425 (ceo 3425v): the Linux app has WebRTC like every other platform. An
-  # AppImage that bundled Ubuntu's WebKit (built without WebRTC — e.g. because
-  # the cache of desktop/linux-webkit/build-webkit.sh was emptied, see
-  # tauri.conf.json bundle.linux.appimage.files) or no WebRTC plugins would be a Linux app without
-  # chat; it does not go out.
-  for img in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage; do
-    [[ -f "$img" ]] || continue
-    probe_dir="$(mktemp -d)"
-    ( cd "${probe_dir}" && "$img" --appimage-extract >/dev/null ) || fail "$(basename "$img") lässt sich nicht entpacken"
-    root="${probe_dir}/squashfs-root"
-    wk="$(find "${root}/usr/lib" -maxdepth 2 -name 'libwebkit2gtk-4.1.so.0' | sed -n 1p)"
-    [[ -n "${wk}" ]] || fail "$(basename "$img"): kein libwebkit2gtk-4.1 im AppImage"
-    # No `grep -q`: it quits at the first hit, strings dies of SIGPIPE, and
-    # pipefail turns that into a fail although WebRTC is there (run 11424, 3461ds).
-    strings -n 6 "${wk}" | grep webrtcbin >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat kein WebRTC (Cache von linux-webkit/build-webkit.sh fehlt?)"
-    # 5133: without our pad-1.24 patch no call audio leaves the Linux app
-    # (GStreamer 1.24's webrtcbin, desktop/linux-webkit/build-webkit.sh) — its
-    # placeholder name is compiled into the library.
-    strings -n 6 "${wk}" | grep X-AREGOLAND-NO-MATCH >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch pad-1.24 nicht (ohne ihn verlässt kein Anruf-Ton die Linux-App; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 6842: without our screencast patch and the PipeWire plugin no screen can be
-    # shared from the Linux app — the patch's own refusal text is in the library.
-    strings -n 6 "${wk}" | grep 'No pipewiresrc' >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch screencast nicht (ohne ihn lässt sich in der Linux-App kein Bildschirm teilen; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 7068: without our live-no-wait patch the page can freeze for good when a
-    # call closes a line — the patch's own trace text is in the library.
-    strings -n 6 "${wk}" | grep AREGOLAND-LIVE-NO-WAIT >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch live-no-wait nicht (ohne ihn kann die Seite einfrieren, wenn ein Anruf eine Leitung schließt; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 7127: without our one-clock patch a call recorded in the Linux app has sound
-    # only — the patch's own trace text is in the library.
-    strings -n 6 "${wk}" | grep AREGOLAND-ONE-CLOCK >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch one-clock nicht (ohne ihn hat ein in der Linux-App aufgenommener Videoanruf kein Bild; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 7131: without our whole-recording patch a recording is now and then empty or
-    # lacks its end, without main-dispose the page can freeze when one ends — each
-    # patch's own trace text is in the library.
-    strings -n 6 "${wk}" | grep AREGOLAND-WHOLE-RECORDING >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch whole-recording nicht (ohne ihn ist eine in der Linux-App gemachte Aufnahme manchmal leer oder ohne Ende; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    strings -n 6 "${wk}" | grep AREGOLAND-MAIN-DISPOSE >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch main-dispose nicht (ohne ihn kann die Seite einfrieren, wenn eine Aufnahme endet; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 6842: without our window-view patch whoever shares ONE window sees nothing of
-    # it — the patch's own trace text is in the library.
-    strings -n 6 "${wk}" | grep AREGOLAND-WINDOW-VIEW >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch window-view nicht (ohne ihn bleibt die eigene Ansicht leer, wenn man nur ein Fenster teilt; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 7156: without our safe-stats patch the page can end, and a call with it, while
-    # the call's figures are read — the patch's own trace text is in the library.
-    strings -n 6 "${wk}" | grep AREGOLAND-SAFE-STATS >/dev/null \
-      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch safe-stats nicht (ohne ihn kann ein Anruf abbrechen, während die App seine Messwerte liest; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    # 7125: with Ubuntu's own PulseAudio plugin a sound that ends while it starts
-    # can end the page; ours carries this name (desktop/linux-pulse/build-pulse.sh).
-    strings -n 6 "${root}/usr/lib/gstreamer-1.0/libgstpulseaudio.so" | grep AREGOLAND-PULSE-RACES >/dev/null \
-      || fail "$(basename "$img"): der PulseAudio-Baustein im AppImage ist nicht unserer (ohne ihn kann ein endender Ton die Seite mitten im Anruf beenden)"
-    for plugin in webrtc nice dtls srtp sctp pipewire; do
-      [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
-        || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
-    done
-    rm -rf "${probe_dir}"
-    log "  WebRTC im AppImage geprüft: $(basename "$img")"
-  done
-fi
 
 # Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).
 if [[ "${build_windows}" == true ]]; then
@@ -385,7 +289,6 @@ target_asset_name() {   # $1 = Quelldatei, $2 = System-Teil, $3 = Version
   if [[ "${base}" == *.sig ]]; then base="${base%.sig}"; sig=".sig"; fi
   case "${base}" in
     *-setup.exe|*.exe) printf 'Aregoland-%s-v%s.exe%s' "$2" "$3" "${sig}" ;;
-    *.AppImage)        printf 'Aregoland-%s-v%s.AppImage%s' "$2" "$3" "${sig}" ;;
     *) fail "Unbekannte Artefakt-Endung '${base}' — das Namens-Schema kennt sie nicht. Lieber hier abbrechen als eine Datei mit Bau-Werkzeug-Namen veröffentlichen." ;;
   esac
 }
@@ -408,7 +311,7 @@ STAGE_DIRS=()
 
 # Veröffentlicht EINE Fassung: Release anlegen (falls nötig), Artefakte
 # hochladen, SHA256SUMS erzeugen.
-#   $1 = Fassung (windows|linux), $2 = sichtbare Version, ab $3 die Dateien
+#   $1 = Fassung (windows), $2 = sichtbare Version, ab $3 die Dateien
 publish_edition() {
   local edition="$1" version="$2"; shift 2
   local artifacts=("$@")
@@ -417,19 +320,18 @@ publish_edition() {
 
   case "${edition}" in
     windows) label="Windows" ;;
-    linux)   label="Linux" ;;
     *)       fail "publish_edition: unbekannte Fassung '${edition}'" ;;
   esac
 
   [[ ${#artifacts[@]} -gt 0 ]] || fail "Keine Artefakte für ${label} gefunden — Build-Output prüfen"
-  # 2912ap: every updater artefact (NSIS .exe for Windows, AppImage for Linux —
+  # 2912ap: every updater artefact (the NSIS .exe —
   # what tauriTargetForAsset in signaling-server/server.js serves) carries its
-  # minisign `.sig`, on BOTH platforms. Without it the server would silently
+  # minisign `.sig`. Without it the server would silently
   # leave the edition out of the updater manifest, so stop here instead.
   local unsigned=""
   for f in "${artifacts[@]}"; do
     case "$f" in
-      *.exe|*.AppImage) [[ -s "$f.sig" ]] || unsigned="${unsigned} $(basename "$f")" ;;
+      *.exe) [[ -s "$f.sig" ]] || unsigned="${unsigned} $(basename "$f")" ;;
     esac
   done
   [[ -z "${unsigned}" ]] || fail "Updater-Artefakt ohne Signatur (.sig) für ${label}:${unsigned} — nichts veröffentlicht"
@@ -457,7 +359,6 @@ $(for f in "${artifacts[@]}"; do
     n=$(basename "$f")
     case "$n" in
       *.sig) ;;
-      *.AppImage) echo "| \`$n\` | portabel, einfach ausführen |" ;;
       *.exe) echo "| \`$n\` | Installer |" ;;
     esac
   done)
@@ -534,15 +435,6 @@ NOTE
 # Server-Endpoint /api/desktop-update liest sie und baut daraus das
 # Tauri-Update-Manifest (signature + url). Der Download-Bereich blendet `.sig`
 # aus (classifyDownloadAsset), sie tauchen also nur im Updater auf.
-if [[ "${build_linux}" == true ]]; then
-  mapfile -t LINUX_ARTIFACTS < <(find \
-    "${LINUX_BUNDLE_DIR}/appimage" \
-    -maxdepth 1 -type f \( -name "*.AppImage" -o -name "*.AppImage.sig" \) 2>/dev/null)
-  [[ ${#LINUX_ARTIFACTS[@]} -gt 0 ]] || fail "Keine Linux-Artefakte gefunden — Build-Output prüfen"
-  stage_artifacts Linux "${LINUX_VERSION}" "${LINUX_ARTIFACTS[@]}"
-  publish_edition linux "${LINUX_VERSION}" "${STAGED[@]}"
-fi
-
 if [[ "${build_windows}" == true ]]; then
   mapfile -t WINDOWS_ARTIFACTS < <(find \
     "${WIN_BUNDLE_DIR}/nsis" \

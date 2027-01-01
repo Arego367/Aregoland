@@ -3,7 +3,7 @@
  *
  * THE FAULT. The mesh of a group call encrypts every media frame once more
  * (`e2ee-worker.ts` behind `RTCRtpScriptTransform`, card 6.24). WebKit on
- * Linux — WebKitGTK, which the Linux app carries (`desktop/linux-webkit/`),
+ * Linux — WebKitGTK, which the Linux app carried until it was retired (7415),
  * and WPE — has that API, but with its GStreamer backend both sides are stubs
  * (WebKitGTK 2.52.6, `GStreamerRtpSenderTransformBackend` /
  * `GStreamerRtpReceiverTransformBackend`: `notImplemented()`): the worker never
