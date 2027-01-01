@@ -400,7 +400,7 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
   }
 
   return {
-    /** A `node_site` frame from the server. */
+    /** A `node_site` frame from the house line. */
     async handleFrame(msg) {
       if (msg?.type !== 'node_site' || msg.space_id !== spaceId) return false;
       const payload = await openSealed(privateKeyJwk, nodeId, msg.enc);

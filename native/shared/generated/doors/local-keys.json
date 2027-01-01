@@ -3079,14 +3079,6 @@
       "declaredIn": "src/app/lib/nest/nest-upload-queue.ts"
     },
     {
-      "name": "aregoland_network_helper",
-      "family": false,
-      "reach": {
-        "stays": "device"
-      },
-      "declaredIn": "src/app/lib/space-helper.ts"
-    },
-    {
       "name": "aregoland_notif_content",
       "family": false,
       "reach": {

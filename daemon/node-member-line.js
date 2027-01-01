@@ -1,7 +1,6 @@
 // 3510cy — THE NODE WRITES TO MEMBER DEVICES (card 6.73).
 //
-// Until here the node's Olm line ran one way: members wrote to it
-// (POST /space-node/olm, node-olm.js). The node's own duties — the first house
+// Until here the node's Olm line ran one way: members wrote to it (node-olm.js). The node's own duties — the first house
 // sync to a new member (3510dc), Welcomes as MLS committer (3510dd), folder
 // keys (3510de), the Wünsche (3510cz) — need the other way. This is it:
 //
@@ -9,13 +8,12 @@
 //    or a device its verified device list names), with the Olm keys checked
 //    from that device's own signed bundle (house-state.js `olmKeys`) — or on
 //    a session the device opened itself;
-//  * the sealed message goes on the node's line as
-//    `{ type:'node_olm_send', space_id, target_device_id, olm_message }`; the
-//    server passes it only from a main house-wide node with an active grant to
-//    a device of the house, stamped with the node id (`node_olm_from`). The
-//    member opens it only through the house's current grant for that node
+//  * the sealed message goes as `{ type:'node_olm_send', space_id,
+//    target_device_id, olm_message }` to the device's own house lines
+//    (house-node-line.js `toMembers`, only while the node's grant is active),
+//    stamped with the node id (`node_olm_from`). The member opens it only through the house's current grant for that node
 //    (src/app/lib/node-member-line.ts).
-//  * nothing waits: an offline device gets a wake-up from the server, the
+//  * nothing waits: an offline device gets a wake-up (house-wake.js), the
 //    caller sends again when it has reason to (a whole state each time).
 //
 // Removal: the outbound sessions are Olm sessions — they go with the node's

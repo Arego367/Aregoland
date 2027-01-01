@@ -295,6 +295,17 @@ async function main() {
   let heldHouseState = null;
   let houseBans = null;
   let houseLineSince = Infinity; // 5530cx: when the house line opened
+  // 2702x / 3400u: the Wünsche and the house's public page the founder may have
+  // changed while this node was away. Nobody of theirs on the line yet: asked when one opens it.
+  let founderAsked = true;
+  const askFounder = async () => {
+    if (founderAsked) return;
+    founderAsked = true;
+    try {
+      const n = (wishes ? await wishes.requestFromFounder() : 0) + (publicPage ? await publicPage.requestFromFounder() : 0);
+      if (n === 0) founderAsked = false;
+    } catch (err) { founderAsked = false; log(`[daemon] Gründer nicht gefragt: ${err.message}`); }
+  };
   // 3510cq: … and it is a leaf of the house's MLS group (node-mls.js); the
   // Welcome is taken only from the founder's side of that house state.
   const nodeMls = nodeOlm
@@ -351,6 +362,7 @@ async function main() {
           return founderSideOf(heldHouseState).some((id) => houseLine.linesOf(id).length > 0);
         },
         houseEpoch: mlsEpoch,
+        onLine: (id) => !!houseLine && houseLine.linesOf(id).length > 0, // 5530a
         someoneInRoom: () => (houseRooms?.linesIn(`space-mls:${pairing.space_id}`).length ?? 0) > 0, log })
     : null;
   // 3510ef: … and keeps the house's tasks for members who were away.
@@ -433,6 +445,8 @@ async function main() {
     serverUrl: cfg.serverUrl, dataDir: cfg.dataDir, log,
   });
   health.start();
+  // 3510j: what this node carries — the house line's frames count too (5530a).
+  const load = createLoadMeter({ dbPath: store.path, health });
   process.on('SIGHUP', () => { houseLine?.reload(); closedLine?.reload(); health.renewed(); });
 
   // 5523a: the node's own door for the house's members — a main node for the
@@ -440,7 +454,7 @@ async function main() {
   // 3510fl: the links of a call spread over the house's servers (main and traffic node alike).
   // 3510fm: with the forwarder program each link carries the other server's authors here.
   const forwarder = createForwardProcess({ livekit: cfg.livekit, log });
-  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, forwarder, log }) : null;
+  const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, forwarder, log }) : null;
   // 5530dv: the house's other servers and this one's video address, as the main node hears it (house-servers.js).
   const wholeHouse = pairing.scoped_rooms.length === 0;
   const housePeers = wholeHouse ? createHousePeers({ store, spaceId: pairing.space_id, nodeId: pairing.node_id, log }) : null;
@@ -480,6 +494,7 @@ async function main() {
       banEnd: (id) => houseBans?.until(id) ?? null, // 5530ip
       waiting: (id, who) => houseHeld?.waiting(id, who) ?? null, // 5530v
       onFrame: (deviceId, msg, line, text) => {
+        load.noteReceived(String(msg?.type ?? ''));
         // 5528c: a member's app tells what went wrong on its way here (house monitoring).
         if (msg?.type === 'line_trouble') { health.noteMemberTrouble(deviceId, msg); return; }
         // 5530jo: a member's own signed device list — a new device of theirs gets in without the founder.
@@ -501,7 +516,7 @@ async function main() {
         // 5686a: a blocked member's post is neither relayed nor kept.
         if (houseRooms.onFrame(deviceId, msg, line, text) && !houseRooms.isBlocked(deviceId, msg)) houseNodeLine?.onRoomFrame(deviceId, msg);
         // 5530cx: a joiner of the MLS room may name a commit this node missed.
-        if (msg?.type === 'room_join' && msg.room === `space-mls:${pairing.space_id}`) void mlsCommitter?.catchUp({ ask: false });
+        if (msg?.type === 'room_join' && msg.room === `space-mls:${pairing.space_id}`) void mlsCommitter?.catchUp();
       },
       // 5530du: a guest of the running call: the call's frames and its relay, nothing else of the house.
       guestSeat: (id) => houseCallLine?.guestSeat(id) ?? null,
@@ -515,6 +530,8 @@ async function main() {
       onPeer: (peer, line) => houseServers?.onLine(peer.nodeId, peer.kind, line),
       onPeerFrame: (id, msg) => houseServers?.onFrame(id, msg),
       onPeerClose: (id, line) => houseServers?.offLine(id, line),
+      // 5530a: what the node missed of the founder's, asked once one of their devices is here.
+      onOpen: (id) => { if (founderSideOf(heldHouseState).includes(id)) void askFounder(); void mlsCommitter?.reconcile(); },
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
@@ -578,7 +595,7 @@ async function main() {
       blockOf, // 5686c
       capKeys: admissionKeysFor(cfg.serverUrl), // 5661ag
     });
-    // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
+    // 5645a: … and the node's own frames with the members (house-node-line.js).
     houseNodeLine = createHouseNodeLine({
       spaceId: pairing.space_id, nodeId: pairing.node_id, log,
       linesOf: (id) => houseLine.linesOf(id),
@@ -593,7 +610,8 @@ async function main() {
         const list = restrictedReaders(heldHouseState, computeRestrictedChannelAcls).get(channelId);
         return !list || list.has(String(id).replace(/^AC-/i, '').replace(/-/g, '').toLowerCase());
       },
-      // As if our server had sent it: the answers go back through the same send (and its copy).
+      missed: (id) => houseWake.wake(id), // 5530a: our server saw it before
+      // The answers go back over the same line.
       dispatch: (msg) => handlersRef ? handlersRef.dispatch(msg, (f) => { wsClientRef?.send(f); }) : false,
     });
     houseLine.server.on('listening', () => { houseLineSince = Date.now(); });
@@ -692,12 +710,9 @@ async function main() {
     wsUrl: cfg.wsUrl,
     identity,
     pairing,
-    // 5645a: what the server already brought over the house line is not handled twice.
-    handlers: houseNodeLine
-      ? { dispatch: (msg, send) => (houseNodeLine.passes(msg) ? handlers.dispatch(msg, send) : Promise.resolve(true)) }
-      : handlers,
-    // 5645a: the node's own frames to a member also over its house line.
-    onOut: houseNodeLine ? (f) => houseNodeLine.copyOut(f) : null,
+    handlers,
+    // 5530a: the node's own frames to the house's people, over its house line only.
+    onOut: houseNodeLine ? (f) => houseNodeLine.toMembers(f) : null,
     reconnectDelayMs: cfg.reconnectDelayMs,
     log,
     livekit: cfg.livekit,
@@ -706,7 +721,7 @@ async function main() {
     // the node's own door (only when this node opened its house line).
     houseLineUrl: houseLine && cfg.houseLine?.url ? cfg.houseLine.url : null,
     // 3510j: what this node carries, for house settings → „Knoten".
-    load: createLoadMeter({ dbPath: store.path, health }),
+    load,
     onLineDown: () => health.noteLineDrop(),
     kind: cfg.kind,
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
@@ -724,8 +739,8 @@ async function main() {
           await publishOlmBundle();
           void mlsCommitter?.catchUp(); // 6832: a commit relayed while the line was down
           houseLists?.republish(); // 3510db: what changed while the line was down
-          if (wishes) await wishes.requestFromFounder();
-          if (publicPage) await publicPage.requestFromFounder();
+          founderAsked = false;
+          await askFounder();
         }
       : null,
     onRevoked,

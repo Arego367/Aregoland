@@ -2,8 +2,7 @@
 //! `Doku/6 Spaces Module.md` 6.141):
 //!
 //! * the reader lists a founder publishes for a house (`space-acl.ts`
-//!   `founderAclsOf`; the five lists of `spaces-domain.ts` and
-//!   `space-helper.ts` it is made of): each restricted channel's readers
+//!   `founderAclsOf`; the five lists it is made of): each restricted channel's readers
 //!   (182k), the call's members `__call__` (202g), its moderators
 //!   `__call_mod__` (202k), who may block and ban besides the founder
 //!   `__moderate__` (2912am, read fail-closed by the server) and the helper

@@ -1,10 +1,8 @@
 /**
  * Aregoland — Netz-Art des Geräts: hängt es gerade am Mobilfunk?
  *
- * EINE Erkennung für alle Stellen, die im Mobilfunk zurückhaltender sein sollen —
- * der Netzwerk-Helfer (Card 2.4.23) und das selbsttätige Hochladen in die eigene
- * Wolke (Card 10.23). Beide fragen hier, damit sie sich für den Nutzer wie EINE
- * Sache verhalten und nicht wie zwei fremde Schalter mit eigener Meinung.
+ * The one detection for everything that holds back on mobile data: uploading to
+ * the own cloud by itself (Card 10.23).
  *
  * BEST EFFORT — und darum im Zweifel NICHT bremsen: Die Network Information API
  * gibt es längst nicht überall (auf dem Desktop praktisch nie, in manchen

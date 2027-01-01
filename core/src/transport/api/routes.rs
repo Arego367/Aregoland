@@ -134,7 +134,10 @@ pub static ROUTES: &[Route] = &[
     r("join-request-ack", Post, "/join-request/ack", Signed(pipe("join-request-ack", &[Id, F("space_id"), Ts], "user_id", "user_public_key_jwk"))),
     r("join-requests", Get, "/join-requests/{}", Signed(get("join-requests", &[P(0), Ts], Signer::Path(0), WINDOW_5M))),
     r("join-respond", Post, "/join-request/respond", Signed(pipe("join-respond", &[Id, F("user_id"), F("space_id"), F("action"), Ts], "gruender_id", "gruender_public_key_jwk"))),
-    // ── house traffic (21594, 22354, 23850–24170) ──────────────────────────
+    // ── house traffic. 5530a: our server refuses `space-sync`, `space-node-send`,
+    // `space-sender-key-share`, `space-sync-request` and `space-node-olm`; the
+    // names stay as the requests the house line carries to the node
+    // (`house-sync-line.ts`, `ffi_house_node.rs`).
     r("space-sync", Post, "/space-sync", Session),
     r("space-admission", Post, "/space-admission", Session),
     r("space-ban-closed", Post, "/space-ban/closed", Session),

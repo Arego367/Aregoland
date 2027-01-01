@@ -4,8 +4,9 @@
 // house settings → „Knoten" showed online/offline and nothing else (card 6.73
 // „No load view"). The daemon counts, since it started:
 //
-//  * received — every frame the server handed it (house posts, meta, sealed
-//    house states, call signalling, Wünsche and page packets);
+//  * received — every frame that reached it: the members' on the house line
+//    (posts, meta, sealed house states, call signalling, Wünsche and page
+//    packets) and our server's own few;
 //  * sent — every frame it handed on to a member: posts handed back
 //    (`node_backfill`, one per post), Wünsche answers, page reports, SFU
 //    access tokens;

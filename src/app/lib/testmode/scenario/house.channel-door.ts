@@ -12,19 +12,20 @@ import { houseLineAnswer, standingTesthaus, testhausHas, testhausLine } from '@/
 import { memberHasDevice, memberRoleList } from '@/app/lib/spaces-domain';
 
 /**
- * 7197ai (card 6 6.123): every room of a house hangs on membership. A stranger
- * is asked at our server's own door, with a line that has proven who it is; a
- * member at the house's node, where the rooms are (5530ac).
- *  - `stranger`: a house nobody has is refused at its chat, its meta and its
- *    MLS room with the close `4001`, before any other word — the same answer a
- *    real house gives a stranger, so it says nothing about the house;
+ * 7197ai (card 6 6.123): every room of a house hangs on membership, and the
+ * rooms are at the house's node (5530ac); since 5530a our server has none.
+ *  - `stranger`: a line that has proven who it is is refused at our server at a
+ *    chat, a meta and an MLS room with `house_on_node` — the word for every
+ *    house name, so it says nothing about whether the house exists;
  *  - `bans`: the question whom a house has banned (`/space-ban/closed`) is not
  *    answered to somebody outside it;
- *  - `member`: a member of the standing Testhaus is let into a channel it may
+ *  - `member`: our server gives the same word at the member's own house; a member of the standing Testhaus is let into a channel it may
  *    read (`joined`) on the line to the house's node, and a room of
  *    another house is refused there as `unknown_room`.
  */
 const ANSWER_MS = 15_000;
+/** Our server's word at every room of a house (5530a). */
+const REFUSED = 'join_rejected house_on_node';
 
 /** What the door says to a proven line that asks for this room: `joined`, a refusal's type, or how the line was closed. */
 function knock(room: string, identity: UserIdentity | null, signal: AbortSignal): Promise<string> {
@@ -62,7 +63,7 @@ export default scenarioOf({
   texts: {
     title: 'In die Kanäle eines Hauses kommt nur, wer dazugehört',
     steps: {
-      stranger: 'Ein Fremder kommt an keinen Raum des Hauses und erfährt nicht, ob es das Haus gibt',
+      stranger: 'Unser Server führt keine Räume eines Hauses und sagt nicht, ob es das Haus gibt',
       bans: 'Wen ein Haus gesperrt hat, erfährt ein Fremder nicht',
       member: 'Ein Mitglied kommt in den Kanal',
     },
@@ -73,8 +74,8 @@ export default scenarioOf({
     await ctx.step('stranger', async () => {
       const rooms = [`space-chat:${nowhere}:ch-testlauf`, `space-meta:${nowhere}`, `space-mls:${nowhere}`];
       const said = await Promise.all(rooms.map((room) => knock(room, loadIdentity(), ctx.signal)));
-      const wrong = rooms.map((room, i) => `${room.split(':')[0]}: ${said[i]}`).filter((_, i) => said[i] !== 'zu 4001');
-      if (wrong.length) throw new Error(`statt „zu 4001" sagte der Server ${wrong.join(', ')}`);
+      const wrong = rooms.map((room, i) => `${room.split(':')[0]}: ${said[i]}`).filter((_, i) => said[i] !== REFUSED);
+      if (wrong.length) throw new Error(`statt „${REFUSED}" sagte der Server ${wrong.join(', ')}`);
     });
     await ctx.step('bans', async () => {
       try {
@@ -104,6 +105,8 @@ export default scenarioOf({
         if (!held && answer.type === 'joined') sendOnHouseLine(house.id, { type: 'room_leave', room });
         return answer.type === 'joined' ? 'joined' : String(answer.reason);
       };
+      const ours = await knock(`space-chat:${house.id}:${channel.id}`, loadIdentity(), ctx.signal);
+      if (ours !== REFUSED) throw new Error(`unser Server sagte zum Kanal „${ours}" statt „${REFUSED}"`);
       const said = await ask(`space-chat:${house.id}:${channel.id}`);
       if (said !== 'joined') throw new Error(`der Knoten ließ dieses Mitglied nicht in „${channel.name}" (${said})`);
       const other = await ask(`space-chat:${nowhere}:ch-testlauf`);

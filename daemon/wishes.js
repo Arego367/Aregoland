@@ -318,7 +318,7 @@ export function createWishes({ db, nodeId, spaceId, privateKeyJwk, signKey, send
   }
 
   return {
-    /** A `node_wishes` frame from the server. */
+    /** A `node_wishes` frame from the house line. */
     async handleFrame(msg) {
       if (msg?.type !== 'node_wishes' || msg.space_id !== spaceId) return false;
       const payload = await openSealed(privateKeyJwk, nodeId, msg.enc);

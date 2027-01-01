@@ -4,8 +4,7 @@
  * store and its migrations (`spaces-domain.ts`), the appearance, look and text
  * color (`space-look.ts`, `space-text-color.ts`), the list records
  * (`space-list-deleted.ts`, `space-list-known-by.ts`), the ids (`space-id.ts`),
- * the emojis (`space-custom-emojis.ts`), the network helper's record
- * (`space-helper.ts`) and the small rules of members and rights (`space-acl.ts`,
+ * the emojis (`space-custom-emojis.ts`), and the small rules of members and rights (`space-acl.ts`,
  * `house-member-watch.ts`, `group-message-guard.ts`, `space-child-guardians.ts`,
  * `space-bans.ts`, `space-admission.ts`).
  *
@@ -20,7 +19,7 @@ import { actCard, queryCard, CoreCard, CoreRefused } from "@/app/lib/core/app-co
 import { normalizeAlId } from "@/app/auth/identity";
 
 /** The parts of card 6 in the core. */
-export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "helper" | "sync" | "line" | "server" | "rights" | "roles" | "gate" | "wishes" | "intake";
+export type HousePart = "store" | "look" | "lists" | "ids" | "emojis" | "sync" | "line" | "server" | "rights" | "roles" | "gate" | "wishes" | "intake";
 
 function rethrown(err: unknown): unknown {
   if (err instanceof CoreRefused && err.rule === "people-type-error") {

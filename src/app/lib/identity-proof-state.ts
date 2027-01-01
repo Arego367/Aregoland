@@ -93,10 +93,9 @@ function notifyChanged(): void {
 /**
  * Das Ergebnis eines Handshakes verbuchen — `msg.proven` aus dem `auth_ok`.
  *
- * Nur die Inbox-Verbindung meldet hierher. Der Haus-Helfer (`space-helper.ts`)
- * meldet sich planmäßig ohne Nachweis an und hat gar keine Inbox; sein
- * `auth_ok` darf den Hinweis nicht auslösen. Dasselbe gilt für die
- * Anruf-Verbindung (`space-call-manager.ts`), die ihren eigenen Nachweis-Weg hat.
+ * Nur die Inbox-Verbindung meldet hierher. Die
+ * Anruf-Verbindung (`space-call-manager.ts`) hat ihren eigenen Nachweis-Weg; ihr
+ * `auth_ok` darf den Hinweis nicht auslösen.
  */
 export function noteAuthProven(proven: boolean, missingCause: ProofMissingCause = "touch"): void {
   proofAct({ op: "note", proven, cause: missingCause, now: Date.now() });

@@ -11,7 +11,7 @@
 // publishes them on its own line (`node_channel_acl`; the server takes them
 // only while the node holds the house's grant).
 //
-// Names are the app's (src/app/lib/spaces-domain.ts, space-helper.ts):
+// Names are the app's (src/app/lib/spaces-domain.ts, core/src/cards/house/rights.rs):
 // computeRestrictedChannelAcls, computeCallAcl, computeCallModeratorAcl,
 // computeModerateAcl, computeHelperAcl.
 

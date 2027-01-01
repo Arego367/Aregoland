@@ -6,13 +6,15 @@
 // numbers instead of a reading of the code:
 //
 //   * RELAY — how many Haus frames and envelopes did the server pass in the
-//     last 28 days, per kind, with their bytes and copies handed out. Counted
-//     where the server hands them on (the room relay, `/space-sync`, the
-//     sender-key share, the sync request, the node packets, the call setup).
+//     last 28 days, per kind, with their bytes and copies handed out. Since
+//     5530a (Aras Q768) the answer is ZERO for every kind: a house runs over
+//     its own node, our server refuses its rooms, doors and calls. The list
+//     stays as the proof. The one place that could still hand a house frame on
+//     (the room relay) still counts, so a hole would show itself as a number.
 //     Per UTC day and kind, NOTHING else: no space id, no device, no time of a
-//     person. Call setup is counted apart (`content: false`) — connecting two
-//     devices stays with us (3217cb); its plaintext legacy form is its own
-//     kind, because there the server reads an IP.
+//     person.
+//   * REFUSED — how often an older app or node still tried, per kind, since the
+//     process started. In memory only, a number and nothing beside it.
 //   * STORED — which tables hold something about a Haus, each in one of the
 //     five kinds the Leitbild allows (Haus number, directory entry, invitation,
 //     public page, and since 3299 the ban list) or `beyond`, with its columns and row count. A table with a
@@ -24,37 +26,62 @@
 //
 // PURE parts (`createHausRelayCounter`, `summarizeHausRelay`,
 // `classifyHausTables`) take no database and no clock of their own; the two
-// small db helpers below them do the reading. Cases in haus-stats.smoke.mjs.
+// small db helpers below them do the reading.
 
 export const HAUS_RELAY_DAYS = 28;
 export const HAUS_RELAY_RETENTION_DAYS = 90;
 
 /**
- * Every kind the server counts. `content: true` is Haus traffic in the
- * Leitbild's sense (sealed or not, it is the Haus' own exchange passing
- * through us); `false` is connecting two devices, which stays with us.
+ * Every kind of house traffic that once ran over this server. All refused since
+ * 5530a; the kinds stay so the 28-day sum keeps showing zero. `content: true`
+ * is the house's own exchange (sealed or not), `false` is the call setup.
  */
 export const HAUS_RELAY_KINDS = Object.freeze({
-  room_chat: { content: true, what: 'space-chat: room frames (posts, gossip, file chunks), relayed' },
-  room_meta: { content: true, what: 'space-meta: room frames (version probes, bundles), relayed' },
-  room_mls: { content: true, what: 'space-mls: room frames (commits, welcomes), relayed' },
+  room_chat: { content: true, what: 'space-chat: room frames (posts, gossip, file chunks)' },
+  room_meta: { content: true, what: 'space-meta: room frames (version probes, bundles)' },
+  room_mls: { content: true, what: 'space-mls: room frames (commits, welcomes)' },
   space_sync: { content: true, what: 'POST /space-sync, sealed envelope' },
-  // 3409: refused since; the kind stays so the 28-day sum keeps showing zero.
   space_sync_plain: { content: true, what: 'POST /space-sync, legacy plaintext payload (refused since 3409)' },
   key_share: { content: true, what: 'POST /space-sender-key-share' },
   sync_request: { content: true, what: 'POST /space-sync-request to the founder' },
   node_send: { content: true, what: 'POST /space-node-send, member to node' },
   node_wishes: { content: true, what: 'node_wishes_send, node to member' },
-  // 3510cy: the node's Olm line to a member device (its house duties).
-  node_olm: { content: true, what: 'node_olm_send, node to member (Olm)' },
-  // 3400: a visitor's report about the house's public page, node to founder.
+  node_olm: { content: true, what: 'node_olm_send and POST /space-node/olm, node and member (Olm)' },
   node_report: { content: true, what: 'node_report_send, node to founder (page report)' },
-  // 3510k: sealed house posts a node hands back to a member catching up.
   node_backfill: { content: true, what: 'node_backfill, node to member (sealed posts it holds)' },
-  // 556: questions in a house call — the Haus' own exchange, sealed.
-  call_questions: { content: true, what: 'space_call_qa_* frames, sealed questions and their order' },
-  call_signal: { content: false, what: 'space_call_sdp / space_call_ice, sealed' },
+  call_questions: { content: true, what: 'space_call_qa_* frames of a house call' },
+  call_signal: { content: false, what: 'space_call_sdp / space_call_ice of a house call' },
 });
+
+/** What a refused house door, room or call answers (5530a). */
+export const HAUS_ON_NODE = 'house_on_node';
+
+/** The HTTP doors a house once used here, each with its kind. All answer 410. */
+export const HAUS_DOORS = Object.freeze({
+  '/space-sync': 'space_sync',
+  '/space-sync-request': 'sync_request',
+  '/space-sender-key-share': 'key_share',
+  '/space-node-send': 'node_send',
+  '/space-node/olm': 'node_olm',
+});
+
+/** The frames a node once sent here for its house's people, each with its kind. All dropped. */
+export const HAUS_NODE_FRAMES = Object.freeze({
+  node_wishes_send: 'node_wishes',
+  node_olm_send: 'node_olm',
+  node_report_send: 'node_report',
+  node_backfill: 'node_backfill',
+  node_mls_broadcast: 'room_mls',
+});
+
+/** How often each kind was refused since this process started. Memory only. */
+export function createHausRefusals() {
+  const counts = Object.fromEntries(Object.keys(HAUS_RELAY_KINDS).map((k) => [k, 0]));
+  return {
+    note(kind) { if (Object.hasOwn(counts, kind)) counts[kind] += 1; },
+    read() { return { ...counts }; },
+  };
+}
 
 /** The relay room's kind, or null for a room that is no Haus room. */
 export function hausRoomKind(room) {

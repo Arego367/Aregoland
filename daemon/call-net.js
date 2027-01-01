@@ -1,17 +1,15 @@
 // 3510fl — THE HOUSE'S SERVERS IN ONE CALL (card 6.73; 3510fa piece 2).
 //
 // A call bigger than one server is spread over two (or more) of the house's
-// servers: our server assigns each participant a server and LINKS the servers
-// of one call (`node_call_link`, signaling-server/server.js
-// `assignCallSfuNode`). Each server's forwarder (3510fm, daemon/forwarder/,
+// servers: the house's main node assigns each participant a server and LINKS
+// the servers of one call (`node_call_link`, house-servers.js). Each server's forwarder (3510fm, daemon/forwarder/,
 // started per link by forward-process.js) subscribes in the linked server's
 // room and passes the sealed tracks over without opening them. This module
 // keeps the links and the tokens for that:
 //
 //  * `node_call_link` / `node_call_unlink` — which servers this one is
-//    linked with for the house's call (only frames our server writes: the
-//    relay never passes them, NODE_LINE_SERVER_TYPES);
-//  * on a link it asks our server for a token of the OTHER server's room for
+//    linked with for the house's call;
+//  * on a link it asks the main node for a token of the OTHER server's room for
 //    its forwarder (`node_call_forward_token_request`); with the answer it
 //    starts the forwarder for that link (3510fm), stops it on the unlink, and
 //    asks anew when it ended while the link stands (the other server
@@ -20,9 +18,9 @@
 //    subscribe-only, under the identity `fwd-<asking node>` — the forwarder
 //    can neither publish nor be seen as a participant there.
 //
-// 5530dv: the same frames come from the house's main node over this node's line
-// to it (house-peer-line.js), and on the main node itself from its own word
-// (house-servers.js) — our server's part until the cut. Each link remembers who
+// 5530dv: the frames come from the house's main node over this node's line to it
+// (house-peer-line.js), and on the main node itself from its own word
+// (house-servers.js); our server has no part in it. Each link remembers who
 // asked for it (`origin`) and stands while one of them does; a link's token is
 // asked of the one who linked last.
 //
@@ -38,15 +36,15 @@ export const FORWARD_RETRY_MS = 10_000;
  * `forwarder` (forward-process.js): `start({ url, token, room, peerId, onExit })`
  * → `{ stop() }`; null = this node runs no forwarder (no binary).
  */
-export function createCallNet({ livekit = null, spaceId, send, forwarder = null, now = () => Date.now(), log = () => {}, retryMs = FORWARD_RETRY_MS }) {
+export function createCallNet({ livekit = null, spaceId, forwarder = null, now = () => Date.now(), log = () => {}, retryMs = FORWARD_RETRY_MS }) {
   const links = new Map(); // peer node id → { url, room, origins, reply, token?, tokenUrl?, running?, retry? }
   const asked = new Map(); // request id → peer node id
 
   const askToken = (peerId) => {
     const requestId = randomUUID();
     asked.set(requestId, peerId);
-    const reply = links.get(peerId)?.reply ?? send;
-    reply({ type: 'node_call_forward_token_request', space_id: spaceId, peer_node_id: peerId, request_id: requestId });
+    const reply = links.get(peerId)?.reply;
+    reply?.({ type: 'node_call_forward_token_request', space_id: spaceId, peer_node_id: peerId, request_id: requestId });
   };
   const stopLink = (link) => {
     if (link.retry) { clearTimeout(link.retry); link.retry = null; }
@@ -80,7 +78,7 @@ export function createCallNet({ livekit = null, spaceId, send, forwarder = null,
 
   return {
     /** `node_call_link`: a linked server; asks for the token of its room. `reply` answers the one who linked. */
-    onLink(frame, reply = send, origin = 'server') {
+    onLink(frame, reply, origin) {
       const peer = frame?.peer;
       if (frame?.space_id !== spaceId || !peer || typeof peer.node_id !== 'string' || typeof peer.url !== 'string') return false;
       const old = links.get(peer.node_id);
@@ -94,7 +92,7 @@ export function createCallNet({ livekit = null, spaceId, send, forwarder = null,
       return true;
     },
     /** `node_call_unlink`: the other server left the call — its forwarder stops. */
-    onUnlink(frame, origin = 'server') {
+    onUnlink(frame, origin) {
       if (frame?.space_id !== spaceId) return false;
       return letGo(String(frame.peer_node_id ?? ''), origin);
     },
@@ -116,8 +114,8 @@ export function createCallNet({ livekit = null, spaceId, send, forwarder = null,
       startForwarder(peerId, link);
       return true;
     },
-    /** `node_call_forward_token_request` from our server for a linked server's forwarder. */
-    answerTokenRequest(frame, reply = send) {
+    /** `node_call_forward_token_request` for a linked server's forwarder. */
+    answerTokenRequest(frame, reply) {
       const requestId = String(frame?.request_id ?? '');
       const forNode = typeof frame?.for_node_id === 'string' ? frame.for_node_id : '';
       const answer = (o) => reply({ type: 'node_call_forward_token', request_id: requestId, ...o });

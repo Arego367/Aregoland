@@ -26,8 +26,6 @@
 //!   of things inside a house (1275); the randomness comes from the web.
 //! * `emojis` — a house's own emojis `aregoland_space_custom_emojis` with the
 //!   reader of an incoming list (239c).
-//! * `helper` — whether this device helps a house's network
-//!   (`aregoland_network_helper`).
 //!
 //! Across the border an action or question names its part and its op:
 //! `{"store": {"op": "save", …}}`, `{"look": {"q": "appearance", …}}`.
@@ -74,7 +72,6 @@ pub mod room_tasks;
 pub mod room_templates;
 pub mod gate;
 mod js;
-pub mod helper;
 pub mod house_images;
 pub mod house_list;
 pub mod ids;
@@ -216,7 +213,6 @@ impl ViewModel for House {
             "lists" => lists::query(&op, &mut m)?,
             "ids" => ids::query(&op, &mut m)?,
             "emojis" => emojis::query(cx, &op, &mut m)?,
-            "helper" => helper::query(cx, &op, &mut m)?,
             "sync" => sync::query(cx, &op, &mut m)?,
             "line" => line::query(cx, &op, &mut m)?,
             "server" => server::query(cx, &op, &mut m)?,
@@ -237,7 +233,6 @@ impl ViewModel for House {
             "store" => store::act(cx, &op, &mut m)?,
             "look" => look::act(cx, &op, &mut m)?,
             "emojis" => emojis::act(cx, &op, &mut m)?,
-            "helper" => helper::act(cx, &op, &mut m)?,
             "line" => line::act(cx, &op, &mut m)?,
             #[cfg(not(target_arch = "wasm32"))]
             "sync" => sync::act(cx, &op, &mut m)?,

@@ -298,7 +298,6 @@ import { useSecurityGate } from "@/app/hooks/use-security-gate";
 import { isDeviceLocked, getDeviceLock, DEVICE_LOCK_CHANGED_EVENT } from "@/app/auth/device-lock";
 import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
 import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
-import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
@@ -1828,9 +1827,6 @@ export default function App() {
     setCurrentScreen("menschen");
     setContactRequestDetail(req);
   }, []);
-
-  // ── Netzwerk-Helfer-Relay (Aufgabe 50, Card 2.4.22) ───────────────────────
-  useHelperRelay(identity);
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 

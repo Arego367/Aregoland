@@ -46,6 +46,14 @@ export function canonicalNodeHouseLineString(nodeId, url) {
   return `${nodeId}:node-house-line:v1:${url}`;
 }
 
+/** 5530a: the node's frames for the house's people — the house line only (house-node-line.js). */
+export const MEMBER_FRAMES = new Set(['node_wishes_send', 'node_olm_send', 'node_report_send', 'node_mls_broadcast', 'node_backfill']);
+/** 5530a: what our server tells a node (handlers.js takes them); anything else from it is dropped. */
+export const SERVER_FRAMES = new Set([
+  'node_house_bans', 'node_soft_blocks', 'node_house_peers', 'node_founder_online',
+  'node_join_request', 'node_join_respond_result', 'node_channel_acl_result',
+]);
+
 export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, onHouseClosed = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null, onLineDown = null }) {
   let ws = null;
   let stopped = false;
@@ -72,19 +80,18 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
 
   // 3510j: every frame out goes through here, so the load meter sees what the
   // node hands on to members (load.js).
-  // 5645a: `onOut(obj)` hands the node's own frames to a member also over the
-  // house line (house-node-line.js `copyOut`) — whether our server's line is
-  // up or not; true when a member line took it. The frame counts once.
+  // 5530a: what the node sends to the house's people goes over its house line
+  // and nowhere else (`onOut(obj)`, house-node-line.js `toMembers`); true when a
+  // line took it. Our server gets only what is for itself.
   function sendFrame(obj) {
-    let copied = false;
-    if (onOut) {
-      try { copied = onOut(obj) === true; } catch (err) { log(`[ws] Haus-Leitung: ${err.message}`); }
+    if (MEMBER_FRAMES.has(obj?.type)) {
+      let out = false;
+      try { out = onOut?.(obj) === true; } catch (err) { log(`[line] ${err.message}`); }
+      if (out) load?.noteSent(obj);
+      return out;
     }
-    if (!ws || ws.readyState !== 1) {
-      if (copied) load?.noteSent(obj);
-      return copied;
-    }
-    try { ws.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); if (copied) load?.noteSent(obj); return copied; }
+    if (!ws || ws.readyState !== 1) return false;
+    try { ws.send(JSON.stringify(obj)); } catch (err) { log(`[ws] send-Fehler: ${err.message}`); return false; }
     load?.noteSent(obj);
     return true;
   }
@@ -143,9 +150,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       timestamp: ts,
       signature: sig,
       // SFU-Inserat (Aufgabe 529): Hostet dieser Knoten eine LiveKit-SFU,
-      // teilt er dem Server die öffentliche URL + den Mesh→SFU-Schwellwert mit.
-      // Der Server (Folge-Schritt) gibt das den Clients beim `space_call_joined`
-      // mit, damit sie ab dem Schwellwert auf die SFU dieses Knotens wechseln.
+      // teilt er dem Server die öffentliche URL + den Mesh→SFU-Schwellwert mit;
+      // the server names it to the house's other servers (`node_house_peers`).
       // Das `secret` bleibt lokal — es verlässt den Knoten nie. Additiv: ältere
       // Server ignorieren das Feld, die Signatur deckt es nicht ab.
       // 3510fl: with the capacity it carries and whether it forwards to other servers.
@@ -158,22 +164,6 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       // 5567: where members reach this node's house line — additive like `page`.
       ...(houseLine ? { house_line: houseLine } : {}),
     }));
-  }
-
-  function joinScopedRooms() {
-    // Haus-weite Knoten (leere scoped_rooms) brauchen keinen Join — der Server
-    // verteilt ihren Verkehr direkt über `nodeSocketsBySpaceId`. Nur scoped
-    // Knoten joinen ihre konkreten Räume, damit der Daemon-Log die Bindung
-    // sichtbar macht.
-    if (!pairing.scoped_rooms?.length) return;
-    for (const room of pairing.scoped_rooms) {
-      try {
-        ws.send(JSON.stringify({ type: 'join', roomId: room }));
-        log(`[ws] join room ${room}`);
-      } catch (err) {
-        log(`[ws] join ${room} fehlgeschlagen: ${err.message}`);
-      }
-    }
   }
 
   async function onMessage(raw) {
@@ -211,7 +201,6 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       loginTimer = null;
       nextDelay = baseDelay;
       authErrors = 0;
-      joinScopedRooms();
       startStatus(ws);
       // 2702x: the Wünsche module asks the founder for what it missed while away.
       if (typeof onAuthOk === 'function') {
@@ -219,6 +208,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       }
       return;
     }
+    // 5530a: only our server's own word — nothing of the house comes this way.
+    if (!SERVER_FRAMES.has(msg.type)) return;
     try {
       await handlers.dispatch(msg, (obj) => { sendFrame(obj); });
     } catch (err) {

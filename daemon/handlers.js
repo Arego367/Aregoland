@@ -1,31 +1,10 @@
 // Empfangs-Stack. Jedes Handler-Modul beobachtet einen Pakettyp und entscheidet,
-// wie der Daemon den Inhalt persistiert. Der Daemon ist Transport-Schicht: er
-// hält opake Blobs vor (sender-keys, MLS-state, member/task/calendar-roster,
-// attachment-pointer, Call-Roster + Signaling-Frames) und kann sie auf Anfrage
-// replayen.
-//
-// Call-Pfad (Aufgabe 25): Knoten dient als Replay-Puffer für `space_call_*`.
-// Frame-Inhalte (Audio/Video) sehen die Knoten nicht — die laufen Mesh-only
-// direkt zwischen den Teilnehmern und sind framewise per Sender-Key (Card 6.24)
-// verschlüsselt. Knoten halten nur Teilnehmer-Roster (`room_state(kind='call')`)
-// und die Signaling-Frames (`space_call_sdp`, `space_call_ice`) im messages-Log
-// für Spätzünder-Rekonstruktion bei Server-Restart.
-//
-// Strikt ignoriert: 1:1-libsignal-Sessions, Presence-Pings, Auth-Acks. Keinen
-// Speicherpfad — werden im Default-Branch geschluckt. 3510cn: the members' 1:1
-// Olm messages TO this node (`node_olm`) are opened by node-olm.js.
-
-const IGNORED_TYPES = new Set([
-  // Presence — a node has no presence of its own (its 1:1 Olm line: `node_olm`, 3510cn).
-  'presence_subscribe',
-  'presence_update',
-  'update_presence',
-  // Auth-/Sitzungs-Acks an Nicht-Knoten — uns nicht relevant.
-  'auth_ok',
-  'auth_error',
-  'authenticated',
-  'pay_update',
-]);
+// wie der Daemon den Inhalt persistiert. Die Rahmen kommen über die Haus-Leitung
+// (house-node-line.js); von unserem Server nur, was ws-client.js `SERVER_FRAMES`
+// nennt (5530a). Bild und Ton eines Anrufs sieht der Knoten nie offen: sie sind
+// framewise per Sender-Key (Card 6.24) verschlüsselt. Was hier nicht steht, wird
+// ignoriert. 3510cn: the members' 1:1 Olm messages TO this node (`node_olm`) are
+// opened by node-olm.js.
 
 import { issueLiveKitToken } from './livekit-token.js';
 import { removeParticipant, muteParticipantTrack } from './livekit-room.js';
@@ -68,17 +47,14 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
     /** 6643: a house state came — a chat it names deleted leaves the post store (chat-catchup.js). */
     dropDeletedChats: (state) => catchup.dropDeleted(state),
     /**
-     * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
-     * Handler die Nachricht verarbeitet hat, false wenn ignoriert.
-     *
-     * `send(obj)` reicht eine Antwort zurück über die Knoten-WS an den Server
-     * (der sie an den anfragenden Client relayt). Optional — Tests rufen
-     * `dispatch(msg)` ohne send.
+     * Takes a frame: our server's own word (ws-client.js `SERVER_FRAMES`), or
+     * one from the house's line (house-node-line.js) or another of its servers.
+     * True when a handler took it. `send(obj)` answers the same way.
      */
-    async dispatch(msg, send = null, { callGuest = false, origin = 'server' } = {}) {
+    async dispatch(msg, send = null, { callGuest = false, origin = null } = {}) {
       // 3510cq: the copy of a frame of the house's `space-mls:` room — a
       // commit or application message of the house's MLS group (no `type`,
-      // the app sends it bare; the server names the room). Only this house's.
+      // the app sends it bare; its room stands beside it). Only this house's.
       if (msg?.algo === 'mls-rfc9420-v1' && typeof msg.room === 'string' && msg.room.startsWith('space-mls:')) {
         if (msg.room === `space-mls:${ownSpaceId}`) mlsEpoch?.learnFrom(msg); // 5530bh
         if (nodeMls && msg.room === `space-mls:${ownSpaceId}`) {
@@ -117,12 +93,6 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 5530x: the devices the house has banned, from our server (house-bans.js).
       if (type === 'node_house_bans') {
         houseBans?.take(msg);
-        return true;
-      }
-
-      // 3510dn: a member asked for the house and no founder device is there.
-      if (type === 'node_sync_request') {
-        if (houseSync) await houseSync.answer(msg);
         return true;
       }
 
@@ -317,26 +287,6 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
         } catch (err) {
           log(`[handlers] SFU-${type === 'space_call_sfu_kick' ? 'Kick' : 'Mute'}-Fehler: ${err.message}`);
         }
-        return true;
-      }
-
-      if (IGNORED_TYPES.has(type)) {
-        return false;
-      }
-
-      // 3510co: a member's channel key reaches the node only over its own
-      // Olm line (`node_olm`, kind `sender_key` → node-sender-keys.js), sealed
-      // in `sender_keys`. A share envelope for a member device is no business
-      // of the node: not kept (it could not open it, and it must not overwrite
-      // a key it holds) and not logged.
-      if (type === 'space_sender_key_share' || type === 'sender_key_share') {
-        return true;
-      }
-
-      // 3510cq: the old MLS frame names (1215) carried raw group blobs nobody
-      // sends; the node's MLS runs through node-mls.js (Welcome over its Olm
-      // line, commits from `space-mls:` above). Not kept, not logged.
-      if (type === 'mls_welcome' || type === 'mls_commit' || type === 'mls_application') {
         return true;
       }
 

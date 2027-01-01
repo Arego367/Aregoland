@@ -1,12 +1,10 @@
 // 5526a — THE NODE WAKES A MEMBER IT DOES NOT REACH (card 6.73, plan 4724p/x piece 4).
 //
-// Until here a house envelope that found its target offline was woken by our
-// server: `POST /space-sync` hands it to the target's inbox line and, when no
-// line took it, calls the content-free wake (`wakeupTargetDevices`). The house
-// sync now travels the node's own line too (5643a, house-sync-line.js) — and
-// after the cut it travels ONLY there, so the server will no longer see that
-// a target was missed. The node sees it: its line found no open line of the
-// target. This is the node asking for that wake.
+// What a house sends its people travels the node's own line only (5530a): the
+// house sync (house-sync-line.js) and the node's own messages
+// (house-node-line.js). Our server never sees that a target was missed. The node
+// sees it: no open line of the target. This is the node asking for the
+// content-free wake (`wakeupTargetDevices`).
 //
 // WHY STILL OUR SERVER (Aras Q755). A native wake (FCM, APNs) needs our
 // project's key; handing it to every node would let any operator wake any
@@ -16,7 +14,7 @@
 // of that house, and sends the same content-free wake it sends today
 // (one per target and minute, shared with its own). The frame carries no
 // content, no kind and no sender: the server learns „wake device X of house H"
-// — what it learns today from `/space-sync` anyway.
+// — nothing else.
 //
 // THE NODE'S OWN GATES, before a frame leaves it:
 //   * only a device of the house (`isMember`) — an envelope for a removed

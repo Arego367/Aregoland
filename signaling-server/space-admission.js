@@ -72,17 +72,3 @@ export async function signAdmission({ space_id, device_id }, nowMs = Date.now())
   const sig = await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(admissionCanonical(ticket)));
   return { ...ticket, signature: Buffer.from(sig).toString('base64') };
 }
-
-/**
- * The ticket a client hands along with its SFU request, reduced to its known
- * fields — the server does not check it (the node does), it only keeps junk
- * and size off the node's line. `null` if it is no ticket at all.
- */
-export function admissionForRelay(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const { v, space_id, device_id, exp, signature } = raw;
-  if (v !== 1 || typeof space_id !== 'string' || typeof device_id !== 'string'
-    || !Number.isFinite(exp) || typeof signature !== 'string') return null;
-  if (space_id.length > 200 || device_id.length > 200 || signature.length > 200) return null;
-  return { v, space_id, device_id, exp, signature };
-}

@@ -1,9 +1,8 @@
 // 3510dn — THE NODE SENDS MEMBERS THE HOUSE (card 6.73).
 //
 // With no founder device online, a member's `/space-sync-request` reached
-// nobody — the member waited until the founder came back. Now the server hands
-// it to the house's node with the house grant (`node_sync_request`), and the
-// node answers with that member's view of the house (house-view.js, the app's
+// nobody — the member waited until the founder came back. Now the ask reaches
+// the node on its house line (house-keys-line.js, 5530a), and the node answers with that member's view of the house (house-view.js, the app's
 // recipient filters) over its Olm line (node-member-line.js, kind
 // `house_sync`); the member's app takes it like a sync from the founder's side
 // (src/app/lib/space-sync-admission.ts `house-node`, 3510dm).
@@ -22,8 +21,7 @@
 // prober is a founder device while the node holds members it took in itself
 // (3510do — their founder has not heard of them, the versions are equal).
 // At most once per device in PROBE_ANSWER_GAP_MS. Before, the node only
-// answered `node_sync_request`, which a member sends rarely, and a member
-// opening the house after a change it missed kept the old state.
+// answered a member's ask, which is rare, and a member opening the house after a change it missed kept the old state.
 
 import { memberViewOf } from './house-view.js';
 import { houseDevicesOf } from './node-member-line.js';
@@ -45,7 +43,7 @@ export function createHouseSync({ houseState, memberLine, mlsActive = async () =
     return memberLine.sendTo(deviceId, { kind: 'house_sync', state: view });
   }
   return {
-    /** A `node_sync_request` frame of the server: answer the requester. */
+    /** A member's ask for the house: answer the requester. */
     async answer(msg) {
       const requester = typeof msg?.requester_id === 'string' ? msg.requester_id : '';
       if (!requester) return { sent: false, reason: 'no_requester' };

@@ -19,9 +19,8 @@
 //    the node answers too, `resyncAnswer`). The node catches up the same way
 //    (`catchUp`: once its line is up, every 3 min, and at a commit it could not
 //    apply), and commits only
-//    when its epoch is not behind the newest commit the server relayed in the
-//    house's room (`mls_epoch` in the same answer, kept on the house's node rows
-//    so a server restart does not lose it — 3510eu) nor behind the highest
+//    when its epoch is not behind the newest commit it relayed in the house's
+//    room (house-mls-epoch.js, kept across restarts) nor behind the highest
 //    epoch it saw in the room itself (`seenEpoch`, a commit it could not apply).
 //    No epoch known anywhere (no commit ever relayed) → it commits.
 //    5530dl: every such number is only somebody's word — it stands in the clear
@@ -47,8 +46,8 @@
 //    as delivered and repeats it only after 30 min, so such an offer waits in
 //    memory (EARLY_KEPT_MAX, EARLY_MS) until the state names its sender.
 //  * One commit (removes and adds), put into the house's `space-mls:` room by
-//    the server and on the node's own lines (`node_mls_broadcast`, 5530cx:
-//    house-node-line.js `copyOut`), and the Welcome to each added device
+//    the node's own lines (`node_mls_broadcast`, house-node-line.js
+//    `toMembers`), and the Welcome to each added device
 //    over the node's Olm line (kind `mls_welcome_from_node`; the app takes it
 //    only from the house's node with an active grant).
 
@@ -137,8 +136,9 @@ export function keyPackageNames(encoded, deviceId) {
  * line — null while the node cannot say (no house line, or just opened).
  * `houseEpoch`: the newest commit epoch the node knows (house-mls-epoch.js).
  * `someoneInRoom()`: does a member's line sit in the MLS room, to hear a question.
+ * `onLine(deviceId)`: has that device an open line, so its Welcome reaches it.
  */
-export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId, spaceId, send, founderOnLine = () => null, houseEpoch = null, someoneInRoom = () => false, now = () => Date.now(), log = () => {} }) {
+export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId, spaceId, send, founderOnLine = () => null, houseEpoch = null, someoneInRoom = () => false, onLine = () => true, now = () => Date.now(), log = () => {} }) {
   const asks = new Map(); // ask id → resolve
   let seq = 0;
   let running = null;
@@ -148,8 +148,7 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
   const early = new Map(); // 5530ei: device → { keyPackage, at }
 
   /**
-   * Asks the server whether a founder device is online, and the newest commit
-   * epoch it relayed in the house's room. Null when it does not answer.
+   * Asks the server whether a founder device is online. Null when it does not answer.
    */
   function askServer() {
     const id = `${now()}-${++seq}`;
@@ -168,10 +167,9 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
    */
   async function askStand() {
     const server = await askServer();
-    const onLine = founderOnLine();
+    const founderHere = founderOnLine();
     return {
-      online: onLine === true || (server ? server.online : onLine === null),
-      serverEpoch: server?.epoch ?? null,
+      online: founderHere === true || (server ? server.online : founderHere === null),
     };
   }
 
@@ -180,8 +178,8 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
   let behind = null; // { since, asks }
 
   /** The newest epoch anybody named and nobody failed to back; -1 = none. */
-  async function newestNamed(serverEpoch) {
-    const named = [serverEpoch, houseEpoch?.newest(), await nodeMls.seenEpoch()].filter((e) => Number.isSafeInteger(e) && !unproven.has(e));
+  async function newestNamed() {
+    const named = [houseEpoch?.newest(), await nodeMls.seenEpoch()].filter((e) => Number.isSafeInteger(e) && !unproven.has(e));
     return { newest: Math.max(-1, ...named), named };
   }
 
@@ -219,6 +217,9 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     const waiting = [];
     for (const id of missing) {
       if (isNodeLeafId(id)) continue; // another node's KeyPackage comes from its bundle — the founder adds it
+      // 5530a: its Welcome goes over its own line and waits nowhere — taken in
+      // while it is away, it would stand in the group and could not open it.
+      if (!onLine(id)) continue;
       const keyPackage = await nodeMls.memberKeyPackage(id);
       if (keyPackage && keyPackageNames(keyPackage, id)) adds.push({ deviceId: id, keyPackage });
       else waiting.push(id);
@@ -237,10 +238,10 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     const stand = await askStand();
     if (stand.online) return { committed: false, reason: 'founder_online' };
     // A node that missed commits while away must not commit on its old epoch:
-    // not behind the newest commit the server or this node relayed (kept across
-    // restarts, 3510eu, 5530bh), nor behind any it saw itself and could not apply.
+    // not behind the newest commit this node relayed (kept across restarts,
+    // 5530bh), nor behind any it saw itself and could not apply.
     const mine = await nodeMls.epoch();
-    const { newest, named } = await newestNamed(stand.serverEpoch);
+    const { newest, named } = await newestNamed();
     if (mine !== null && mine < newest && await dropUnproven(mine, named)) {
       log(`[mls] Haus-Gruppe: Epoche ${newest} hat niemand belegt — weiter ab ${mine}`);
     } else if (mine === null || mine < newest) {
@@ -271,15 +272,15 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
   const committer = {
     /**
      * 6832: did this node miss a commit? Then it asks the room for the group's
-     * tree. `ask: false` goes by what the node knows itself, without the server.
+     * tree. It goes by what the node knows itself.
      */
-    async catchUp({ ask = true } = {}) {
+    async catchUp() {
       try {
         if (!(await nodeMls.hasGroup())) return false;
-        const { newest } = await newestNamed(ask ? (await askStand()).serverEpoch : null);
+        const { newest } = await newestNamed();
         const mine = await nodeMls.epoch();
         if (mine !== null && mine >= newest) behind = null;
-        if (ask && !levelNamed && mine !== null && mine >= newest) {
+        if (!levelNamed && mine !== null && mine >= newest) {
           levelNamed = true;
           log(`[mls] Haus-Gruppe auf dem Stand (Epoche ${mine})`);
         }
@@ -337,7 +338,7 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     /** The server's `node_founder_online`. */
     onFounderOnline(frame) {
       const done = asks.get(String(frame?.ask_id ?? ''));
-      if (done) done({ online: frame.online !== false, epoch: Number.isSafeInteger(frame.mls_epoch) ? frame.mls_epoch : null });
+      if (done) done({ online: frame.online !== false });
     },
   };
   return committer;

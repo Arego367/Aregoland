@@ -176,13 +176,13 @@ export function isHouseDevice(state, anchor, deviceId) {
  * founder named at login. `url` is the address members and guests dial
  * (`HOUSE_LINE_URL`); without it no guest is let in (5530ey). `onFrame(deviceId, msg, line, text)` gets every
  * frame of a proven line with its text as it came (5642a hangs the house's
- * rooms there, house-rooms.js); `onClose(line)` hears a proven line go.
+ * rooms there, house-rooms.js); `onClose(line)` hears a proven line go, `onOpen(deviceId)` a member's come.
  */
 export function startHouseLineServer({
   port, host = '0.0.0.0', tls = null, spaceId, nodeId, url = null,
   houseState = () => null, anchor = () => null,
   isBanned = () => false, banEnd = () => null, waiting = () => null, onFrame = () => {},
-  guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onLines = () => {},
+  guestSeat = () => null, onGuestFrame = () => {}, onClose = () => {}, onOpen = () => {}, onLines = () => {},
   peerNode = () => null, onPeer = () => {}, onPeerFrame = () => {}, onPeerClose = () => {},
   now = () => Date.now(), log = () => {},
   pingEveryMs = PING_EVERY_MS, loginWindowMs = LOGIN_WINDOW_MS,
@@ -377,6 +377,7 @@ export function startHouseLineServer({
         keep(deviceId, ws);
         send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, max_frame: MAX_PAYLOAD, house_known: !!state }); // 5530ac: false → the founder's app brings the house
         void handOver(deviceId, true);
+        try { onOpen(deviceId); } catch (err) { log(`[line] ${err.message}`); }
         return;
       }
       if (!ws._houseDevice) {

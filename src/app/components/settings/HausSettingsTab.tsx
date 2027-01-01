@@ -3,7 +3,7 @@
  *
  * Liste aller Häuser, in denen der Nutzer Mitglied ist. Ein Haus antippen öffnet
  * seine eigene Seite mit den persönlichen Einstellungen für dieses Haus
- * (Anzeige in der Menschen-Liste, Benachrichtigungen, Netzwerk-Helfer).
+ * (Anzeige in der Menschen-Liste, Benachrichtigungen).
  *
  * Zentrale Pflege der Pro-Nutzer-pro-Haus-Einstellungen — einen eigenen
  * Profil-Tab im Haus-Detail (`SpacesScreen.tsx`) gibt es nicht mehr (Card 6.41).
@@ -35,15 +35,6 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { publishSpaceWakePref } from "@/app/lib/space-wake";
 import { loadSpaceLook, memberHasDevice } from "@/app/lib/spaces-domain";
 import { isSpaceLookOff, setSpaceLookOff } from "@/app/lib/space-look";
-import {
-  getHelperConfig,
-  setHelperEnabled,
-  setHelperMobileData,
-  type HelperConfig,
-} from "@/app/lib/space-helper";
-// 939: Netz-Erkennung liegt zentral — dieselbe Antwort wie beim Schalter „Auch
-// im Mobilfunk hochladen" in der Wolke, damit sich beide gleich verhalten.
-import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { getRewardBalance } from "@/app/lib/room-tasks";
 import { hausDeviceId } from "@/app/lib/identities/haus-identity";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
@@ -55,7 +46,6 @@ import RefusedHouseCard from "../spaces/RefusedHouseCard";
 import { SPACE_TILE_STATES } from "../SpaceTileState";
 import { HOUSE_REFUSED_EVENT, refusedHouses } from "@/app/lib/house-refused";
 import { isSpaceDead, SPACE_DEATHS_CHANGED_EVENT } from "@/app/lib/space-death";
-import NoticeBox from "../NoticeBox";
 import SettingRow from "../SettingRow";
 import InlineError from "../InlineError";
 import ChoicePills from "../ChoicePills";
@@ -328,23 +318,7 @@ function HouseEditor({
   const hasLook = !!loadSpaceLook(space.id);
   const [lookOff, setLookOff] = useState(() => isSpaceLookOff(space.id));
 
-  // Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins.
   const isFounderOrAdmin = me?.role === "founder" || me?.role === "admin" || space.founderId === me?.deviceId;
-  const [helper, setHelper] = useState<HelperConfig>(() => getHelperConfig(space.id));
-  const [onCellular, setOnCellular] = useState(false);
-  useEffect(() => {
-    setOnCellular(isOnCellular());
-    return subscribeNetworkType(() => setOnCellular(isOnCellular()));
-  }, []);
-  const toggleHelper = (next: boolean) => {
-    setHelperEnabled(space.id, next);
-    setHelper(getHelperConfig(space.id));
-  };
-  const toggleHelperMobile = (next: boolean) => {
-    setHelperMobileData(space.id, next);
-    setHelper(getHelperConfig(space.id));
-  };
-
   // Eigene Belohnungen (6.34f, Card 2.4.33): das Kind sieht seine eigene
   // Punkte/Sterne/Streak-Bilanz für dieses Haus. 3404: Sichtbar für das eigene
   // Kind-Konto (`isChildAccount`). 6791g: neue Punkte entstehen hier nicht mehr
@@ -416,26 +390,6 @@ function HouseEditor({
             setLookOff(next);
           }}
         />
-      )}
-
-      {/* Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
-      {isFounderOrAdmin && (
-        <SwitchRow
-          label={t('spaces.networkHelperActive')}
-          checked={helper.enabled}
-          onChange={toggleHelper}
-        />
-      )}
-      {isFounderOrAdmin && helper.enabled && (
-        <SwitchRow
-          label={t('spaces.useMobileData')}
-          checked={helper.mobileData}
-          onChange={toggleHelperMobile}
-        >
-          {onCellular && !helper.mobileData && (
-            <NoticeBox tone="warning">{t('spaces.mobileDataDetected')}</NoticeBox>
-          )}
-        </SwitchRow>
       )}
 
       {/* Anhang-Speicher des Hauses festlegen (Modell 2, 536k) — Verwalter-

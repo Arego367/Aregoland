@@ -15,9 +15,6 @@
  * WARTEN IST KEIN FEHLSCHLAG: wer hier bremst, meldet das Element nicht als
  * gescheitert. Es ist nicht kaputt, es ist noch nicht dran — sonst stünde
  * dauerhaft eine Warnung, obwohl alles in Ordnung ist.
- *
- * Schwester-Schalter mit derselben Erkennung und demselben Standard: „Mobile
- * Daten nutzen" am Netzwerk-Helfer (`space-helper.ts`, Card 2.4.23).
  */
 
 import { isOnCellular, subscribeNetworkType } from '@/app/lib/network-type';

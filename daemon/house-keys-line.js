@@ -35,8 +35,7 @@
 // name another (the server proves `requester_id` the same way).
 //
 // NO FOUNDER LINE OPEN: the ask is answered by the node itself with the
-// asker's view of the house (`answerSelf`, house-sync.js — the same answer the
-// server's `node_sync_request` gets, 3510dn).
+// asker's view of the house (`answerSelf`, house-sync.js, 3510dn).
 //
 // What it keeps: per sending device the times of its last minute's frames,
 // in memory; nothing on disk, no key.

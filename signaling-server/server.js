@@ -91,15 +91,16 @@
  *         Bei Disconnect sofort gelöscht.
  *
  * Space-Calls (Multi-Party, Mesh, harter 8er-Cap):
- *  join room "space-call:{spaceId}" → Call beitreten (Mesh, max MAX_SPACE_CALL_PARTICIPANTS)
+ *  Only calls of a group (609bb). A house's call runs at the house's own node
+ *  (5530a, card 6.73); its rooms and doors are refused here (`house_on_node`).
+ *  join room "space-call:group:{callId}" → Call beitreten (Mesh, max MAX_SPACE_CALL_PARTICIPANTS)
  *  space_call_sdp        → SDP Offer/Answer an Ziel-Teilnehmer
  *  space_call_ice        → ICE Candidate an Ziel-Teilnehmer
  *  space_call_leave      → Call verlassen
  *  space_call_mute_remote → Moderator mutet Teilnehmer
  *  space_call_kick       → Moderator kickt Teilnehmer
  *  Server hat reine Signaling-Rolle (SDP/ICE = Adress-Handshake). Bild/Ton fliesst
- *  direkt zwischen Peers, niemals über den Server. Knoten (Card 6.73) bekommen
- *  jeden space_call_*-Frame zusätzlich als Kopie (Replay-Puffer für Spätzünder).
+ *  direkt zwischen Peers, niemals über den Server.
  *  DSGVO: nur RAM, keine Persistenz, keine Logs. Bei Disconnect sofort gelöscht.
  *
  * Datenschutz: kein Logging, kein Disk-Speicher für Chats.
@@ -117,7 +118,7 @@ import { startLineCover, padFrameText } from './line-cover.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe } from './transfer-approval.js';
-import { signAdmission, admissionForRelay } from './space-admission.js';
+import { signAdmission } from './space-admission.js';
 import { signCapTicket, capForTicket } from './call-cap-ticket.js';
 import { signGuestTicket } from './call-guest-ticket.js';
 import { attestFrame, readFrameKey } from './server-frame-proof.js';
@@ -169,8 +170,8 @@ import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.
 import { STUB_TOKEN, createSupportIntakeStub, supportIntakeStubOn } from './support-intake-stub.js';
 import { computeUserStats, readUserStatsInput, userStatsAnswer } from './user-stats.js';
 import {
-  createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
-  HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
+  createHausRefusals, createHausRelayCounter, flushHausRelay, hausRoomKind, readHausTables, summarizeHausRelay,
+  HAUS_DOORS, HAUS_NODE_FRAMES, HAUS_ON_NODE, HAUS_RELAY_DAYS, HAUS_RELAY_RETENTION_DAYS,
 } from './haus-stats.js';
 import { createWeatherProxy } from './weather-proxy.js';
 import { createLinkListsProxy } from './link-lists-proxy.js';
@@ -3890,7 +3891,6 @@ export function purgeSpaceBoundRows(spaceId) {
   try { db.run(`DELETE FROM space_node_pending_claims WHERE proposed_space_id = ?`, [sid]); } catch {}
   tellNodesHouseClosed(sid); // 5530iw: before their rows go
   keepClosedHouseNodeKeys(sid); // 5530jq: a node that logs in later still hears it
-  mlsRoomEpochs.delete(sid); // 6832
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
   // sie gilt, hat sie überhaupt keinen Zweck mehr und geht sofort.
@@ -4224,8 +4224,7 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // 3402 (card 6.73): node rows keep their claimer and revoker as long as the
   // house lives. The claimer becomes '' and not NULL: NULL is the pre-248b
   // legacy state, which anyone may revoke (fail-open) — '' names nobody, so
-  // only the house founder can still revoke or rename it, and a forwarding
-  // node with an owner of '' reads no restricted channel (`forwardOwnerMayRead`).
+  // only the house founder can still revoke or rename it.
   try { db.run(`UPDATE space_nodes SET claimed_by = '' WHERE claimed_by = ?`, [deviceId]); } catch {}
   try { db.run(`UPDATE space_nodes SET revoked_by = NULL WHERE revoked_by = ?`, [deviceId]); } catch {}
   // 3402 (card 2.1.19): a completed take-back order names the old AL-ID and why
@@ -5380,23 +5379,6 @@ function listSoftBlocksForUser(deviceId, { includeInactive = false } = {}) {
   return res[0].values.map(softBlockRowToObject);
 }
 
-// Liefert einen aktiven Block (nicht abgelaufen) für genau einen Scope + Target,
-// oder null. Wird bei jeder Schreib-Operation aufgerufen (siehe /space-sync).
-function findActiveSoftBlock(deviceId, scope, scopeTarget) {
-  if (!db || !deviceId || !scope) return null;
-  const nowIso = new Date().toISOString();
-  const res = db.exec(
-    `SELECT id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status, revoked_at, revoked_by
-     FROM aregoland_soft_blocks
-     WHERE device_id = ? AND scope = ? AND scope_target = ? AND status = 'active' AND expires_at > ?
-       AND set_by != device_id
-     ORDER BY expires_at DESC LIMIT 1`,
-    [deviceId, scope, scopeTarget, nowIso]
-  );
-  if (!res.length || !res[0].values.length) return null;
-  return softBlockRowToObject(res[0].values[0]);
-}
-
 // 5686a — THE HOUSE'S BLOCKS TO ITS NODE (card 6.73, 6.65). The node's house
 // line relays posts, the house sync and call joins without our server; the
 // posting and call blocks of the house live in this table only. A main node
@@ -5802,9 +5784,6 @@ const CAP_TICKETS_PER_MINUTE = 10;
 const guestAskRateLimit = new Map(); // 7197: POST /call-guest-ask, deviceId → [timestamp, ...]
 // 2912v: open invite codes per issuer (POST /invite).
 const INVITE_OPEN_CODES_MAX = 500;
-// 2912v: POST /space-sync-request per requester.
-const SPACE_SYNC_REQUESTS_PER_MINUTE = 30;
-const spaceSyncRequestRateLimit = new Map(); // requesterId → [timestamp, ...]
 // 3005x: founder → [timestamp, ...] for POST /space-member-continue/verify.
 const memberContinueVerifyRateLimit = new Map();
 
@@ -6034,8 +6013,7 @@ function nodeOlmBundleOf(nodeId) {
 }
 
 // 3510cn: the house took a node off — it is told on its line (and deletes its
-// keys, daemon/revocation.js), the line closes, and from this moment nothing of
-// the house reaches it (`nodeMayReceiveWsRoom` reads `revoked`).
+// keys, daemon/revocation.js), and the line closes.
 function cutRevokedNodeLines(nodeId) {
   for (const nodeWs of nodeSocketsByNodeId.get(String(nodeId)) ?? []) {
     const session = wsNodeSessions.get(nodeWs);
@@ -6923,9 +6901,7 @@ const CALL_ACL_CHANNEL = '__call__';
 // member DEVICES a house can have at all. Since 1221 the founder publishes
 // every device of every member explicitly under `__call__`
 // (`spaceMemberDeviceIds`), so this is a device count, not a person count.
-// It stood as a bare `5000` at the two places that write the list; the
-// capacity of the house rooms (`HAUS_RAUM_GERAETE_MAX`, `join` branch) is
-// derived from it, so it has exactly one place now (A22).
+// It stood as a bare `5000` at the two places that write the list.
 const HAUS_LISTE_MAX = 5000;
 
 // Lese-Allowlist eines Kanals als Set — oder null, wenn der Kanal nicht gegated
@@ -6942,43 +6918,6 @@ function loadChannelReaderSet(spaceId, channelId) {
     if (!Array.isArray(parsed)) return null;
     return new Set(parsed);
   } catch { return null; }
-}
-
-// Darf diese Aregoland-ID den Kanal lesen? true auch wenn der Kanal nicht
-// gegated ist (kein Eintrag → offen). Nur eine vorhandene Allowlist sperrt.
-function memberMayReadChannel(spaceId, channelId, deviceId) {
-  return kanalLeserPruefer(spaceId, channelId)(deviceId);
-}
-
-// Dieselbe Frage als Prüfer über EINEN Kanal: die Liste wird beim ersten Aufruf
-// einmal gelesen, danach kostet eine Kennung einen Mengen-Zugriff (und, wer nicht
-// direkt drinsteht, die Konto-Auflösung). 1698: die Zustellung fragt sie je
-// Empfänger je Rahmen — an der Tür und beim Zustellen steht damit dieselbe Regel,
-// nicht zwei Lesarten (A22). Die Regel selbst steht nur HIER.
-function kanalLeserPruefer(spaceId, channelId) {
-  let readers;
-  return (deviceId) => {
-    if (readers === undefined) readers = loadChannelReaderSet(spaceId, channelId);
-    return kanalLeserDarf(readers, deviceId);
-  };
-}
-
-function kanalLeserDarf(readers, deviceId) {
-  if (readers === null) return true;
-  // 1273 Schritt A: Konto-Auflösung wie beim Anruf-Beitritt (`callJoinerIsMember`).
-  //
-  // Bis 1273 war dieser Riegel für App-Nutzer TOT: die Kanal-Leitung meldete
-  // sich nie an, also fiel der Aufruf gar nicht erst an. Jetzt greift er — und
-  // damit fällt zum ersten Mal auf, dass er die Kennung HART vergleicht, während
-  // der Anruf-Beitritt an derselben Liste das Konto auflöst. Ein Zweitgerät
-  // desselben Menschen stünde sonst vor einem Kanal, den sein Erstgerät liest.
-  //
-  // Seit 1221 publiziert der Gründer die weiteren Geräte ausdrücklich mit, der
-  // erste Zweig deckt sie also meist schon ab. Die Auflösung bleibt als Rückfall
-  // für Häuser mit einer älteren publizierten Liste — und ENG (nur
-  // nicht-abgespaltene Geschwister), aus demselben Grund wie dort: eine
-  // Erlaubnisliste muss eng auflösen, eine Sperrliste darf breit.
-  return callJoinerIsMember(readers, deviceId);
 }
 
 // 1221 (Befund aus 1221a): Konto-Auflösung für eine ERLAUBNIS. Filtert
@@ -7043,7 +6982,7 @@ function callJoinerIsMember(readers, deviceId) {
 //
 // Der Aufrufer muss also erst sagen, WER er ist — und zwar nachgewiesen, nicht
 // behauptet (S17). Der Nachweis ist der `x-session-token` aus dem signierten
-// WS-Handshake, dieselbe Trag-Form wie an /space-sync und /identity/list.
+// WS-Handshake, dieselbe Trag-Form wie an /identity/list.
 //
 // Und dann die zweite Frage: gehört er zu diesem Haus? Ein Mitglieder-Roster
 // führt der Server bewusst nicht (S2) — er kennt genau zwei Dinge:
@@ -7056,9 +6995,7 @@ function callJoinerIsMember(readers, deviceId) {
 //      (`CALL_ACL_CHANNEL`) — dieselbe Liste, an der schon der Anruf-Beitritt
 //      hängt (202g). Sie ist das Nächste an einer Mitglieder-Liste, das es gibt.
 //
-// FAIL-CLOSED, und zwar bewusst anders als `memberMayReadChannel`: dort heißt
-// „keine Liste publiziert" = „Kanal nicht gesperrt" (fail-open, richtig für eine
-// Sperre). Hier wird nicht gesperrt, sondern eine Auskunft ERTEILT — da heißt
+// FAIL-CLOSED: hier wird nicht gesperrt, sondern eine Auskunft ERTEILT — da heißt
 // „keine Liste" schlicht „es gibt keine erkennbare Mitgliedschaft", also nein
 // (S10). Denselben Schluss zieht 1133n am Alters-Riegel des Haus-Anrufs.
 //
@@ -7346,125 +7283,9 @@ function callModeratorIds(spaceId, call) {
   return Array.from(call.participants.keys()).filter(id => callJoinerIsMember(modReaders, id));
 }
 
-// ── 2956: a guest in a house call (in the call, not in its house) ────────────
-//
-// A participant may let a contact into the RUNNING call of a house without
-// making him a member (CEO 2943r/2945p: the call invites only into the call).
-// The seat lives on the call object, in RAM only, like the group-call
-// allowlist: it never touches the reader lists, the roster or any table, and it
-// dies with the call. `guestSeats`: deviceId → person key (one admission = one
-// person with all his devices; the first device that joins takes the seat and
-// the siblings' seats fall away).
-const MAX_CALL_GUEST_SEATS = 32;
-const MAX_CALL_GUEST_DEVICES_PER_ADMISSION = 16;
-
-function callGuestSeated(call, deviceId) {
-  return !!(call && call.guestSeats && call.guestSeats.has(deviceId));
-}
-
-/** Guests currently IN the call — every member's device shows them as „Gast". */
-function callGuestIds(call) {
-  if (!call || !call.guestSeats || call.guestSeats.size === 0) return [];
-  return Array.from(call.participants.keys()).filter(id => call.guestSeats.has(id));
-}
-
-/** The next fallback moderator after the old one left — never a guest. */
+/** The next fallback moderator after the old one left: who came first of the rest. */
 function nextCallModerator(call) {
-  for (const id of call.participants.keys()) {
-    if (!callGuestSeated(call, id)) return id;
-  }
-  return null;
-}
-
-/**
- * A guest is in the call because a member let him in; without any member the
- * house is not in its own call any more. When the last non-guest is gone the
- * call ends for the guests too (`space_call_ended`) and its seats die with it.
- * Returns true when the call was ended here.
- *
- * `firstToInfra` — the frames of the leave/kick that brought this about
- * (2956ak). They go to the nodes BEFORE the guests' leaves: sent after, they
- * would tell the node's call roster (6.73) the call still runs with the
- * guests in it, after the count-0 frame had ended it. The caller sends them
- * only when this returns false.
- */
-function endCallWithoutMembers(spaceId, call, sourceWs, firstToInfra = []) {
-  if (call.participants.size === 0) return false;
-  for (const id of call.participants.keys()) {
-    if (!callGuestSeated(call, id)) return false;
-  }
-  const endedPayload = JSON.stringify({ type: 'space_call_ended', spaceId });
-  const callRoom = rooms.get(`space-call:${spaceId}`);
-  const guests = Array.from(call.participants.entries());
-  call.participants.clear();
-  spaceCalls.delete(spaceId);
-  for (const [, peer] of guests) {
-    if (peer.readyState === 1) { try { peer.send(endedPayload); } catch {} }
-    if (callRoom) callRoom.delete(peer);
-  }
-  if (callRoom && callRoom.size === 0) rooms.delete(`space-call:${spaceId}`);
-  for (const frame of firstToInfra) fanOutSpaceCallToInfra(spaceId, frame, sourceWs);
-  // The node's call roster (6.73) knows leaves, not a new frame kind — it
-  // hears each guest leave, the last one with count 0 = call over.
-  guests.forEach(([id], i) => {
-    fanOutSpaceCallToInfra(spaceId, JSON.stringify({
-      type: 'space_call_participant_left',
-      spaceId,
-      deviceId: id,
-      participantCount: guests.length - i - 1,
-      moderatorId: null,
-      moderatorIds: [],
-      guestIds: [],
-      mode: 'mesh',
-      reason: 'call_ended',
-    }), sourceWs);
-  });
-  return true;
-}
-
-/**
- * Why a device cannot take a guest seat in this house's call, or null. The
- * same gates the join checks again (ban, timed block, age) —
- * asked here once more so the inviter's sheet can say it at once instead of
- * the guest ringing into a refusal. The age answer stays unspecific: the
- * inviter never learns a child's level, only „not possible".
- */
-function callGuestRefusal(spaceId, deviceId) {
-  if (findActiveSpaceBan(spaceId, deviceId)) return 'not_possible';
-  if (findActiveSoftBlock(deviceId, 'space-call', spaceId)) return 'not_possible';
-  if (spaceFskDenial(deviceId, spaceId)) return 'not_possible';
-  return null;
-}
-
-// ── Aufgabe 182l (Weg C, Teil 2): Gate für weiterleitende Geräte ─────────────
-// Knoten/Helfer sind Weiterleit-Geräte, keine Raum-Peers — der Server beliefert
-// sie zusätzlich (getScopedNodeSocketsForWsRoom / getHelperSocketsForSpace).
-// Teil 1 (182k) gated den WS-Join echter Mitglieder; ein Weiterleit-Gerät
-// klinkt sich aber nicht in die Kanal-Leitung ein, sondern bekommt haus-/
-// scope-weite Kopien. Damit ein z.B. Moderatoren-Kanal NICHT auf dem Gerät
-// eines Gasts landet (keine Rolle → keine Daten, weniger Verkehr), gated der
-// Server die Weiterleitung gegen die Lese-Allowlist des Kanals — gebunden an
-// die OWNER-Identität des Geräts (Helfer: helper.device_id; Knoten:
-// claimed_by). Liefert das Leser-Set des Kanals einer space-chat-roomId — oder
-// null, wenn nicht zu gaten ist (kein space-chat / kein channelId / keine ACL,
-// d.h. global/öffentlich oder unpubliziert → fail-open wie für Mitglieder).
-function channelReaderSetForWsRoom(roomId) {
-  if (typeof roomId !== 'string' || !roomId.startsWith('space-chat:')) return null;
-  const parts = roomId.slice('space-chat:'.length).split(':');
-  const spaceId = parts[0];
-  const channelId = parts[1] || '';
-  if (!spaceId || !channelId) return null;
-  return loadChannelReaderSet(spaceId, channelId);
-}
-
-// Darf das Weiterleit-Gerät mit Owner `ownerId` diesen Kanal lesen/relayen?
-// `readers === null` → Kanal nicht gegated (offen). Ein Knoten ohne bekannten
-// Claimer (Altbestand, claimed_by NULL) bekommt einen beschränkten Kanal NICHT
-// (fail-closed nur für gegatete Kanäle) — „auch nicht über ein selbst
-// aufgebautes Weiterleit-Gerät".
-function forwardOwnerMayRead(readers, ownerId) {
-  if (readers === null) return true;
-  return ownerId != null && readers.has(ownerId);
+  return call.participants.keys().next().value ?? null;
 }
 
 // Höchste publizierte ACL-Version eines Raums (0 wenn keine). Stale-Schutz.
@@ -7703,6 +7524,8 @@ setInterval(() => {
 // `haus_relay_day_counts` every 5 minutes. No graceful stop exists, so a
 // restart loses at most those last minutes — the routine reads 28 days.
 const hausRelay = createHausRelayCounter();
+// 5530a: what older apps and nodes still try, since this process started.
+const hausRefused = createHausRefusals();
 function flushHausRelayCounts() {
   if (!db) return;
   const drained = hausRelay.drain();
@@ -7719,7 +7542,7 @@ function hausStatsAnswer() {
   const since = new Date(now - (HAUS_RELAY_DAYS - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const rows = (db.exec(`SELECT day, kind, frames, bytes, deliveries FROM haus_relay_day_counts WHERE day >= ?`, [since])[0]?.values ?? [])
     .map(([day, kind, frames, bytes, deliveries]) => ({ day, kind, frames, bytes, deliveries }));
-  return { computed_at: new Date(now).toISOString(), relay: summarizeHausRelay(rows, now), stored: readHausTables(db) };
+  return { computed_at: new Date(now).toISOString(), relay: summarizeHausRelay(rows, now), refused: hausRefused.read(), stored: readHausTables(db) };
 }
 
 // ── Reminder-Push-Ticker (350b) ─────────────────────────────────────────────
@@ -8415,24 +8238,11 @@ const voucherRedeemRateLimit = new Map(); // deviceId → [timestamp, ...]
 // ab, welche AL-IDs es gibt, und jede Frage kostet synchrone SQLite-Arbeit. Das
 // Feld fragt höchstens einmal je 400 ms Tipp-Pause; 60 je Minute trägt schnelles
 // Tippen, 600 je Stunde jede ehrliche Suche. Geschlüsselt auf das bewiesene
-// Konto-Gerät aus dem Session-Token (wie /space-sync), nicht auf die IP.
+// Konto-Gerät aus dem Session-Token (wie /identity/list), nicht auf die IP.
 const alIdAvailableRateLimit = new Map(); // deviceId → [timestamp, ...]
 const alIdAvailableHourRateLimit = new Map(); // deviceId → [timestamp, ...]
 const AL_ID_AVAILABLE_PER_MINUTE = 60;
 const AL_ID_AVAILABLE_PER_HOUR = 600;
-// 857: Rate-Limiting für den Haus-Voll-Sync POST /space-sync. Anders als die
-// „eine Aktion = eine Anfrage"-Endpoints oben ist /space-sync ein FAN-OUT: eine
-// einzige Gründer-Aktion (Rollenwechsel, Wolke-Index, Beitritt) verschickt PRO
-// Empfänger eine eigene, pro Empfänger verschlüsselte Anfrage — `broadcastToSpace`
-// feuert `sendSpaceSync(recipient, …)` für JEDES Mitglied fire-and-forget in
-// einem Rutsch (kein await dazwischen). Der Schlüssel ist die bewiesene
-// Session-Identität (authOwner-Token, self-zertifizierender P-256-Schlüssel) —
-// nicht pro Anfrage rotierbar wie ein freier Header, darum kein Pro-IP-Zusatz
-// (der bräche NAT-Schulen). Die Grenze muss darum viel höher liegen als die
-// 10-30/min der Einzel-Endpoints: sie trägt volle Fan-Out-Runden realer Häuser
-// und bremst nur echte Fluten. Siehe SPACE_SYNC_RATE_LIMIT_PER_MIN.
-const spaceSyncRateLimit = new Map(); // callerDeviceId → [timestamp, ...]
-
 // Presence — nur RAM, kein Disk, kein Verlauf
 const onlineUsers      = new Map(); // deviceId → Set<WebSocket>
 const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
@@ -8441,9 +8251,8 @@ const hiddenPresenceUsers = new Set(); // deviceIds die ihren Status verbergen
  * 1659 — Hat diese Nachricht überhaupt etwas über die Sichtbarkeit GESAGT?
  *
  * Ein Gerät hält mehrere Leitungen zum selben Server: die Inbox-Verbindung
- * (`use-inbox-listener.ts`), den Haus-Helfer (`space-helper.ts`), je eine
- * Haus-/Kanal-/MLS-Leitung (`space-socket-auth.ts`) und den Anruf
- * (`space-call-manager.ts`). Die Sichtbarkeits-Einstellung gehört dem MENSCHEN
+ * (`use-inbox-listener.ts`), die Paar-Räume
+ * (`space-socket-auth.ts`) und den Gruppen-Anruf (`space-call-manager.ts`). Die Sichtbarkeits-Einstellung gehört dem MENSCHEN
  * und wird von genau EINER dieser Leitungen getragen (der Inbox-Verbindung, seit
  * 469 immer `true`). Die anderen wissen von ihr nichts und schweigen darum.
  *
@@ -8607,15 +8416,8 @@ function contactBanBlockerCandidates(askerId) {
  *   Kontakt              das Ziel sitzt selbst im Paar-Raum der beiden — dort
  *                        sitzt es nur, wenn SEINE App den Frager als Chat hat,
  *                        und nachgewiesen (1378);
- *   gemeinsames Haus     der Frager NENNT das Haus (`raeume[ziel]`), er ist
- *                        darin (`idIsSpaceInsider`), und das ZIEL sitzt gerade
- *                        selbst nachgewiesen in einem Raum dieses Hauses
- *                        (`space-meta:`/`space-mls:`, also: seine App hat das Haus
- *                        offen). Die vom Gründer veröffentlichte Liste allein
- *                        genügt für das Ziel nicht — der Gründer kann jede Kennung
- *                        hineinschreiben (Begründung an `hausGrund`). Der Server
- *                        sucht das Haus nicht selbst: die Leser-Liste, aus der er
- *                        es könnte, ist von Aras eingefroren (661g).
+ *   (5530a: „gemeinsames Haus“ is gone: it read a house's rooms at this server,
+ *   and a house runs over its own node only.)
  *
  * Die Sperre steht NICHT hier, sondern beim Aufrufer daneben
  * (`contactBanBlockerCandidates` + `isContactBanned`): sie nimmt jeden dieser
@@ -8630,15 +8432,11 @@ function contactBanBlockerCandidates(askerId) {
  * ohne Grund und in einem Block 3,6 ms, mit Grund (Paar-Raum) für alle 200
  * 7,8 ms.
  */
-const HAUS_GRUENDE_JE_ANFRAGE = 20;
-
-function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
+function anwesenheitsGrundPruefer(askerId) {
   const frager = String(askerId || '');
   if (!db || !frager) return () => false;
   const eigene = new Set();
   const familie = new Set();
-  const hausMemo = new Map();
-  let hausFragen = 0;
   try { for (const d of getLinkedDeviceIds(frager)) eigene.add(deviceIdHex(d) || d); } catch {}
   try {
     const { guardians } = getAccountGuardians(frager);
@@ -8659,37 +8457,6 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
       }
     }
   } catch {}
-  const hausGrund = (ziel, spaceId) => {
-    if (!spaceId || typeof spaceId !== 'string') return false;
-    let fragerDrin = hausMemo.get(spaceId);
-    if (fragerDrin === undefined) {
-      if (hausFragen >= HAUS_GRUENDE_JE_ANFRAGE) return false;
-      hausFragen++;
-      try { fragerDrin = idIsSpaceInsider(frager, spaceId); } catch { fragerDrin = false; }
-      hausMemo.set(spaceId, fragerDrin);
-    }
-    if (!fragerDrin) return false;
-    // Die Seite des ZIELS braucht seine eigene Handlung: es sitzt gerade selbst,
-    // nachgewiesen, in einem Raum dieses Hauses (seine App hat das Haus
-    // geöffnet). Die Mitglieder-Liste allein trägt nicht — die veröffentlicht der
-    // GRÜNDER, und er kann jede Kennung hineinschreiben, ohne dass der
-    // Gelistete je gefragt wird. Gefunden vom Prüf-Helfer zu 1377f: ein
-    // frisches Konto gründet ein Haus, listet 5000 fremde Kennungen und bekäme
-    // für jede „jetzt online", ohne jeden anderen Grund. Deren Apps
-    // betreten sein Haus aber nie; damit ist die Liste als Grund wertlos, und
-    // zwar bauartbedingt (S12). Dieselbe Bauform wie beim Paar-Raum.
-    const zielHex = deviceIdHex(ziel);
-    if (!zielHex) return false;
-    for (const raumName of [`space-meta:${spaceId}`, `space-mls:${spaceId}`]) {
-      const raum = rooms.get(raumName);
-      if (!raum) continue;
-      for (const peer of raum) {
-        if (peer.readyState !== 1 || leitungsKennung(peer) !== zielHex) continue;
-        try { if (socketDarfInHausRaum(peer, raumName)) return true; } catch {}
-      }
-    }
-    return false;
-  };
   const paarRaumGrund = (ziel) => {
     const zielHex = deviceIdHex(ziel);
     if (!zielHex) return false;
@@ -8712,7 +8479,7 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
     if (eigene.has(zielHex) || familie.has(zielHex)) return true;
     if (paarRaumGrund(ziel)) return true;
     if (testRollenGrund(ziel)) return true;
-    return hausGrund(ziel, raeume && typeof raeume === 'object' ? raeume[ziel] : null);
+    return false;
   };
 }
 
@@ -8723,11 +8490,10 @@ function anwesenheitsGrundPruefer(askerId, ids, raeume = null) {
  * 1377f: Zustellung ja, Auskunft nein); abgeschlossen wird ein Auftrag ohne
  * Grund nur durch das Ziel selbst (seine Antwort oder der Paar-Raum).
  */
-function zustellAuskunft(senderId, targetId, delivered, spaceId = null) {
+function zustellAuskunft(senderId, targetId, delivered) {
   try {
     if (isContactBanned(targetId, senderId)) return null;
-    const pruefer = anwesenheitsGrundPruefer(senderId, [targetId], spaceId ? { [targetId]: spaceId } : null);
-    return pruefer(targetId) ? !!delivered : null;
+    return anwesenheitsGrundPruefer(senderId)(targetId) ? !!delivered : null;
   } catch {
     return null;
   }
@@ -8740,22 +8506,6 @@ function oeffentlicherP256(jwk) {
   if (kty !== 'EC' || crv !== 'P-256') return null;
   if (typeof x !== 'string' || typeof y !== 'string' || x.length > 64 || y.length > 64) return null;
   return { kty, crv, x, y };
-}
-
-/** Das Haus, das ein Frager als Grund nennt — nur als kurze Kennung, sonst null. */
-function genanntesHaus(value) {
-  return typeof value === 'string' && value && value.length <= 128 ? value : null;
-}
-
-/** `watchSpaces` einer Momentaufnahme-Anfrage: { [ziel]: spaceId }, bereinigt. */
-function genannteHaeuser(value, ids) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const out = {};
-  for (const id of ids) {
-    const s = genanntesHaus(value[id]);
-    if (s) out[id] = s;
-  }
-  return out;
 }
 
 /**
@@ -8771,12 +8521,12 @@ function genannteHaeuser(value, ids) {
  * the asker, online or not. `statuses` is unchanged: `true` only for online
  * and visible targets.
  */
-function presenceSnapshotFor(ids, askerId, raeume = null) {
+function presenceSnapshotFor(ids, askerId) {
   const statuses = {};
   const keys = {};
   const sealCerts = {};
   const candidates = contactBanBlockerCandidates(askerId);
-  const hatGrund = ids.length ? anwesenheitsGrundPruefer(askerId, ids, raeume) : () => false;
+  const hatGrund = ids.length ? anwesenheitsGrundPruefer(askerId) : () => false;
   for (const id of ids) {
     const sockets = onlineUsers.get(id);
     const online = !!(sockets && sockets.size > 0);
@@ -8919,17 +8669,11 @@ function rememberProvenSealCert(deviceId, checked) {
 // ── Session-Token (Aufgabe 240e, Audit 6.65 Befund B4) ───────────────────────
 // Träger-Nachweis der beim signierten WS-Auth-Handshake (authOwner) bereits
 // kryptografisch belegten Identität. Nötig für zustandslose HTTP-Endpoints, die
-// eine Sicherheits-Entscheidung am Aufrufer festmachen (Soft-Block-/Permanent-
-// Bann-Durchsetzung in /space-sync), ohne pro Aufruf eine frische Signatur zu
-// verlangen — eine Signatur pro Sync wäre bei WebAuthn-Identitäten ein Nutzer-
-// Touch pro Mitglied und bei Software-Schlüsseln ein Frische-Fenster (±5 min),
-// das mit dem dauerhaften, hochfrequenten Sync-Pfad kollidiert. Der Token ist
-// KEIN neuer Vertrauensanker: er ist die Trag-Form des WS-Auth-Nachweises (vgl.
-// Standard-Session-Token). TTL entkoppelt ihn von der Socket-Lebensdauer, damit
-// ein kurzer Reconnect den Sync nicht abreißt. Vorher hing /space-sync allein am
-// frei fälschbaren `x-aregoland-id`-Header — und übersprang die Sperre komplett,
-// wenn der Header fehlte (gesperrter Sender umging so den Offline-/Persistenz-
-// Pfad). Siehe Härtung am POST /space-sync.
+// eine Sicherheits-Entscheidung am Aufrufer festmachen, ohne pro Aufruf eine
+// frische Signatur zu verlangen (bei WebAuthn-Identitäten ein Nutzer-Touch, bei
+// Software-Schlüsseln ein Frische-Fenster von ±5 min). Der Token ist KEIN neuer
+// Vertrauensanker: er ist die Trag-Form des WS-Auth-Nachweises. TTL entkoppelt
+// ihn von der Socket-Lebensdauer, damit ein kurzer Reconnect nichts abreißt.
 const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
 // 3471k: the tokens stand in signaling SQLite (`session_tokens`, by hash, see
 // initDb) and outlive a restart. Memory keeps only this run's token per device
@@ -8958,12 +8702,12 @@ function tokenHash(token) {
 //      Wegwerfen genau den Token, mit dem der echte Eigentümer gerade arbeitet.
 //      Ohne Schlüssel, ohne Signatur, beliebig wiederholbar. LESEN konnte er
 //      nichts (jeder Leser verlangt `authOwner`), aber er nahm dem Fremden
-//      /identity/list, /space-sync, /identity/al-id-available und die Nest-Code-
+//      /identity/list, /identity/al-id-available und die Nest-Code-
 //      Wege. Ein Token für eine unbewiesene Sitzung ist ohnehin wertlos — kein
 //      einziger Leser lässt ihn gelten. Also gibt es ihn gar nicht erst (S17).
 //
 //  (b) Rotieren gegen die eigene App. Ein Gerät hält MEHRERE WS-Sitzungen
-//      gleichzeitig (Inbox-Verbindung, Haus-Anruf, Netzwerk-Helfer). Gespeichert
+//      gleichzeitig (Inbox-Verbindung, Gruppen-Anruf). Gespeichert
 //      wird der Token aber nur an einer Stelle — jede weitere Anmeldung warf ihn
 //      weg, und ab da lief /identity/list auf 401. Die Geräte-Liste stand leer,
 //      Nest-Abgleich, Nest-Byte-Transport, Konto-Geheimnis-Rotation und
@@ -9066,257 +8810,6 @@ const nodeSocketsByNodeId = new Map(); // node_id → Set<WebSocket>
 // "alle online Knoten dieses Hauses" im Relay-Pfad.
 const nodeSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
 
-// Aufgabe 50 (Card 2.4.22): Netzwerk-Helfer — opportunistische Helfer-Geräte.
-// Im Gegensatz zum Knoten (eigene Identitäts-Schicht, dedizierter Daemon) ist
-// ein Helfer ein bereits per `auth` authentifiziertes Mitglieder-Gerät, das
-// freiwillig Raum-Verkehr für andere Haus-Mitglieder weiterreicht. Eine WS
-// kann gleichzeitig User-Session UND Helfer für mehrere Häuser sein. Helfer
-// sind immer haus-weit (kein scoped_rooms) — der opportunistische Mittelweg
-// zwischen Always-On-Knoten und Inbox-Relay. Routing-Reihenfolge
-// Knoten → Helfer → Inbox-Relay: ein Helfer springt nur ein, wenn kein Knoten
-// den Verkehr genommen hat.
-const wsHelperSessions     = new Map(); // WebSocket → { device_id, space_ids: Set<string> }
-const helperSocketsBySpaceId = new Map(); // space_id → Set<WebSocket>
-
-// Aufgabe 1217 Sub d (Card 6.73): Routing-Helper für Knoten-Fan-Out.
-//
-// Liefert die WS-Sockets aller Knoten, die für eine gegebene WS-roomId
-// Verkehr empfangen sollen. Filterregeln:
-// * WS-roomId muss `space-chat:<spaceId>:<channelId>`, `space-meta:<spaceId>`
-//   oder `space-call:<spaceId>` (Aufgabe 25) sein — andere Pfade
-//   (inbox, ...) gehen Knoten strukturell nichts an (Card 6.73).
-// * Knoten muss an genau diese `space_id` gebunden sein.
-// * Wenn `scoped_rooms` leer → Haus-weit, Knoten bekommt alles für dieses Haus.
-//   Sonst muss `scoped_rooms` entweder den `channelId` oder die volle
-//   WS-roomId enthalten (UI darf beides liefern, der Server matched
-//   defensiv gegen beide Formen). `space-call:` ist immer Haus-weit, weil
-//   Calls pro Space laufen, nicht pro Channel — scoped Knoten überspringen.
-function parseNodeWsRoom(roomId) {
-  if (typeof roomId !== 'string') return null;
-  if (roomId.startsWith('space-chat:')) {
-    const parts = roomId.slice('space-chat:'.length).split(':');
-    return parts[0] ? { spaceId: parts[0], channelId: parts[1] || null, callRoom: false } : null;
-  }
-  if (roomId.startsWith('space-meta:')) {
-    const spaceId = roomId.slice('space-meta:'.length);
-    return spaceId ? { spaceId, channelId: null, callRoom: false } : null;
-  }
-  // 1521 Schritt D: `space-mls:<Haus>` — der dritte Haus-Raum, über den die
-  // MLS-Gruppen-Commits laufen. Er MUSS hier stehen und nicht nur im
-  // Beitritts-Gate: `nodeSocketMayReceiveWsRoom` liefert für einen Raum, den
-  // diese Funktion nicht kennt, `true` („kein Haus-Raum — diese Regel gilt hier
-  // nicht"). Wer nur das Gate erweitert, baut einen Riegel, der für Menschen
-  // steht und für Knoten nicht — und der Knoten eines FREMDEN Hauses käme
-  // weiterhin herein (gemessen, Tester 1521b).
-  //
-  // Gleiche Form wie `space-meta:` (kein `channelId`, kein `callRoom`), weil er
-  // dasselbe ist: haus-weit, nicht pro Kanal. Folge, ausgesprochen: ein Knoten
-  // mit ZUSCHNITT kommt hier nicht mehr hinein — genau wie er heute schon nicht
-  // in `space-meta:` kommt. Sein Zuschnitt nennt Kanäle, und dieser Raum ist
-  // keiner.
-  if (roomId.startsWith('space-mls:')) {
-    const spaceId = roomId.slice('space-mls:'.length);
-    return spaceId ? { spaceId, channelId: null, callRoom: false } : null;
-  }
-  if (roomId.startsWith('space-call:')) {
-    const spaceId = roomId.slice('space-call:'.length);
-    return spaceId ? { spaceId, channelId: null, callRoom: true } : null;
-  }
-  return null;
-}
-
-// ── 1273 Schritt R: EINE Regel dafür, was ein Knoten aus einem Raum bekommt ──
-//
-// Vorher stand diese Entscheidung nur im Fan-Out. Der Beitritt (`join`) daneben
-// prüfte GAR NICHTS — und wer beigetreten ist, steckt danach in der ganz
-// normalen Raum-Menge, die das Relay ohne jede Erlaubnisliste bedient. Gemessen
-// (Tester, 1273): über den Beitritt kam ein Knoten in einen Kanal, dessen
-// Erlaubnisliste nur den Gründer nennt — derselbe Knoten, den der Fan-Out
-// korrekt aussortierte. Der Beitritt umging den Riegel also einfach.
-//
-// Darum liegt die Regel jetzt hier, und alle drei Wege lesen SIE:
-//   * der Fan-Out (`getScopedNodeSocketsForWsRoom`) — wie bisher,
-//   * das Beitritts-Gate (`join`),
-//   * die Zustell-Schleife des Relays.
-// Ein Riegel, der nur auf einem von mehreren Wegen steht, ist keiner (S12);
-// zwei getrennte Fassungen derselben Regel wären die nächsten, die auseinander-
-// laufen.
-//
-// WARUM AUCH IM RELAY, obwohl der Beitritt schon gated ist: die Erlaubnisliste
-// wird vom Gründer LAUFEND neu publiziert. Ein Knoten, der beitritt, solange
-// ein Kanal offen ist, bliebe sonst drin, wenn der Kanal danach beschränkt
-// wird — der Beitritt ist eine Momentaufnahme, die Zustellung ist der Ort, an
-// dem der Verkehr wirklich rausgeht.
-//
-// `readers` gibt der Aufrufer vor (einmal je Nachricht geladen statt je Socket).
-// 3510s: is the node's setter still founder or admin of its house? Asked on
-// delivery too — an admin taken off the founder's list stops being one while
-// his node's line stays open. Cached per line for a minute (the rule reads the
-// house's lists; per frame that is too much).
-const NODE_SETTER_RECHECK_MS = 60_000;
-function nodeSetterStillAllowed(session) {
-  const now = Date.now();
-  if (session.setterCheck && now - session.setterCheck.at < NODE_SETTER_RECHECK_MS) return session.setterCheck.ok;
-  const ok = idDarfHausServer(session.claimed_by, session.space_id);
-  session.setterCheck = { at: now, ok };
-  return ok;
-}
-
-function nodeMayReceiveWsRoom(session, parsed, readers) {
-  if (!session || !parsed) return false;
-  // 3510cn: revoked — its line is closing, nothing more goes out on it.
-  if (session.revoked) return false;
-  if (String(session.space_id) !== String(parsed.spaceId)) return false;
-  if (!nodeSetterStillAllowed(session)) return false;
-  // 3510aj: a traffic node holds nothing of the house — no copy of a house
-  // room reaches it. It carries video (the SFU path does not go through here).
-  if (session.kind === 'traffic') return false;
-  if (readers !== null && !forwardOwnerMayRead(readers, session.claimed_by)) return false;
-  const rooms = session.scoped_rooms;
-  // Haus-weit (leere scoped_rooms) — bekommt alles für dieses Haus.
-  if (!Array.isArray(rooms) || rooms.length === 0) return true;
-  // Call-Verkehr ist pro Space, nicht pro Channel — scoped Knoten überspringen.
-  if (parsed.callRoom) return false;
-  if (rooms.includes(parsed.roomId)) return true;
-  if (parsed.channelId && rooms.includes(parsed.channelId)) return true;
-  return false;
-}
-
-function getScopedNodeSocketsForWsRoom(roomId) {
-  const parsed = parseNodeWsRoom(roomId);
-  if (!parsed) return [];
-  parsed.roomId = roomId;
-  const sockets = nodeSocketsBySpaceId.get(parsed.spaceId);
-  if (!sockets || sockets.size === 0) return [];
-  // Aufgabe 182l (Weg C, Teil 2): Lese-Allowlist des Kanals einmal laden und den
-  // Knoten gegen seinen Claimer gaten — ein beschränkter Kanal wird nur an
-  // Knoten weitergeleitet, deren Setzer ihn lesen darf. `null` = nicht gegated
-  // (kein channelId / global / unpubliziert → offen, alter Pfad unverändert).
-  const readers = channelReaderSetForWsRoom(roomId);
-  const result = [];
-  for (const ws of sockets) {
-    if (ws.readyState !== 1) continue;
-    const session = wsNodeSessions.get(ws);
-    if (!session) continue;
-    if (nodeMayReceiveWsRoom(session, parsed, readers)) result.push(ws);
-  }
-  return result;
-}
-
-// Darf dieser Knoten-Socket diesen Raum bekommen? Für die beiden Wege, die
-// keinen Space-Index vor sich haben (Beitritt, Relay-Schleife).
-//
-// Ein Raum, der kein Haus-Raum ist, fällt NICHT unter diese Regel — dort gelten
-// die gewöhnlichen Raum-Mechanik und nichts sonst, wie für jeden anderen Socket
-// auch. Das ist kein Schlupfloch, sondern der gemessene Normalfall: der Daemon
-// tritt seinen Zuschnitt-Räumen mit ihrem BLOSSEN Kanal-Namen bei
-// (`joinScopedRooms`, `scoped_rooms` trägt Kanal-Kennungen, keine vollen
-// WS-Raum-Namen), und Haus-Verkehr läuft ausschließlich über `space-chat:`,
-// `space-meta:` und `space-call:`. Ein `return false` an dieser Stelle warf den
-// Daemon aus genau seinen eigenen Räumen — gefangen von `daemon/smoke.mjs`.
-function nodeSocketMayReceiveWsRoom(ws, roomId) {
-  const session = wsNodeSessions.get(ws);
-  if (!session) return true;   // kein Knoten — diese Frage stellt sich nicht
-  const parsed = parseNodeWsRoom(roomId);
-  if (!parsed) return true;    // kein Haus-Raum — diese Regel gilt hier nicht
-  parsed.roomId = roomId;
-  return nodeMayReceiveWsRoom(session, parsed, channelReaderSetForWsRoom(roomId));
-}
-
-// ── 1535: Meta- und MLS-Leitung hängen an der ZUGEHÖRIGKEIT, nicht am Wissen ──
-//
-// DER BEFUND (gemessen, Tester 1535c). 1273 und 1521 haben diese beiden Räume
-// auf eine NACHGEWIESENE Sitzung gestellt — nicht auf Mitgliedschaft. Wer ein
-// beliebiges angemeldetes Konto hatte und die Haus-Kennung kannte, saß darin:
-//
-//   * Er bekam die Versions-Probe im Klartext, samt `lastChangedBy` — der
-//     Geräte-Kennung dessen, der zuletzt etwas am Haus geändert hat.
-//   * Er bekam beim Beitritt die Zahl der Anwesenden und danach jeden Zu- und
-//     Abgang: eine laufende Anwesenheitsliste des Hauses.
-//   * Er musste nicht einmal warten. Seine eigene Probe mit `version: 0` kam
-//     bei den Mitgliedern an, deren Clients mit ihrer eigenen antworten.
-//   * An `space-mls:` dasselbe, dort steht `senderDeviceId` im Klartext im
-//     Rahmen — nicht „jemand hat die Gruppe geändert", sondern WER.
-//
-// Und die Haus-Kennung ist kein Geheimnis: sie entsteht als
-// `space-<Millisekunden in Basis 36>` und ist damit durchzählbar (gemessen:
-// 2435 geratene Kennungen pro Sekunde auf EINER Leitung, 0 abgewiesen; `peers`
-// war dabei ein sauberer Existenz-Melder ohne Fehltreffer). Ein Riegel, der
-// sich darauf stützt, dass jemand eine Kennung nicht kennt, ist keiner (S12).
-//
-// WOVON DER ZUTRITT JETZT ABHÄNGT. Von derselben einen Frage wie an den
-// HTTP-Wegen seit 1273 Schritt D: `idIsSpaceInsider` — Gründer (über sein Konto
-// aufgelöst, damit Zweitgeräte durchkommen) oder in der vom Gründer
-// publizierten Anwesenheits-Liste `__call__`. Es gibt bewusst nur EINE Fassung
-// dieser Regel; zwei wären die nächsten, die auseinanderlaufen.
-//
-// UND SIE IST WIDERRUFBAR. Das war der eigentliche Kern des Befunds: Entfernen
-// aus dem Haus widerrief gar nichts (die nächste Probe kam beim Entfernten
-// weiter an, und nach Neuverbinden saß er wieder drin), und selbst der Bann
-// sperrte nur den NEUEN Beitritt — wer saß, blieb sitzen. Ein Beitritt ist eine
-// Momentaufnahme, die Mitgliedschaft ändert sich laufend. Darum fällt die
-// Entscheidung an DREI Stellen, und alle drei fragen dieselbe Funktion hier:
-//
-//   1. beim Beitritt,
-//   2. beim Zustellen (Fan-Out an jeden Empfänger — nicht nur am Sender, das
-//      war die Stelle, über die „wer sitzt, bleibt sitzen" lief),
-//   3. bei der Anwesenheit (`joined`/`peer_joined`/`peer_left`) — sonst führte
-//      ein sitzengebliebener Fremder weiter seine Anwesenheitsliste, ganz ohne
-//      dass ihm je ein Paket zugestellt wird.
-//
-// Ein Riegel, der nur auf einem von mehreren Wegen steht, ist keiner (S12).
-//
-// UNUNTERSCHEIDBAR. Ein Haus, das es nicht gibt, und ein Haus, in dem man nicht
-// Mitglied ist, müssen gleich aussehen — sonst ist die Abweisung selbst der
-// Existenz-Melder, den dieser Riegel schließt. Am Beitritt heißt das: derselbe
-// `4001`-Rahmen, den auch die nie angemeldete Leitung bekommt (Begründung dort).
-// Beim ZUSTELLEN heißt es Schweigen wie beim Dauer-Bann (1197) — kein Rahmen,
-// kein Close. NIE das `channel_access_denied` des `space-chat:`-Gates: das nennt
-// die Haus-Kennung zurück und trennt „gibt es nicht" von „darfst du nicht".
-// Das ist die eine Stelle, an der P14 („ein geht-nicht braucht seinen Grund")
-// bewusst zurücktritt — der Grund wäre hier die Auskunft selbst.
-//
-// KNOTEN sind ausgenommen und gehen weiter über ihre eigene Regel
-// (`nodeSocketMayReceiveWsRoom`): sie haben gar keine Geräte-Kennung, an der
-// eine Mitgliedschaft ansetzen könnte. Sie sind nachgewiesen, nur als
-// Infrastruktur statt als Mensch — und ihre Regel (eigenes Haus, Zuschnitt,
-// Erlaubnisliste) steht seit 1273 Schritt R an Beitritt UND Fan-Out.
-//
-// ── 1670: `space-chat:` gehört mit dazu — jeder Kanal, auch der offene ──────
-//
-// Hier stand bis 1670 „WAS HIER ABSICHTLICH NICHT STEHT: `space-chat:`" — der
-// Raum trage seine eigene Kanal-Erlaubnisliste (182k) und sei für offene Kanäle
-// ausdrücklich fail-OPEN. Gemessen (Tester, 1670/1660c): genau das ließ jeden
-// angemeldeten Fremden in den Willkommens-Kanal (`ch-global-<Haus>`) und in jeden
-// vom Gründer „Auch für Gäste sichtbar" gestellten Kanal eines fremden Hauses. Er
-// bekam `joined` mit `peers`, jede Nachricht wörtlich (verschlüsselt, S1 hielt)
-// und laufend `peer_joined`/`peer_left` — die Anwesenheit des Hauses in Echtzeit.
-// Der Kanalname ist dabei kein Geheimnis, er wird aus der Haus-Kennung gerechnet
-// (`createGlobalChannel`), und offene Kanäle bekommen nie eine Leser-Liste
-// (`computeRestrictedChannelAcls` überspringt sie).
-//
-// WARUM DAS KEIN VORRAUM FÜR FREMDE WAR. Der „Gast", für den der offene Kanal da
-// ist, ist die unterste ROLLE im Haus (`SpaceRole` guest, „Wartezimmer"), kein
-// Mensch von draußen: „Gäste sehen diesen Inhalt schon vor der Rollen-Zuweisung"
-// sagt der Schalter dem Gründer. Kein Client-Weg führt ein Nicht-Mitglied in
-// diesen Raum — die App baut ihn nur aus Kanälen lokal liegender Häuser, und die
-// öffentliche Haus-Seite öffnet keinen Socket. Der Vorraum bleibt also, wo er
-// gemeint ist: im Haus, an der Rolle.
-//
-// ZWEI FRAGEN, ZWEI STELLEN. Diese Regel fragt „gehört er zum Haus?" — für JEDEN
-// Kanal gleich. Die Kanal-Erlaubnisliste (182k) fragt danach, am Beitritt
-// weiter unten, „darf dieses Mitglied DIESEN beschränkten Kanal lesen?". Ihr
-// `channel_access_denied` erreicht damit nur noch Zugehörige: wer nicht zum Haus
-// gehört, ist vorher mit demselben `4001` abgewiesen, den auch ein Haus bekommt,
-// das es nicht gibt. Der Sentinel `space-chat:<Haus>:__call__` (1660) braucht
-// darum keinen Nachsatz mehr — er fällt unter dieselbe Zeile wie jeder Kanal.
-//
-// DER FRISCH AUFGENOMMENE. Die Zugehörigkeit kennt der Server aus der Liste, die
-// das Gründer-Gerät publiziert — ein eben Aufgenommener stünde dort erst, wenn
-// dieses Gerät wieder läuft. Am Willkommens-Kanal träfe das genau den, für den er
-// da ist. Darum trägt die ZUSAGE selbst ihn ein (`zusageInListeEintragen`, an
-// `POST /join-request/respond`): wer aufnimmt, ist in diesem Moment online, der
-// Gründer muss es nicht sein.
 // ── 2113: eine Raum-Kennung wird abgewiesen, nie gekürzt ─────────────────────
 //
 // Hier stand an `join` und `leave` ein stilles `.slice(0, 128)`. Die Kennungen
@@ -9328,10 +8821,7 @@ function nodeSocketMayReceiveWsRoom(ws, roomId) {
 // beigetreten, und in keinem Global-Kanal ging eine Nachricht raus (gemessen,
 // 2113: 148 Zeichen raus, 128 zurück; 86 und 94 Zeichen gleich).
 //
-// Kürzen ist darüber hinaus an einem Haus-Raum unsicher: die Kanal-Kennung wird
-// aus dem Raumnamen gelesen (`hausRaumEmpfaengerPruefer`), und ein gekürzter Name
-// nennt einen Kanal, den es nicht gibt — ohne Leser-Liste, also offen. Darum
-// wird jetzt abgewiesen, mit Grund (P14), und nie ein anderer Name benutzt als
+// Darum wird abgewiesen, mit Grund (P14), und nie ein anderer Name benutzt als
 // der geschickte.
 //
 // Die Obergrenze bleibt: der Wert kommt aus einem fremden Rahmen und wird
@@ -9349,83 +8839,10 @@ function raumKennungAusRahmen(msg) {
   return roh.replace(/[^a-zA-Z0-9\-:_]/g, '');
 }
 
-const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:', 'space-chat:'];
-
-// Haus-Kennung eines mitglieds-gegateten Raums — oder null, wenn dieser Raum
-// gar nicht darunter fällt. Bewusst eigen statt `parseSpaceIdFromWsRoom`: jene
-// kennt `space-call:` mit (eigener Beitritts-Pfad, eigene Prüfung) und `space-
-// mls:` nicht; wer sie hier nähme, gatete den Anruf mit und den MLS-Raum nicht.
-function mitgliedsGegateteHausKennung(roomId) {
-  if (typeof roomId !== 'string') return null;
-  for (const praefix of MITGLIEDS_GEGATETE_RAUM_PRAEFIXE) {
-    if (roomId.startsWith(praefix)) return roomId.slice(praefix.length).split(':')[0] || null;
-  }
-  return null;
-}
-
-// Darf dieser Empfänger diesen Haus-Raum bekommen — JETZT, in diesem Moment?
-//
-// DIE EINE STELLE für diese Frage. Beitritt, Zustellen, Anwesenheit und der
-// Helfer-Fan-Out fragen alle hier; wer eine weitere Bedingung an den Empfang
-// hängt, hängt sie HIER an und hat sie damit an allen vier Wegen — so kamen
-// 1698 die FSK-Untergrenze (`hausGeraetPruefer`) und das Kanal-Leserecht dazu. Zwei Stellen, die je eine eigene Frage stellen, wären die nächsten, die
-// auseinanderlaufen (A20).
-//
-// Gebaut als Prüfer je Raum statt als Funktion je Empfänger: das Haus (Gründer,
-// Liste) wird EINMAL gelesen, danach kostet ein Empfänger einen Mengen-Zugriff
-// und die Bann-Abfrage. Seit 1670 läuft hier der Chat durch — jeder Rahmen, auch
-// jedes Datei-Stück, an jeden Empfänger. Vorher las jeder Empfänger das Haus neu.
-//
-// Bewusst ohne Zwischenspeicher ÜBER den einen Rahmen hinaus: die Frage wird bei
-// jedem Zustellen neu gestellt, weil genau das der Unterschied zwischen
-// „widerrufbar" und „einmal hineingelassen" ist. Ein Zwischenspeicher mit Frist
-// wäre ein Widerruf mit Verzögerung, und einer mit Ereignis-Auslösern wäre nur
-// so gut wie die Liste der Ereignisse, an die jemand gedacht hat. Der Prüfer lebt
-// genau einen Beitritt, einen Rahmen oder eine Anwesenheits-Meldung lang.
-//
-// Liefert null für einen Raum, der nicht mitglieds-gegatet ist.
-//
-// 1698: an einem Kanal (`space-chat:<Haus>:<Kanal>`) kommt als letzte Bedingung
-// das Kanal-Leserecht dazu — dieselbe Funktion wie an der Tür
-// (`kanalLeserPruefer`), die Liste einmal je Prüfer gelesen. Wem mitten in der
-// laufenden Leitung das Leserecht entzogen wird, der bekommt ab der Publikation
-// der neuen Liste keinen Rahmen mehr, ohne dass er neu beitreten müsste.
-//
-// `ohneKanalRecht` nur für den BEITRITT: dort fragt der Block danach dasselbe
-// Leserecht noch einmal und sagt dem Mitglied den Grund (`channel_access_denied`,
-// P14 nach innen). Stünde das Leserecht schon hier, bekäme das Mitglied den
-// grundlosen `4001` eines Fremden. Beim Zustellen gibt es keinen Grund nach
-// außen — dort fällt der Rahmen still weg.
-function hausRaumEmpfaengerPruefer(roomId, { ohneKanalRecht = false } = {}) {
-  const spaceId = mitgliedsGegateteHausKennung(roomId);
-  if (!spaceId) return null;
-  const geraetDarf = hausGeraetPruefer(spaceId);
-  const kanalId = !ohneKanalRecht && roomId.startsWith('space-chat:')
-    ? roomId.slice('space-chat:'.length).split(':')[1] || ''
-    : '';
-  const leserDarf = kanalId ? kanalLeserPruefer(spaceId, kanalId) : null;
-  return (peer) => {
-    if (wsNodeSessions.get(peer)) return nodeSocketMayReceiveWsRoom(peer, roomId);
-    const session = wsSessions.get(peer);
-    // S17: was ein Aufrufer über sich behauptet, gilt nicht. Ohne nachgewiesene
-    // Sitzung ist die Geräte-Kennung frei gewählt — dann trüge die Zugehörigkeits-
-    // Frage darunter gar nichts.
-    if (!session || !session.auth_owner || !session.device_id) return false;
-    if (!geraetDarf(session.device_id)) return false;
-    if (!leserDarf) return true;
-    try { return leserDarf(session.device_id); } catch { return false; }
-  };
-}
-
-// Dieselbe Frage für eine NACHGEWIESENE Geräte-Kennung ohne Raum-Leitung — der
-// Helfer-Fan-Out kennt nur das Gerät hinter dem Helfer (`helper.device_id`, per
-// Signatur bewiesen), nicht eine Sitzung im Raum. Bann zuerst: er nimmt jeden
-// Grund, auch den des Gründers.
-//
-// 2945ai: no age question here any more. Until then this asked the house's
-// lowest level (1698); Aras (2943af): who is in the house — a child its
-// guardian brought into a higher house too — stays in. The level gates only
-// finding and entering (`spaceFskDenial`).
+// Does this proven device belong to the house: no ban, and the founder's account or
+// his published list (`hausZugehoerigkeitsPruefer`)? The ban takes every reason, the
+// founder's too. Read once per house, then a set lookup per device. 2945ai: no age
+// question — who is in the house stays in (`spaceFskDenial` gates only entering).
 function hausGeraetPruefer(spaceId) {
   let zugehoerig = null;
   return (deviceId) => {
@@ -9434,33 +8851,6 @@ function hausGeraetPruefer(spaceId) {
     if (!zugehoerig) zugehoerig = hausZugehoerigkeitsPruefer(spaceId);
     try { return !!zugehoerig(deviceId); } catch { return false; }
   };
-}
-
-// 1294: Die Empfänger-Frage für `/space-sync` — Bann des Ziels, ohne
-// Zugehörigkeit (Begründung an der Aufrufstelle). Fehler heißt nein. 2945ai:
-// no age question (see `hausGeraetPruefer`).
-function hausZielDarf(spaceId, deviceId) {
-  if (!spaceId || !deviceId) return false;
-  try {
-    return !findActiveSpaceBan(spaceId, deviceId);
-  } catch { return false; }
-}
-
-function socketDarfInHausRaum(peer, roomId, optionen) {
-  const pruefer = hausRaumEmpfaengerPruefer(roomId, optionen);
-  return pruefer ? pruefer(peer) : true;
-}
-
-// Die Anwesenden eines Raums, die einander sehen dürfen. `null` für jeden Raum,
-// der nicht mitglieds-gegatet ist — dort bleibt die Zählung unverändert
-// `room.size`, ohne eine einzige zusätzliche Abfrage.
-function sichtbareRaumAnwesende(room, roomId) {
-  if (!room) return null;
-  const pruefer = hausRaumEmpfaengerPruefer(roomId);
-  if (!pruefer) return null;
-  const sichtbar = [];
-  for (const peer of room) if (pruefer(peer)) sichtbar.push(peer);
-  return sichtbar;
 }
 
 // ── 1377: Wer sieht in einem Raum wen? ─────────────────────────────────────
@@ -9486,7 +8876,7 @@ function sichtbareRaumAnwesende(room, roomId) {
 //    Sperren löscht den Chat nicht. In BEIDE Richtungen getrennt, nicht nur
 //    zum Gesperrten hin: eine WebRTC-Antwort des Sperrenden wäre dieselbe
 //    Auskunft auf anderem Weg.
-//  * alle anderen — unverändert (`sichtbareRaumAnwesende` für die Haus-Räume).
+//  * alle anderen — unverändert.
 //
 // Eine Rechnung für alle drei Stellen, an denen die Meldung rausgeht (Beitritt,
 // `leave`, Verbindungsende): wer sie an einer Stelle vergisst, hat den Melder
@@ -9640,18 +9030,7 @@ function meldeAufhebungImRaum(blockerId, blockerEudi, targetId, targetEudi) {
  */
 function raumAnwesenheit(room, roomId) {
   if (typeof roomId === 'string' && roomId.startsWith('inbox:')) return null;
-  // 2107: `space-mls:` says nothing about who is present either — same reason
-  // as the inbox above: nobody reads it. `commit-broadcast.ts` and
-  // `use-mls-commit-receiver.ts` take no `peers`, no `peer_joined`, no
-  // `peer_left`; a way without a reader falls away (P9). And here it was not
-  // free: this room holds EVERY member device of the house permanently, so
-  // the presence count ran the membership and ban check over the whole room
-  // at every join and every leave — O(room) per join, O(room²) for a house
-  // coming back after a server restart. Measured (2107a): 111 ms server CPU
-  // per join at 500 lines, growing linearly; 20 of 30 s profile time sat
-  // here. `joined` stays, without `peers`, as the receipt.
-  if (typeof roomId === 'string' && roomId.startsWith('space-mls:')) return null;
-  const basis = sichtbareRaumAnwesende(room, roomId) ?? [...room];
+  const basis = [...room];
   const getrennt = paarRaumGesperrt(roomId);
   const gleicheSeite = (x, y) => {
     if (!getrennt || x === y) return true;
@@ -9678,43 +9057,6 @@ function meldeAbgang(room, roomId, gehender) {
     if (!seine || !sicht.sieht(peer, gehender)) continue;
     peer.send(JSON.stringify({ type: 'peer_left', peers: seine.length, room: roomId }));
   }
-}
-
-// Aufgabe 25: Knoten-Fan-Out für space_call_*-Frames. Die Signaling-Pfade
-// (SDP/ICE/Join/Leave/Mute/Kick) liefern unverändert direkt an den
-// Ziel-Teilnehmer aus — Knoten bekommen dieselbe Nachricht als Kopie und
-// halten sie als Replay-Puffer für Spätzünder vor (Card 6.73). Returnt die
-// Zahl der bedienten Knoten, falls Aufrufer das brauchen.
-function fanOutSpaceCallToNodes(spaceId, payloadText, sourceWs) {
-  if (!spaceId || typeof payloadText !== 'string') return 0;
-  const targets = getScopedNodeSocketsForWsRoom('space-call:' + spaceId);
-  let delivered = 0;
-  for (const peer of targets) {
-    if (peer === sourceWs) continue;
-    try { peer.send(payloadText); delivered++; } catch {}
-  }
-  return delivered;
-}
-
-// Variante für REST-Endpoints wie `/space-sync`: nur Haus-weite Knoten
-// erhalten Space-State-Pushes, weil scoped Knoten den Voll-Sync ihrer
-// Räume aus dem Raum-Verkehr (`space-meta:` / `space-chat:`) selbst
-// rekonstruieren — Voll-Snapshots eines fremden Raums würden Privacy
-// brechen (Disney-Fall, Card 6.73).
-function getHausWeitNodeSocketsForSpace(spaceId) {
-  if (!spaceId) return [];
-  const sockets = nodeSocketsBySpaceId.get(spaceId);
-  if (!sockets || sockets.size === 0) return [];
-  const result = [];
-  for (const ws of sockets) {
-    if (ws.readyState !== 1) continue;
-    const session = wsNodeSessions.get(ws);
-    if (!session || !nodeSetterStillAllowed(session)) continue; // 3510s
-    if (session.kind === 'traffic') continue; // 3510aj: no house state to a traffic node
-    const rooms = session.scoped_rooms;
-    if (!Array.isArray(rooms) || rooms.length === 0) result.push(ws);
-  }
-  return result;
 }
 
 // ── Aufgabe 529 (Card 6.73, SFU-Steuer-Ebene): SFU-Inserat der Knoten ────────
@@ -9792,259 +9134,22 @@ function parseNodePageUrl(raw) {
   }
 }
 
-// 3510ew (3510at part 1): ONE SFU server per house call. Before, the joined
-// frame named the first SFU node while the token request went to every SFU
-// node and the fastest answer won — two participants of one call could land in
-// LiveKit rooms on different servers (and an error answer of a broken node
-// could win). Now the call's first token request pins one node and every
-// later request, mute and kick of that call goes to it alone; only its answer
-// counts. Eligible: online, SFU advertised, not revoked, for the whole house
-// (a room-scoped node carries no house call), its setter still allowed
-// (3510s); a traffic node (3510aj) is preferred, it is there for exactly this.
-// No house grant needed: the video is end-to-end sealed, the SFU reads none
-// of it. The pin lives while the call's room has participants; a
-// pinned node that is no longer eligible gives way to the next (the move of a
-// running call is 3510ex).
-const spaceCallSfuPins = new Map(); // spaceId → node id
-
-function sfuNodeEligible(session, spaceId) {
-  if (!session || session.revoked || !session.sfu?.url || String(session.space_id) !== String(spaceId)) return false;
-  if (Array.isArray(session.scoped_rooms) && session.scoped_rooms.length > 0) return false;
-  return nodeSetterStillAllowed(session);
-}
-
-/** The house's eligible SFU sockets, traffic nodes first, else in connection order. */
-function eligibleSfuNodes(spaceId) {
-  const out = [];
-  for (const ws of nodeSocketsBySpaceId.get(spaceId) ?? []) {
-    if (ws.readyState !== 1) continue;
-    const session = wsNodeSessions.get(ws);
-    if (sfuNodeEligible(session, spaceId)) out.push({ ws, session });
-  }
-  return out.sort((a, b) => (a.session.kind === 'traffic' ? 0 : 1) - (b.session.kind === 'traffic' ? 0 : 1));
-}
-
-/** The call's SFU node: the pinned one while eligible, else the preferred one (pinned when `pin`). */
-function callSfuNode(spaceId, { pin = false } = {}) {
-  if (!spaceId) return null;
-  const callRoom = rooms.get(`space-call:${spaceId}`);
-  if (!callRoom || callRoom.size === 0) spaceCallSfuPins.delete(spaceId);
-  const list = eligibleSfuNodes(spaceId);
-  const pinned = spaceCallSfuPins.get(spaceId);
-  if (pinned) {
-    const hit = list.find((x) => String(x.session.node_id) === pinned);
-    if (hit) return hit;
-    spaceCallSfuPins.delete(spaceId);
-  }
-  const first = list[0] ?? null;
-  if (first && pin) spaceCallSfuPins.set(spaceId, String(first.session.node_id));
-  return first;
-}
-
-// 3510ex (3510at part 2): the pinned server of a running call went (its line
-// closed). The next eligible one is pinned and the call's participants are
-// told (`space_call_sfu_moved`) — their app fetches a token for it and moves
-// over instead of losing the SFU for the whole call. No other server: nothing
-// is sent; the participants' LiveKit loses the server, their token request is
-// answered `sfu_unavailable` and the call falls back to the mesh as before.
-function moveSpaceCallOffNode(spaceId, nodeId) {
-  if (!spaceId || spaceCallSfuPins.get(spaceId) !== nodeId) return false;
-  spaceCallSfuPins.delete(spaceId);
-  const callRoom = rooms.get(`space-call:${spaceId}`);
-  if (!callRoom || callRoom.size === 0) return false;
-  const next = callSfuNode(spaceId, { pin: true });
-  if (!next) return false;
-  const text = JSON.stringify({ type: 'space_call_sfu_moved', spaceId, sfuUrl: next.session.sfu.url });
-  for (const peer of callRoom) {
-    if (peer.readyState === 1) { try { peer.send(text); } catch {} }
-  }
-  return true;
-}
-
-// 3510fl (3510fa piece 2): a call bigger than one server. Each participant of
-// a house call is ASSIGNED a server (`call.sfuAssign`, device → node) at its
-// first token request: the call's pinned server (3510ew) while it has room
-// (`capacity` from its advert), else another eligible server with room —
-// only when both can forward sealed tracks to each other (`forward`, the
-// forwarder of piece 1); without that the call stays on one server, overfull
-// as before. Two servers of one call are LINKED (`call.sfuLinks`): both are
-// told the other (`node_call_link`, its node id and public SFU address) and
-// each may ask the other for a subscribe-only token for its forwarder
-// (`node_call_forward_token_request`, relayed and answered here). A server
-// that goes leaves its links (`node_call_unlink` to the other) and its
-// participants are told to move (3510ex) — they get a server with room.
-function callAssignments(call) {
-  if (!call) return new Map();
-  call.sfuAssign ??= new Map();
-  for (const id of [...call.sfuAssign.keys()]) if (!call.participants.has(id)) call.sfuAssign.delete(id);
-  return call.sfuAssign;
-}
-function sfuLoad(call, nodeId) {
-  let n = 0;
-  for (const v of callAssignments(call).values()) if (v === nodeId) n++;
-  return n;
-}
-function linkCallServers(spaceId, call, a, b) {
-  call.sfuLinks ??= new Set();
-  const key = [String(a.session.node_id), String(b.session.node_id)].sort().join('|');
-  if (call.sfuLinks.has(key)) return false;
-  call.sfuLinks.add(key);
-  const room = `space-call:${spaceId}`;
-  for (const [me, other] of [[a, b], [b, a]]) {
-    try { me.ws.send(JSON.stringify({ type: 'node_call_link', space_id: spaceId, room, peer: { node_id: String(other.session.node_id), url: other.session.sfu.url } })); } catch {}
-  }
-  return true;
-}
-/** The server a participant's token request goes to (assigned on first ask). */
-function assignCallSfuNode(spaceId, deviceId) {
-  const call = spaceCalls.get(spaceId);
-  const primary = callSfuNode(spaceId, { pin: true });
-  if (!primary || !call) return primary;
-  const assign = callAssignments(call);
-  const list = eligibleSfuNodes(spaceId);
-  const current = assign.get(deviceId);
-  const keep = current && list.find((x) => String(x.session.node_id) === current);
-  if (keep) return keep;
-  let chosen = primary;
-  if (sfuLoad(call, String(primary.session.node_id)) >= primary.session.sfu.capacity && primary.session.sfu.forward) {
-    const other = list.find((x) => x !== primary && x.session.sfu.forward && sfuLoad(call, String(x.session.node_id)) < x.session.sfu.capacity);
-    if (other) {
-      chosen = other;
-      linkCallServers(spaceId, call, primary, other);
-    }
-  }
-  assign.set(deviceId, String(chosen.session.node_id));
-  return chosen;
-}
-/** 3510fl: a server of the call went — its links go, its participants move. */
-function dropCallServer(spaceId, nodeId, { notify = true } = {}) {
-  const call = spaceCalls.get(spaceId);
-  if (!call) return;
-  for (const key of [...(call.sfuLinks ?? [])]) {
-    const [a, b] = key.split('|');
-    if (a !== nodeId && b !== nodeId) continue;
-    call.sfuLinks.delete(key);
-    const peerId = a === nodeId ? b : a;
-    const peer = eligibleSfuNodes(spaceId).find((x) => String(x.session.node_id) === peerId);
-    try { peer?.ws.send(JSON.stringify({ type: 'node_call_unlink', space_id: spaceId, peer_node_id: nodeId })); } catch {}
-  }
-  const assign = callAssignments(call);
-  const moving = [...assign.entries()].filter(([, n]) => n === nodeId).map(([d]) => d);
-  for (const d of moving) assign.delete(d);
-  if (!moving.length || !notify) return;
-  const next = callSfuNode(spaceId, { pin: true });
-  if (!next) return;
-  const text = JSON.stringify({ type: 'space_call_sfu_moved', spaceId, sfuUrl: next.session.sfu.url });
-  for (const d of moving) {
-    const peerWs = call.participants.get(d);
-    if (peerWs?.readyState === 1) { try { peerWs.send(text); } catch {} }
-  }
-}
-const forwardTokenRequests = new Map(); // request id → { ws, spaceId, fromNodeId, peerNodeId, clientRequestId, expires }
-
-// Liefert das SFU-Inserat des Anrufs eines Space (3510ew: der festgelegte oder
-// bevorzugte Knoten), sonst null. Da die Knoten-Session beim WS-close aus
-// `nodeSocketsBySpaceId` fällt, spiegelt das automatisch den Online-Stand.
-function getSpaceSfu(spaceId) {
-  return callSfuNode(spaceId)?.session.sfu ?? null;
-}
-
-// Eine server-gestempelte Steuer-Nachricht an den SFU-Knoten des Anrufs
-// (3510ew: genau einen). Genutzt für SFU-Token-Anfragen (529b, `pin` — die
-// erste legt den Knoten fest) und SFU-Moderation (Kick/Mute, 529g). Returnt
-// die Kennung des bedienten Knotens, oder null.
-function relayToSpaceSfuNodes(spaceId, payloadText, { pin = false } = {}) {
-  if (!spaceId || typeof payloadText !== 'string') return null;
-  const hit = callSfuNode(spaceId, { pin });
-  if (!hit) return null;
-  try { hit.ws.send(payloadText); return String(hit.session.node_id); } catch { return null; }
-}
-
-// 3510fn: moderation of a call spread over several servers (3510fl) goes to
-// EVERY server of the call — the call's own and each one linked to it. A
-// kicked participant sits on one of them, its copy (the forwarder's,
-// 3510fm) on the others; a mute goes to its track wherever it is. Returns the
-// node ids served.
-function relayToCallServers(spaceId, payloadText) {
-  const first = relayToSpaceSfuNodes(spaceId, payloadText);
-  const served = first ? [first] : [];
-  const call = spaceCalls.get(spaceId);
-  const linked = new Set();
-  for (const key of call?.sfuLinks ?? []) for (const id of key.split('|')) linked.add(id);
-  for (const n of eligibleSfuNodes(spaceId)) {
-    const id = String(n.session.node_id);
-    if (served.includes(id) || !linked.has(id)) continue;
-    try { n.ws.send(payloadText); served.push(id); } catch {}
-  }
-  return served;
-}
-
-// 379a: replayPendingToNode/replayPendingToHelper sind ersatzlos entfallen — der
-// Server puffert keine `space-chat:`/`space-meta:`-Pakete mehr, also gibt es beim
-// (Re)Connect eines Knotens/Helfers nichts nachzureichen. Live-Verkehr läuft
-// unverändert über den Fan-Out im WS-Relay; offline verpasste Pakete holt der
-// Knoten beim nächsten direkten Treffen über den P2P-Schnappschuss nach.
-
-// ── Aufgabe 50 (Card 2.4.22): Netzwerk-Helfer Fan-Out ───────────────────────
-//
-// Helfer-Geräte sind immer haus-weit (kein scoped_rooms) — ein Mitglied, das
-// seinen Helfer aktiviert, vermittelt den gesamten Raum-Verkehr seines Hauses,
-// nicht einzelne Kanäle. Liefert die lebendigen Helfer-Sockets eines Spaces,
-// ohne den Absender selbst.
-//
-// 1670: … und nur die, deren Gerät zum Haus GEHÖRT. Die Anmeldung (`helper_sub`)
-// beweist allein die eigene Kennung, nicht die Zugehörigkeit — „die Founder/
-// Admin-Gate ist clientseitig". Ein angemeldeter Fremder, der sich für eine
-// fremde Haus-Kennung als Helfer meldete, bekam damit jede Kopie des Haus-
-// Verkehrs: offene Kanäle, die Meta-Leitung, den Anruf-Fan-Out — am Beitritts-
-// Riegel vorbei, ohne je einem Raum beizutreten. Ein Riegel auf einem von
-// mehreren Wegen ist keiner (S12). Gefiltert wird HIER und nicht an der
-// Anmeldung: dort wäre ein Nein die Auskunft „dieses Haus gibt es", und die
-// Mitgliedschaft ändert sich laufend — ein beim Anmelden Zugehöriger kann es beim
-// Zustellen schon nicht mehr sein. Die Frage ist dieselbe wie im Raum
-// (`hausGeraetPruefer`).
-//
-// 2957 B2: … and only while the device still holds the helper right
-// (`hausHelferPruefer`). The right is checked at `helper_sub` too; here it
-// catches the admin who was demoted while their helper connection stays open.
-function getHelperSocketsForSpace(spaceId, sourceWs) {
-  if (!spaceId) return [];
-  const sockets = helperSocketsBySpaceId.get(spaceId);
-  if (!sockets || sockets.size === 0) return [];
-  const result = [];
-  let geraetDarf = null;
-  let helferDarf = null;
-  for (const ws of sockets) {
-    if (ws.readyState !== 1) continue;
-    if (ws === sourceWs) continue;
-    if (!geraetDarf) geraetDarf = hausGeraetPruefer(spaceId);
-    const helperDeviceId = wsHelperSessions.get(ws)?.device_id;
-    if (!geraetDarf(helperDeviceId)) continue;
-    if (!helferDarf) helferDarf = hausHelferPruefer(spaceId);
-    if (!helferDarf(helperDeviceId)) continue;
-    result.push(ws);
-  }
-  return result;
-}
-
-// 2957 B2: Sentinel channel_id for the founder-published helper list — the
-// devices of founder and admins (card 2.4.22: "helper devices are member
-// devices (founder/admin)"). Published with the channel ACLs in the one signed
+// 2957 B2: Sentinel channel_id for the founder-published list of the devices of
+// founder and admins — who runs the house's servers (3510s). Published with the channel ACLs in the one signed
 // `/space-channel-acl` push. Must be bit-identical to the client constant
-// `HELPER_ACL_CHANNEL` (src/app/lib/space-helper.ts).
+// `HELPER_ACL_CHANNEL` (core/src/cards/house/rights.rs).
 const HELPER_ACL_CHANNEL = '__helper__';
 
-// 2957 B2: May this (proven) device act as network helper for the house?
+// 2957 B2: Is this (proven) device one of the founder's or an admin's?
 //   1. a device of the founder's account (`idIsSpaceFounderAccount` rule) —
-//      the founder needs no list, so their helper works before any publication;
+//      the founder needs no list, so it works before any publication;
 //   2. a device named in the founder-published helper list. Only the explicit
 //      list counts, no account resolution: the list is new, every client that
 //      publishes it lists all devices of each admin (`spaceMemberDeviceIds`).
 // A house ban takes every reason, the founder's too. Unknown house = nobody:
 // a stranger, a non-admin member and a house that does not exist get the same
-// answer, so a refusal at `helper_sub` tells nothing about the house.
-// Read once per house, then a set lookup per device (the delivery loop asks it
-// per frame).
+// answer, so a refusal tells nothing about the house.
+// Read once per house, then a set lookup per device.
 function hausHelferPruefer(spaceId) {
   const founderId = spaceId ? getSpaceFounderId(spaceId) : null;
   const helpers = founderId ? loadChannelReaderSet(spaceId, HELPER_ACL_CHANNEL) : null;
@@ -10063,7 +9168,7 @@ function hausHelferPruefer(spaceId) {
 // 3510s (Aras 3510p): WHO RUNS A HOUSE'S SERVERS. „Dass ein Mitglied einen
 // Knoten aufstellt, ist total falsch" — servers of a house are connected,
 // renamed and removed by its founder and his admins, nobody else. The same
-// people as the helper list (`hausHelferPruefer`): a device of the founder's
+// people `hausHelferPruefer` names: a device of the founder's
 // account, or one on the founder-published list of founder/admin devices; a
 // ban takes every reason. One rule for every door (claim, rename, remove,
 // the node's own login) — two copies of it would drift apart (S12).
@@ -10076,51 +9181,23 @@ function idDarfHausServer(callerId, spaceId) {
   try { return !!hausHelferPruefer(spaceId)(String(callerId)); } catch { return false; }
 }
 
-// Call-Fan-Out an Helfer-Geräte — Pendant zu fanOutSpaceCallToNodes. Wird nur
-// gerufen, wenn kein Knoten den Verkehr genommen hat (siehe
-// fanOutSpaceCallToInfra). Returnt die Zahl der bedienten Helfer.
-function fanOutSpaceCallToHelpers(spaceId, payloadText, sourceWs) {
-  if (!spaceId || typeof payloadText !== 'string') return 0;
-  const targets = getHelperSocketsForSpace(spaceId, sourceWs);
-  let delivered = 0;
-  for (const peer of targets) {
-    try { peer.send(payloadText); delivered++; } catch {}
-  }
-  return delivered;
-}
-
-// Einheitlicher Call-Fan-Out an die Infrastruktur in der Spec-Reihenfolge
-// Knoten → Helfer (→ Inbox spielt für Calls keine Rolle, Calls sind live). Ein
-// Knoten ist Vorrang; nur wenn keiner online ist, springen Helfer-Geräte ein.
-function fanOutSpaceCallToInfra(spaceId, payloadText, sourceWs) {
-  const nodeCount = fanOutSpaceCallToNodes(spaceId, payloadText, sourceWs);
-  if (nodeCount === 0) fanOutSpaceCallToHelpers(spaceId, payloadText, sourceWs);
-  return nodeCount;
-}
-
-// 379a: replayPendingToHelper entfällt — siehe Hinweis bei replayPendingToNode.
-
-// Parst die Space-ID aus einer WS-roomId der Formen space-chat:/space-meta:/
-// space-call: — für den Helfer-Fan-Out im Relay-Hook.
-function parseSpaceIdFromWsRoom(roomId) {
-  if (typeof roomId !== 'string') return null;
-  if (roomId.startsWith('space-chat:')) return roomId.slice('space-chat:'.length).split(':')[0] || null;
-  if (roomId.startsWith('space-meta:')) return roomId.slice('space-meta:'.length) || null;
-  if (roomId.startsWith('space-call:')) return roomId.slice('space-call:'.length) || null;
-  return null;
+/**
+ * 5530a: a node whose setter's account was deleted (`claimed_by` ''). The house
+ * runs on its node alone, so the node stays when the founder's own grant stands
+ * behind it, or while the house stands its 60 days after the founder's account
+ * went (6.72) — then nobody is left who could set another one.
+ */
+function nodeOutlivesSetter(nodeId, setter, spaceId) {
+  if (setter !== '') return false;
+  if (standzeitLaeuft(spaceId)) return true;
+  try {
+    return db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [String(nodeId)])[0]?.values?.[0]?.[0] === 1;
+  } catch { return false; }
 }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
 // spaceId → { participants: Map<deviceId, WebSocket>, moderatorId, startTime }
 const spaceCalls = new Map();
-
-// Aufgabe 529: offene SFU-Token-Anfragen. requestId → { ws, spaceId, deviceId,
-// expires }. Ein Call-Teilnehmer fragt ein SFU-Token an; der Server stempelt die
-// `identity` aus der authentifizierten Session, relayt die Anfrage an die
-// SFU-Knoten des Space und routet deren Antwort per requestId zurück an genau
-// den anfragenden Client. Rein RAM, kurzlebig (TTL unten).
-const sfuTokenRequests = new Map();
-const SFU_TOKEN_REQUEST_TTL_MS = 30_000;
 
 // Aufgabe 25: harter Mesh-Cap pro Space-Call. Ohne SFU-Knoten ist Aregoland
 // reines P2P-Mesh (kein zentraler Relay für Bild/Ton), dessen Qualität ab 8-10
@@ -10145,13 +9222,6 @@ setInterval(() => {
   // 358n: abgelaufene persistierte Codes mit aufräumen.
   try { db.run(`DELETE FROM pairing_codes WHERE expires < ?`, [now]); } catch {}
   // 379a: inboxPending-Aufräumschleife entfällt — es gibt keinen Puffer mehr.
-  // 529: abgelaufene SFU-Token-Anfragen (Karteileichen, falls kein Knoten antwortet).
-  for (const [reqId, p] of sfuTokenRequests) {
-    if (p.expires < now) sfuTokenRequests.delete(reqId);
-  }
-  for (const [reqId, p] of forwardTokenRequests) { // 3510fl
-    if (p.expires < now) forwardTokenRequests.delete(reqId);
-  }
   // 240e: abgelaufene Session-Token (12h-TTL) abräumen.
   // 3471k: they stand in `session_tokens` now; the memory of this run's tokens goes with them.
   try { db.run(`DELETE FROM session_tokens WHERE expires_at < ?`, [now]); } catch {}
@@ -10169,7 +9239,6 @@ setInterval(() => {
   pruneStampMap(pushCallSignalIpRateLimit, 60_000, now);
   pruneStampMap(softBlockSetRateLimit, 60_000, now);
   pruneStampMap(joinRequestRateLimit, 60_000, now);
-  pruneStampMap(spaceSyncRequestRateLimit, 60_000, now);
   pruneStampMap(adminAuthFailures, ADMIN_AUTH_FAIL_WINDOW_MS, now);
   pruneStampMap(guardianTargetsRateLimit, 60_000, now);
   pruneStampMap(supportIpRateLimit, SUPPORT_LIMITS.perIp.windowMs, now);
@@ -10322,11 +9391,6 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) contactShareRateLimit.delete(k);
     else                    contactShareRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of spaceSyncRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) spaceSyncRateLimit.delete(k);
-    else                    spaceSyncRateLimit.set(k, fresh);
   }
   // 905b: Die drei Weckruf-Karten fehlten hier — „Gerät X hat um Zeit T geweckt"
   // blieb dadurch bis zum Neustart im Arbeitsspeicher stehen, obwohl das Fenster
@@ -11627,12 +10691,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
  * den Stellen, die etwas ÜBER einen Menschen tragen (die beiden AL-ID-Meldungen).
  * Wer den Riegel oben je lockert, hält sie hier noch; und der Aufrufer liest an
  * ihrem Namen, dass die Zustellung an einen Nachweis gebunden IST, statt es aus
- * dem Auth-Zweig erschließen zu müssen. Die frühere Fassung dieses Kommentars
- * hielt den Riegel am `onlineUsers`-Eintrag für unmöglich, weil er den
- * Haus-Helfer mitnähme — das war eine Annahme und sie war falsch: der Helfer
- * empfängt über `helperSocketsBySpaceId` (Zugang nur mit gültiger Signatur in
- * `helper_sub`) und stand in `onlineUsers` nur mit, ohne je etwas daraus zu
- * brauchen.
+ * dem Auth-Zweig erschließen zu müssen.
  */
 function sendToProvenSessions(deviceId, payload, opts = {}) {
   let delivered = false;
@@ -12556,11 +11615,11 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
 const INBOX_TAKEN_WAIT_MS = 5_000;
 const inboxHands = new Map(); // hand → { lines: ws[], done: (taken: boolean) => void }
 
-async function handToInbox(senderId, targetId, frame, spaceId = null) {
+async function handToInbox(senderId, targetId, frame) {
   const hand = nodeRandomBytes(12).toString('hex');
   const lines = [];
   const { delivered } = deliverLiveOnly(targetId, JSON.stringify({ ...frame, hand }), { attest: true, heardOn: lines });
-  const known = zustellAuskunft(senderId, targetId, delivered, spaceId);
+  const known = zustellAuskunft(senderId, targetId, delivered);
   // An app from before 7101 answers nothing: its written line counts as before.
   if (known !== true || lines.some((ws) => !wsSessions.get(ws)?.takes)) return known;
   return new Promise((resolve) => {
@@ -12743,8 +11802,7 @@ function wakeupTargetDevices(targetDeviceId, gate = null, kind = null) {
 }
 
 // Text-JSON-Bodies. Standard-Limit 8 KiB; Endpoints mit legitim großen Bodies
-// (Voll-Sync SPACE_SYNC_MAX_BODY_BYTES, Kanal-Rechte-Push
-// CHANNEL_ACL_MAX_BODY_BYTES) geben ihr eigenes maxBytes mit.
+// (Kanal-Rechte-Push CHANNEL_ACL_MAX_BODY_BYTES) geben ihr eigenes maxBytes mit.
 // Gezählt wird in BYTES (wie nginx' client_max_body_size davor), nicht in
 // String-Zeichen — und gesammelt als Buffer mit EINER End-Dekodierung, damit
 // ein Multi-Byte-UTF-8-Zeichen an einer Chunk-Grenze nicht zerrissen wird.
@@ -12793,42 +11851,6 @@ function readBody(req, maxBytes = 8192) {
   });
 }
 
-// Body-Limit der Voll-Sync-Leitung POST /space-sync. Neben dem Kanal-Rechte-
-// Push (CHANNEL_ACL_MAX_BODY_BYTES, unten) der einzige readBody-Endpoint mit
-// legitim großen Bodies; alle anderen bleiben bei 8 KiB.
-// Gemessene Alltagswerte (Aufgabe 814): Haus-Voll-Sync mit Icon/Emojis
-// ~124 KB Klartext → ~200 KB nach E2E-Envelope; ein 256-KiB-Chunk des
-// Haus-Wolke-Relays (space-cloud-relay.ts, base64 + Envelope) → ~470 KB.
-// 1 MiB trägt beides mit gut 2× Puffer, ohne ein Scheunentor zu öffnen.
-//
-// Dies ist die MASSGEBLICHE Grenze. nginx davor steht BEWUSST etwas höher
-// (client_max_body_size 2m auf location /space-sync, deploy/nginx/snippets/
-// aregoland-api-locations.conf) — als grober äußerer Wall, NICHT deckungsgleich:
-// läge nginx auf demselben 1 MiB, wiese es einen knapp zu großen Body VOR Node
-// ab, und Nodes detaillierter Ablehnungs-Log (Grund + Größe, Schritt B von 815)
-// + die JSON-413-Antwort feuerten in Produktion nie. Mit dem höheren Wall
-// ERREICHT ein 1–2m-Body Node, wird hier geloggt + als `body_too_large`
-// beantwortet, und der readBody-Abbruch kappt ihn bei 1 MiB + 1 Chunk (nichts
-// geht an den Fan-Out — Node weist vor der Zustellung ab). >2m fängt nginx ab,
-// bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
-// darüber.
-const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
-// 2961an: the largest envelope that may pass a ban as a NOTICE (`notice: true` at
-// /space-sync). A removal or death notice is a few KiB after libsignal and
-// base64; a full house sync with members and channels is larger. The cap only
-// bounds what a member could push through the lane — what the receiver takes
-// from it is fixed on the device (removal and death only).
-const SPACE_SYNC_NOTICE_MAX_BYTES = 64 * 1024;
-// 3510k: a node's catch-up answer carries as many posts per frame as a peer's
-// backfill may (`BACKFILL_MAX` in src/app/lib/gossip.ts) — the app cuts there.
-const NODE_BACKFILL_MAX = 50;
-// 2961ax: a report message (one report, note ≤ 500 characters) is far below this.
-const SPACE_SYNC_REPORT_MAX_BYTES = 16 * 1024;
-// 4012ce: the chat-room frames a soft-blocked member may still send — the
-// reader's asks (history digest, its end marker, a file request). Everything
-// else in a `space-chat:` room carries a post and stays blocked.
-const SOFT_BLOCK_READER_FRAMES = new Set(['space-chat-digest', 'space-chat-backfill-end', 'space-chat-file-want']);
-
 /**
  * 1291: Der Rumpf der beiden Beitritts-Aufrufe. Der Standard-Deckel (8192) war
  * schon vorher knapp — allein `sealed` darf 8192 gross sein, dazu kommen
@@ -12867,42 +11889,6 @@ function stripKzMarkers(text) {
   return String(text ?? '').replace(/<!--\s*al-[\s\S]*?-->/gi, '');
 }
 
-// 857: Rate-Limit-Grenze für POST /space-sync — max Anfragen pro 60 s je
-// bewiesener Aufrufer-Identität (spaceSyncRateLimit). Bewusst weit höher als die
-// 10-30/min der Einzel-Endpoints, weil /space-sync ein Fan-Out ist: eine
-// Gründer-Aktion = eine Anfrage PRO Empfänger (`broadcastToSpace` über alle
-// Mitglieder in einem Rutsch). Gemessen an der Client-Mechanik ist die typische
-// Burst-Größe = Haus-Größe × wenige gleichzeitige Aktionen (Rollen-Sync +
-// Wolke-Index + Antworten auf eingehende `space_sync_request` beim Online-Gehen).
-// 600/min deckt komfortabel: ein 25er-Haus mit 24 Voll-Runden/min, ein 100er mit
-// 6 Runden/min, ein 300er mit 2 Runden/min. Ein noch größeres Haus, das die
-// Grenze in einem Burst überschreitet, bekommt anmutig 429 (`sendSpaceSync`
-// liefert `{ok:false, reason:'rejected'}`) — der Sync geht NICHT verloren, er
-// wird über die Meta-WS-Versions-Probe beim nächsten Haus-Öffnen nachgeholt
-// (Card 6.23). Für einen Fluter ist 600/min (10/s) die Decke statt unbegrenzt;
-// die eigentliche RAM-Grenze ist die Fan-Out-Backpressure unten, nicht diese
-// Zahl. Der Check läuft VOR dem Body-Lesen: eine geratelimitete Anfrage darf den
-// 1-MiB-Body gar nicht erst puffern (dieselbe Haltung wie der Token-Check).
-// Env-übersteuerbar (Test setzt eine kleine Zahl, um die Grenze deterministisch
-// zu treffen — Muster wie MAX_SPACE_CALL_PARTICIPANTS_SFU).
-const SPACE_SYNC_RATE_LIMIT_PER_MIN = Number(process.env.SPACE_SYNC_RATE_LIMIT_PER_MIN) || 600;
-
-// 857: Fan-Out-Backpressure für POST /space-sync. Vor jedem `ws.send(msg)` an
-// einen Ziel-Socket ODER einen Haus-weiten Knoten wird `bufferedAmount` geprüft:
-// staut sich in der Sende-Warteschlange dieses Sockets schon mehr als diese
-// Grenze (langsamer/hängender Empfänger), wird der Frame für ihn VERWORFEN statt
-// weiter in den Server-RAM gepuffert — der Voll-Sync ist best-effort und heilt
-// über die Versions-Probe selbst (der Empfänger fordert beim nächsten Treffer neu
-// an). So bindet ein einzelner lahmer Empfänger nie mehr als ~diese Grenze an
-// Server-Speicher, egal wie schnell der Sender feuert. 8 MiB = Platz für einige
-// echte Sync-Frames (real ~200-470 KB, max 1 MiB) bei einem kurz beschäftigten,
-// gesunden Socket, aber harte Decke gegen Weglaufen. Der Frame
-// wird verworfen, NICHT der Socket gekappt: der Rest des Empfängers (Chat,
-// Presence) bleibt lebendig, und die WS-eigene Ping-/Timeout-Logik räumt einen
-// wirklich toten Socket ohnehin ab. Env-übersteuerbar für den Test (kleiner Wert,
-// damit ein pausierter Ziel-Socket die Grenze deterministisch reißt).
-const SPACE_SYNC_SOCKET_BUFFER_LIMIT = Number(process.env.SPACE_SYNC_SOCKET_BUFFER_LIMIT) || 8 * 1024 * 1024; // 8 MiB
-
 // Body-Limit des Kanal-Rechte-Pushs POST /space-channel-acl. Der Gründer
 // publiziert dort die KOMPLETTE Lese-Allowlist des Hauses in einem Stück:
 // je beschränktem Kanal alle Leser-IDs, plus Call-Beitritts- und Call-
@@ -12911,18 +11897,17 @@ const SPACE_SYNC_SOCKET_BUFFER_LIMIT = Number(process.env.SPACE_SYNC_SOCKET_BUFF
 // mit 60 Mitgliedern und 8 beschränkten Kanälen liegt bei ~11 KB und riss das
 // pauschale 8-KiB-Limit; der Server selbst akzeptiert bis 5000 Leser PRO
 // Kanal (weit über 8 KiB). 1 MiB trägt ~30 000 Leser-Einträge (z.B. 5000
-// Mitglieder × 5 Listen) — dieselbe Größenklasse wie der Voll-Sync, und die
-// nginx-Location hält denselben 2m-Wall darüber (Wall > Node-Limit, Begründung
-// bei SPACE_SYNC_MAX_BODY_BYTES).
+// Mitglieder × 5 Listen). The nginx location keeps a 2m wall above it on purpose:
+// at the same size nginx would refuse a slightly too big body itself, and our own
+// logged answer (`body_too_large`) would never be seen.
 //
 // Gilt NUR für Aufrufer mit gültigem `x-session-token` (per signiertem WS-Auth
-// ausgestellt, wie /space-sync): die Gründer-Signatur, die den Push autorisiert,
+// ausgestellt): die Gründer-Signatur, die den Push autorisiert,
 // steckt IM Body — vor dem Lesen ist der Aufrufer also anonym, und ohne Token
 // bleibt darum das 8-KiB-Standardlimit. Ehrliche Einordnung: das ist eine
 // HÜRDE plus Zurechenbarkeit (der Token hängt an einer live bewiesenen
 // Identität), kein harter DoS-Wall — eine selbst-zertifizierende Wegwerf-
-// Identität bekommt per WS-Handshake auch einen Token (Gleichstand mit dem
-// /space-sync-Pfad, dieselbe Haltung). Der Token ist bewusst optional
+// Identität bekommt per WS-Handshake auch einen Token. Der Token ist bewusst optional
 // (Alt-Clients senden keinen und behalten für kleine Listen exakt das alte
 // Verhalten); die Autorisierung des Pushs selbst bleibt allein die Gründer-
 // Signatur im Body.
@@ -18517,7 +17502,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         let presence = null;
         let qrOnly = 0;
         if (!isNestCode) {
-          // Ausweis über den Session-Token (wie /space-sync): eine frische
+          // Ausweis über den Session-Token (wie /identity/list): eine frische
           // Signatur je Code wäre bei WebAuthn ein Nutzer-Touch zu viel.
           const codeSession = resolveSessionToken(req.headers['x-session-token']);
           if (!codeSession || !codeSession.authOwner) {
@@ -18881,7 +17866,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       //    default gives. From 12 to 17 the default is „off" (6937): the refusal
       //    is the one an adult who switched it off gives, word for word.
       // An app from before 6660w shows „sent" for this 403.
-      const requestSpace = genanntesHaus(parsed.space_id);
+      const requestSpace = typeof parsed.space_id === 'string' && parsed.space_id && parsed.space_id.length <= 128 ? parsed.space_id : null;
       const banned = isContactBanned(targetId, senderId);
       const accepted = requestSpace ? acceptsHouseRequests(targetId, senderId, requestSpace) : acceptsLinkRequests(targetId);
       if (!testPair && !accepted) {
@@ -18908,7 +17893,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if (banned) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
-          delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId), requestSpace),
+          delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId)),
           buffered: false,
         }));
         return;
@@ -18931,7 +17916,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       };
       // 1859: attested — the four gates above (signature, rate, block, switch)
       // hold only if the target cannot be reached around them by the relay.
-      const delivered = await handToInbox(senderId, targetId, frame, requestSpace);
+      const delivered = await handToInbox(senderId, targetId, frame);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: `delivered` nur mit Grund. Kommt die Anfrage aus einem Haus, nennt
       // der Absender es (`space_id`) — das ist der Grund aus Zeile 2 in 1377h.
@@ -20177,7 +19162,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // den P1 sagt: Ausblenden ist Höflichkeit, kein Schutz.
       //
       // Jetzt weist sich der Aufrufer über den `x-session-token` aus (ausgestellt
-      // beim signierten WS-Login, gleiche Trag-Form wie /space-sync und
+      // beim signierten WS-Login, gleiche Trag-Form wie
       // /identity/al-id-available) und die Obergrenze kommt aus `user_auth`
       // (getAccountFsk), nie aus dem Aufruf.
       //
@@ -20849,264 +19834,14 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // ── POST /space-sync — Space-Daten an einen User senden (WS oder Inbox) ────
-  if (req.method === 'POST' && req.url === '/space-sync') {
-    try {
-      // Aufgabe 240e (Audit 6.65 Befund B4): Der Aufrufer weist sich über den
-      // `x-session-token`-Header aus (ausgestellt beim signierten WS-Auth,
-      // authOwner). VORHER hing die Bann-/Soft-Block-Durchsetzung am frei
-      // fälschbaren `x-aregoland-id`-Header und wurde bei FEHLENDEM Header
-      // komplett übersprungen (`if (callerId)`): ein gesperrter Sender umging die
-      // Sperre für den Persistenz-/Offline-Pfad, indem er den Header wegließ
-      // (die Live-WS-Zustellung blieb über die Session-ID sauber gesperrt). Jetzt
-      // fail-closed (an erster Stelle, vor jeder weiteren Verarbeitung) — ohne
-      // gültigen, bewiesenen Token kein Sync — und die Durchsetzung läuft
-      // bedingungslos über die unfälschbare Token-Identität.
-      //
-      // Der Token-Check steht VOR dem Body-Lesen: dieser Endpoint erlaubt als
-      // einziger 1-MiB-Bodies — die soll nur puffern lassen, wer sich schon
-      // ausgewiesen hat (Header liegen ohnehin vor dem Body vor).
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
-      if (!callerSession || !callerSession.authOwner) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'session_token_required' }));
-        return;
-      }
-      const callerId = callerSession.deviceId;
-
-      // 857: Rate-Limit VOR dem Body-Lesen. /space-sync ist ein Fan-Out mit
-      // 1-MiB-Bodies (siehe SPACE_SYNC_RATE_LIMIT_PER_MIN) — eine geratelimitete
-      // Anfrage soll nicht erst einen MiB in einen JS-Puffer puffern, bevor sie
-      // abgewiesen wird (dieselbe Haltung wie der Token-Check darüber). Schlüssel
-      // ist die bewiesene Aufrufer-Identität, nicht ein rotierbarer Header.
-      // Keep-Alive bleibt sauber: der HTTP-Server verwirft einen nicht gelesenen
-      // Request-Body selbst und gibt die Verbindung frei (kein readBody-Accumulate,
-      // kein Connection:close nötig — verifiziert). Kein Pro-IP-Zusatz, weil die
-      // Identität aus dem signierten authOwner-Token stammt (nicht pro Anfrage
-      // wechselbar) und ein Pro-IP-Deckel NAT-Schulen bräche.
-      {
-        const now = Date.now();
-        const recent = (spaceSyncRateLimit.get(callerId) || []).filter(t => t > now - 60_000);
-        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'rate_limit' }));
-          return;
-        }
-        recent.push(now);
-        spaceSyncRateLimit.set(callerId, recent);
-      }
-
-      const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { target_user_id, enc, space_id: bodySpaceId, notice, report, still } = JSON.parse(body);
-      // 366c: `enc` = opaker E2E-Envelope (libsignal-Ciphertext) + Klartext-
-      // `space_id` (Routing/Enforcement) — der Server sieht den Hausstand nie.
-      // 3409: der alte Klartext-`payload` (Alt-Clients vor 366c) ist weg — der
-      // Zähler `space_sync_plain` stand auf prod 28 Tage bei 0 (18.10.2026).
-      const spaceId = typeof bodySpaceId === 'string' && bodySpaceId ? bodySpaceId : null;
-      if (!target_user_id || !enc) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und enc erforderlich' }));
-        return;
-      }
-      // 1294: Ohne Haus-Kennung liefen alle Riegel darunter ins Leere (jeder
-      // hängt an `if (spaceId)`) — ein Sync ohne Haus ist kein Haus-Sync. Die App
-      // nennt sie immer (`sendSpaceSync` typisiert `space_id: string`).
-      if (!spaceId) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id erforderlich' }));
-        return;
-      }
-
-      // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
-      // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
-      // Updates. Karenz bleibt durch (Banner-Phase = volle Funktion).
-      // 366c: gegen `spaceId` (Klartext-Top-Level) statt `payload.space_id`,
-      // da der verschlüsselte Pfad keinen Klartext-Payload mehr hat.
-      if (spaceId) {
-        const sub = loadSpaceSubscription(spaceId);
-        if (sub) {
-          const effective = computePayStatusFromExpiry(sub.pay_status, sub.paid_until);
-          if (effective === 'suspended' || effective === 'deleted_pending') {
-            res.writeHead(403, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'space_suspended' }));
-            return;
-          }
-        }
-      }
-
-      // 2945ai: no age gate on house sync any more. Who is in the house stays
-      // in, also below its level (Aras 2943af); the level gates only finding
-      // and entering (`spaceFskDenial`). Reports travel in this payload too —
-      // a member cut off here could not report anything.
-
-      // Aufgabe 1208: Permanent-Bann-Enforcement. Über die Aregoland-ID ODER
-      // den EUDI-Hash (Zweit-Profil-Schutz). Geht dem Soft-Block-Check voraus —
-      // wenn ein User dauerhaft gesperrt ist, ist Soft-Block irrelevant.
-      if (spaceId) {
-        const ban = findActiveSpaceBan(spaceId, callerId);
-        if (ban) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(spaceBanRefusal(ban)));
-          return;
-        }
-      }
-
-      // Aufgabe 1176: Soft-Block-Enforcement. Wenn der Sender (Token-Identität)
-      // für diesen Raum mit scope='space-post' gesperrt ist, wird der Sync
-      // abgelehnt. Damit findet die gemeldete Nachricht nicht den Weg zu
-      // anderen Mitgliedern. Andere Felder (Settings/Members-Listen) reisen
-      // ebenfalls über diesen Endpoint — aber der Aufrufer hat dann ohnehin
-      // keine Berechtigung, sie zu setzen; Soft-Block bleibt der Standard-
-      // Filter für „darfst hier nichts mehr schreiben".
-      // 2961ax — ONE thing passes the soft block: a REPORT. Being blocked is
-      // exactly when a member may still have to report someone; with the
-      // whole sync refused, the report was lost while the sender's sheet said
-      // „Meldung gesendet" (P64 → P65 on dev, 19.10.2026). The sender marks
-      // such a packet `report: true`; it passes only encrypted and small, goes
-      // to the target's live lines (no house-node copy), and the receiving app
-      // takes nothing out of a marked packet but a report message
-      // (`space-report-send.ts`). The ban above still stops it.
-      const alsMeldung = report === true && !!enc && typeof enc === 'object'
-        && JSON.stringify(enc).length <= SPACE_SYNC_REPORT_MAX_BYTES;
-      if (spaceId && !alsMeldung) {
-        const block = findActiveSoftBlock(callerId, 'space-post', spaceId);
-        if (block) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            error: 'soft_blocked',
-            scope: block.scope,
-            scope_target: block.scope_target,
-            expires_at: block.expires_at,
-            reason: '',
-            reason_sealed: block.reason_sealed,
-          }));
-          return;
-        }
-      }
-
-      // 1294: Die Riegel darüber fragen alle den AUFRUFER. Hier die Gegenseite:
-      // darf das ZIEL diesen Haus-Verkehr noch bekommen? Der Bann (seit 2945ai
-      // keine Stufen-Frage mehr) — dieselbe Frage wie an der Haus-Raum-Leitung
-      // (`hausGeraetPruefer`, 1698), damit der Bann des Gründers (P11) auch den
-      // laufenden Strom erreicht und nicht an der Tür endet: ein gebanntes
-      // Mitglied steht weiter im Roster, jedes andere Mitglied würde es sonst
-      // weiter mit Voll-Syncs samt Melde-Eingang beliefern.
-      //
-      // BEWUSST OHNE die Zugehörigkeits-Frage, die `hausGeraetPruefer` noch
-      // stellt. Über diesen Endpunkt reisen im selben opaken Umschlag auch
-      // Nachrichten, die gerade an NICHT-Mitglieder gehen müssen: die Rauswurf-
-      // Mitteilung an den Entfernten (Card 6.99 — auch Wochen später, als Antwort
-      // auf seine Pakete) und die Todesnachricht, wenn das Haus samt Liste schon
-      // weg ist (6.87). Der Server sieht den Typ im Ciphertext nicht und kann die
-      // Fälle nicht trennen; eine Mitglieds-Prüfung am Ziel schnitte beide ab.
-      // Den fremden ABSENDER fängt der Empfänger selbst (`admitSpaceSync`, 1536).
-      //
-      // Die Antwort ist dieselbe wie bei einer Zustellung: „dieses Ziel ist
-      // gebannt / zu jung" wäre eine Auskunft über einen Dritten an jeden mit
-      // Sitzungs-Token (R4). Kein Weck-Ruf, kein Knoten-Fan-Out — es geht nichts
-      // weiter.
-      //
-      // 2961an — ONE thing passes the ban: a NOTICE. The removal notice (6.98)
-      // and the death notice (6.87) must reach exactly the person the ban is
-      // about; dropping them left a banned-and-removed device holding the house
-      // for good (P42, 16.10.2026: „Beigetreten" instead of „Gesperrt"). The
-      // sender marks such a packet `notice: true`; it passes only encrypted and
-      // small, goes to the target's live sockets (no house-node copy), and the
-      // receiving app takes nothing out of a marked packet but a removal or a
-      // death notice (use-inbox-listener.ts). Honest clients mark nothing else,
-      // so the full syncs stay cut off.
-      const alsHinweis = notice === true && !!enc && typeof enc === 'object'
-        && JSON.stringify(enc).length <= SPACE_SYNC_NOTICE_MAX_BYTES;
-      const zielGebannt = !hausZielDarf(spaceId, target_user_id);
-      if (zielGebannt && !alsHinweis) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      // 366c: Der Server reicht nur den opaken Envelope durch (kein Payload-
-      // Parsing, kein is_child-Lookup; die Anreicherung macht der Empfänger über
-      // /is-child/lookup). `space_id` bleibt Klartext fürs Routing/Enforcement
-      // oben und für die Empfänger-Dedup.
-      const msg = JSON.stringify(alsHinweis
-        ? { type: 'space_sync_enc', space_id: spaceId, enc, notice: true }
-        : alsMeldung
-          ? { type: 'space_sync_enc', space_id: spaceId, enc, report: true }
-          : { type: 'space_sync_enc', space_id: spaceId, enc });
-
-      // Online per WebSocket
-      const userSockets = onlineUsers.get(target_user_id);
-      let delivered = false;
-      let syncKopien = 0;
-      if (userSockets) {
-        for (const ws of userSockets) {
-          // 857: Fan-Out-Backpressure. Staut sich in der Sende-Warteschlange
-          // dieses Sockets schon mehr als das Limit (langsamer/hängender
-          // Empfänger), wird der Frame VERWORFEN statt weiter in den Server-RAM
-          // gepuffert — der Voll-Sync heilt über die Versions-Probe selbst.
-          // `delivered` bleibt für diesen Socket falsch: sind ALLE Geräte
-          // verstopft, greift unten der Weck-Ruf (behandelt wie offline).
-          if (ws.readyState === 1 && ws.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
-            ws.send(msg); if (hearsInbox(ws)) delivered = true; syncKopien++;
-          }
-        }
-      }
-      // 3382ag: a member that is a further identity of its person (a Haus
-      // profile, `auth_identity` on the person's line) is not in `onlineUsers`
-      // — the house state reaches it tagged `for_identity`, like the join
-      // answer above. Without it a member who joined as a profile never got
-      // the house (2 Mitglieder / 0 Kanäle).
-      if (sendToIdentityLines(target_user_id, msg) > 0) { delivered = true; syncKopien++; }
-      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
-      // sich der Empfänger beim nächsten direkten Treffen über den P2P-Schnappschuss
-      // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).
-      // 6575: `still` marks a repeat of something that waits without a period
-      // (a house file for a member) — its first send woke already.
-      if (!delivered && still !== true) wakeupTargetDevices(target_user_id);
-
-      // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten bekommen eine Kopie
-      // des Voll-Snapshots (abgelegt, nicht zurückgespielt, 3279). Scoped Knoten
-      // bekommen den Voll-Sync NICHT — sie würden sonst Mitglieder/Aufgaben
-      // sehen, die ihren Räumen nicht zugewiesen sind (Disney-Privacy).
-      if (spaceId && !zielGebannt && !alsMeldung) {
-        const hausNodes = getHausWeitNodeSocketsForSpace(spaceId);
-        for (const nodeWs of hausNodes) {
-          // 857: dieselbe Backpressure wie beim Ziel-Fan-Out — ein Knoten, dessen
-          // Sende-Warteschlange volläuft, bekommt den Frame nicht (verworfen statt
-          // gepuffert); ein Knoten holt einen verpassten Snapshot ohnehin nach.
-          if (nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
-          try { nodeWs.send(msg); syncKopien++; } catch {}
-        }
-      }
-      // 3217ce: the envelope passed us — counted even when nobody was online.
-      hausRelay.count('space_sync', msg.length, syncKopien);
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      // 1377f: KEIN `delivered` in der Antwort. Es sagte jeder nachgewiesenen
-      // Sitzung — auch mit erfundener Haus-Kennung — ob eine beliebige Kennung
-      // gerade online ist (Tester, 1377h Teil 2), und die App liest es nicht
-      // (`spaces-api.ts` prüft nur `res.ok`). Intern zählt es weiter: am
-      // Weck-Ruf darüber hängt, dass ein offline Ziel geweckt wird.
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      // Zu großer Body → 413 MIT Log statt stummem 400. Genau dieses Schweigen
-      // hat den kaputten Haus-Sync sechs Wochen versteckt (Befund 814): jeder
-      // Voll-Sync über der Grenze verschwand als anonymes 400 ohne Log, und der
-      // Sender eines großen Hausstands war lautlos abgeschnitten. Der 413 ist
-      // außerdem eindeutig vom 400 der Feld-/JSON-Prüfung unterscheidbar —
-      // Tests und Clients können „zu groß" von „kaputter Body" trennen.
-      // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
-      // `Connection: close` ist Pflicht: der destroy kappt den Socket mitten im
-      // Upload → TCP-RST, das ohne dieses Signal als ECONNRESET auf der nächsten
-      // keep-alive-wiederverwendeten Anfrage durchschlägt (Details bei readBody).
-      if (err && err.code === 'body_too_large') {
-        console.warn(`[space-sync] Sync abgewiesen: Body ${err.receivedBytes} B > Limit ${err.maxBytes} B — Sender bekommt 413`);
-        res.writeHead(413, { 'Content-Type': 'application/json', 'Connection': 'close' });
-        res.end(JSON.stringify({ error: 'body_too_large', max_bytes: err.maxBytes }));
-      } else {
-        res.writeHead(400); res.end();
-      }
-    }
+  // 5530a (Aras Q768): nothing of a house passes our server — its rooms, its sync,
+  // its keys and its node's frames run over the house's own line to its node
+  // (card 6.73). An app or node from before hears it at once, before its body is
+  // read; the answer is the same for every house, real or made up.
+  if (req.method === 'POST' && Object.hasOwn(HAUS_DOORS, req.url)) {
+    hausRefused.note(HAUS_DOORS[req.url]);
+    res.writeHead(410, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: HAUS_ON_NODE }));
     return;
   }
 
@@ -21231,7 +19966,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // war set_by ein frei wählbares Feld, sodass JEDER anonym fremde Nutzer
   // sperren/freigeben konnte (B1, live belegt). Eine echte Founder/Admin-Rollen-
   // Prüfung kann der Server NICHT leisten — er führt bewusst kein Mitglieder-
-  // Roster (Server-weiß-wenig-Prinzip, vgl. /is-child/lookup 298, /space-sync).
+  // Roster (Server-weiß-wenig-Prinzip, vgl. /is-child/lookup 298).
   // Die Signatur bindet den Eintrag aber unfälschbar an eine echte Identität,
   // sodass der persistierte set_by-Audit-Trail belastbar ist und anonymer
   // Massen-Missbrauch ausgeschlossen ist; die Founder/Admin-Gate bleibt im
@@ -21239,7 +19974,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // systemische Frage aus Befund B4 (an CEO).
   //
   // 2912v: The signature alone let ANY account block any other account in any
-  // house for up to 90 days (`/space-sync` then answers `soft_blocked`), and
+  // house for up to 90 days (the house's node then answers `soft_blocked`), and
   // let the blocked person lift his own block with the `id` he is shown. Now
   // the same rule as the house ban (1286): setting and lifting belong to the
   // house's FOUNDER, read from what the server keeps about the house
@@ -21742,8 +20477,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // account level is read against the levels a house asks for, as at every
   // entry (`fskLevelAllowed`). Allowed: a ticket signed by us
   // (`call-guest-ticket.js`, 10 min) naming the device and these levels. The
-  // ask names no house. Refused is 403 `not_possible` without a reason, as
-  // `callGuestRefusal` says it. It shares the cap ticket's rate. Nothing is stored.
+  // ask names no house. Refused is 403 `not_possible` without a reason. It shares the cap ticket's rate. Nothing is stored.
   if (req.method === 'POST' && req.url === '/call-guest-ticket') {
     const answer = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     try {
@@ -22541,11 +21275,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // WIE ENG: „nachgewiesen zugehörig" (`idIsSpaceInsider`) — der Gründer
       // oder wer in der vom Gründer publizierten Anwesenheits-Liste des Hauses
       // steht. Bewusst NICHT „nur der Gründer": ein Knoten, den ein Mitglied
-      // setzt, ist ausdrücklich vorgesehen, und was er bekommt, begrenzt seit
-      // 182l die Lese-Allowlist des Kanals gegen seinen Setzer
-      // (`forwardOwnerMayRead(readers, claimed_by)`). Wäre nur der Gründer
-      // zugelassen, liefe diese ganze zweite Schicht ins Leere — der Gründer
-      // liest ohnehin alles. Die Oberfläche zeigt die Knoten-Verwaltung
+      // setzt, ist ausdrücklich vorgesehen. Die Oberfläche zeigt die Knoten-Verwaltung
       // entsprechend Gründern UND Admins.
       //
       // Fail-closed wie überall in 1273: kennt der Server das Haus nicht oder hat
@@ -22886,7 +21616,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // bekam die komplette Knoten-Liste (IDs, Schlüssel, Label, scoped_rooms,
   // online-Status) ohne jeden Nachweis. Das Signatur-Gate schließt die anonyme
   // Abfrage. Eine Mitglieds-Prüfung ist ohne Roster nicht möglich (wie bei
-  // claim/revoke/helper_sub) — ein beliebiger registrierter Nutzer kann die
+  // claim/revoke) — ein beliebiger registrierter Nutzer kann die
   // Liste eines fremden Hauses also weiterhin abrufen; das ist aber nur ein
   // Topologie-Info-Leck (Vertraulichkeit der Inhalte nie betroffen, Knoten
   // sehen nur Ciphertext), und der Widerruf ist seit 248b an den Claimer
@@ -22976,98 +21706,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       console.error('[Node-1217a] GET /space-nodes fehlgeschlagen:', err.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
-    }
-    return;
-  }
-
-  // ── POST /space-node/olm (3510cn) — a member's 1:1 Olm message to a node ───
-  //
-  // Body: { space_id, node_id, sender_device_id, olm_message:{type,body},
-  //   sender_public_key_jwk?, sender_bundle?, signature?, timestamp? }.
-  // The node's line is no member line (nodes are not in `onlineUsers`), so a
-  // message for it goes through here: the sender proves itself
-  // (`callerIsDevice`, session or signature over
-  // `space-node-olm|<space>|<sender>|<node>|<ts>`), must belong to the house
-  // (`hausGeraetPruefer`), and the node must be the house's active main node
-  // for the whole house with an active grant. The node opens the message only
-  // from the identity key the sender's own signed bundle carries — the bundle
-  // and key travel along for that (daemon/node-olm.js); this server cannot
-  // read or swap anything in it.
-  // Answer: `{ ok:true, delivered }` — delivered=false also when the sender is
-  // no member (the same answer as an offline node: nothing about the house).
-  // 3510cu: the house state travels here too (kind `house_state`, sealed) —
-  // as large as a house sync. A caller proven by its session token BEFORE the
-  // body is read may send up to the house sync's cap, under its rate limit;
-  // anyone else stays at 64 KiB.
-  if (req.method === 'POST' && req.url === '/space-node/olm') {
-    try {
-      const sessionCaller = provenCallerFromSession(req);
-      if (sessionCaller) {
-        const now = Date.now();
-        const recent = (spaceSyncRateLimit.get(sessionCaller) || []).filter(t => t > now - 60_000);
-        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'rate_limit' }));
-          return;
-        }
-        recent.push(now);
-        spaceSyncRateLimit.set(sessionCaller, recent);
-      }
-      const maxBody = sessionCaller ? SPACE_SYNC_MAX_BODY_BYTES : 64 * 1024;
-      const body = JSON.parse(await readBody(req, maxBody));
-      const spaceId = typeof body?.space_id === 'string' ? body.space_id : '';
-      const nodeId = typeof body?.node_id === 'string' ? body.node_id : '';
-      const sender = typeof body?.sender_device_id === 'string' ? body.sender_device_id : '';
-      const m = body?.olm_message;
-      if (!spaceId || !nodeId || !sender || !m || (m.type !== 0 && m.type !== 1)
-        || typeof m.body !== 'string' || m.body.length > (sessionCaller ? maxBody : 48 * 1024)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'bad_request' }));
-        return;
-      }
-      const canonical = `space-node-olm|${spaceId}|${sender}|${nodeId}|${body.timestamp}`;
-      if (!(await callerIsDevice(req, sender, canonical, { signature: body.signature, timestamp: body.timestamp, public_key_jwk: body.sender_public_key_jwk }))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'sender_proof_required' }));
-        return;
-      }
-      let member = false;
-      try { member = hausGeraetPruefer(spaceId)(sender); } catch {}
-      let delivered = false;
-      if (member) {
-        const node = findNodeById(nodeId);
-        let grantActive = false;
-        try {
-          const r = db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [nodeId]);
-          grantActive = r[0]?.values?.[0]?.[0] === 1;
-        } catch {}
-        const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
-        if (node && node.status === 'active' && node.space_id === spaceId && houseWide && node.kind !== 'traffic' && grantActive) {
-          const frame = JSON.stringify({
-            type: 'node_olm',
-            space_id: spaceId,
-            sender_device_id: sender,
-            olm_message: { type: m.type, body: m.body },
-            ...(body.sender_public_key_jwk && typeof body.sender_public_key_jwk === 'object' ? { sender_public_key_jwk: body.sender_public_key_jwk } : {}),
-            ...(body.sender_bundle && typeof body.sender_bundle === 'object' ? { sender_bundle: body.sender_bundle } : {}),
-          });
-          for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
-            const session = wsNodeSessions.get(nodeWs);
-            if (!session || session.revoked || nodeWs.readyState !== 1) continue;
-            try { nodeWs.send(frame); delivered = true; } catch {}
-          }
-        }
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, delivered }));
-    } catch (err) {
-      if (err && err.code === 'body_too_large') {
-        res.writeHead(413, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'body_too_large' }));
-        return;
-      }
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
     }
     return;
   }
@@ -23281,91 +21919,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
     return;
   }
 
-  // 2702x — POST /space-node-send: a member hands a SEALED packet to ONE node
-  // of his house (Wünsche for a node the founder let moderate them, 6.135).
-  // The body `{ node_id, space_id, enc }` — `enc` is a sealed blob (base64) only
-  // the node opens; the server sees house and node, never the content.
-  //  * Sender: the proven session (`x-session-token`, as /space-sync), and he
-  //    must belong to the house (`idIsSpaceInsider`) — a stranger feeds no node.
-  //  * Node: active, of THIS house, house-wide (a scoped node gets no house
-  //    content, Disney privacy as for the full sync).
-  //  * Live only: no node online → dropped (iron rule, no server buffer); the
-  //    node catches up from the founder's snapshot.
-  // The frame carries the server-stamped sender and whether he is the founder
-  // (account level, as for removing a node): the node takes its member list and
-  // snapshots only from the founder. The answer is the same `ok` whether the
-  // node is online or not (no presence oracle).
-  if (req.method === 'POST' && req.url === '/space-node-send') {
-    try {
-      const callerSession = resolveSessionToken(req.headers['x-session-token']);
-      if (!callerSession || !callerSession.authOwner) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'session_token_required' }));
-        return;
-      }
-      const callerId = String(callerSession.deviceId);
-      {
-        const now = Date.now();
-        const recent = (spaceSyncRateLimit.get(callerId) || []).filter(t => t > now - 60_000);
-        if (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) {
-          res.writeHead(429, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'rate_limit' }));
-          return;
-        }
-        recent.push(now);
-        spaceSyncRateLimit.set(callerId, recent);
-      }
-      const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { node_id: nodeId, space_id: spaceId, enc, kind } = JSON.parse(body);
-      // 3400u: `kind: 'site'` — the house's public page for its node (the
-      // founder's app, space-site-node.ts). Stamped `node_site`; the node takes
-      // it from the founder only, and so does this route.
-      const siteFrame = kind === 'site';
-      if (typeof nodeId !== 'string' || typeof spaceId !== 'string' || typeof enc !== 'string' || !nodeId || !spaceId || !enc) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'node_id, space_id und enc erforderlich' }));
-        return;
-      }
-      if (!idIsSpaceInsider(callerId, spaceId)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_insider' }));
-        return;
-      }
-      const node = findNodeById(nodeId);
-      const houseWide = !!node && (!Array.isArray(node.scoped_rooms) || node.scoped_rooms.length === 0);
-      // 3510aj: Wünsche and the page go to a main node only — a traffic node holds nothing.
-      if (node && node.status === 'active' && node.space_id === spaceId && houseWide && node.kind !== 'traffic') {
-        const founderId = getSpaceFounderId(spaceId);
-        const fromFounder = !!founderId
-          && (callerId === founderId || collectPermittedAccountDeviceIds(callerId).some(id => String(id) === founderId));
-        if (siteFrame && !fromFounder) {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-          return;
-        }
-        const frame = JSON.stringify({ type: siteFrame ? 'node_site' : 'node_wishes', space_id: spaceId, from: callerId, from_founder: fromFounder, enc });
-        let knotenKopien = 0;
-        for (const nodeWs of nodeSocketsByNodeId.get(nodeId) ?? []) {
-          if (nodeWs.readyState !== 1 || nodeWs.bufferedAmount > SPACE_SYNC_SOCKET_BUFFER_LIMIT) continue;
-          try { nodeWs.send(frame); knotenKopien++; } catch {}
-        }
-        hausRelay.count('node_send', frame.length, knotenKopien); // 3217ce
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch (err) {
-      if (err && err.code === 'body_too_large') {
-        res.writeHead(413, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'body_too_large' }));
-        return;
-      }
-      console.error('[Node-2702x] POST /space-node-send fehlgeschlagen:', err && err.message);
-      res.writeHead(400, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'invalid' }));
-    }
-    return;
-  }
-
   // 536p: GET/PUT/DELETE /space-storage-provider (1217e) ENTFERNT — die
   // server-gehaltenen Speicher-Zugangsdaten (Tabelle space_storage_providers)
   // waren ein Verstoß gegen „Server speichert nichts". Anhang-Speicher legt
@@ -23391,157 +21944,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // auf dem Server, eiserne Regel („auch nicht verschlüsselt“). Verteilung
   // rein P2P über die Haus-Sync; Offline-Catch-up per P2P-Anfrage an die
   // Verteiler (space-cloud-folder-key-sync.ts / space-cloud-delegation-sync.ts).
-
-  // ── POST /space-sender-key-share — 1175c Sender-Key an einen Empfänger relayen ─
-  //
-  // Body: { target_user_id, payload }. Der Payload trägt den mit der 1:1-libsignal-
-  // Session des Empfängers verschlüsselten Sender-Key (channelId + AES-GCM-256-Key)
-  // sowie den Absender. Der Server ist Relay — er sieht nur Ciphertext. Online-
-  // Empfänger bekommen den Share sofort per WS; Offline-Empfänger nur einen
-  // Weck-Ruf (379a: kein Inbox-Puffer), der Sender teilt später erneut.
-  if (req.method === 'POST' && req.url === '/space-sender-key-share') {
-    try {
-      const body = await readBody(req);
-      const { target_user_id, payload, signature, timestamp, sender_public_key_jwk } = JSON.parse(body);
-      if (!target_user_id || !payload) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'target_user_id und payload erforderlich' }));
-        return;
-      }
-      // 2945t: the house is no longer optional. Without it the server cannot
-      // ask the age gate (which applies to EVERY registered house), and a key
-      // envelope without a house would slip past it. The app always names it
-      // (`sender-key-distribution.ts`, `payload.space_id`).
-      if (typeof payload !== 'object' || typeof payload.space_id !== 'string' || !payload.space_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'space_id_required' }));
-        return;
-      }
-
-      // 1273 Schritt C: Der Umschlag NENNT seinen Absender (`sender_device_id`,
-      // im Klartext neben dem Chiffrat) — bewiesen hat ihn bisher niemand. Damit
-      // ließ sich einem fremden Gerät ein Schlüssel-Umschlag unter beliebigem
-      // Namen zuschieben: der Empfänger sieht „Sender-Schlüssel von AC-…", und
-      // der Absender sucht sich seinen Namen selbst aus (S17).
-      //
-      // Entschlüsseln kann der Empfänger den Inhalt ohnehin nur mit einer echten
-      // 1:1-Sitzung zum wahren Absender — der Umschlag bleibt also nutzlos. Aber
-      // die NENNUNG war der Angriff: sie fälscht eine Herkunft, und der Riegel
-      // gehört an die Stelle, an der die Herkunft behauptet wird.
-      //
-      // Ohne genannten Absender (Alt-Umschlag) gibt es nichts zu beweisen und
-      // nichts zu fälschen — der Weg bleibt dann wie bisher offen; gefälscht
-      // werden kann daran keine Herkunft, weil keine dransteht.
-      const shareSenderId = typeof payload?.sender_device_id === 'string' ? payload.sender_device_id : null;
-      // 2912v: the "old envelope" without a named sender (or without a house)
-      // was an anonymous relay: any JSON as `space_sender_key_share` to every
-      // online device of any id, and a wake-up push when it was offline. The
-      // app always names both (`sender-key-distribution.ts`), so without them
-      // nothing is relayed. The answer is the one a stranger gets everywhere on
-      // this route (1670 step D, `haus-kanal-mitgliedschaft` K9): `{ ok: true }`.
-      if (!shareSenderId || typeof payload?.space_id !== 'string' || !payload.space_id) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-      {
-        const shareCanonical = `space-sender-key-share|${String(payload?.space_id ?? '')}|${shareSenderId}|${String(target_user_id)}|${timestamp}`;
-        if (!(await callerIsDevice(req, shareSenderId, shareCanonical, { signature, timestamp, public_key_jwk: sender_public_key_jwk }))) {
-          res.writeHead(401, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'sender_proof_required' }));
-          return;
-        }
-      }
-
-      // ── 1670 Schritt D: Nur wer zum Haus gehört, bekommt eine Antwort über das Haus ──
-      //
-      // Die Kanal-Liste darunter antwortete JEDEM: `403 channel_access_denied`,
-      // wo eine Liste lag und das Ziel nicht darin stand, sonst `200`. Ohne
-      // Anmeldung, mit frei gewählter Haus-Kennung und frei gewähltem Ziel. Das
-      // war zweierlei: der Existenz-Melder, den `space-chat:` am Beitritt gerade
-      // verloren hat (echtes Haus mit Liste → 403, erfundenes → 200), und
-      // schlimmer ein Orakel über ANDERE — mit `channel_id: "__call__"` und
-      // einer fremden Kennung als Ziel sagte die Antwort, ob dieser Mensch
-      // Mitglied des Hauses ist (P9, S13).
-      //
-      // Darum zuerst die Frage, die überall am Haus gestellt wird: gehört der
-      // NACHGEWIESENE Absender dazu? Wenn nicht, geht der Umschlag nirgendwohin,
-      // und die Antwort ist dieselbe wie bei einer Zustellung — ob es das Haus
-      // gibt, ob das Ziel darin ist, bleibt draußen (P14 tritt nach außen
-      // zurück, der Grund wäre die Auskunft selbst). Ohne genannten Absender ist
-      // niemand nachgewiesen, also auch niemand zugehörig. Die App nennt ihren
-      // Absender immer (`sender-key-distribution.ts`), und sie verteilt nur an
-      // Mitglieder eines Hauses, in dem sie selbst Mitglied ist.
-      if (payload.space_id) {
-        let absenderDarf = false;
-        try { absenderDarf = !!shareSenderId && hausGeraetPruefer(String(payload.space_id))(shareSenderId); } catch {}
-        if (!absenderDarf) {
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true }));
-          return;
-        }
-      }
-
-      // Aufgabe 182k (Weg C, Teil 1): Sender-Key-Relay gegen die Kanal-Lese-
-      // Allowlist gaten. Ein Key für einen beschränkten Kanal wird nur an lese-
-      // berechtigte Empfänger weitergeleitet — Defense-in-Depth gegen einen
-      // Client, der den 182i-Filter umgeht. Der Envelope trägt channel_id +
-      // space_id im Klartext; Kanäle ohne Allowlist sind nicht beschränkt.
-      // 1670: Die Absage mit Grund erreicht nur noch ein Mitglied (oben) — es
-      // kennt das Haus und seine Rollen, ihm sagt sie nichts Neues, und es soll
-      // nicht still glauben, der Schlüssel sei angekommen (P16).
-      if (payload.space_id && payload.channel_id
-          && !memberMayReadChannel(payload.space_id, payload.channel_id, target_user_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'channel_access_denied' }));
-        return;
-      }
-
-      // 2945t/2945ai: the receiver side of the house gate — a banned target
-      // does not receive a channel key (no age question since 2945ai: who is
-      // in, stays). Dropped silently with the same answer as a delivery: the
-      // sender learns nothing about the target (R4). After the channel check: its 403 goes to a
-      // member about a non-reader and says nothing about age, and a reader's
-      // answer stays the same whether he is old enough or not.
-      if (!hausZielDarf(String(payload.space_id), String(target_user_id))) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      const msg = JSON.stringify({ type: 'space_sender_key_share', payload });
-
-      const userSockets = onlineUsers.get(target_user_id);
-      let delivered = false;
-      let schluesselKopien = 0;
-      if (userSockets) {
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(msg); if (hearsInbox(ws)) delivered = true; schluesselKopien++; }
-        }
-      }
-      // 2957dn: like `/space-sync` (3382ag) — a member that is a Haus profile
-      // (`auth_identity` on its person's line) is not in `onlineUsers`. Without
-      // this it never got a chat key, and every message stayed unreadable
-      // („Noch keine Nachrichten“ while the writer had the chat open).
-      if (sendToIdentityLines(String(target_user_id), msg) > 0) { delivered = true; schluesselKopien++; }
-      hausRelay.count('key_share', msg.length, schluesselKopien); // 3217ce
-      // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Der Sender teilt den
-      // Sender-Key beim nächsten gemeinsamen Online-Fenster erneut.
-      if (!delivered) wakeupTargetDevices(target_user_id);
-
-      // 1273 Schritt C: `delivered` steht nicht mehr in der Antwort — es war der
-      // Online-Melder des EMPFÄNGERS an jeden, der ihm etwas schicken darf. Der
-      // Wert wird oben weiter gebraucht (Weck-Ruf statt Zustellung), er verlässt
-      // nur den Server nicht mehr. Der Absender verliert dadurch nichts: er
-      // wiederholt den Schlüssel ohnehin im nächsten gemeinsamen Fenster, und
-      // ob der andere gerade da ist, war nie seine Auskunft (P9).
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
 
   // ── POST /space-channel-acl — 182k Weg C Teil 1: Gründer veröffentlicht die
   // Lese-Allowlist je beschränktem Kanal. Der Server gated damit den WS-Join in
@@ -23594,8 +21996,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       res.writeHead(result.status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result.body));
     } catch (err) {
-      // Zu großer Body → 413 MIT Größen-Log statt stummem 400 (Muster von
-      // /space-sync, 815): der Kanal-Rechte-Push ist die zweite Schutzschicht
+      // Zu großer Body → 413 MIT Größen-Log statt stummem 400 (815): der Kanal-Rechte-Push ist die zweite Schutzschicht
       // der Kanal-Trennung — scheitert er, muss das im Log stehen und der
       // Sender eine eindeutig unterscheidbare Antwort bekommen (Befund 816).
       // Die Antwort geht VOR dem readBody-destroy raus (setImmediate dort).
@@ -23610,110 +22011,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         console.error('[Channel-ACL-182k] publish error:', err.message);
         res.writeHead(400); res.end();
       }
-    }
-    return;
-  }
-
-  // ── POST /space-sync-request — Sync-Anfrage an Founder weiterleiten ───────
-  if (req.method === 'POST' && req.url === '/space-sync-request') {
-    try {
-      const body = await readBody(req);
-      const { founder_id, requester_id, space_id, signature, timestamp, requester_public_key_jwk } = JSON.parse(body);
-      if (!founder_id || !requester_id || !space_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'founder_id, requester_id, space_id erforderlich' }));
-        return;
-      }
-
-      // 1273 Schritt C: Wer anklopft, weist nach, dass ihm die Absender-Kennung
-      // gehört (S17). Vorher nahm dieser Weg eine frei erfundene `requester_id`
-      // entgegen und stellte sie beim Gründer zu — auf dessen Gerät stand dann
-      // „AC-… bittet um Abgleich" von jemandem, den es gar nicht gibt.
-      //
-      // Nachgewiesen wird die IDENTITÄT des Absenders, nicht seine Zugehörigkeit
-      // zum Haus — dieselbe Trennung wie an `POST /invite`: ein Roster hat der
-      // Server nicht, und was das Gerät des Gründers auf ein Anklopfen
-      // HERAUSGIBT, entscheidet dieses Gerät (eigenes Deckblatt 1274). Beide
-      // brauchen einander nicht: auch ein nachgewiesener Fremder bekommt den
-      // Hausstand nicht.
-      //
-      // Zwei Formen, wie überall: der `x-session-token` aus dem signierten
-      // WS-Handshake, oder eine Signatur für Aufrufer ohne offene Leitung.
-      const syncReqCanonical = `space-sync-request|${String(space_id)}|${String(requester_id)}|${timestamp}`;
-      if (!(await callerIsDevice(req, String(requester_id), syncReqCanonical, { signature, timestamp, public_key_jwk: requester_public_key_jwk }))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requester_proof_required' }));
-        return;
-      }
-
-      // 1168 Sub c: gesperrter Raum darf keine Sync-Requests auslösen.
-      const subForReq = loadSpaceSubscription(space_id);
-      if (subForReq) {
-        const effective = computePayStatusFromExpiry(subForReq.pay_status, subForReq.paid_until);
-        if (effective === 'suspended' || effective === 'deleted_pending') {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'space_suspended' }));
-          return;
-        }
-      }
-
-      const msg = JSON.stringify({ type: 'space_sync_request', requester_id, space_id });
-
-      // 2912v: only to the house's founder (or a device of his account) where
-      // the server knows the house, and a pot per requester — before, any
-      // proven account pushed this frame at will to any online user. Silent:
-      // the answer stays `{ ok: true }` (no founder or presence disclosure).
-      const syncFounder = getSpaceFounderId(space_id);
-      const founderFits = !syncFounder || String(syncFounder) === String(founder_id)
-        || collectPermittedAccountDeviceIds(String(founder_id)).some((id) => String(id) === syncFounder);
-      if (!founderFits || !takeRateSlot(spaceSyncRequestRateLimit, String(requester_id), SPACE_SYNC_REQUESTS_PER_MINUTE, 60_000)) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true }));
-        return;
-      }
-
-      // 3510aa: to every device of the founder's account that is online, not
-      // only the one the asker named — that one may be the phone that is off
-      // (Aras 3510p). Which of them answers is the app's call (founder-acting).
-      const zielGeraete = new Set([String(founder_id)]);
-      if (syncFounder) {
-        zielGeraete.add(String(syncFounder));
-        try { for (const id of collectPermittedAccountDeviceIds(String(syncFounder))) zielGeraete.add(String(id)); } catch {}
-      }
-      let anfrageKopien = 0;
-      for (const ziel of zielGeraete) {
-        for (const ws of onlineUsers.get(ziel) ?? []) {
-          if (ws.readyState === 1) { ws.send(msg); anfrageKopien++; }
-        }
-        // 2957dn: a founder carried as a Haus profile gets the ask tagged for it.
-        anfrageKopien += sendToIdentityLines(ziel, msg);
-      }
-      // 3510dn: no founder device is there — the house's node with the house
-      // grant answers (it composes the requester's view from the house state
-      // it holds, daemon/house-sync.js). The requester is proven above; the
-      // node writes only to devices of the house.
-      if (anfrageKopien === 0) {
-        const nodeMsg = JSON.stringify({ type: 'node_sync_request', space_id: String(space_id), requester_id: String(requester_id) });
-        for (const nodeWs of nodeSocketsBySpaceId.get(String(space_id)) ?? []) {
-          const session = wsNodeSessions.get(nodeWs);
-          if (!session || session.revoked || nodeWs.readyState !== 1) continue;
-          if (!vollmachtKnoten(String(space_id), String(session.node_id))) continue;
-          try { nodeWs.send(nodeMsg); anfrageKopien++; } catch {}
-        }
-      }
-      hausRelay.count('sync_request', msg.length, anfrageKopien); // 3217ce
-      // Nicht puffern — Sync-Requests nur wenn Founder online
-
-      // 1273 Schritt C: `delivered` ist raus. Es sagte jedem Anklopfenden, ob
-      // der Gründer in dieser Sekunde online ist — ein Anwesenheits-Melder, den
-      // der Anwesende nie eingeschaltet hat und der die Sichtbarkeits-Einstellung
-      // („Status verbergen") glatt umging. Für den Absender ändert sich nichts:
-      // der Abgleich kommt, wenn er kommt, und dass er ausbleibt, sieht er daran,
-      // dass nichts kommt.
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
     }
     return;
   }
@@ -33474,45 +31771,6 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // P2P über den DataChannel des Einladenden zum neuen Gerät, nicht über den
   // Server. Siehe src/app/lib/mls/welcome.ts + p2p-manager.sendMlsWelcome.
 
-  // Aufgabe 24d: aktuelle Teilnehmer-Anzahl eines Space-Calls, damit der
-  // Client vor dem WS-Join gegen child_settings.max_call_participants pruefen
-  // kann. Server gated zusaetzlich beim eigentlichen Join.
-  const callInfoMatch = req.method === 'GET' && req.url?.match(/^\/space-call\/([^/?]+)\/info(?:\?.*)?$/);
-  if (callInfoMatch) {
-    const spaceId = decodePathSegment(callInfoMatch[1]);
-    // 1273 Schritt D: „Läuft in diesem Haus gerade ein Anruf, und mit wie
-    // vielen?" ist eine Auskunft über die Anwesenheit von Menschen. Sie stand
-    // jedem offen, der die Haus-Kennung kannte — daraus liest sich ein
-    // Anwesenheits-Protokoll, ohne je im Haus gewesen zu sein.
-    //
-    // Der Aufruf ist ein VORgriff des eigenen Clients (Kinderschutz: passt die
-    // Teilnehmerzahl noch unter das Limit?), also fragt ihn ohnehin nur, wer
-    // gleich beitreten will — und beim Beitritt steht das Mitglieds-Gate (202g)
-    // daneben. Fällt die Vorschau weg, geht nichts kaputt: der Client wertet
-    // ein `!res.ok` als „keine Angabe" und lässt den Server-Riegel am Beitritt
-    // entscheiden.
-    // 5530hp: a guest of the running call asks too, after his app started anew:
-    // does it run, and does his seat stand? Only a seat holder gets an answer,
-    // everybody else the same 404. A caller without a valid session hears that
-    // of himself (401) — nothing about the house, but he knows to ask again.
-    const call = spaceCalls.get(spaceId);
-    const callInfoCaller = provenCallerFromSession(req);
-    if (!callInfoCaller) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'session_required' }));
-      return;
-    }
-    if (!idIsSpaceInsider(callInfoCaller, spaceId)) {
-      const seated = callGuestSeated(call, callInfoCaller);
-      res.writeHead(seated ? 200 : 404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(seated ? { guest: true, inCall: call.participants.has(callInfoCaller) } : { error: 'not_found' }));
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ participantCount: call ? call.participants.size : 0 }));
-    return;
-  }
-
   res.writeHead(404); res.end();
 }));
 
@@ -33798,8 +32056,6 @@ function answerPresenceMetered(ws, idCount, answer) {
 
 // 2943 (step C): frame types only the server builds. See the relay block.
 const RELAY_SERVER_ONLY_TYPES = new Set([
-  // 3510cy: a house node's Olm message to a member — built only by node_olm_send.
-  'node_olm_from',
   'auth_ok', 'auth_error', 'auth_challenge', 'account_deleted', 'account_fsk_synced', 'al_id_changed',
   'child_detached', 'child_unlinked', 'child_guardian_relay', 'child_profile_self_edit',
   'child_action_request', 'child_action_pending', 'child_action_response',
@@ -33809,9 +32065,9 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
   // 6293: the inbox seat a Nest waits for — built only by carryTargetSeated.
   'carry_target_up',
   'space_node_registered', 'space_node_revoked', 'space_founder_transfer',
-  // 2702fh — a moderating node's sealed Wünsche packet: built only by the node_wishes_send handler.
+  // 2702fh — a moderating node's sealed Wünsche packet: over the house's line only.
   'node_wishes',
-  // 3400 — a node's sealed page report to the founder: built only by the node_report_send handler.
+  // 3400 — a node's sealed page report to the founder: over the house's line only.
   'node_report',
   // 3301 (F6): the answers to a second identity's proof on a line.
   'auth_identity_ok', 'auth_identity_error',
@@ -33827,75 +32083,6 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
 // the node (`space_node_revoked` deleted its keys, a forged
 // `node_join_respond_result` would have admitted someone, `node_wishes` came
 // with a `from_founder` of the sender's choosing). Never relayed, into no room.
-// 3510dd: the newest commit epoch the server relayed in a house's `space-mls:`
-// room. The node commits only when its own epoch is not behind it — a node
-// that missed commits while away would fork the group (6832: it catches up
-// first). 3510eu: kept on the house's node rows (`space_nodes.mls_epoch`, one
-// number, the newest), not in memory — after a server restart a node that was
-// away would otherwise commit on its old epoch. The epoch stands in every
-// commit frame in the clear; a member could raise it, which only keeps the
-// node from committing (the founder's device commits as before).
-function noteMlsEpoch(spaceId, epoch) {
-  learnMlsEpoch(String(spaceId ?? ''), epoch);
-  if (!db || !spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
-  try {
-    db.run(`UPDATE space_nodes SET mls_epoch = ? WHERE space_id = ? AND (mls_epoch IS NULL OR mls_epoch < ?)`, [epoch, String(spaceId), epoch]);
-  } catch {}
-}
-function mlsRoomEpochOf(spaceId) {
-  if (!db || !spaceId) return null;
-  try {
-    const r = db.exec(`SELECT MAX(mls_epoch) FROM space_nodes WHERE space_id = ?`, [String(spaceId)]);
-    const v = r.length && r[0].values.length ? r[0].values[0][0] : null;
-    return Number.isSafeInteger(Number(v)) && v !== null ? Number(v) : null;
-  } catch { return null; }
-}
-
-// 6832: the newest commit epoch of every house on MLS, in memory only — a table
-// would name private houses with us, and the number comes back by itself: every
-// commit frame carries it, and every device names its own epoch when it joins
-// `space-mls:`. So after a restart the first device that is level teaches it
-// again. A house whose number is unknown gets none named, and nobody asks.
-const mlsRoomEpochs = new Map(); // house → epoch
-const MLS_ROOM_EPOCHS_MAX = 20_000;
-function learnMlsEpoch(spaceId, epoch) {
-  if (!spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
-  const known = mlsRoomEpochs.get(spaceId);
-  if (known !== undefined && known >= epoch) return;
-  if (known === undefined && mlsRoomEpochs.size >= MLS_ROOM_EPOCHS_MAX) mlsRoomEpochs.delete(mlsRoomEpochs.keys().next().value);
-  mlsRoomEpochs.set(spaceId, epoch);
-}
-/** The newest epoch known of the house: heard since the start, or kept on its node rows. */
-function newestMlsEpochOf(spaceId) {
-  const heard = mlsRoomEpochs.get(spaceId);
-  const kept = mlsRoomEpochOf(spaceId);
-  return heard === undefined ? kept : Math.max(heard, kept ?? 0);
-}
-
-/**
- * 6832: whom a `resync-request` reaches — a few lines of the room, picked at
- * random, not the whole house: one member that is ahead is enough, and each one
- * asked answers with the whole public tree. A house room holds up to 5001
- * devices. Whoever gets no answer asks again and reaches others. Never the
- * asking device's own lines.
- */
-const MLS_RESYNC_ASK_LINES = 5;
-function linesToAskForResync(room, ws, askingId) {
-  const asking = askingId ? deviceIdHex(askingId) : null;
-  const lines = [];
-  for (const peer of room ?? []) {
-    if (peer !== ws && peer.readyState === 1 && (asking === null || leitungsKennung(peer) !== asking)) lines.push(peer);
-  }
-  const picked = new Set();
-  while (lines.length && picked.size < MLS_RESYNC_ASK_LINES) {
-    const i = Math.floor(Math.random() * lines.length);
-    picked.add(lines[i]);
-    lines[i] = lines[lines.length - 1];
-    lines.pop();
-  }
-  return picked;
-}
-
 const NODE_LINE_SERVER_TYPES = new Set([
   'node_auth_ok', 'node_auth_error', 'space_node_revoked', 'space_node_registered',
   'node_sync_request', 'node_channel_acl_result', 'node_join_request', 'node_join_respond_result', 'node_founder_online',
@@ -34082,212 +32269,22 @@ wss.on('connection', (ws, req) => {
       }
 
       const isInbox = joinRoomId.startsWith('inbox:');
-      const isSpaceChat = joinRoomId.startsWith('space-chat:');
-      const isSpaceMeta = joinRoomId.startsWith('space-meta:');
-      // 1521 Schritt D: der dritte Haus-Raum. Er lief bis hierher als
-      // BELIEBIGER Raum durch — der Server kannte das Präfix überhaupt nicht
-      // (`grep -c space-mls server.js` → 0), es entsteht allein im Client.
-      const isSpaceMls  = joinRoomId.startsWith('space-mls:');
       const isSpaceCall = joinRoomId.startsWith('space-call:');
 
-      // ── 1273 Schritt A: Ohne NACHGEWIESENE Sitzung kein Haus-Raum ──────────
-      //
-      // Die beiden Riegel dieses Raums hängen weiter unten beide hinter
-      // `wsSessions.get(ws)`: der Dauer-Bann (1208) und die Kanal-Erlaubnisliste
-      // (182k). Eine Verbindung, die sich NIE angemeldet hat, hat keine Sitzung
-      // und lief damit an beiden vorbei — gemessen (1273): anonym in
-      // `space-chat:<Haus>:<Kanal>` und `space-meta:<Haus>` beigetreten, obwohl
-      // die Erlaubnisliste nur den Gründer nannte und ein Dauer-Bann stand; jedes
-      // Paket kam live an, und ein selbst gesendetes kam beim Gründer an.
-      //
-      // Der Inhalt bleibt dabei verschlüsselt. Was abfällt, ist der Verkehr
-      // drumherum: wer wann mit wem spricht, in welchem Kanal, welche Geräte
-      // beteiligt sind, wer gerade da ist (die Beitritts-Antwort nennt die Zahl
-      // der Anwesenden und meldet jeden Neuzugang). Und der Bann war ein Verbot,
-      // das man umgeht, indem man NICHTS über sich sagt — genau was **S12** und
-      // **S17** ausschließen.
-      //
-      // Warum `auth_owner` und nicht bloß „irgendeine Sitzung": beide Riegel
-      // fragen nach `session.device_id`. Eine unsignierte Anmeldung darf sich
-      // diese Kennung selbst aussuchen — ein Gebannter meldete sich dann unter
-      // einer frischen an, ein Fremder unter der eines Mitglieds. „Sitzung
-      // vorhanden" wäre also ein Riegel, der aus der Ferne aussieht wie einer.
-      // Dieselbe Begründung steht seit 202g am Anruf-Beitritt.
-      //
-      // Ein KNOTEN (`wsNodeSessions`, eigene Identitäts-Schicht mit signiertem
-      // `node_auth`) kommt weiter durch: er hat gar keine Geräte-Kennung, an der
-      // Bann oder Erlaubnisliste ansetzen könnten. Er ist nachgewiesen, nur eben
-      // als Infrastruktur statt als Mensch.
-      //
-      // 1273 Schritt R: „sein Verkehr ist an anderer Stelle gegated" stand hier
-      // vorher als ganze Begründung — und stimmte nur für den FAN-OUT. Der
-      // Beitritt daneben prüfte nichts, und wer beigetreten ist, wird von der
-      // Zustell-Schleife des Relays ohne Erlaubnisliste bedient. Gemessen: so
-      // kam ein Knoten in einen Kanal eines FREMDEN Hauses, dessen Liste nur den
-      // Gründer nennt. Also gilt für ihn jetzt dieselbe eine Regel wie im
-      // Fan-Out (`nodeSocketMayReceiveWsRoom`): eigenes Haus, Erlaubnisliste des
-      // Kanals, eigener Zuschnitt.
-      //
-      // Steht VOR dem Anlegen des Raums: ein abgewiesener Aufrufer soll nicht
-      // einmal eine leere Raum-Menge hinterlassen.
-      if (isSpaceChat || isSpaceMeta || isSpaceMls) {
-        const joinUserSession = wsSessions.get(ws);
-        const joinNodeSession = wsNodeSessions.get(ws);
-        if (!joinNodeSession && !(joinUserSession && joinUserSession.auth_owner)) {
-          ws.close(4001, 'Not authenticated');
-          return;
-        }
-        if (joinNodeSession && !nodeSocketMayReceiveWsRoom(ws, joinRoomId)) {
-          // Gleiche Antwort wie für ein Mitglied ohne Leserecht (182k). Sie
-          // verrät dem Knoten nichts, was er nicht selbst behauptet hat — und
-          // ein stilles Nichts ließe den Daemon glauben, er sei drin (P14).
-          try {
-            const denyParts = isSpaceChat ? joinRoomId.slice('space-chat:'.length).split(':') : [];
-            ws.send(JSON.stringify({
-              type: 'channel_access_denied',
-              space_id: isSpaceChat ? (denyParts[0] ?? '')
-                : isSpaceMls ? joinRoomId.slice('space-mls:'.length)
-                  : joinRoomId.slice('space-meta:'.length),
-              channel_id: isSpaceChat ? (denyParts[1] ?? '') : '',
-            }));
-          } catch {}
-          return;
-        }
-        // ── 1535: nachgewiesen ist nicht zugehörig ──────────────────────────
-        //
-        // Der Riegel darüber fragt „bist du wer?", dieser fragt „gehörst du
-        // hierher?". Bis hierher genügte das erste: ein beliebiges angemeldetes
-        // Konto, das die Haus-Kennung kannte, saß in der Meta- und in der
-        // MLS-Leitung und las Versions-Probe, `lastChangedBy` und die laufende
-        // Anwesenheit mit (gemessen, 1535c). Begründung und Abgrenzung stehen
-        // bei `socketDarfInHausRaum`.
-        //
-        // ── WARUM DIESELBE ANTWORT WIE OBEN, UND NICHT SCHWEIGEN ────────────
-        //
-        // Verlangt ist, dass ein Haus, das es NICHT GIBT, und ein Haus, in dem
-        // man NICHT MITGLIED ist, gleich aussehen — sonst ist die Abweisung
-        // selbst der Existenz-Melder, den dieser Riegel schließt (gemessen:
-        // 2435 geratene Haus-Kennungen pro Sekunde, `peers` fand darunter das
-        // eine echte Haus ohne einen Fehltreffer).
-        //
-        // Beides erfüllt derselbe Rahmen, den die nie angemeldete Leitung
-        // bekommt: `4001`, wortgleich. `getSpaceFounderId` findet für ein
-        // erfundenes Haus keinen Gründer und `loadChannelReaderSet` keine
-        // Liste — die Antwort ist für beide Lagen dieselbe, weil die
-        // ZUGEHÖRIGKEIT in beiden dieselbe ist: keine. Wer probiert, erfährt
-        // genau ein Bit — „ich gehöre da nicht hin" —, und das wusste er schon.
-        //
-        // Und NICHT das `channel_access_denied` des `space-chat:`-Gates zwei
-        // Blöcke weiter unten: das nennt die Haus-Kennung zurück und trennt
-        // damit „gibt es nicht" von „darfst du nicht".
-        //
-        // Geschwiegen wird trotzdem — nur an der anderen Stelle: beim
-        // ZUSTELLEN (Fan-Out und Anwesenheit) fällt kein Rahmen und kein Close,
-        // dort wird verworfen wie beim Dauer-Bann (1197).
-        //
-        // ── UND WARUM ÜBERHAUPT EIN CLOSE ──────────────────────────────────
-        //
-        // Weil ein stiller `return` den Fall bricht, den derselbe Auftrag
-        // ausdrücklich schützt: „kein echtes Mitglied verliert die Leitung".
-        // Der MLS-Empfänger hängt seinen Wiederaufbau an das `close`-Ereignis
-        // (`use-mls-commit-receiver.ts`, 3 s) — bei stiller Abweisung bliebe
-        // die Leitung OFFEN und TOT, und er versuchte es nie wieder. Der Fall
-        // ist echt und eng: zwischen dem Aufnehmen eines Mitglieds und dem
-        // Publizieren der neuen Anwesenheits-Liste liegen zwei getrennte
-        // Aufrufe desselben Gründer-Geräts. Wer in dieses Fenster fällt, kommt
-        // mit dem Close nach 3 s von selbst wieder herein; mit Schweigen erst
-        // beim nächsten App-Start.
-        //
-        // Steht wie der Riegel darüber VOR `rooms.set` — ein abgewiesener
-        // Aufrufer soll nicht einmal eine leere Raum-Menge hinterlassen, aus
-        // deren bloßer Existenz sich etwas ablesen ließe.
-        // 1698: ohne Kanal-Leserecht — das fragt der `space-chat:`-Block weiter
-        // unten mit derselben Funktion und nennt dem Mitglied den Grund.
-        if (!joinNodeSession && !socketDarfInHausRaum(ws, joinRoomId, { ohneKanalRecht: true })) {
-          ws.close(4001, 'Not authenticated');
-          return;
-        }
-      }
-
-      // ── 1660: die Anruf-Leitung eines Hauses, das es nicht gibt ────────────
-      //
-      // DER BEFUND (gemessen, Tester 1660c). Der Anruf-Beitritt weiter unten
-      // haengt an `loadChannelReaderSet`, und das ist fail-OPEN: ohne
-      // publizierte Allowlist kommt JEDER durch. An einem ECHTEN Haus liegt die
-      // Liste vor (der Gruender publiziert sie bei jeder Aenderung an der
-      // Mitglieder-Liste), ein Fremder wird dort STILL abgewiesen (1197). An
-      // einem erfundenen Haus liegt sie nie vor — der Fremde bekam
-      // `space_call_joined` und wurde nebenbei Moderator eines frisch
-      // erzeugten Anrufs. Damit war die Antwort selbst der Existenz-Melder, den
-      // 1535 an der Meta-Leitung geschlossen hat: 5000 geratene Kennungen,
-      // 0 abgewiesen, 1 Treffer, 0 Fehltreffer. Und die Bestands-Form der
-      // Haus-Kennung ist durchzaehlbar (1525 bindet nur NEUE Haeuser).
-      //
-      // DIE ANTWORT IST NICHT NEU, sie wird angewendet (A6): dieselbe eine
-      // Frage wie an der Meta-Leitung und an den HTTP-Wegen —
-      // `idIsSpaceInsider`, fail-CLOSED. Fuer das Phantom findet sie keinen
-      // Gruender und keine Liste, fuer den Nicht-Mitglied-Fall eine Liste ohne
-      // ihn: BEIDE Lagen antworten mit derselben Zugehoerigkeit, naemlich
-      // keiner — und darum mit demselben Schweigen, das der still
-      // Rausgeworfene seit 1197 bekommt.
-      //
-      // WARUM SCHWEIGEN UND NICHT DER 4001-CLOSE DER META-LEITUNG: dort haengt
-      // der MLS-Empfaenger seinen Wiederaufbau am `close`, hier tut das
-      // niemand — und die Leitung ist seit 740 geteilt, ein Close riss die
-      // uebrigen Raeume mit ab. Geschwiegen wird also genau so, wie an dieser
-      // Tuer ohnehin schon geschwiegen wird.
-      //
-      // ZWEI MELDER, NICHT EINER. Dieselbe Tuer antwortete auch dem UNSIGNIERTEN
-      // Aufrufer verschieden: `ownership_required` nur dort, wo eine Liste lag,
-      // und `space_call_joined` am erfundenen Haus. Der Rahmen bleibt darum —
-      // er sagt nichts ueber das Haus und der Fall ist echt (abgebrochenes
-      // Signieren) —, geht jetzt aber fuer JEDE Haus-Kennung raus.
-      //
-      // DER PREIS, BEKANNT UND GEWOLLT: solange der Gruender die Allowlist noch
-      // nicht publiziert hat, ist ein MITGLIED (nicht der Gruender) hier nicht
-      // als zugehoerig erkennbar — ein brandneues echtes Haus sieht fuer ihn
-      // kurz aus wie ein Phantom. Derselbe Preis steht seit 1273 Schritt D bei
-      // `provenSpaceInsider`; das Fenster schliesst sich, sobald der Gruender
-      // die App oeffnet. Der GRUENDER selbst kommt durch (Konto-aufgeloest), der
-      // Anruf eines neuen Hauses laesst sich also anfangen.
-      //
-      // NICHT der Gruppen-Anruf (`space-call:group:<callId>`): der hat kein
-      // Haus, seine Allowlist lebt im RAM am Call-Objekt, und `spaceId` ist dort
-      // eine Call-Kennung, fuer die es gar keine Zugehoerigkeit zu fragen gibt.
-      // Er wird unveraendert unten gegated (Eigentums-Nachweis + Allowlist).
-      //
-      // Steht VOR `rooms.set`, aus demselben Grund wie die zwei Riegel darueber.
-      if (isSpaceCall) {
-        const callSpaceId = joinRoomId.slice('space-call:'.length);
-        // Ein KNOTEN faellt nicht hierunter: er tritt Anruf-Raeumen gar nicht bei
-        // (`space-call:<Haus>` ist bei ihm ein LiveKit-Raumname, kein WS-Raum),
-        // und die Zeile darunter im eigenen Zweig weist ihn seit jeher mit
-        // 4001 ab. Ihn hier still abzuweisen aenderte an der Sache nichts und
-        // truebe nur die Frage, wo seine Antwort entsteht.
-        if (callSpaceId && !callSpaceId.startsWith('group:') && !wsNodeSessions.get(ws)) {
-          const callSession = wsSessions.get(ws);
-          // Ohne Sitzung faellt er unten in den `4001`-Close des eigenen Zweigs.
-          // Der haengt an gar keinem Haus und ist darum kein Melder.
-          if (callSession) {
-            // S17: ohne Eigentums-Nachweis ist die Geraete-Kennung frei
-            // gewaehlt — dann truege die Zugehoerigkeits-Frage darunter nichts.
-            // Der Rahmen geht fuer JEDE Haus-Kennung raus, auch fuer eine
-            // erfundene; bis 1660 kam er nur an einem Haus mit publizierter
-            // Liste, und genau das machte ihn zum zweiten Melder derselben Tuer.
-            // Er bleibt sprechend (P14): der Fall ist echt (ein abgebrochenes
-            // Signieren, `space-call-manager.ts`) und sagt nichts ueber das Haus.
-            if (!callSession.auth_owner || !callSession.device_id) {
-              try { ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: callSpaceId })); } catch {}
-              return;
-            }
-            let zugehoerig = false;
-            try { zugehoerig = idIsSpaceInsider(callSession.device_id, callSpaceId); } catch {}
-            // 2956: a guest seat in the RUNNING call lets exactly this device
-            // in — not into the house, only into this call (see
-            // `callGuestSeated`). No call, no seat.
-            if (!zugehoerig && !callGuestSeated(spaceCalls.get(callSpaceId), callSession.device_id)) return;
-          }
-        }
+      // 5530a (Aras Q768): a house's rooms and its calls run over the house's own
+      // line to its node (card 6.73), never here. One answer for every caller and
+      // every house id, real or made up. The line stays: since 740 it carries other
+      // rooms too.
+      const hausArt = hausRoomKind(joinRoomId)
+        ?? (isSpaceCall && !joinRoomId.startsWith('space-call:group:') ? 'call_signal' : null);
+      if (hausArt) {
+        hausRefused.note(hausArt);
+        try {
+          ws.send(JSON.stringify(isSpaceCall
+            ? { type: 'space_call_error', error: HAUS_ON_NODE, space_id: joinRoomId.slice('space-call:'.length) }
+            : { type: 'join_rejected', room: joinRoomId, reason: HAUS_ON_NODE }));
+        } catch {}
+        return;
       }
 
       // ── 1378: Paar-Raum nur fuer die zwei, die drin vorkommen ──────────────
@@ -34322,7 +32319,7 @@ wss.on('connection', (ws, req) => {
       // 2943 (B LOW 14): the old `device-sync:<channelId>` broadcast room (limit
       // 50, no proof) is gone — no client joins it since 740 (`src/` only names
       // it in a comment). Such a name is now an ordinary room like any other.
-      const knownPrefixRoom = isInbox || isSpaceChat || isSpaceMeta || isSpaceMls || isSpaceCall;
+      const knownPrefixRoom = isInbox || isSpaceCall;
       const joinPairIds = knownPrefixRoom ? null : pairRoomMembers(joinRoomId);
       const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(joinRoomId);
       /** Konto des Beitretenden bei einem `dsrtc:`/`nbrtc:`-Raum (sonst null). */
@@ -34427,12 +32424,10 @@ wss.on('connection', (ws, req) => {
         const spaceId = joinRoomId.replace('space-call:', '');
         if (!spaceId) return;
 
-        // 609bb: Gruppen-Call — virtuelle Space-Id `group:<callId>` OHNE
-        // Haus-Bindung. Statt der Gründer-publizierten Haus-Allowlist gilt eine
-        // vom Ersteller mitgeschickte Geräte-Id-Allowlist, die NUR im RAM am
-        // Call-Objekt lebt und mit dem Call stirbt (eiserne Regel: der Server
-        // speichert nichts — reine Ids, keine Persistenz, keine Logs).
-        const isGroupCall = spaceId.startsWith('group:');
+        // 609bb: a group call — the made-up space id `group:<callId>`, no house. Only the
+        // creator's allowlist of device ids counts; it lives in RAM on the call object and
+        // dies with the call (nothing stored, nothing logged). A house's call never gets
+        // here (5530a, above): it runs at the house's node.
         let newGroupAllowed = null;
         // 2912v: one call seat per line. The close handler cleans the call of the
         // scalar `roomId` only; a second call joined on the same line left the
@@ -34442,173 +32437,50 @@ wss.on('connection', (ws, req) => {
           return;
         }
 
-        // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
-        // darf gar nicht erst in den Call-Raum. (Haus-gebunden — für
-        // Gruppen-Calls gibt es kein Haus; dort gated die Allowlist.)
-        // 1197: STILL abweisen. Der Satz „Du bist aus diesem Haus dauerhaft
-        // ausgesperrt" war genau die Auskunft, die es nicht mehr geben soll —
-        // wer dauerhaft ausgesperrt ist, sieht das Haus nicht mehr (P14).
-        const callBan = isGroupCall ? null : findActiveSpaceBan(spaceId, session.device_id);
-        if (callBan) return;
-
-        // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
-        // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
-        // Aktion (space-call in genau diesem Raum) ist gesperrt.
-        const callBlock = isGroupCall ? null : findActiveSoftBlock(session.device_id, 'space-call', spaceId);
-        if (callBlock) {
-          // 1197: Nur Kennung und Daten — den Satz baut die App. Vorher stand
-          // hier fest verdrahtetes Deutsch samt `de-DE`-Datum: in 26 Sprachen
-          // unübersetzbar, und der Server hätte über einen Menschen geredet.
-          ws.send(JSON.stringify({
-            type: 'space_call_error',
-            error: 'soft_blocked',
-            scope: callBlock.scope,
-            scope_target: callBlock.scope_target,
-            expires_at: callBlock.expires_at,
-            reason: '',
-            reason_sealed: callBlock.reason_sealed,
-          }));
-          return;
-        }
-
-        // 2945t: the server age gate applies to EVERY registered house, so the
-        // group branch asks it too (entry door, same silent wording as the
-        // house branch below). A `group:<callId>` names no registered house
-        // today, so `spaceFskDenial` finds no levels and answers null — but
-        // should a group id ever be one the server holds levels for (an anchor
-        // row under that id), the gate holds instead of being skipped by the
-        // `group:` prefix a caller chooses himself. Before the group block, which
-        // creates the call for its first joiner.
-        if (isGroupCall && spaceFskDenial(session.device_id, spaceId)) {
+        // 2945t: should a group id ever be one the server holds age levels for, the gate holds
+        // instead of being skipped by a prefix the caller chooses himself.
+        if (spaceFskDenial(session.device_id, spaceId)) {
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
           return;
         }
-
-        // 202g: Mitgliedschafts-Gate. Aras-Entscheid (202g): „natürlich muss
-        // geprüft werden, ob der Beitretende eine Rolle dafür hat — wenn nicht,
-        // sollte er es nicht mal sehen können." Wer keine Rolle im Haus hat (=
-        // nicht in der Mitglieder-Liste), darf dem Call nicht beitreten. Zwei
-        // Riegel, beide nötig:
-        //  (1) Eigentums-Nachweis der beitretenden ID (signierter WS-auth,
-        //      `session.auth_owner`). Ohne ihn ließe sich das Gate umgehen, indem
-        //      man einfach eine bekannte Mitglieds-ID behauptet.
-        //  (2) Die ID (bzw. ihr Konto-Primärgerät, via EUDI-Hash aufgelöst) steht
-        //      in der vom Gründer publizierten Call-Allowlist (`CALL_ACL_CHANNEL`,
-        //      analog 182k Kanal-Gate).
-        // Fail-open, solange (noch) keine Allowlist publiziert ist — analog zum
-        // Kanal-Gate (182k) und damit laufende Calls beim Deploy nicht abbrechen.
-        // Der Sender-Key-E2EE (6.24) schützt Bild/Ton in dem Fenster ohnehin.
-        if (isGroupCall) {
-          // Eigentums-Nachweis ist beim Gruppen-Call IMMER Pflicht — die
-          // Allowlist besteht aus behauptbaren Geräte-Ids, ohne signierten
-          // WS-auth wäre sie wertlos.
-          if (!session.auth_owner) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
-            return;
-          }
-          const existingGroupCall = spaceCalls.get(spaceId);
-          if (existingGroupCall) {
-            // Laufender Call: NUR die beim Erstellen fixierte Allowlist zählt —
-            // eine mitgeschickte Liste späterer Joiner wird ignoriert (kein
-            // nachträgliches Aufbohren des Teilnehmerkreises).
-            if (!existingGroupCall.allowedDeviceIds || !existingGroupCall.allowedDeviceIds.has(session.device_id)) {
-              // 1197: `not_invited` statt `not_a_member` — der Gruppen-Anruf hat
-              // kein Haus und verrät darum auch keinen Rauswurf; er darf seinen
-              // Grund behalten. Der HAUS-Fall darunter heißt weiter
-              // `not_a_member` und schweigt.
-              ws.send(JSON.stringify({ type: 'space_call_error', error: 'not_invited', space_id: spaceId }));
-              return;
-            }
-          } else {
-            // Erster Joiner erstellt den Call und MUSS die Allowlist mitliefern.
-            const rawAllowed = Array.isArray(msg.allowedDeviceIds) ? msg.allowedDeviceIds : null;
-            const allowed = rawAllowed
-              ? rawAllowed.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, 64)
-              : [];
-            if (allowed.length === 0) {
-              ws.send(JSON.stringify({ type: 'space_call_error', error: 'allowlist_required', space_id: spaceId }));
-              return;
-            }
-            if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
-            // 2912v: the call object is created further down, right before the
-            // seat is taken — created here, a joiner refused afterwards
-            // (age, cap) left an empty call for ever, with his
-            // allowlist and himself as moderator.
-            newGroupAllowed = new Set(allowed); // nur RAM, stirbt mit dem Call
-          }
-        }
-
-        // 1057c: Alters-Riegel am Haus-Anruf — eigene Stufe muss die des Hauses
-        // erreichen. Nur für HAUS-Anrufe: der Gruppen-Anruf (Kreis) liegt laut
-        // Katalog durchgehend bei 0, und `spaceId` ist dort die Gruppen-ID, für die
-        // der Server gar keine Stufe kennt.
-        //
-        // 1133h/2945ai: wer hier beitritt, ist im Haus schon drin (direkt
-        // darunter steht dafür das Mitglieds-Gate). Eine Alters-Sperre würde nur
-        // Mitglieder aus dem Anruf ihres eigenen Hauses werfen — den Erwachsenen
-        // im Kinder-Haus wie das Kind, das sein Verwalter in ein höheres Haus
-        // gebracht hat (Aras 2943af). Hier fragt also keine Stufe.
-        //
-        // 1133n → 2945at: until 2945 an age fallback stood here for the window
-        // in which no allowlist is published (the gate below is fail-open then,
-        // and a stranger could have sat in a children's house call). That
-        // window has been shut one door earlier since 1660: the room join asks
-        // `idIsSpaceInsider` (fail-closed), and without a list the only insider
-        // is the founder's own account. So the fallback could only ever cut the
-        // founder from the call of the own house — e.g. an adult founder of a
-        // children's house, or a founder below a raised level — which is what
-        // 2945ai rules out ("who is in, stays"). It is gone; no level is asked
-        // at the house call. A member who is not the founder waits in that
-        // window for the founder's device to publish the list (1660's price).
-        //
-        // `callReaders` wird hier EINMAL geladen und unten weiterverwendet.
-        // 2956: a guest seat (RAM, on the running call) stands in for the
-        // membership below; age and the guardian's call switch still count for
-        // the guest — he is new here.
-        const isCallGuest = !isGroupCall && callGuestSeated(spaceCalls.get(spaceId), session.device_id);
-        const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
-        if (isCallGuest) {
-          // Members are asked no level here (2945ai, above). The guest is new
-          // to this house, so the house level applies to him as at any entry.
-          const callDenial = spaceFskDenial(session.device_id, spaceId);
-          if (callDenial) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
-            return;
-          }
-        }
-
-        if (callReaders !== null) {
-          if (!session.auth_owner) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
-            return;
-          }
-          // 1197: STILL abweisen. „Nur Mitglieder dieses Hauses können dem
-          // Anruf beitreten" verriet einem still Rausgeworfenen genau seinen
-          // Zustand. Wer draußen ist, sieht das Haus ohnehin nicht mehr — der
-          // Knopf, den dieser Satz erklärte, existiert bei ihm nicht.
-          // 3964w: the founder's own account is a member of its house whatever
-          // the list says — as at every other door (`hausZugehoerigkeitsPruefer`).
-          // A list the founder never published but an approval laid
-          // (`zusageInListeEintragen`: only the newcomer) locked the founder out
-          // of the call of his own house, silently.
-          if (!isCallGuest && !callJoinerIsMember(callReaders, session.device_id)
-            && !idIsSpaceFounderAccount(session.device_id, spaceId)) return;
-        }
-        if (isCallGuest && !session.auth_owner) {
+        // The allowlist holds claimable device ids — worthless without the signed `auth`.
+        if (!session.auth_owner) {
           ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
           return;
         }
+        const existingGroupCall = spaceCalls.get(spaceId);
+        if (existingGroupCall) {
+          // Laufender Call: NUR die beim Erstellen fixierte Allowlist zählt —
+          // eine mitgeschickte Liste späterer Joiner wird ignoriert (kein
+          // nachträgliches Aufbohren des Teilnehmerkreises).
+          if (!existingGroupCall.allowedDeviceIds || !existingGroupCall.allowedDeviceIds.has(session.device_id)) {
+            // 1197: `not_invited` statt `not_a_member` — der Gruppen-Anruf hat
+            // kein Haus und verrät darum auch keinen Rauswurf; er darf seinen
+            // Grund behalten. Der HAUS-Fall darunter heißt weiter
+            // `not_a_member` und schweigt.
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'not_invited', space_id: spaceId }));
+            return;
+          }
+        } else {
+          // Erster Joiner erstellt den Call und MUSS die Allowlist mitliefern.
+          const rawAllowed = Array.isArray(msg.allowedDeviceIds) ? msg.allowedDeviceIds : null;
+          const allowed = rawAllowed
+            ? rawAllowed.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, 64)
+            : [];
+          if (allowed.length === 0) {
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'allowlist_required', space_id: spaceId }));
+            return;
+          }
+          if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
+          // 2912v: the call object is created further down, right before the
+          // seat is taken — created here, a joiner refused afterwards
+          // (age, cap) left an empty call for ever, with his
+          // allowlist and himself as moderator.
+          newGroupAllowed = new Set(allowed); // nur RAM, stirbt mit dem Call
+        }
 
-        // Aufgabe 529: Steht ein SFU-Knoten dieses Hauses online, trägt er den
-        // Medien-Verkehr und der Call darf über die 8er-Mesh-Grenze wachsen
-        // (höherer Cap). Ohne SFU-Knoten bleibt es beim 8er-Mesh.
-        const spaceSfu = isGroupCall ? null : getSpaceSfu(spaceId);
-
-        // Kinderschutz: per-User-Teilnehmer-Cap.
-        // Beide Caps gelten zusammen: Server gated immer mit dem kleineren Wert
-        // aus dem Basis-Limit (8er-Mesh / höher mit SFU-Knoten, Aufgabe 25/529)
-        // und dem Kinderschutz-Setting (24d).
-        let effectiveCap = spaceSfu ? MAX_SPACE_CALL_PARTICIPANTS_SFU : MAX_SPACE_CALL_PARTICIPANTS;
+        // Child protection: the smaller of the mesh limit and the guardian's cap (24d).
+        let effectiveCap = MAX_SPACE_CALL_PARTICIPANTS;
         const authRows = db.exec(
           `SELECT max_call_participants FROM user_auth WHERE device_id = ?`,
           [session.device_id]
@@ -34680,15 +32552,6 @@ wss.on('connection', (ws, req) => {
         // und `space-call-sfu-token` wurden rot.
         roomId = joinRoomId;
 
-        // 2956: the first device of an invited person takes the seat — the
-        // seats of his other devices fall away, they rang for the same person.
-        if (isCallGuest) {
-          const person = call.guestSeats.get(session.device_id);
-          for (const [id, p] of call.guestSeats) {
-            if (p === person && id !== session.device_id && !call.participants.has(id)) call.guestSeats.delete(id);
-          }
-        }
-
         // Alte WS erst nach dem Platz-Wechsel kappen, damit deren close-Handler
         // den (jetzt der neuen WS gehörenden) Teilnehmer nicht mehr entfernt.
         if (isReregister) {
@@ -34698,29 +32561,21 @@ wss.on('connection', (ws, req) => {
         // Aktuelle Teilnehmer-Liste erstellen
         const participantList = Array.from(call.participants.keys());
 
-        // Aufgabe 25/529: Der Call startet immer als Mesh (`mode: 'mesh'`). Ist
-        // ein SFU-Knoten online, gibt der Server `sfuAvailable`/`sfuThreshold`
-        // (+ URL) mit — ab der Schwelle wechselt der Client (Aufgabe 529c) auf
-        // die SFU DIESES Knotens. Ohne SFU-Knoten bleibt es konstant Mesh.
+        // A group call is a mesh; the SFU fields stay for the client that reads them.
         const joinedPayload = JSON.stringify({
           type: 'space_call_joined',
           spaceId,
           participants: participantList,
           moderatorId: call.moderatorId,
-          // 202k: rollengebundene Moderatoren-Menge (Schnittmenge Teilnehmer ×
-          // Mod-Allowlist); fällt fail-open auf [call.moderatorId] zurück.
           moderatorIds: callModeratorIds(spaceId, call),
-          guestIds: callGuestIds(call),
+          guestIds: [],
           startTime: call.startTime,
           mode: 'mesh',
-          sfuAvailable: !!spaceSfu,
-          sfuThreshold: spaceSfu ? spaceSfu.threshold : null,
-          sfuUrl: spaceSfu ? spaceSfu.url : null,
+          sfuAvailable: false,
+          sfuThreshold: null,
+          sfuUrl: null,
         });
         ws.send(joinedPayload);
-
-        // Knoten/Helfer-Fan-Out (Card 6.73): Replay-Puffer für Spätzünder.
-        fanOutSpaceCallToInfra(spaceId, joinedPayload, ws);
 
         // Bei einem reinen Re-Register (gleiche ID übernimmt neue WS) kennen die
         // anderen Teilnehmer den Peer bereits — kein participant_joined-Broadcast,
@@ -34733,13 +32588,12 @@ wss.on('connection', (ws, req) => {
             deviceId: session.device_id,
             participantCount: call.participants.size,
             moderatorIds: callModeratorIds(spaceId, call),
-            guestIds: callGuestIds(call),
+            guestIds: [],
             mode: 'mesh',
           });
           for (const [id, peer] of call.participants) {
             if (id !== session.device_id && peer.readyState === 1) peer.send(joinMsg);
           }
-          fanOutSpaceCallToInfra(spaceId, joinMsg, ws);
         }
         return;
       }
@@ -34842,68 +32696,7 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // ── 2107: HOW MANY A HOUSE ROOM HOLDS — derived, not inherited ─────────
-      //
-      // The three house rooms share one number, but they do NOT fill from the
-      // same pot, and whoever touches this line must not assume they do:
-      //
-      //  * `space-mls:<house>` — `use-mls-commit-receiver.ts` (mounted in
-      //    `BackgroundPiece`, across every module) holds ONE permanent line per
-      //    locally held MLS group state. The room holds EVERY member device of
-      //    the house that is online at all, whether anybody looks or not.
-      //  * `space-meta:<house>` — `connectSpaceMeta` holds one line, for the
-      //    house currently OPEN. The room holds whoever is looking right now.
-      //  * `space-chat:<house>:<channel>` — one line per OPEN channel view.
-      //
-      // The number is therefore not a guess at how many look at once; it is the
-      // one case all three share: every member device of the house at the same
-      // time. That is what `space-mls:` has as its normal state, and what the
-      // other two reach on a day everybody opens the house. So the room holds
-      // as many devices as a house can have members — `HAUS_LISTE_MAX` (the
-      // reader list lists every member device since 1221) plus the founder's own
-      // device, which is recognised through the anchor, not through the list. A
-      // smaller number here would be a second, quieter answer to "how big may a
-      // house be", and the wrong one: MLS engages at 1000 members
-      // (`DEFAULT_MLS_THRESHOLD_MEMBERS`), so the first house ever to use it
-      // stands at a room that held 500 (the value up to 2107, inherited from
-      // `space-chat:` in 1658) with at least twice as many devices.
-      //
-      // It counts DEVICES, not lines (`hausRaumVoll` below): a second instance
-      // of a device already in the room — a second tab, a line after a network
-      // change without `selfId` — is never refused. Otherwise a full house would
-      // turn away its own members' second window.
-      //
-      // WHAT THE MACHINE CARRIES — measured 2107a under the production cap
-      // (128 MB, 0.5 core, Vision 1B.2D.3A The servers), numbers at the foot of
-      // `signaling-server/mls-raum-fassung.smoke.mjs`: all 5001 devices in, join
-      // cost flat, commits up to 64 KB to every device. The number only holds
-      // together with four changes of the same cover sheet — `space-mls:`
-      // carries no presence (`raumAnwesenheit`; the join was O(room)), `db.js`
-      // keeps its prepared statements, the relay frames once per text
-      // (`PreparedFrame`), and a `resync-tree` goes to its target only. Whoever
-      // takes one of them out has lowered this capacity without touching it.
-      //
-      // WHY IT MATTERS MORE THAN A NUMBER: `commit-broadcast.ts` joins WITHOUT
-      // `mux: true`; for such a line a full room below does not refuse the join
-      // but cuts the whole line with `1008`, and the device misses every commit.
-      const HAUS_RAUM_GERAETE_MAX = HAUS_LISTE_MAX + 1;
-      const hausRaum = isSpaceChat || isSpaceMeta || isSpaceMls;
-      const limit   = hausRaum ? HAUS_RAUM_GERAETE_MAX : 2;
-      // Only asked once the room has as many LINES as the limit — the fast path
-      // costs nothing. Full means: as many distinct proven devices as the limit,
-      // and this line's device is not one of them.
-      const hausRaumVoll = () => {
-        const mein = leitungsKennung(ws);
-        const geraete = new Set();
-        for (const peer of room) {
-          if (peer === ws) continue;
-          const k = leitungsKennung(peer);
-          if (k === null) continue;
-          if (k === mein) return false;
-          geraete.add(k);
-        }
-        return geraete.size >= limit;
-      };
+      const limit = 2; // a pair room; an inbox and a call have their own way above
       if (!schonImRaum && room.size >= limit) {
         // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
         // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
@@ -34912,102 +32705,16 @@ wss.on('connection', (ws, req) => {
         for (const peer of room) {
           if (peer.readyState !== 1) room.delete(peer);
         }
-        if (room.size >= limit && (!hausRaum || hausRaumVoll())) {
+        if (room.size >= limit) {
           // 740 (Multiplex): Auf einer gemeinsamen Leitung (mehrere Rooms pro WS)
           // darf ein einzelner voller Room NICHT die ganze WS schließen — das
           // risse alle übrigen Rooms mit ab. Der Mux-Client bekommt eine Room-
           // spezifische Ablehnung und lässt die Leitung stehen. Legacy (ein Room
           // pro WS) schließt weiter mit 1008 wie bisher.
-          //
-          // 2107b: AT A HOUSE ROOM THE REFUSAL CARRIES ITS REASON, also on a
-          // legacy line. Before, the MLS line (`commit-broadcast.ts`, no `mux`)
-          // got the bare `1008`, retried for ever, missed every commit and could
-          // no longer decrypt after the next add/remove — and nothing told the
-          // person (P14, P16). Now the frame goes out first, then the close the
-          // rebuild hangs on (1535: a silent `return` would leave the line open
-          // and dead).
-          //
-          // WHY THIS IS NO EXISTENCE DETECTOR. 1535 demands that a house that
-          // does not exist and a house one is no member of look the same — the
-          // same `4001` for both, because the membership in both is the same:
-          // none. This line is only reached AFTER that gate (and after the ban,
-          // which `socketDarfInHausRaum` asks itself): whoever reads „full"
-          // here is a proven member of this house and knew long since that it
-          // exists. A stranger probing gets the `4001` above, full room or not.
-          // At `space-chat:` the member must also be allowed to read THIS
-          // channel — otherwise „full" would say more about the channel than
-          // the `channel_access_denied` below does, so that answer comes first
-          // (same frame, same function as there).
-          if (hausRaum && isSpaceChat && wsSessions.get(ws)) {
-            const vollTeile = joinRoomId.slice('space-chat:'.length).split(':');
-            if (vollTeile[0] && vollTeile[1]
-                && !memberMayReadChannel(vollTeile[0], vollTeile[1], wsSessions.get(ws).device_id)) {
-              try { ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: vollTeile[0], channel_id: vollTeile[1] })); } catch {}
-              return;
-            }
-          }
-          if (msg.mux || hausRaum) {
+          if (msg.mux) {
             try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'full' })); } catch {}
           }
           if (!msg.mux) ws.close(1008, 'Room full');
-          return;
-        }
-      }
-
-      // Aufgabe 1208: Permanent-Bann blockt den Beitritt zu space-chat:/
-      // space-meta:-Räumen — gebannte ID/EUDI-Hash bekommen weder gepufferte
-      // Nachrichten noch Live-Relay. space-call: ist oben im eigenen Pfad
-      // bereits gesperrt.
-      // 1273 Schritt A: Die `wsSessions`-Bedingung steht hier weiter — sie ist
-      // aber KEIN Riegel mehr, sondern nur noch die Frage „ist das ein Mensch
-      // oder ein Knoten?". Wer ohne nachgewiesene Sitzung ankommt, ist oben
-      // schon abgewiesen; ein Knoten hat keine Geräte-Kennung, gegen die sich ein
-      // Bann prüfen ließe. Wer diese Bedingung entfernt, lässt den Knoten-Fall
-      // auf `undefined.device_id` laufen — wer sie als Riegel LIEST, baut den
-      // Fund von 1273 nach.
-      if ((isSpaceChat || isSpaceMeta || isSpaceMls) && wsSessions.get(ws)) {
-        const joinSession = wsSessions.get(ws);
-        // 1521 Schritt D: `space-mls:` mit hier hinein. Ein nachgewiesener
-        // Zutritt ist NICHT dasselbe wie ein erlaubter — ein dauerhaft
-        // Gebannter weist seine Kennung tadellos nach. Gemessen (Tester 1521b):
-        // er kam in `space-mls:` und wurde an `space-meta:` still abgewiesen.
-        const bannedSpaceId = isSpaceChat
-          ? joinRoomId.slice('space-chat:'.length).split(':')[0]
-          : isSpaceMls
-            ? joinRoomId.slice('space-mls:'.length).split(':')[0]
-            : joinRoomId.slice('space-meta:'.length).split(':')[0];
-        if (bannedSpaceId) {
-          // 1197: STILL abweisen. Vorher ging hier ein `space_ban_blocked` an
-          // den Betroffenen, aus dem die App eine Meldung baute — genau die
-          // Auskunft „du bist hier ausgesperrt", die es nicht mehr geben soll.
-          // Wer dauerhaft ausgesperrt ist, sieht das Haus nicht mehr (P14).
-          const joinBan = findActiveSpaceBan(bannedSpaceId, joinSession.device_id);
-          if (joinBan) return;
-        }
-      }
-
-      // Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate. Ein beschränkter Kanal
-      // hat eine vom Gründer publizierte Leser-Allowlist; wer nicht drinsteht,
-      // wird gar nicht erst in die Kanal-Leitung gelassen (keine Rolle → keine
-      // Daten, weniger Verkehr). Nur space-chat-Räume tragen eine channelId;
-      // Kanäle ohne Allowlist (global/öffentlich) sind hier nicht beschränkt.
-      // 1670: „nicht beschränkt" heißt offen für die ZUGEHÖRIGEN, nicht für
-      // jeden — wer nicht zum Haus gehört, ist schon am Riegel oben mit `4001`
-      // abgewiesen. Das `channel_access_denied` hier erreicht damit nur noch ein
-      // Mitglied ohne Rolle für diesen Kanal; ihm sagt es nichts, was es nicht
-      // weiß (das Haus kennt es), und es starrt nicht auf eine stumme Leitung.
-      // 1273 Schritt A: dieselbe Lesart wie beim Bann darüber — Mensch oder
-      // Knoten, nicht Riegel. Der Riegel steht oben.
-      if (isSpaceChat && wsSessions.get(ws)) {
-        const gateSession = wsSessions.get(ws);
-        const gateParts = joinRoomId.slice('space-chat:'.length).split(':');
-        const gateSpaceId = gateParts[0];
-        const gateChannelId = gateParts[1] || '';
-        if (gateSpaceId && gateChannelId
-            && !memberMayReadChannel(gateSpaceId, gateChannelId, gateSession.device_id)) {
-          try {
-            ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: gateSpaceId, channel_id: gateChannelId }));
-          } catch {}
           return;
         }
       }
@@ -35113,25 +32820,14 @@ wss.on('connection', (ws, req) => {
         && meineKennung !== null
         && (pairRoomMembers(joinRoomId) ?? []).includes(meineKennung)
         && paarRaumGesperrt(joinRoomId);
-      // 6832: the newest commit epoch of a house's MLS room, where one is known
-      // (`newestMlsEpochOf`). A commit is relayed live only: a device that was
-      // away learns here that it missed one and asks to catch up
-      // (use-mls-commit-receiver.ts). The join names the device's own epoch
-      // (`mls_epoch`): from it the number comes back after a restart. O(1) per
-      // join, nothing goes to the room.
-      const mlsHouse = joinRoomId.startsWith('space-mls:') ? joinRoomId.slice('space-mls:'.length).split(':')[0] : null;
-      if (mlsHouse) learnMlsEpoch(mlsHouse, msg.mls_epoch);
-      const mlsEpoch = mlsHouse ? newestMlsEpochOf(mlsHouse) : null;
-      const mlsStand = mlsEpoch !== null ? { mls_epoch: mlsEpoch } : {};
       if (!sicht) {
-        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId, ...mlsStand }));
+        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId }));
       } else {
         const eigene = sicht.sichtFuer(ws);
         ws.send(JSON.stringify({
           type: 'joined', peers: (eigene ?? sicht.basis).length, room: joinRoomId,
           ...(paarRaum ? { gegenseite: gegenseiteIn(eigene ?? [], ws) } : {}),
           ...(abgewiesen ? { abgewiesen: true } : {}),
-          ...mlsStand,
         }));
         for (const peer of sicht.basis) {
           if (schonImRaum) break; // 1847: Beitritt schon gemeldet
@@ -35477,7 +33173,7 @@ wss.on('connection', (ws, req) => {
       // an — sein Platz im Raum wird jetzt genommen (`inboxPlatzNehmen`).
       if (authOwner) inboxPlaetzeNachNachweis(ws);
       // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
-      // signiert belegten) Identität für HTTP-Endpoints wie /space-sync.
+      // signiert belegten) Identität für HTTP-Endpoints wie /identity/list.
       // 1171e: Nur für eine NACHGEWIESENE Sitzung, und für alle Sitzungen
       // desselben Geräts derselbe — sonst `null` (Begründung an
       // issueSessionToken). Eine unbewiesene Sitzung bekommt hier also nichts
@@ -35544,12 +33240,6 @@ wss.on('connection', (ws, req) => {
       // Multi-Device-Fallback (`getOnlineLinkedFallbackSockets` liest dieselbe
       // Tabelle) und die Online-Auskunft (`onlineUsers.has`).
       //
-      // Der Haus-Helfer (`space-helper.ts`) meldet sich weiterhin absichtlich
-      // ohne Nachweis an und verliert dadurch NICHTS: sein Verkehr läuft über
-      // `helperSocketsBySpaceId`, und dort kommt er nur mit einer gültigen
-      // Signatur hinein (`helper_sub`). Er stand in `onlineUsers` nur mit, ohne
-      // je etwas daraus zu brauchen.
-      //
       // Was eine unbewiesene Sitzung verliert, ist die Inbox-Zustellung — und
       // das sagen wir dem Menschen, statt es still geschehen zu lassen (P14):
       // `auth_ok.proven` trägt den Zustand, die App zeigt ihn stehend an und
@@ -35585,7 +33275,7 @@ wss.on('connection', (ws, req) => {
         ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
         : [];
       const presenceSnapshot = authOwner
-        ? presenceSnapshotFor(requestedWatchIds, deviceId, genannteHaeuser(msg.watchSpaces, requestedWatchIds))
+        ? presenceSnapshotFor(requestedWatchIds, deviceId)
         : null;
 
       // Kind-Status ermitteln — 1046: die Verwalter kontoweit (getAccountGuardians),
@@ -35698,9 +33388,7 @@ wss.on('connection', (ws, req) => {
       // sofort (use-inbox-listener → saveAlId).
       //
       // 1245: NUR an den nachgewiesenen Eigentümer — dieselbe Grenze wie in
-      // /whoami. Ein `auth` ohne Nachweis ist ein alltäglicher Vorgang (der
-      // Haus-Helfer meldet sich absichtlich unsigniert an, space-helper.ts), und
-      // eine behauptete ID ist hier genau so billig wie dort: wer eine fremde
+      // /whoami. Eine behauptete ID ist hier genau so billig wie dort: wer eine fremde
       // Geräte-ID kennt, hätte diesen Weg sonst als zweite Tür zu ihrer AL-ID.
       // Ein `/whoami`-Riegel neben einer offenen WS-Tür wäre keiner.
       // Die Vergabe steht mit im Nachweis-Zweig, weil sie SCHREIBT.
@@ -35727,8 +33415,7 @@ wss.on('connection', (ws, req) => {
         // scheitern, obwohl das Gerät ihn geschickt hat (Uhr-Versatz, verworfene
         // Signatur) — dann glaubt der Client, alles sei in Ordnung, und wartet
         // still auf Nachrichten, die nie kommen. Darum sagt es der Server (S6),
-        // und die App zeigt es stehend an (P14). Der Haus-Helfer bekommt hier
-        // erwartungsgemäß `false` und zeigt nichts an — er hat keine Inbox.
+        // und die App zeigt es stehend an (P14).
         proven: authOwner,
         // 374: Identitäts-Schlüssel der online beobachteten Ziele (live,
         // selbst-zertifizierend) — nur senden, wenn welche vorliegen.
@@ -35738,7 +33425,7 @@ wss.on('connection', (ws, req) => {
         ...(presenceSnapshot && Object.keys(presenceSnapshot.sealCerts).length ? { sealCerts: presenceSnapshot.sealCerts } : {}),
         // 240e: Session-Token an den Client — er schickt ihn als
         // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
-        // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
+        // unfälschbar brauchen (z.B. /identity/list).
         // 1171e: Das Feld fehlt, wenn kein Eigentums-Nachweis vorlag — eine
         // unbewiesene Sitzung bekommt keinen Token. Der Client überschreibt
         // seinen gespeicherten Token darum nur, wenn hier wirklich einer steht.
@@ -35756,8 +33443,7 @@ wss.on('connection', (ws, req) => {
           // them from `auth_ok`: 1301b took the level out of this frame on purpose
           // (a relayed frame can claim to be an `auth_ok`, **S17**), the app asks
           // `/whoami` with an owner proof instead, and `nickname_self_edit` is read
-          // there too (ProfileScreen). The house helper gets neither and needs
-          // neither — it drops auth answers (`space-helper.ts`).
+          // there too (ProfileScreen).
           fsk_stufe: fskStufe,
           nickname_self_edit: nickSelfEdit,
           is_child: istKind,
@@ -35846,10 +33532,10 @@ wss.on('connection', (ws, req) => {
         // removed; before that it is only turned away this time — the list is
         // what makes an admin recognisable, and a missing list must not cost
         // an admin his node. A setter that names nobody (legacy NULL, a
-        // deleted account '') is final at once.
+        // deleted account '' without a grant) is final at once.
         {
           const setter = getNodeClaimedBy(node.id);
-          if (!idDarfHausServer(setter, node.space_id)) {
+          if (!idDarfHausServer(setter, node.space_id) && !nodeOutlivesSetter(node.id, setter, node.space_id)) {
             const endgueltig = !setter || loadChannelReaderSet(node.space_id, HELPER_ACL_CHANNEL) !== null;
             if (endgueltig) {
               const revokedAt = new Date().toISOString();
@@ -35892,7 +33578,7 @@ wss.on('connection', (ws, req) => {
           // Knoten erreicht diese Stelle, daher vertrauenswürdig.
           sfu: parseNodeSfuInserat(msg.sfu),
           // 3510aj: what this node is for — a traffic node only passes sealed
-          // traffic on (the SFU); it gets no house copies (`nodeMayReceiveWsRoom`).
+          // traffic on (the SFU).
           kind: parseNodeKind(msg.kind),
           // 3510j: the server's own clock for „online since" — not the node's word.
           connected_at: new Date().toISOString(),
@@ -35971,72 +33657,6 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── Space-Call: SFU-Token-Antwort vom Knoten (Aufgabe 529) ───────────────
-    //
-    // Der Knoten-Daemon hat auf eine `space_call_sfu_token_request` ein LiveKit-
-    // Zugangs-Token (oder eine Absage) ausgestellt und schickt es über seine
-    // Knoten-WS zurück. Der Server routet es per `requestId` an genau den
-    // anfragenden Client. Sicherheit: kommt NUR von einem authentifizierten
-    // Knoten-Socket (sonst könnte ein Client sich selbst Token-Antworten
-    // unterschieben), und der Knoten muss zum selben Space gehören wie die
-    // Anfrage. `targetId` wird auf die SERVER-gestempelte identity der Anfrage
-    // gezwungen — der Knoten kann keine andere Ziel-Identität setzen.
-    if (msg.type === 'space_call_sfu_token') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession) return; // nur von echten Knoten-Sockets
-      const requestId = msg.requestId != null ? String(msg.requestId) : '';
-      const pending = requestId ? sfuTokenRequests.get(requestId) : null;
-      if (!pending) return; // unbekannt / abgelaufen / schon zugestellt
-      // 2912v: the space first — a node of another house that knew the id
-      // deleted the pending entry before this check.
-      if (nodeSession.space_id !== pending.spaceId) return; // fremder Space
-      // 3510ew: and the node the request went to — no other server's answer.
-      if (pending.nodeId && String(nodeSession.node_id) !== pending.nodeId) return;
-      sfuTokenRequests.delete(requestId);
-      if (!pending.ws || pending.ws.readyState !== 1) return; // Client weg
-      pending.ws.send(JSON.stringify({
-        type: 'space_call_sfu_token',
-        spaceId: pending.spaceId,
-        // 2912v: back under the client's own id; the relay id was the server's.
-        requestId: pending.clientRequestId ?? requestId,
-        targetId: pending.deviceId, // server-gestempelt, nie vom Knoten
-        ...(msg.error
-          ? { error: String(msg.error) }
-          : { url: msg.url, room: msg.room, token: msg.token }),
-      }));
-      return;
-    }
-
-    // ── 2702x: a node answers in the house's Wünsche ─────────────────────────
-    //
-    // `{ type:'node_wishes_send', target_user_id, space_id, enc }` from an
-    // authenticated node socket: a sealed packet to ONE member device. The node
-    // must still be active and house-wide (read per frame — a node revoked while
-    // its line stays open says nothing more), the house is its own, and the
-    // target belongs to the house and is not banned (`hausGeraetPruefer`). The
-    // member gets `{ type:'node_wishes', space_id, node_id, enc }` — node and
-    // house stamped by the server. Offline: a wake-up, no buffer. Unknown or
-    // refused targets are dropped silently.
-    if (msg.type === 'node_wishes_send') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession) return;
-      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-      const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
-      if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc) return;
-      if (spaceId !== nodeSession.space_id) return;
-      if (nodeSession.kind === 'traffic') return; // 3510aj: a traffic node holds no Wünsche
-      const node = findNodeById(nodeSession.node_id);
-      if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
-      if (!hausGeraetPruefer(spaceId)(target)) return;
-      const out = JSON.stringify({ type: 'node_wishes', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
-      // 2702fh: as the server's own word (`attest`) and only to proven sessions —
-      // the app's inbox gate takes `node_wishes` only as a server frame.
-      const delivered = sendToProvenSessions(target, out, { attest: true });
-      hausRelay.count('node_wishes', out.length, delivered ? 1 : 0); // 3217ce
-      if (!delivered) wakeupTargetDevices(target);
-      return;
-    }
-
     // ── 3510db: the house's node publishes the house's reader lists ─────────
     //
     // `{ type:'node_channel_acl', space_id, version, acls }` from an
@@ -36070,46 +33690,6 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── 3510fl: a token for this node's forwarder on a linked server ────────
-    //
-    // `{ type:'node_call_forward_token_request', space_id, peer_node_id, request_id }`
-    // from a node linked to `peer_node_id` in the house's running call: relayed
-    // to that server (`for_node_id` stamped here), whose node mints a hidden,
-    // subscribe-only token; its answer `{ type:'node_call_forward_token',
-    // request_id, url, token | error }` comes back to the asker alone. No link,
-    // no token.
-    if (msg.type === 'node_call_forward_token_request') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession || nodeSession.revoked) return;
-      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-      const peerId = typeof msg.peer_node_id === 'string' ? msg.peer_node_id : '';
-      const clientRequestId = typeof msg.request_id === 'string' ? msg.request_id.slice(0, 128) : '';
-      const me = String(nodeSession.node_id);
-      const answer = (o) => { try { ws.send(JSON.stringify({ type: 'node_call_forward_token', request_id: clientRequestId, ...o })); } catch {} };
-      const call = spaceId === nodeSession.space_id ? spaceCalls.get(spaceId) : null;
-      if (!call || !call.sfuLinks?.has([me, peerId].sort().join('|'))) { answer({ error: 'not_linked' }); return; }
-      const peer = eligibleSfuNodes(spaceId).find((x) => String(x.session.node_id) === peerId);
-      if (!peer) { answer({ error: 'peer_gone' }); return; }
-      const requestId = randomUUID();
-      forwardTokenRequests.set(requestId, { ws, spaceId, fromNodeId: me, peerNodeId: peerId, clientRequestId, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
-      try { peer.ws.send(JSON.stringify({ type: 'node_call_forward_token_request', space_id: spaceId, room: `space-call:${spaceId}`, for_node_id: me, request_id: requestId })); }
-      catch { forwardTokenRequests.delete(requestId); answer({ error: 'peer_gone' }); }
-      return;
-    }
-    if (msg.type === 'node_call_forward_token') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession) return;
-      const pending = forwardTokenRequests.get(String(msg.request_id ?? ''));
-      if (!pending || pending.peerNodeId !== String(nodeSession.node_id) || pending.spaceId !== nodeSession.space_id) return;
-      forwardTokenRequests.delete(String(msg.request_id));
-      if (pending.expires < Date.now() || pending.ws.readyState !== 1) return;
-      try {
-        pending.ws.send(JSON.stringify({ type: 'node_call_forward_token', request_id: pending.clientRequestId, peer_node_id: pending.peerNodeId,
-          ...(msg.error ? { error: String(msg.error).slice(0, 64) } : { url: String(msg.url ?? '').slice(0, 256), token: String(msg.token ?? '').slice(0, 4096) }) }));
-      } catch {}
-      return;
-    }
-
     // ── 3510dd: the house's node, MLS committer while no founder device is on ─
     //
     // `{ type:'node_founder_online_ask', space_id, ask_id }` → `{ type:
@@ -36117,8 +33697,7 @@ wss.on('connection', (ws, req) => {
     // group's membership only while no device of the founder's account is
     // online (single writer, daemon/node-mls-committer.js). Answered only to a
     // node with the house's grant; without it `online: true` (it then commits
-    // nothing). With it the newest commit epoch relayed in the house's room
-    // (`mls_epoch`, once one passed; kept on the node rows, 3510eu).
+    // nothing). The group's newest epoch the node knows itself (5530a).
     if (msg.type === 'node_founder_online_ask') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession || nodeSession.revoked) return;
@@ -36126,71 +33705,10 @@ wss.on('connection', (ws, req) => {
       const askId = typeof msg.ask_id === 'string' ? msg.ask_id.slice(0, 64) : '';
       const granted = !!spaceId && spaceId === nodeSession.space_id && vollmachtKnoten(spaceId, String(nodeSession.node_id));
       try {
-        ws.send(JSON.stringify({ type: 'node_founder_online', ask_id: askId, online: !granted || founderDeviceOnline(spaceId),
-          ...(mlsRoomEpochOf(spaceId) !== null ? { mls_epoch: mlsRoomEpochOf(spaceId) } : {}) }));
+        ws.send(JSON.stringify({ type: 'node_founder_online', ask_id: askId, online: !granted || founderDeviceOnline(spaceId) }));
       } catch {}
       return;
     }
-    // `{ type:'node_mls_broadcast', space_id, message }`: the node's commit
-    // into the house's `space-mls:` room, as a member's device puts one there
-    // (`{ algo, kind:'commit', msg, epoch, senderRegistrationId, senderDeviceId }`,
-    // the sender being the node). Only from a node with the house's grant, for
-    // its own house, naming itself; delivered like the room's relay to the
-    // room's lines that may hear it, and to the house's other granted nodes.
-    // MLS itself decides whether a commit is taken (the committer's leaf).
-    // 6832: also `kind:'resync-tree'` with `targetDeviceId` — the node's answer
-    // to one device that missed commits; to that device's lines only (2107) —
-    // and `kind:'resync-request'` without a payload: the node itself missed one
-    // and asks a few lines of the room (the tree reaches it as the node's copy).
-    if (msg.type === 'node_mls_broadcast') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession || nodeSession.revoked) return;
-      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-      const m = msg.message;
-      const nodeId = String(nodeSession.node_id);
-      if (!spaceId || spaceId !== nodeSession.space_id || !vollmachtKnoten(spaceId, nodeId)) return;
-      if (!m || m.algo !== 'mls-rfc9420-v1' || !['commit', 'resync-tree', 'resync-request'].includes(m.kind) || typeof m.msg !== 'string' || (!m.msg && m.kind !== 'resync-request') || m.msg.length > 1024 * 1024
-        || !Number.isFinite(m.epoch) || m.senderDeviceId !== nodeId) return;
-      const roomName = `space-mls:${spaceId}`;
-      if (m.kind === 'resync-request') {
-        const ask = JSON.stringify({ algo: m.algo, kind: 'resync-request', msg: '', epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, room: roomName });
-        let asked = 0;
-        for (const peer of linesToAskForResync(rooms.get(roomName), ws, null)) {
-          if (!socketDarfInHausRaum(peer, roomName)) continue;
-          try { peer.send(ask); asked++; } catch {}
-        }
-        hausRelay.count('room_mls', ask.length, asked);
-        return;
-      }
-      if (m.kind === 'resync-tree') {
-        const target = typeof m.targetDeviceId === 'string' ? deviceIdHex(m.targetDeviceId) : null;
-        if (!target) return;
-        const tree = JSON.stringify({ algo: m.algo, kind: 'resync-tree', msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, targetDeviceId: m.targetDeviceId, room: roomName });
-        let sent = 0;
-        for (const peer of rooms.get(roomName) ?? []) {
-          if (peer.readyState !== 1 || leitungsKennung(peer) !== target || !socketDarfInHausRaum(peer, roomName)) continue;
-          try { peer.send(tree); sent++; } catch {}
-        }
-        hausRelay.count('room_mls', tree.length, sent);
-        return;
-      }
-      const text = JSON.stringify({ algo: m.algo, kind: 'commit', msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, room: roomName });
-      let copies = 0;
-      for (const peer of rooms.get(roomName) ?? []) {
-        if (peer === ws || peer.readyState !== 1 || !socketDarfInHausRaum(peer, roomName)) continue;
-        try { peer.send(text); copies++; } catch {}
-      }
-      for (const nodeWs of nodeSocketsBySpaceId.get(spaceId) ?? []) {
-        if (nodeWs === ws || nodeWs.readyState !== 1) continue;
-        const other = wsNodeSessions.get(nodeWs);
-        if (!other || other.revoked || !vollmachtKnoten(spaceId, String(other.node_id))) continue;
-        try { nodeWs.send(text); copies++; } catch {}
-      }
-      noteMlsEpoch(spaceId, m.epoch);
-      hausRelay.count('room_mls', text.length, copies);
-      return;
-    }
-
     // ── 3510do: the house's node carries out a founder's invite ─────────────
     //
     // `{ type:'node_join_respond', space_id, user_id, action?, decided_by? }`
@@ -36229,54 +33747,16 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── 3510cy: a node writes to a member device over Olm ───────────────────
-    //
-    // `{ type:'node_olm_send', space_id, target_device_id, olm_message }` from
-    // an authenticated node socket: an Olm message (sealed on the node, this
-    // server cannot read it) to ONE member device. Only from a main node for
-    // the whole house, not revoked, with an active grant (read per frame), for
-    // its own house, to a device the house holds and has not banned
-    // (`hausGeraetPruefer`). The member gets
-    // `{ type:'node_olm_from', space_id, node_id, target_device_id, olm_message }`
-    // — node and house stamped here, as the server's own word, to proven
-    // sessions only; it opens it only through the house's current grant for
-    // that node (src/app/lib/node-member-line.ts). Offline: a wake-up, no buffer.
-    if (msg.type === 'node_olm_send') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession || nodeSession.revoked || nodeSession.kind === 'traffic') return;
-      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-      const target = typeof msg.target_device_id === 'string' ? msg.target_device_id : '';
-      const m = msg.olm_message;
-      if (!spaceId || !target || spaceId !== nodeSession.space_id) return;
-      if (!m || (m.type !== 0 && m.type !== 1) || typeof m.body !== 'string' || !m.body || m.body.length > SPACE_SYNC_MAX_BODY_BYTES) return;
-      const node = findNodeById(nodeSession.node_id);
-      if (!node || node.status !== 'active' || node.kind === 'traffic' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
-      let grantActive = false;
-      try {
-        const r = db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [String(nodeSession.node_id)]);
-        grantActive = r[0]?.values?.[0]?.[0] === 1;
-      } catch {}
-      if (!grantActive) return;
-      if (!hausGeraetPruefer(spaceId)(target)) return;
-      const out = JSON.stringify({ type: 'node_olm_from', space_id: spaceId, node_id: nodeSession.node_id, target_device_id: target, olm_message: { type: m.type, body: m.body } });
-      const delivered = sendToProvenSessions(target, out, { attest: true });
-      hausRelay.count('node_olm', out.length, delivered ? 1 : 0);
-      if (!delivered) wakeupTargetDevices(target);
-      return;
-    }
-
     // ── 5526a: a node asks the wake of a member its house line missed ───────
     //
     // `{ type:'node_wake', space_id, target_device_id }` from an authenticated
     // node socket (daemon/house-wake.js): a house envelope on the node's own
     // line found no open line of its target. The native wake needs our keys
-    // (Aras Q755), so the node asks it here, under the gates of
-    // `node_olm_send`: a main house-wide node, not revoked, with an active
+    // (Aras Q755), so the node asks it here: a main house-wide node, not revoked, with an active
     // grant (read per frame), for its own house, to a device the house holds
-    // and has not banned. Then the wake `/space-sync` gives a missed target
-    // (379a): content-free, one per target and minute — the same gap, so the
-    // server's copy and the node's ask wake once. A target sitting on its line
-    // here got the server's copy and is not woken. Per node at most
+    // and has not banned. Then a content-free wake, one per target and
+    // minute (379a). A target whose app is open here opens its house line
+    // itself and is not woken. Per node at most
     // NODE_WAKE_PER_MIN asks a minute. No answer: the node learns nothing of
     // the target.
     if (msg.type === 'node_wake') {
@@ -36362,171 +33842,6 @@ wss.on('connection', (ws, req) => {
       return;
     }
 
-    // ── 3510k: a node hands a member the house posts it holds ───────────────
-    //
-    // `{ type:'node_backfill', room, targetId, messages:[wire] }` or
-    // `{ type:'node_backfill', room, targetId, end:true, more }` from an
-    // authenticated node socket: its answer to a member's `space-chat-digest`
-    // (the catch-up a channel line asks when it opens). The wires are the
-    // sealed posts as their authors sent them — the node holds no key and
-    // reads nothing; the member opens them with the keys it already holds,
-    // through the same door as a peer's backfill.
-    //
-    // The bolts: the node is active and may receive this room under the ONE
-    // rule (`nodeSocketMayReceiveWsRoom` — own house, its scope, the channel's
-    // allowlist against its setter), and the copy goes ONLY to the target's
-    // proven line sitting in that very room and still allowed in it
-    // (`hausRaumEmpfaengerPruefer`: membership, ban, the channel's readers).
-    // A target that is not there gets nothing — no buffer, no wake-up: the
-    // member asks again the next time its line opens. The server builds the
-    // frame itself from checked fields; nothing else of the node's goes out.
-    if (msg.type === 'node_backfill') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession) return;
-      const room = typeof msg.room === 'string' ? msg.room : '';
-      const target = typeof msg.targetId === 'string' && msg.targetId.length <= 200 ? msg.targetId : '';
-      const parsed = parseNodeWsRoom(room);
-      if (!parsed || !parsed.channelId || !room.startsWith('space-chat:') || !target) return;
-      const node = findNodeById(nodeSession.node_id);
-      if (!node || node.status !== 'active') return;
-      if (!nodeSocketMayReceiveWsRoom(ws, room)) return;
-      let frame;
-      if (msg.end === true) {
-        frame = { type: 'space-chat-backfill-end', room, channelId: parsed.channelId, targetId: target, more: msg.more === true };
-      } else {
-        const messages = Array.isArray(msg.messages) ? msg.messages : null;
-        if (!messages || messages.length === 0 || messages.length > NODE_BACKFILL_MAX
-          || !messages.every(m => m && typeof m === 'object' && !Array.isArray(m))) return;
-        frame = { type: 'space-chat-backfill', room, channelId: parsed.channelId, messages, targetId: target };
-      }
-      const raumLeitungen = rooms.get(room);
-      if (!raumLeitungen) return;
-      const zielHex = deviceIdHex(target);
-      const empfaengerDarf = hausRaumEmpfaengerPruefer(room);
-      const ziele = [];
-      let prepared = null;
-      for (const peer of raumLeitungen) {
-        if (peer.readyState !== 1 || wsNodeSessions.get(peer)) continue;
-        const session = wsSessions.get(peer);
-        if (!session || !session.auth_owner || !zielHex || deviceIdHex(session.device_id) !== zielHex) continue;
-        if (empfaengerDarf && !empfaengerDarf(peer)) continue;
-        if (prepared === null) prepared = new PreparedFrame(JSON.stringify(frame));
-        ziele.push({ peer, frame: prepared });
-      }
-      if (ziele.length === 0) return;
-      if (relayFanOut.relay(ziele)) hausRelay.count('node_backfill', prepared.byteLength, ziele.length);
-      return;
-    }
-
-    // ── 3400: a node passes a page report (or its ask for the page) to the founder ─
-    //
-    // `{ type:'node_report_send', target_user_id, space_id, enc }` from an
-    // authenticated node socket: a visitor's report about the house's public
-    // page, sealed by the node to ONE device of the founder (daemon/
-    // public-page.js). Same bolts as `node_wishes_send` — active, house-wide,
-    // its own house — and the target must be the FOUNDER's device (account
-    // level): a page report is for him alone. The founder gets
-    // `{ type:'node_report', space_id, node_id, enc }`, node and house stamped
-    // by the server. Offline: a wake-up, no buffer — the node keeps the
-    // reports and sends them again when the founder asks.
-    if (msg.type === 'node_report_send') {
-      const nodeSession = wsNodeSessions.get(ws);
-      if (!nodeSession) return;
-      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-      const target = typeof msg.target_user_id === 'string' ? msg.target_user_id : '';
-      if (!spaceId || !target || typeof msg.enc !== 'string' || !msg.enc || msg.enc.length > 64 * 1024) return;
-      if (spaceId !== nodeSession.space_id) return;
-      if (nodeSession.kind === 'traffic') return; // 3510aj: a traffic node serves no page
-      const node = findNodeById(nodeSession.node_id);
-      if (!node || node.status !== 'active' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
-      const founderId = getSpaceFounderId(spaceId);
-      const isFounderDevice = !!founderId
-        && (target === founderId || collectPermittedAccountDeviceIds(target).some(id => String(id) === founderId));
-      if (!isFounderDevice) return;
-      const out = JSON.stringify({ type: 'node_report', space_id: spaceId, node_id: nodeSession.node_id, enc: msg.enc });
-      const delivered = sendToProvenSessions(target, out, { attest: true });
-      hausRelay.count('node_report', out.length, delivered ? 1 : 0);
-      if (!delivered) wakeupTargetDevices(target);
-      return;
-    }
-
-    // ── Netzwerk-Helfer Sub/Unsub (Aufgabe 50, Card 2.4.22) ──────────────────
-    //
-    // Ein bereits per `auth` authentifiziertes Mitglieder-Gerät meldet sich als
-    // opportunistischer Helfer für ein Haus an. Anders als Knoten brauchen
-    // Helfer keine eigene Identitäts-Schicht — die WS ist bereits eine
-    // User-Session. Zur Absicherung gegen fremde IDs signiert das Gerät
-    // `helper-sub|<space_id>|<device_id>|<timestamp>` mit dem User-Identity-
-    // Key (Skew ±60 s, identisches Muster wie /space-node/claim).
-    // 2957 B2: the founder/admin gate is no longer client-side only — the
-    // server admits founder devices and the founder-published helper list
-    // (`hausHelferPruefer`), everyone else gets `not_space_helper`.
-    if (msg.type === 'helper_sub') {
-      const session = wsSessions.get(ws);
-      if (!session) {
-        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'not_authenticated' }));
-        return;
-      }
-      const spaceId = String(msg.space_id ?? '').slice(0, 128);
-      const tsRaw = msg.timestamp;
-      const sig = msg.signature;
-      if (!spaceId || !sig || tsRaw == null) {
-        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'missing_fields', space_id: spaceId }));
-        return;
-      }
-      const ts = Number(tsRaw);
-      if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 60_000) {
-        ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'timestamp_skew', space_id: spaceId }));
-        return;
-      }
-      const dataToVerify = `helper-sub|${spaceId}|${session.device_id}|${ts}`;
-      verifyEcdsaSignature(session.device_id, String(sig), dataToVerify).then((valid) => {
-        if (ws.readyState !== 1) return; // 2912v: closed meanwhile, see node_auth
-        if (!valid) {
-          ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'invalid_signature', space_id: spaceId }));
-          return;
-        }
-        // 2957 B2: only founder devices or devices on the founder-published
-        // helper list (`hausHelferPruefer`). Before, any proven id could
-        // register for any house id; delivery filtered on membership only.
-        if (!hausHelferPruefer(spaceId)(session.device_id)) {
-          ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'not_space_helper', space_id: spaceId }));
-          return;
-        }
-        let helper = wsHelperSessions.get(ws);
-        if (!helper) {
-          helper = { device_id: session.device_id, space_ids: new Set() };
-          wsHelperSessions.set(ws, helper);
-        }
-        helper.space_ids.add(spaceId);
-        if (!helperSocketsBySpaceId.has(spaceId)) helperSocketsBySpaceId.set(spaceId, new Set());
-        helperSocketsBySpaceId.get(spaceId).add(ws);
-        ws.send(JSON.stringify({ type: 'helper_sub_ok', space_id: spaceId }));
-        // 379a: kein Puffer-Replay beim Helfer-Sub mehr — der Helfer relayt nur
-        // noch den live laufenden Haus-Verkehr (kein Server-Puffer).
-      }).catch((err) => {
-        console.error('[Helper-50] helper_sub verify fehlgeschlagen:', err.message);
-        try { ws.send(JSON.stringify({ type: 'helper_sub_error', error: 'verify_failed', space_id: spaceId })); } catch {}
-      });
-      return;
-    }
-
-    if (msg.type === 'helper_unsub') {
-      const spaceId = String(msg.space_id ?? '').slice(0, 128);
-      const helper = wsHelperSessions.get(ws);
-      if (helper && spaceId) {
-        helper.space_ids.delete(spaceId);
-        const set = helperSocketsBySpaceId.get(spaceId);
-        if (set) {
-          set.delete(ws);
-          if (set.size === 0) helperSocketsBySpaceId.delete(spaceId);
-        }
-        if (helper.space_ids.size === 0) wsHelperSessions.delete(ws);
-      }
-      ws.send(JSON.stringify({ type: 'helper_unsub_ok', space_id: spaceId }));
-      return;
-    }
-
     // ── Live Presence Toggle — Status im laufenden Betrieb ändern ──────────
     if (msg.type === 'update_presence') {
       if (!presenceId) return;
@@ -36568,7 +33883,7 @@ wss.on('connection', (ws, req) => {
           const forId = presenceId;
           // 2943 (B HIGH 5): metered per line, see `answerPresenceMetered`.
           answerPresenceMetered(ws, snapIds.length, () => {
-            const snap = presenceSnapshotFor(snapIds, forId, genannteHaeuser(msg.watchSpaces, snapIds));
+            const snap = presenceSnapshotFor(snapIds, forId);
             ws.send(JSON.stringify({
               type: 'presence_update',
               statuses: snap.statuses,
@@ -36593,7 +33908,7 @@ wss.on('connection', (ws, req) => {
         const forId = presenceId;
         // 2943 (B HIGH 5): metered per line, see `answerPresenceMetered`.
         answerPresenceMetered(ws, sichtIds.length, () => {
-          const snap = presenceSnapshotFor(sichtIds, forId, genannteHaeuser(msg.watchSpaces, sichtIds));
+          const snap = presenceSnapshotFor(sichtIds, forId);
           ws.send(JSON.stringify({
             type: 'presence_update',
             statuses: snap.statuses,
@@ -36808,10 +34123,6 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      // 3217ce: connecting stays with us.
-      hausRelay.count('call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0);
-      // Aufgabe 25: Kopie an Knoten als Replay-Puffer.
-      fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
 
@@ -36835,8 +34146,6 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      hausRelay.count('call_signal', payload.length, targetWs?.readyState === 1 ? 1 : 0); // 3217ce
-      fanOutSpaceCallToInfra(spaceId, payload, ws);
       return;
     }
 
@@ -36852,11 +34161,8 @@ wss.on('connection', (ws, req) => {
 
       const leavingId = session.device_id;
       call.participants.delete(leavingId);
-      // 2956: a guest who hangs up gives his seat back — he came for this one
-      // call and cannot walk back in on the old ring.
-      if (call.guestSeats) call.guestSeats.delete(leavingId);
 
-      // Moderator-Übergabe wenn Moderator verlässt (2956: nie an einen Gast)
+      // Moderator-Übergabe wenn Moderator verlässt
       if (call.moderatorId === leavingId && call.participants.size > 0) {
         call.moderatorId = nextCallModerator(call);
       }
@@ -36868,25 +34174,16 @@ wss.on('connection', (ws, req) => {
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
-        guestIds: callGuestIds(call),
+        guestIds: [],
         mode: 'mesh',
       });
-      let endedForGuests = false;
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
-      } else if (endCallWithoutMembers(spaceId, call, ws, [leaveMsg])) {
-        // 2956: only guests were left — the call ended for them (the leave
-        // went to the nodes first, 2956ak).
-        endedForGuests = true;
       } else {
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(leaveMsg);
         }
       }
-      // Aufgabe 25: Knoten-Fan-Out (auch bei letztem Leave — Knoten merkt
-      // sich „Call beendet" für die Replay-Logik).
-      if (!endedForGuests) fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
-
       // Auch aus Room-System entfernen. Die Skalar-`roomId` ist für einen
       // space-call-Client verlässlich (space-call nutzt eigene typed messages,
       // erreicht den generischen Relay nie, der `roomId` ohnehin nicht mehr
@@ -36899,78 +34196,6 @@ wss.on('connection', (ws, req) => {
         }
         ws._rooms.delete(roomId);
         roomId = null;
-      }
-      return;
-    }
-
-    // ── Space-Call: SFU-Token-Anfrage (Aufgabe 529) ─────────────────────────
-    //
-    // Ein Teilnehmer will ab dem Mesh→SFU-Übergang über die SFU des eigenen
-    // Haus-Knotens joinen und braucht dafür ein LiveKit-Zugangs-Token. Der
-    // Server relayt die Anfrage an die SFU-Knoten des Space; der Knoten-Daemon
-    // stellt das Token lokal aus (kein Token/Media über fremde Infrastruktur)
-    // und antwortet mit `space_call_sfu_token`, das der Server zurückroutet.
-    //
-    // SICHERHEIT (hart): Die `identity` wird hier SERVER-seitig aus der
-    // authentifizierten Session gestempelt (= verifizierte deviceId); ein vom
-    // Client mitgeschickter Identitäts-Wert wird VERWORFEN. Sonst könnte ein
-    // Client ein SFU-Token auf eine fremde Identität ausstellen lassen
-    // (Spoofing im SFU-Room). Nur ein aktueller Call-Teilnehmer darf anfragen.
-    if (msg.type === 'space_call_sfu_token_request') {
-      const session = wsSessions.get(ws);
-      if (!session) return;
-      const spaceId = String(msg.spaceId ?? '');
-      if (!spaceId) return;
-      const call = spaceCalls.get(spaceId);
-      // Gleiches Gate wie Mute/Kick: ohne aktive Call-Session (diese WS hält den
-      // Teilnehmer) kein SFU-Token.
-      if (!call || call.participants.get(session.device_id) !== ws) return;
-
-      const identity = session.device_id; // server-verifiziert, Client-Wert ignoriert
-      // 2912v: the client's id only names the answer for the client; the key of
-      // the one global map (and the id the node sees) is the server's own. A
-      // client-chosen key let a second participant who guessed it overwrite the
-      // entry and receive a token issued for another identity.
-      const clientRequestId = (typeof msg.requestId === 'string' || typeof msg.requestId === 'number')
-        ? String(msg.requestId).slice(0, 128)
-        : null;
-      const requestId = randomUUID();
-      const answerId = clientRequestId ?? requestId;
-
-      const spaceSfu = getSpaceSfu(spaceId);
-      if (!spaceSfu) {
-        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId: answerId, targetId: identity, error: 'sfu_unavailable' }));
-        return;
-      }
-
-      // Anfrage merken (requestId → anfragender Client), damit die Knoten-Antwort
-      // exakt zurückgeroutet wird (kurze TTL gegen Karteileichen).
-      sfuTokenRequests.set(requestId, { ws, spaceId, deviceId: identity, clientRequestId: answerId, expires: Date.now() + SFU_TOKEN_REQUEST_TTL_MS });
-
-      // Server-gestempelte Anfrage gezielt an die SFU-Knoten des Space relayen
-      // (nur Knoten mit SFU-Inserat — ein Nicht-SFU-Knoten würde nur absagen).
-      // 3299: the client's admission ticket goes along opaque (known fields
-      // only); the NODE checks it against our pinned key, not we here.
-      const admission = admissionForRelay(msg.admission);
-      const relayText = JSON.stringify({
-        type: 'space_call_sfu_token_request',
-        spaceId,
-        identity, // server-verifiziert
-        requestId,
-        ...(admission ? { admission } : {}),
-      });
-      // 3510fl: to the server this participant is assigned (the pinned one while it has room).
-      const target = assignCallSfuNode(spaceId, identity);
-      let servedBy = null;
-      if (target) { try { target.ws.send(relayText); servedBy = String(target.session.node_id); } catch {} }
-      if (!servedBy) {
-        // Race: SFU-Knoten ist zwischen getSpaceSfu und hier weggefallen.
-        sfuTokenRequests.delete(requestId);
-        ws.send(JSON.stringify({ type: 'space_call_sfu_token', spaceId, requestId: answerId, targetId: identity, error: 'sfu_unavailable' }));
-      } else {
-        // 3510ew: only the node it went to may answer it.
-        const p = sfuTokenRequests.get(requestId);
-        if (p) p.nodeId = servedBy;
       }
       return;
     }
@@ -36998,21 +34223,7 @@ wss.on('connection', (ws, req) => {
       });
       const targetWs = call.participants.get(targetId);
       if (targetWs?.readyState === 1) targetWs.send(payload);
-      fanOutSpaceCallToInfra(spaceId, payload, ws);
 
-      // Aufgabe 529g: Im SFU-Modus den Track zusätzlich SERVER-seitig auf der
-      // SFU stummschalten (RoomService.MutePublishedTrack im Daemon), damit ein
-      // manipulierter Client den Mute nicht einfach ignorieren kann. Moderator-
-      // Recht oben geprüft; No-Op, falls der Call gerade Mesh ist.
-      if (getSpaceSfu(spaceId)) {
-        // 3510fn: to every server of the call (its own and the linked ones).
-        relayToCallServers(spaceId, JSON.stringify({
-          type: 'space_call_sfu_mute',
-          spaceId,
-          identity: targetId,
-          track: msg.track === 'video' ? 'video' : 'audio',
-        }));
-      }
       return;
     }
 
@@ -37027,68 +34238,6 @@ wss.on('connection', (ws, req) => {
     // gesamten Client/Desktop/Android keinen Sender mehr für diese drei
     // WS-Typen — sie sind entfernt, damit kein Klartext-Buchungs-Pfad mehr
     // existiert. (Audit 366a / Schublade 3.)
-
-    // ── 2956: let a guest into the running house call ──────────────────────
-    //
-    // A participant of a house call asks for a call-only seat for ONE person
-    // (all his devices). Who may ask: a device that is in this call over the
-    // proven session (`auth_owner`, the signed WS handshake) and belongs to the
-    // house itself — never a guest. WHICH role he has the server does not know
-    // (the invite right `inviteMembers` is the app's gate); what it guards is
-    // that a seat is only ever a seat in this one running call: RAM on the call
-    // object, never the reader list, never a table, gone with the call.
-    //
-    // The answer goes to the asker only: `space_call_guest_admitted` with the
-    // devices that got a seat, or `space_call_guest_refused` with a reason the
-    // sheet can say (the unspecific `not_possible` for ban, timed block and
-    // age — the inviter never learns a child's level).
-    if (msg.type === 'space_call_admit_guest') {
-      const session = wsSessions.get(ws);
-      if (!session || !session.auth_owner) return;
-      const spaceId = String(msg.spaceId ?? '');
-      const requestId = typeof msg.requestId === 'string' ? msg.requestId.slice(0, 64) : '';
-      if (!spaceId || spaceId.startsWith('group:')) return;
-      const call = spaceCalls.get(spaceId);
-      if (!call || call.participants.get(session.device_id) !== ws) return;
-      if (callGuestSeated(call, session.device_id)) return;
-      let insider = false;
-      try { insider = idIsSpaceInsider(session.device_id, spaceId); } catch {}
-      if (!insider) return;
-
-      const refuse = (reason) => {
-        try { ws.send(JSON.stringify({ type: 'space_call_guest_refused', spaceId, requestId, reason })); } catch {}
-      };
-      const asked = Array.isArray(msg.deviceIds)
-        ? Array.from(new Set(msg.deviceIds.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64)))
-            .slice(0, MAX_CALL_GUEST_DEVICES_PER_ADMISSION)
-        : [];
-      if (asked.length === 0) { refuse('not_possible'); return; }
-      if (!call.guestSeats) call.guestSeats = new Map();
-      const person = requestId || randomUUID();
-      const admitted = [];
-      let reason = null;
-      for (const deviceId of asked) {
-        if (call.participants.has(deviceId)) continue;
-        let isInsider = false;
-        try { isInsider = idIsSpaceInsider(deviceId, spaceId); } catch {}
-        // A member comes in through his own house, not through a seat.
-        if (isInsider) { reason = reason ?? 'not_possible'; continue; }
-        const refusal = callGuestRefusal(spaceId, deviceId);
-        if (refusal) {
-          reason = reason ?? refusal;
-          continue;
-        }
-        if (call.guestSeats.size >= MAX_CALL_GUEST_SEATS && !call.guestSeats.has(deviceId)) {
-          reason = reason ?? 'not_possible';
-          continue;
-        }
-        call.guestSeats.set(deviceId, person);
-        admitted.push(deviceId);
-      }
-      if (admitted.length === 0) { refuse(reason ?? 'not_possible'); return; }
-      try { ws.send(JSON.stringify({ type: 'space_call_guest_admitted', spaceId, requestId, deviceIds: admitted })); } catch {}
-      return;
-    }
 
     if (msg.type === 'space_call_kick') {
       const session = wsSessions.get(ws);
@@ -37115,12 +34264,9 @@ wss.on('connection', (ws, req) => {
       call.participants.delete(targetId);
       // 2912v: hand the moderator on as at a leave — a kicked moderatorId left
       // the legacy fail-open path pointing at someone no longer there.
-      // 2956q: never to a guest, as at a leave (nextCallModerator).
       if (call.moderatorId === targetId && call.participants.size > 0) {
         call.moderatorId = nextCallModerator(call);
       }
-      // 2956: a removed guest loses his seat — no walking back in on the ring.
-      if (call.guestSeats) call.guestSeats.delete(targetId);
       // 2950g: a group call's allowlist loses the kicked device too — before, it
       // rejoined the same `group:<callId>` at once and got the keys again. RAM
       // only, dies with the call like the list itself.
@@ -37134,41 +34280,16 @@ wss.on('connection', (ws, req) => {
         participantCount: call.participants.size,
         moderatorId: call.moderatorId,
         moderatorIds: callModeratorIds(spaceId, call),
-        guestIds: callGuestIds(call),
+        guestIds: [],
         mode: 'mesh',
         reason: 'kicked',
       });
-      // Aufgabe 25: Knoten-Fan-Out für den Kick — sowohl der „kicked"-Frame
-      // für den Replay-Puffer als auch der participant_left-Broadcast. When
-      // the kick ends the call for the guests, both go out first, inside
-      // endCallWithoutMembers (2956ak).
-      const kickToInfra = [kickedPayload, kickMsg];
       if (call.participants.size === 0) {
         spaceCalls.delete(spaceId);
-        for (const frame of kickToInfra) fanOutSpaceCallToInfra(spaceId, frame, ws);
-      } else if (endCallWithoutMembers(spaceId, call, ws, kickToInfra)) {
-        // 2956q: the kick left only guests — the call ended for them.
       } else {
         for (const [, peer] of call.participants) {
           if (peer.readyState === 1) peer.send(kickMsg);
         }
-        for (const frame of kickToInfra) fanOutSpaceCallToInfra(spaceId, frame, ws);
-      }
-
-      // Aufgabe 529g: Im SFU-Modus reicht das kooperative Signaling nicht — ein
-      // manipulierter Client könnte mit gültigem Token im LiveKit-Room
-      // verbleiben und weiter publizieren. Hostet das Haus eine SFU, weisen wir
-      // deren Knoten an, den Teilnehmer SERVER-seitig aus dem Room zu werfen
-      // (RoomService.RemoveParticipant im Daemon). Das Moderator-Recht ist oben
-      // bereits geprüft (`isCallModerator`); `identity` ist die Ziel-deviceId.
-      // Harmloser No-Op, falls der Call gerade Mesh ist (Ziel nicht im Room).
-      if (getSpaceSfu(spaceId)) {
-        // 3510fn: to every server of the call (its own and the linked ones).
-        relayToCallServers(spaceId, JSON.stringify({
-          type: 'space_call_sfu_kick',
-          spaceId,
-          identity: targetId,
-        }));
       }
 
       // Gekickten aus Room-System entfernen
@@ -37201,7 +34322,6 @@ wss.on('connection', (ws, req) => {
         if (peer?.readyState !== 1) return 0;
         const payload = JSON.stringify(frame);
         peer.send(payload);
-        hausRelay.count('call_questions', payload.length, 1);
         return 1;
       };
       const meta = () => ({ type: 'space_call_qa_meta', spaceId, keyId: qa.keyId, approval: qa.approval });
@@ -37294,6 +34414,13 @@ wss.on('connection', (ws, req) => {
       }
     }
 
+    // 5530a: what an older node still sends for its house's people goes over the
+    // house's own line only; here it ends.
+    if (typeof msg.type === 'string' && Object.hasOwn(HAUS_NODE_FRAMES, msg.type)) {
+      hausRefused.note(HAUS_NODE_FRAMES[msg.type]);
+      return;
+    }
+
     // ── Relay (blindes Weiterleiten) ─────────────────────────────────────────
     // 740 (Multiplex): Ziel-Room dieses Frames. Ein Mux-Client (mehrere Rooms auf
     // einer Leitung) adressiert per `msg.room`; ein Legacy-Client (ein Room pro
@@ -37340,8 +34467,6 @@ wss.on('connection', (ws, req) => {
     if (relayRoom.startsWith('inbox:') && RELAY_SERVER_ONLY_TYPES.has(msg.type)) return;
     // 3510do: … nor the frames it writes to a node, into any room.
     if (NODE_LINE_SERVER_TYPES.has(msg.type)) return;
-    // 3510dd: the newest commit epoch of a house's MLS room (plain in the frame).
-    if (relayRoom.startsWith('space-mls:') && msg.kind === 'commit') noteMlsEpoch(relayRoom.slice('space-mls:'.length).split(':')[0], msg.epoch);
     // 2943 (MED 8): what one line may push into ONE inbox — a few largest
     // frames in a row cut a mobile receiver's line (1013, too slow a reader).
     if (relayRoom.startsWith('inbox:') && !takeInboxRelayBytes(ws, relayRoom, rawText.length)) {
@@ -37351,108 +34476,6 @@ wss.on('connection', (ws, req) => {
     }
 
     const senderSession = wsSessions.get(ws);
-
-    // ── 1273 Schritt C: Ein Absender-Name im Rahmen gehört dem, der ihn sendet ─
-    //
-    // Zwei Rahmen in der Haus-Meta-Leitung nennen ihren eigenen Absender, und die
-    // Gegenseite HANDELT danach: `space-version-sync-request` sagt „schick mir
-    // den Hausstand, ich bin AC-…", `space-version-probe` sagt „mein Stand ist
-    // Version N, ich bin AC-…". Beide Namen waren frei erfunden.
-    //
-    // Der Beitritts-Riegel aus Schritt A allein reicht dagegen nicht: er sorgt
-    // dafür, dass in der Leitung nur nachgewiesene Sitzungen sitzen — nicht
-    // dafür, dass eine davon ihren eigenen Namen sagt. Ohne diese Zeilen könnte
-    // ein nachgewiesenes Mitglied den Gründer dazu bringen, den Hausstand an
-    // einen Dritten zu schicken, indem es dessen Kennung als `requesterId`
-    // einträgt. Der Riegel gehört genau dorthin, wo der Name behauptet wird.
-    //
-    // Nur die nachgewiesene Sitzung zählt (`auth_owner`) — eine bloß behauptete
-    // Geräte-Id als Maßstab zu nehmen wäre derselbe Fehler eine Ebene tiefer.
-    // Ein Knoten hat gar keine Geräte-Id und kommt an diesen Rahmen nicht heran:
-    // er trägt keine `wsSessions`-Sitzung, fällt also in den Ablehn-Zweig.
-    if (relayRoom.startsWith('space-meta:')) {
-      const claimedSender = typeof msg.requesterId === 'string' ? msg.requesterId
-        : typeof msg.responderId === 'string' ? msg.responderId
-          : null;
-      if (claimedSender) {
-        if (!senderSession || !senderSession.auth_owner) return;
-        if (String(claimedSender) !== String(senderSession.device_id)) return;
-      }
-    }
-
-    // ── 1535: Der Sender muss (noch) zum Haus gehören ─────────────────────
-    //
-    // Der Beitritt ist eine Momentaufnahme; hier fällt die Entscheidung ein
-    // zweites Mal. Gemessen (1535c): der Fremde musste nicht auf Zufall warten
-    // — seine eigene Versions-Probe mit `version: 0` kam bei den Mitgliedern
-    // an, deren Clients auf eine kleinere Version mit ihrer eigenen antworten.
-    // Er konnte also ZIEHEN statt zu warten. Ein Riegel, der nur den Empfang
-    // zumacht, hätte genau diesen Weg offen gelassen.
-    //
-    // Still verwerfen, wie beim Bann (1197) und aus demselben Grund wie am
-    // Beitritt: eine Antwort wäre die Auskunft, die dieser Riegel schließt.
-    if (mitgliedsGegateteHausKennung(relayRoom) && !socketDarfInHausRaum(ws, relayRoom)) return;
-
-    // Aufgabe 1176/1208: Block-Wand für space-chat:/space-meta:/space-call:-
-    // Räume. Permanent-Bann hat Vorrang vor Soft-Block; bei Treffer wird der
-    // Relay-Pfad nicht ausgeführt, der Sender bekommt einen strukturierten
-    // Fehler. Bei space-call ist der Permanent-Bann-Hook bereits oben beim
-    // Join scharf — Doppel-Check schadet nicht, falls die WS-Verbindung
-    // schon stand bevor der Bann gesetzt wurde.
-    if (senderSession && relayRoom) {
-      let blockScope = null;
-      let blockSpaceId = null;
-      if (relayRoom.startsWith('space-chat:')) {
-        // 4012ce: a posting block stops what carries a post (a message, its
-        // gossip copy, a backfill of messages, file bytes) — not the asks a
-        // reader makes. Without this a blocked member could not ask for the
-        // history (digest), so it read nothing written before (P36: a block
-        // blocks writing, not receiving). The ban below still drops all.
-        blockScope = SOFT_BLOCK_READER_FRAMES.has(msg.type) ? null : 'space-post';
-        // Räume: space-chat:<spaceId>:<channelId>
-        blockSpaceId = relayRoom.slice('space-chat:'.length).split(':')[0];
-      } else if (relayRoom.startsWith('space-meta:')) {
-        // 2957de: the ban only, no soft block. This line carries no post —
-        // version probes, sync requests and bundles, i.e. how a member PULLS
-        // the house (house changes go sealed over POST /space-sync, which
-        // keeps its 403 for a blocked sender). With the posting block here a
-        // blocked member got no house update at all for the whole block.
-        blockSpaceId = relayRoom.slice('space-meta:'.length).split(':')[0];
-      } else if (relayRoom.startsWith('space-mls:')) {
-        // 1521 Schritt D: Der Beitritt ist eine Momentaufnahme, die Zustellung
-        // ist der Ort, an dem der Verkehr wirklich hinausgeht. Ein Bann, der
-        // erst gesetzt wird, NACHDEM jemand beigetreten ist, wirkte sonst nicht
-        // — und ein Riegel, der nur auf einem von mehreren Wegen steht, ist
-        // keiner (**S12**). Dieselbe Begründung wie an `nodeMayReceiveWsRoom`.
-        blockScope = 'space-post';
-        blockSpaceId = relayRoom.slice('space-mls:'.length).split(':')[0];
-      } else if (relayRoom.startsWith('space-call:')) {
-        blockScope = 'space-call';
-        blockSpaceId = relayRoom.slice('space-call:'.length).split(':')[0];
-      }
-      if (blockSpaceId) {
-        // 1197: STILL verwerfen — siehe Beitritts-Gate oben. Der Bann wirkt
-        // unverändert, er wird dem Betroffenen nur nicht mehr angesagt.
-        const ban = findActiveSpaceBan(blockSpaceId, senderSession.device_id);
-        if (ban) return;
-      }
-      if (blockScope && blockSpaceId) {
-        const block = findActiveSoftBlock(senderSession.device_id, blockScope, blockSpaceId);
-        if (block) {
-          try {
-            ws.send(JSON.stringify({
-              type: 'soft_block_blocked',
-              scope: block.scope,
-              scope_target: block.scope_target,
-              expires_at: block.expires_at,
-              reason: '',
-              reason_sealed: block.reason_sealed,
-            }));
-          } catch {}
-          return;
-        }
-      }
-    }
 
     const text = rawText;
 
@@ -37478,12 +34501,12 @@ wss.on('connection', (ws, req) => {
     // `relay_accepted` — every copy is sent or waiting its turn — or
     // `relay_refused`. Without it a sender could only guess, and the app
     // resolved a commit 50 ms after sending it (P16). No count of recipients
-    // goes back: `space-mls:` says nothing about who is present (2107, P9).
-    // The silent drops above (ban, membership, a claimed name) stay silent.
+    // goes back: a room says nothing about who is present (2107, P9).
     const ackId = typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64 ? msg.ack : null;
     const ausliefern = () => {
       const angenommen = ziele.length === 0 || relayFanOut.relay(ziele);
-      // 3217ce: a Haus room frame that went out counts once, with its copies.
+      // 3217ce: a house room's frame counts once, with its copies. None can pass
+      // since 5530a (`join` seats nobody there): a number here is a hole.
       if (angenommen && ziele.length > 0) {
         const hausArt = hausRoomKind(relayRoom);
         if (hausArt) hausRelay.count(hausArt, text.length, ziele.length);
@@ -37497,65 +34520,6 @@ wss.on('connection', (ws, req) => {
       }
       return angenommen;
     };
-
-    // Aufgabe 1217 Sub d (Card 6.73): Knoten-Fan-Out. Knoten sind keine
-    // Raum-Peers — sie bekommen eine Kopie zusätzlich; die Raum-Peers unten
-    // beliefert der Server trotzdem selbst. space-chat:/space-meta:, and since
-    // 3510cq space-mls: — the house's MLS group, of which a main node for the
-    // whole house is a leaf while its grant holds (`nodeMayReceiveWsRoom` keeps
-    // scoped and traffic nodes out; what it cannot open it cannot open). The
-    // helper fallback below stays with chat/meta. Der Knoten spielt die Kopie
-    // an niemanden zurück (3279, Card 6.73 „What a node does today").
-    //
-    // 3510k: the node's copy names its room. A channel line sends untagged
-    // frames (the server knows the room from the line), and a node holds many
-    // rooms on one line — without the tag it could not tell which channel a
-    // post belongs to, so it could never hand it back (`node_backfill` below).
-    let nodeDelivered = 0;
-    if (relayRoom.startsWith('space-mls:')) {
-      let mlsFrame = null;
-      for (const peer of getScopedNodeSocketsForWsRoom(relayRoom)) {
-        if (peer !== ws && peer.readyState === 1) {
-          mlsFrame ??= new PreparedFrame(JSON.stringify({ ...msg, room: relayRoom }));
-          ziele.push({ peer, frame: mlsFrame });
-          nodeDelivered++;
-        }
-      }
-    }
-    if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
-      const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
-      let nodeFrame = null;
-      for (const peer of nodeSockets) {
-        if (peer !== ws && peer.readyState === 1) {
-          if (nodeFrame === null) {
-            nodeFrame = (typeof msg.room === 'string' && msg.room)
-              ? textFrameOf()
-              : new PreparedFrame(JSON.stringify({ ...msg, room: relayRoom }));
-          }
-          ziele.push({ peer, frame: nodeFrame }); nodeDelivered++;
-        }
-      }
-      // Aufgabe 50/54 (Card 2.4.22): Helfer-Geräte sind ein zusätzlicher
-      // Live-Relay — sie springen nur ein, wenn kein Knoten den Verkehr
-      // genommen hat (Reihenfolge Knoten → Helfer) und beschleunigen die
-      // Zustellung an online Mitglieder. Einen Server-Puffer gibt es nicht
-      // mehr (379a); wer offline war, holt per P2P-Schnappschuss nach.
-      if (nodeDelivered === 0) {
-        const spaceId = parseSpaceIdFromWsRoom(relayRoom);
-        const helperSockets = getHelperSocketsForSpace(spaceId, ws);
-        // Aufgabe 182l (Weg C, Teil 2): Helfer gegen die Kanal-Lese-Allowlist
-        // gaten — ein beschränkter Kanal wird nur an Helfer weitergeleitet,
-        // deren Owner (helper.device_id) ihn lesen darf. `null` = offen.
-        const readers = channelReaderSetForWsRoom(relayRoom);
-        for (const peer of helperSockets) {
-          if (readers !== null) {
-            const hs = wsHelperSessions.get(peer);
-            if (!hs || !forwardOwnerMayRead(readers, hs.device_id)) continue;
-          }
-          ziele.push({ peer, frame: textFrameOf() });
-        }
-      }
-    }
 
     const room = rooms.get(relayRoom);
     if (!room) {
@@ -37577,9 +34541,7 @@ wss.on('connection', (ws, req) => {
         }
         return;
       }
-      // 379a: kein Raum existiert und (für space-chat:/space-meta:) kein Knoten/
-      // Helfer hat live genommen → der Server puffert NICHTS mehr. Offline
-      // verpasste Raum-Pakete holt das Mitglied über den P2P-Schnappschuss nach.
+      // 379a: nobody there, and the server buffers nothing.
       ausliefern();
       return;
     }
@@ -37593,28 +34555,6 @@ wss.on('connection', (ws, req) => {
     let taggedText = null; // lazy: erst beim ersten Mux-Empfänger ohne Tag bauen
     let taggedFrame = null; // 2107: its frame, built once as well
     let delivered = 0;
-    // 1273 Schritt R: Ein beigetretener KNOTEN sitzt in derselben Raum-Menge wie
-    // ein Mensch — diese Schleife fragte aber keine Erlaubnisliste, und genau
-    // darüber lief der gemessene Weg in einen fremden geheimen Kanal. Das
-    // Beitritts-Gate steht jetzt daneben; hier fällt die Entscheidung ein
-    // zweites Mal, weil die Erlaubnisliste sich NACH dem Beitritt ändern kann
-    // (der Gründer publiziert sie laufend neu) und Zustellen der Ort ist, an dem
-    // der Verkehr wirklich rausgeht. Der Map-Lookup läuft nur an, wenn es
-    // überhaupt online Knoten gibt — sonst kostet die Zeile nichts.
-    const pruefeKnoten = wsNodeSessions.size > 0;
-    // 1535: … und dieselbe Frage für den MENSCHEN am anderen Ende. Der
-    // Relay-Pfad gatete bis hierher nur den SENDER (Bann gegen
-    // `senderSession.device_id`); der Fan-Out an die Empfänger lief ungefiltert.
-    // Das ist genau das gemessene „wer sitzt, bleibt sitzen": ein aus dem Haus
-    // entfernter Mensch bekam die nächste Versions-Probe weiter zugestellt, und
-    // selbst der Bann sperrte nur den neuen Beitritt. Läuft nur an den
-    // mitglieds-gegateten Präfixen an — für jeden anderen Raum ist der Aufruf
-    // ein Präfix-Vergleich und sonst nichts.
-    // 1670: der Prüfer wird EINMAL je Rahmen gebaut — seit `space-chat:` hier
-    // mitläuft, geht jede Chat-Nachricht und jedes Datei-Stück durch diese
-    // Schleife, und das Haus je Empfänger neu zu lesen hieße, es je Rahmen so oft
-    // zu lesen, wie Leitungen im Raum sitzen.
-    const empfaengerDarf = hausRaumEmpfaengerPruefer(relayRoom);
     // ── 1315: Im Inbox-Raum hört nur zu, wer die Kennung IST ─────────────────
     //
     // DER BEFUND (gemessen). Dem Beitritt zu `inbox:<id>` steht kein Riegel
@@ -37650,28 +34590,10 @@ wss.on('connection', (ws, req) => {
     // Anwesenheits-Auskunft, die `raumAnwesenheit` gerade verschweigt.
     const paarGetrennt = paarRaumGesperrt(relayRoom);
     const absenderKennung = paarGetrennt ? leitungsKennung(ws, relayRoom) : null;
-    // 2107: a `resync-tree` at `space-mls:` is the answer to ONE device's
-    // `resync-request` and names it (`targetDeviceId`, cleartext in the frame
-    // like `senderDeviceId`); every other device drops it unread
-    // (`use-mls-commit-receiver.ts`). It is also the one large frame of this
-    // room — GroupInfo plus the whole public ratchet tree, growing with the
-    // house. Fanned out to every member device it was what the machine could
-    // not carry: measured (2107a) under the production cap, 256 KB to 5000
-    // devices got the server OOM-killed, for everybody. So it goes to the
-    // target's lines only. Nothing changes for any client; a malformed target
-    // reaches nobody, which is what the clients did with it anyway.
-    const mlsZiel = relayRoom.startsWith('space-mls:') && msg.kind === 'resync-tree'
-      ? (typeof msg.targetDeviceId === 'string' ? deviceIdHex(msg.targetDeviceId) : null)
-      : undefined;
-    const mlsAsked = relayRoom.startsWith('space-mls:') && msg.kind === 'resync-request'
-      ? linesToAskForResync(room, ws, msg.senderDeviceId) : null;
-    for (const peer of mlsAsked ?? room) {
+    for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
-        if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
-        if (empfaengerDarf && !empfaengerDarf(peer)) continue;
         if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
         if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer, relayRoom) !== absenderKennung)) continue;
-        if (mlsZiel !== undefined && (mlsZiel === null || leitungsKennung(peer) !== mlsZiel)) continue;
         // 2107: framed once per text, not once per recipient (`PreparedFrame`).
         // 2298: collected here, sent by `ausliefern()` through the budget.
         // 3301 (F6): an inbox frame for a FURTHER identity of the line always
@@ -37694,7 +34616,7 @@ wss.on('connection', (ws, req) => {
     // gepuffert — der Server bleibt reines Relay. Für die Inbox versucht er noch
     // den Multi-Device-Fallback und weckt sonst das Ziel (inhaltsfrei); Raum-
     // Pakete holt das Mitglied über den P2P-Schnappschuss beim nächsten Treffen.
-    if (delivered === 0 && nodeDelivered === 0 && relayRoom.startsWith('inbox:')) {
+    if (delivered === 0 && relayRoom.startsWith('inbox:')) {
       const targetId = relayRoom.slice('inbox:'.length);
       const fallback = getOnlineLinkedFallbackSockets(targetId);
       if (fallback) {
@@ -37763,8 +34685,6 @@ wss.on('connection', (ws, req) => {
         // den inzwischen der neuen WS gehörenden Teilnehmer nicht entfernen.
         if (leavingId && call.participants.get(leavingId) === ws) {
           call.participants.delete(leavingId);
-          // 2956: a guest's seat outlives a dropped line (he comes back with
-          // the reconnect); it ends with the call or when he hangs up.
           if (call.moderatorId === leavingId && call.participants.size > 0) {
             call.moderatorId = nextCallModerator(call);
           }
@@ -37775,21 +34695,16 @@ wss.on('connection', (ws, req) => {
             participantCount: call.participants.size,
             moderatorId: call.moderatorId,
             moderatorIds: callModeratorIds(spaceId, call),
-            guestIds: callGuestIds(call),
+            guestIds: [],
             mode: 'mesh',
             reason: 'disconnected',
           });
           if (call.participants.size === 0) {
             spaceCalls.delete(spaceId);
-            fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
-          } else if (endCallWithoutMembers(spaceId, call, ws, [leaveMsg])) {
-            // 2956: only guests were left — the call ended for them (the leave
-            // went to the nodes first, 2956ak).
           } else {
             for (const [, peer] of call.participants) {
               if (peer.readyState === 1) peer.send(leaveMsg);
             }
-            fanOutSpaceCallToInfra(spaceId, leaveMsg, ws);
           }
         }
       }
@@ -37817,23 +34732,6 @@ wss.on('connection', (ws, req) => {
         if (spSet.size === 0) nodeSocketsBySpaceId.delete(nodeSession.space_id);
       }
       wsNodeSessions.delete(ws);
-      // 3510ex: the server of a running house call went — the call moves on;
-      // 3510fl: its links go and its own participants move too.
-      const toldAll = moveSpaceCallOffNode(String(nodeSession.space_id), String(nodeSession.node_id));
-      dropCallServer(String(nodeSession.space_id), String(nodeSession.node_id), { notify: !toldAll });
-    }
-
-    // Helfer-Session aufräumen (Aufgabe 50, Card 2.4.22)
-    const helperSession = wsHelperSessions.get(ws);
-    if (helperSession) {
-      for (const spaceId of helperSession.space_ids) {
-        const hSet = helperSocketsBySpaceId.get(spaceId);
-        if (hSet) {
-          hSet.delete(ws);
-          if (hSet.size === 0) helperSocketsBySpaceId.delete(spaceId);
-        }
-      }
-      wsHelperSessions.delete(ws);
     }
   });
 

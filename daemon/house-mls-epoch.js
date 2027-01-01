@@ -1,14 +1,13 @@
 // 5530bh — THE NEWEST MLS EPOCH OF THE HOUSE, ON THE NODE (card 6.73, plan 4724p/x piece 8).
 //
 // A commit of the house's MLS group is relayed live only. A device that was
-// away learns that it missed one from the answer to its join: our server names
+// away learns that it missed one from the answer to its join: the node names
 // the newest epoch it saw in the house's `space-mls:` room (`mls_epoch`, 6832),
-// and the device asks for the tree (use-mls-commit-receiver.ts). The node named
-// none, so on its line alone a missed commit showed only at the next one.
+// and the device asks for the tree (use-mls-commit-receiver.ts).
 //
-// WHERE IT LEARNS THE NUMBER, as the server does (`learnMlsEpoch`):
-//   * from every commit it relays in the room, takes from our server or sends
-//     itself — the epoch stands in the frame in the clear;
+// WHERE IT LEARNS THE NUMBER:
+//   * from every commit it relays in the room or sends itself — the epoch
+//     stands in the frame in the clear;
 //   * from a joiner, who names their own epoch (`mls_epoch` in `room_join`).
 // Only upward. A member could name one too high: then devices ask for a tree
 // nobody has, and the node's committer waits (node-mls-committer.js). When
