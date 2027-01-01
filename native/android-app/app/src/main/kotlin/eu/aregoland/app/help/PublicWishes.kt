@@ -59,8 +59,6 @@ class PublicWishes(
 
     data class Wish(
         val id: String,
-        /** Designs to pick from. */
-        val pick: Boolean,
         val title: String,
         val text: String,
         /** „neu", „angenommen", „geplant", „gebaut", „abgelehnt". */
@@ -71,15 +69,23 @@ class PublicWishes(
         val comments: Int,
         val votes: Votes?,
         val pictures: List<String>,
+        /** Only once Aras has shown them. */
         val designs: List<Design>,
-        /** The own vote, or the picked design. */
+        /** The design that is being built, or was: from then on nobody picks. */
+        val built: String?,
+        /** The own vote. */
         val mine: String?,
+        /** The own pick among [designs]. */
+        val picked: String?,
         val own: Boolean,
         val fresh: Boolean,
         val bell: Boolean,
         val pointList: List<Point>,
         val commentList: List<Comment>,
-    )
+    ) {
+        /** Its designs wait to be picked from. */
+        val picking: Boolean get() = designs.isNotEmpty() && built == null
+    }
 
     data class Point(val id: String, val text: String, val votes: Votes, val mine: String?, val own: Boolean)
 
@@ -218,7 +224,7 @@ class PublicWishes(
     private fun picked(list: List<Wish>, q: JSONObject): List<Wish>? {
         val rows = JSONArray(
             list.map { w ->
-                JSONObject().put("title", w.title).put("text", w.text).put("state", w.state).put("pick", w.pick).put("released", w.released)
+                JSONObject().put("title", w.title).put("text", w.text).put("state", w.state).put("pick", w.picking).put("released", w.released)
                     .put("ja", w.votes?.ja ?: 0).put("nein", w.votes?.nein ?: 0)
             },
         )
@@ -303,7 +309,6 @@ class PublicWishes(
             val pictures = o.optJSONArray("pictures")
             return Wish(
                 id = o.getString("id"),
-                pick = o.optString("kind") == "pick",
                 title = o.textOf("title").orEmpty(),
                 text = o.textOf("text").orEmpty(),
                 state = o.optString("state"),
@@ -314,7 +319,9 @@ class PublicWishes(
                 votes = o.optJSONObject("votes")?.let(::votes),
                 pictures = (0 until (pictures?.length() ?: 0)).mapNotNull { pictures?.opt(it) as? String },
                 designs = o.optJSONArray("designs").objects().map { Design(it.getString("id"), it.textOf("name").orEmpty(), it.optInt("votes")) },
+                built = o.textOf("built"),
                 mine = o.textOf("mine"),
+                picked = o.textOf("picked"),
                 own = o.optBoolean("own"),
                 fresh = o.optBoolean("fresh"),
                 bell = o.optBoolean("bell"),

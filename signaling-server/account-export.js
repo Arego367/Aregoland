@@ -396,7 +396,11 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Deine Wünsche an Aregoland: Titel, Beschreibung, Stand, unsere Antwort, wann geschrieben und wann öffentlich geworden (leer: noch nicht).',
     wo: wunschPerson,
     spalten: ['id', 'nr', 'kind', 'title', 'text', 'state', 'answer', 'created_at', 'released_at'],
-    weggelassen: { person: WUNSCH_PERSON },
+    weggelassen: {
+      person: WUNSCH_PERSON,
+      shown: 'Ob unsere Entwürfe zu dem Wunsch öffentlich sind — keine Angabe über dich; du siehst sie in der App am Wunsch.',
+      built: 'Welchen unserer Entwürfe wir bauen — keine Angabe über dich; du siehst es in der App am Wunsch.',
+    },
   },
   public_wish_notes: {
     gruppe: 'wuensche_beitraege',
@@ -415,9 +419,9 @@ export const EXPORT_TABELLEN = {
   public_wish_pictures: {
     gruppe: 'wuensche_bilder',
     beschreibung: 'Die Bilder an deinen Wünschen an Aregoland.',
-    wo: (ctx) => ({ sql: `wish IN (SELECT id FROM public_wishes WHERE ${wunschPerson(ctx).sql})`, params: ctx.geraete }),
+    wo: (ctx) => ({ sql: `wish IN (SELECT id FROM public_wishes WHERE ${wunschPerson(ctx).sql}) AND design = 0`, params: ctx.geraete }),
     spalten: ['id', 'wish', 'pos', 'name', 'mime'],
-    weggelassen: { bytes: 'Das Bild selbst — du siehst es in der App an deinem Wunsch.' },
+    weggelassen: { design: 'Nur ein Merker, dass ein Bild ein Entwurf von uns ist; hier stehen nur deine Bilder.', bytes: 'Das Bild selbst — du siehst es in der App an deinem Wunsch.' },
   },
   public_wish_bells: {
     gruppe: 'wuensche_benachrichtigungen',

@@ -63,7 +63,7 @@ export function ensurePublicWishesTables(db) {
   db.run(`CREATE TABLE IF NOT EXISTS public_wish_people (device_id TEXT PRIMARY KEY, person TEXT NOT NULL)`);
   db.run(`CREATE INDEX IF NOT EXISTS idx_public_wish_people ON public_wish_people(person)`);
   // `nr` is the public address (aregoland.de/wishes/<nr>), given at the release.
-  // kind 'pick': Aras' designs to pick from; its pictures are the designs.
+  // `shown`: its designs are public; `built`: the design that is being built.
   db.run(`
     CREATE TABLE IF NOT EXISTS public_wishes (
       id          TEXT PRIMARY KEY,
@@ -75,7 +75,9 @@ export function ensurePublicWishesTables(db) {
       state       TEXT NOT NULL,
       answer      TEXT NOT NULL DEFAULT '',
       created_at  INTEGER NOT NULL,
-      released_at INTEGER
+      released_at INTEGER,
+      shown       INTEGER NOT NULL DEFAULT 0,
+      built       TEXT NOT NULL DEFAULT ''
     )
   `);
   // kind 'point' or 'comment'; `parent` is the comment a reply stands under.
@@ -91,13 +93,15 @@ export function ensurePublicWishesTables(db) {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_public_wish_notes ON public_wish_notes(wish, created_at)`);
-  // `item` is a wish or a sub-point (vote ja/egal/nein), or a pick (vote = the design's id).
+  // `item` is a wish or a sub-point (vote ja/egal/nein), or a wish's designs (`designsItem`, vote = the design's id).
   db.run(`CREATE TABLE IF NOT EXISTS public_wish_votes (item TEXT NOT NULL, person TEXT NOT NULL, vote TEXT NOT NULL, PRIMARY KEY (item, person))`);
   db.run(`
     CREATE TABLE IF NOT EXISTS public_wish_pictures (
-      id TEXT PRIMARY KEY, wish TEXT NOT NULL, pos INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, bytes BLOB NOT NULL
+      id TEXT PRIMARY KEY, wish TEXT NOT NULL, pos INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', mime TEXT NOT NULL, bytes BLOB NOT NULL,
+      design INTEGER NOT NULL DEFAULT 0
     )
   `);
+  designsToWishes(db);
   db.run(`CREATE INDEX IF NOT EXISTS idx_public_wish_pictures ON public_wish_pictures(wish, pos)`);
   db.run(`CREATE TABLE IF NOT EXISTS public_wish_bells (wish TEXT NOT NULL, person TEXT NOT NULL, bell INTEGER NOT NULL, PRIMARY KEY (wish, person))`);
   // What a person has not seen yet; gone once they opened the wish.
@@ -111,6 +115,22 @@ export function ensurePublicWishesTables(db) {
   db.run(`CREATE TABLE IF NOT EXISTS public_wish_settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)`);
 }
 
+/** The designs of a wish have a vote of their own, beside the wish's. */
+const designsItem = (wish) => `design:${wish}`;
+
+/** 6985u: designs belong to a wish. What stood on its own (kind 'pick') becomes a wish with designs; pictures, names and votes stay. */
+function designsToWishes(db) {
+  for (const add of [
+    `public_wishes ADD COLUMN shown INTEGER NOT NULL DEFAULT 0`, `public_wishes ADD COLUMN built TEXT NOT NULL DEFAULT ''`,
+    `public_wish_pictures ADD COLUMN design INTEGER NOT NULL DEFAULT 0`,
+  ]) try { db.run(`ALTER TABLE ${add}`); } catch { /* it is there */ }
+  for (const [id] of db.exec(`SELECT id FROM public_wishes WHERE kind = 'pick'`)[0]?.values ?? []) {
+    db.run(`UPDATE public_wish_votes SET item = ? WHERE item = ?`, [designsItem(id), id]);
+    db.run(`UPDATE public_wish_pictures SET design = 1 WHERE wish = ?`, [id]);
+    db.run(`UPDATE public_wishes SET kind = 'wish', shown = 1 WHERE id = ?`, [id]);
+  }
+}
+
 /** The hourly tick: news nobody came for. */
 export function sweepPublicWishes(db, now = Date.now()) {
   db.run(`DELETE FROM public_wish_news WHERE at < ?`, [now - NEWS_KEEP_MS]);
@@ -119,7 +139,7 @@ export function sweepPublicWishes(db, now = Date.now()) {
 function dropWish(db, id) {
   for (const [note] of db.exec(`SELECT id FROM public_wish_notes WHERE wish = ?`, [id])[0]?.values ?? []) dropNoteRows(db, note);
   for (const table of ['public_wish_notes', 'public_wish_pictures', 'public_wish_bells', 'public_wish_news']) db.run(`DELETE FROM ${table} WHERE wish = ?`, [id]);
-  for (const table of ['public_wish_votes', 'public_wish_reports']) db.run(`DELETE FROM ${table} WHERE item = ?`, [id]);
+  for (const table of ['public_wish_votes', 'public_wish_reports']) db.run(`DELETE FROM ${table} WHERE item IN (?, ?)`, [id, designsItem(id)]);
   db.run(`DELETE FROM public_wishes WHERE id = ?`, [id]);
 }
 
@@ -249,27 +269,29 @@ export function createPublicWishesRoutes(deps) {
   /** The votes, counted: item → { ja, egal, nein } / design → count, and the caller's own. `only`: of one wish and what stands under it. */
   function votesOf(person, only = null) {
     const counts = new Map();
-    const where = only ? `WHERE item = ? OR item IN (SELECT id FROM public_wish_notes WHERE wish = ?)` : '';
-    for (const [item, vote, n] of rows(`SELECT item, vote, COUNT(*) FROM public_wish_votes ${where} GROUP BY item, vote`, only ? [only, only] : [])) {
+    const where = only ? `WHERE item IN (?, ?) OR item IN (SELECT id FROM public_wish_notes WHERE wish = ?)` : '';
+    for (const [item, vote, n] of rows(`SELECT item, vote, COUNT(*) FROM public_wish_votes ${where} GROUP BY item, vote`, only ? [only, designsItem(only), only] : [])) {
       if (!counts.has(item)) counts.set(item, {});
       counts.get(item)[vote] = Number(n);
     }
     const own = new Map(person ? rows(`SELECT item, vote FROM public_wish_votes WHERE person = ?`, [person]) : []);
     return {
       votes: (item) => Object.fromEntries(VOTES.map((v) => [v, counts.get(item)?.[v] ?? 0])),
-      picks: (item, design) => counts.get(item)?.[design] ?? 0,
+      picks: (wish, design) => counts.get(designsItem(wish))?.[design] ?? 0,
       mine: (item) => own.get(item) ?? null,
+      picked: (wish) => own.get(designsItem(wish)) ?? null,
     };
   }
 
-  const WISH_COLS = 'id, nr, kind, person, title, text, state, answer, released_at';
-  const shapeWish = ([id, nr, kind, person, title, text, state, answer, releasedAt]) => ({ id, nr: nr === null ? null : Number(nr), kind, person, title, text, state, answer, released: releasedAt !== null });
+  const WISH_COLS = 'id, nr, kind, person, title, text, state, answer, released_at, shown, built';
+  const shapeWish = ([id, nr, kind, person, title, text, state, answer, releasedAt, shown, built]) => ({ id, nr: nr === null ? null : Number(nr), kind, person, title, text, state, answer, released: releasedAt !== null, shown: shown === 1, built });
   const wishById = (id) => { const r = ID.test(String(id ?? '')) ? one(`SELECT ${WISH_COLS} FROM public_wishes WHERE id = ?`, [id]) : null; return r && shapeWish(r); };
 
   /**
    * The list, newest first (`only`: that one wish). `person` null: somebody with
    * an account who has done nothing here yet; undefined: everybody, without
-   * anything personal.
+   * anything personal. Designs stand in it once Aras has shown them; before
+   * that nothing here says that there are any.
    */
   function list(person, only = null) {
     const v = votesOf(person, only);
@@ -278,19 +300,19 @@ export function createPublicWishesRoutes(deps) {
     const wishes = rows(`SELECT ${WISH_COLS} FROM public_wishes WHERE (released_at IS NOT NULL OR (person = ? AND person <> '')) ${only ? 'AND id = ?' : ''} ORDER BY COALESCE(released_at, created_at) DESC, rowid DESC`, [person ?? '', ...which]).map(shapeWish);
     const counts = new Map(rows(`SELECT wish, SUM(kind = 'point'), SUM(kind = 'comment') FROM public_wish_notes ${of('wish')} GROUP BY wish`, which).map(([w, p, c]) => [w, { points: Number(p), comments: Number(c) }]));
     const pictures = new Map();
-    for (const [id, wish, name] of rows(`SELECT id, wish, name FROM public_wish_pictures ${of('wish')} ORDER BY wish, pos`, which)) {
-      if (!pictures.has(wish)) pictures.set(wish, []);
-      pictures.get(wish).push({ id, name });
+    for (const [id, wish, name, design] of rows(`SELECT id, wish, name, design FROM public_wish_pictures ${of('wish')} ORDER BY wish, pos`, which)) {
+      if (!pictures.has(wish)) pictures.set(wish, { own: [], designs: [] });
+      if (design) pictures.get(wish).designs.push({ id, name }); else pictures.get(wish).own.push(id);
     }
     const fresh = new Set(person ? rows(`SELECT DISTINCT wish FROM public_wish_news WHERE person = ?`, [person]).map(([w]) => w) : []);
     return wishes.map((w) => {
-      const own = pictures.get(w.id) ?? [];
+      const has = pictures.get(w.id);
+      const pick = w.shown && has?.designs.length;
       return {
         id: w.id, nr: w.nr, kind: w.kind, title: w.title, text: w.text, state: w.state, answer: w.answer, released: w.released,
         points: counts.get(w.id)?.points ?? 0, comments: counts.get(w.id)?.comments ?? 0,
-        ...(w.kind === 'pick'
-          ? { designs: own.map((d) => ({ id: d.id, name: d.name, votes: v.picks(w.id, d.id) })) }
-          : { votes: v.votes(w.id), pictures: own.map((p) => p.id) }),
+        votes: v.votes(w.id), pictures: has?.own ?? [],
+        ...(pick ? { designs: has.designs.map((d) => ({ ...d, votes: v.picks(w.id, d.id) })), built: w.built || null, ...(person !== undefined ? { picked: v.picked(w.id) } : {}) } : {}),
         ...(person !== undefined ? { mine: v.mine(w.id), own: person !== null && w.person === person, fresh: fresh.has(w.id) } : {}),
       };
     });
@@ -371,21 +393,22 @@ export function createPublicWishesRoutes(deps) {
     if (Number(one(`SELECT COUNT(*) FROM public_wishes WHERE person = ? AND released_at IS NULL`, [person])[0]) >= WAITING_PER_PERSON) return fail(429, 'rate_limited');
     if (Number(one(`SELECT COUNT(*) FROM public_wishes WHERE released_at IS NULL`)[0]) >= WAITING_ALL) return fail(429, 'rate_limited');
     if (!brake(person, 'wish', 'wishAll')) return fail(429, 'rate_limited');
-    layWish({ id, kind: 'wish', person, title, text }, pics.pictures);
+    layWish({ id, person, title, text }, pics.pictures);
     ringFor(person, id);
     return done({ ok: true, id });
   }
 
-  function layWish({ id, kind, person, title, text }, pictures) {
-    pictures.forEach((p, pos) => db.run(`INSERT INTO public_wish_pictures (id, wish, pos, name, mime, bytes) VALUES (?, ?, ?, ?, ?, ?)`,
-      [randomBytes(12).toString('hex'), id, pos, p.name ?? '', p.mime, p.buf]));
-    db.run(`INSERT INTO public_wishes (id, kind, person, title, text, state, created_at) VALUES (?, ?, ?, ?, ?, 'neu', ?)`, [id, kind, person, title, text, now()]);
+  const layPicture = (wish, pos, { name = '', mime, buf }, design = 0) => db.run(`INSERT INTO public_wish_pictures (id, wish, pos, name, mime, bytes, design) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [randomBytes(12).toString('hex'), wish, pos, name, mime, buf, design]);
+
+  function layWish({ id, person, title, text }, pictures) {
+    pictures.forEach((p, pos) => layPicture(id, pos, p));
+    db.run(`INSERT INTO public_wishes (id, kind, person, title, text, state, created_at) VALUES (?, 'wish', ?, ?, ?, 'neu', ?)`, [id, person, title, text, now()]);
   }
 
   function writeNote(person, id, body) {
     const wish = wishById(body.wish);
     if (!wish?.released) return fail(404, 'wish_unknown');
-    if (body.kind === 'point' && wish.kind === 'pick') return fail(400, 'invalid_kind');
     const text = body.kind === 'point' ? oneLine(body.text, WISH_LIMITS.point) : cleanText(body.text, WISH_LIMITS.comment);
     if (text === null) return fail(400, 'text_too_long');
     if (!text) return fail(400, 'text_missing');
@@ -413,31 +436,37 @@ export function createPublicWishesRoutes(deps) {
   /** What a vote or a report is about: a released wish, or something under one. */
   function itemOf(id) {
     const wish = wishById(id);
-    if (wish) return wish.released ? { id: wish.id, wish, kind: wish.kind === 'pick' ? 'pick' : 'wish', person: wish.person, text: `${wish.title}\n${wish.text}`.trim() } : null;
+    if (wish) return wish.released ? { id: wish.id, wish, kind: 'wish', person: wish.person, text: `${wish.title}\n${wish.text}`.trim() } : null;
     const n = ID.test(String(id ?? '')) ? one(`SELECT id, wish, kind, person, text FROM public_wish_notes WHERE id = ?`, [id]) : null;
     return n ? { id: n[0], wish: wishById(n[1]), kind: n[2], person: n[3], text: n[4] } : null;
   }
 
-  function castVote(deviceId, item, vote) {
+  /** `item` is what is voted on, `wish` the wish it belongs to. */
+  function castVote(deviceId, item, wish, vote) {
     const person = personOf(deviceId, true);
     if (!brake(person, 'vote')) return fail(429, 'rate_limited');
-    if (vote === null) db.run(`DELETE FROM public_wish_votes WHERE item = ? AND person = ?`, [item.id, person]);
-    else db.run(`INSERT OR REPLACE INTO public_wish_votes (item, person, vote) VALUES (?, ?, ?)`, [item.id, person, vote]);
-    return done({ ok: true, wish: detail(item.wish.id, person) });
+    if (vote === null) db.run(`DELETE FROM public_wish_votes WHERE item = ? AND person = ?`, [item, person]);
+    else db.run(`INSERT OR REPLACE INTO public_wish_votes (item, person, vote) VALUES (?, ?, ?)`, [item, person, vote]);
+    return done({ ok: true, wish: detail(wish, person) });
   }
+
+  const designOf = (wish, id) => !!one(`SELECT 1 FROM public_wish_pictures WHERE id = ? AND wish = ? AND design = 1`, [String(id ?? ''), wish]);
+  const designIds = (wish) => rows(`SELECT id FROM public_wish_pictures WHERE wish = ? AND design = 1 ORDER BY pos`, [wish]).map(([id]) => id);
 
   const actions = {
     vote(deviceId, body) {
       const item = itemOf(body.id);
       if (!item || (item.kind !== 'wish' && item.kind !== 'point')) return fail(404, 'wish_unknown');
       if (body.vote !== null && !VOTES.includes(body.vote)) return fail(400, 'invalid_vote');
-      return castVote(deviceId, item, body.vote);
+      return castVote(deviceId, item.id, item.wish.id, body.vote);
     },
     pick(deviceId, body) {
-      const item = itemOf(body.id);
-      if (item?.kind !== 'pick') return fail(404, 'wish_unknown');
-      if (body.design !== null && !one(`SELECT 1 FROM public_wish_pictures WHERE id = ? AND wish = ?`, [String(body.design), item.id])) return fail(400, 'invalid_design');
-      return castVote(deviceId, item, body.design);
+      const wish = wishById(body.id);
+      if (!wish?.released || !wish.shown) return fail(404, 'wish_unknown');
+      if (body.design !== null && !designOf(wish.id, body.design)) return fail(400, 'invalid_design');
+      // One is being built: the picking is over, what was picked stays.
+      if (wish.built) return fail(409, 'design_built');
+      return castVote(deviceId, designsItem(wish.id), wish.id, body.design);
     },
     bell(deviceId, body) {
       const wish = wishById(body.id);
@@ -453,7 +482,7 @@ export function createPublicWishesRoutes(deps) {
     write,
     async report(deviceId, body) {
       const item = itemOf(body.id);
-      if (!item || item.kind === 'pick') return fail(404, 'wish_unknown');
+      if (!item) return fail(404, 'wish_unknown');
       if (!Object.hasOwn(OFFENCES, body.offence)) return fail(400, 'invalid_offence');
       const person = personOf(deviceId, true);
       // The same person's second report says nothing new.
@@ -488,6 +517,19 @@ export function createPublicWishesRoutes(deps) {
   };
   const release = (id) => db.run(`UPDATE public_wishes SET nr = ?, released_at = ? WHERE id = ?`, [nextNr(), now(), id]);
 
+  /** Designs from a request; `wish`: those with an id must lie at it already, each once. */
+  function readDesigns(list, wish = null) {
+    if (!Array.isArray(list) || list.length > WISH_LIMITS.designs) return { ok: false, error: 'designs_too_many' };
+    const names = list.map((d) => oneLine(d?.name, DESIGN_NAME_MAX));
+    if (names.some((n) => !n)) return { ok: false, error: 'design_name_missing' };
+    const ids = list.map((d) => d.id).filter((id) => id !== undefined);
+    if (new Set(ids).size !== ids.length || !ids.every((id) => wish && designOf(wish, id))) return { ok: false, error: 'design_unknown' };
+    const pics = readPictures(list.filter((d) => d.id === undefined).map((d) => d.picture), WISH_LIMITS.designs, DESIGN_MAX);
+    if (!pics.ok) return { ok: false, error: pics.error };
+    const fresh = pics.pictures.values();
+    return { ok: true, designs: list.map((d, i) => ({ name: names[i], ...(d.id === undefined ? fresh.next().value : { id: d.id }) })) };
+  }
+
   const aras = {
     list() {
       const v = votesOf(null);
@@ -495,13 +537,16 @@ export function createPublicWishesRoutes(deps) {
       const more = new Map(rows(`SELECT id, created_at, released_at FROM public_wishes`).map(([i, c, r]) => [i, { created_at: Number(c), released_at: r === null ? null : Number(r) }]));
       const wishes = rows(`SELECT ${WISH_COLS} FROM public_wishes ORDER BY released_at IS NOT NULL, created_at DESC`).map(shapeWish).map((w) => ({
         id: w.id, nr: w.nr, kind: w.kind, title: w.title, text: w.text, state: w.state, answer: w.answer, ...more.get(w.id),
-        ...(w.kind === 'pick' ? {} : { votes: v.votes(w.id) }), reports: reported.get(w.id) ?? 0,
-        pictures: rows(`SELECT id, name FROM public_wish_pictures WHERE wish = ? ORDER BY pos`, [w.id]).map(([id, name]) => ({ id, name, ...(w.kind === 'pick' ? { votes: v.picks(w.id, id) } : {}) })),
+        votes: v.votes(w.id), reports: reported.get(w.id) ?? 0,
+        pictures: rows(`SELECT id, name FROM public_wish_pictures WHERE wish = ? AND design = 0 ORDER BY pos`, [w.id]).map(([id, name]) => ({ id, name })),
+        designs: rows(`SELECT id, name FROM public_wish_pictures WHERE wish = ? AND design = 1 ORDER BY pos`, [w.id]).map(([id, name]) => ({ id, name, votes: v.picks(w.id, id) })),
+        shown: w.shown, built: w.built || null,
         notes: rows(`SELECT id, kind, parent, text, created_at FROM public_wish_notes WHERE wish = ? ORDER BY created_at, rowid`, [w.id]).map(([id, kind, parent, text, at]) => ({
           id, kind, to: parent, text, created_at: Number(at), reports: reported.get(id) ?? 0, ...(kind === 'point' ? { votes: v.votes(id) } : {}),
         })),
       }));
-      return done({ open: isOpen(), limits: WISH_LIMITS, wishes });
+      // `designs_at_wish`: people can see designs at a wish here; the KZ offers them only then.
+      return done({ open: isOpen(), limits: WISH_LIMITS, designs_at_wish: true, wishes });
     },
     release(body) {
       const wish = wishById(body.id);
@@ -526,11 +571,9 @@ export function createPublicWishesRoutes(deps) {
       return done();
     },
     'picture-remove'(body) {
-      const p = one(`SELECT p.id, w.kind, (SELECT COUNT(*) FROM public_wish_pictures x WHERE x.wish = p.wish) FROM public_wish_pictures p JOIN public_wishes w ON w.id = p.wish WHERE p.id = ?`, [String(body.id ?? '')]);
+      const p = one(`SELECT id FROM public_wish_pictures WHERE id = ? AND design = 0`, [String(body.id ?? '')]);
       if (!p) return fail(404, 'picture_unknown');
-      if (p[1] === 'pick' && Number(p[2]) <= 2) return fail(409, 'two_designs_needed');
       db.run(`DELETE FROM public_wish_pictures WHERE id = ?`, [p[0]]);
-      db.run(`DELETE FROM public_wish_votes WHERE vote = ?`, [p[0]]);
       return done();
     },
     delete(body) {
@@ -554,21 +597,59 @@ export function createPublicWishesRoutes(deps) {
       if (text) for (const [p] of rows(`SELECT person FROM public_wish_bells WHERE wish = ? AND bell = 1`, [wish.id])) news(p, wish.id, 'answer');
       return done();
     },
-    /** Designs to pick from: Aras alone, 2 to 6, each picture with its name; public at once. */
-    designs(body) {
+    /** Aras' own wish, public at once; designs laid with it (none, or 2 to 6, each picture with its name) are shown at once too. */
+    own(body) {
       const title = oneLine(body.title, WISH_LIMITS.title);
       const text = cleanText(body.text ?? '', WISH_LIMITS.text);
       if (!title || text === null) return fail(400, 'text_invalid');
-      const given = Array.isArray(body.designs) ? body.designs : [];
-      if (given.length < 2 || given.length > WISH_LIMITS.designs) return fail(400, 'two_designs_needed');
-      const names = given.map((d) => oneLine(d?.name, DESIGN_NAME_MAX));
-      if (names.some((n) => !n)) return fail(400, 'design_name_missing');
-      const pics = readPictures(given.map((d) => d.picture), WISH_LIMITS.designs, DESIGN_MAX);
-      if (!pics.ok) return fail(400, pics.error);
+      const given = readDesigns(body.designs ?? []);
+      if (!given.ok) return fail(400, given.error);
+      if (given.designs.length === 1) return fail(400, 'two_designs_needed');
       const id = randomBytes(12).toString('hex');
-      layWish({ id, kind: 'pick', person: '', title, text }, pics.pictures.map((p, i) => ({ ...p, name: names[i] })));
+      layWish({ id, person: '', title, text }, []);
+      given.designs.forEach((d, pos) => layPicture(id, pos, d, 1));
+      if (given.designs.length) db.run(`UPDATE public_wishes SET shown = 1 WHERE id = ?`, [id]);
       release(id);
       return done({ ok: true, id, nr: wishById(id).nr });
+    },
+    /**
+     * The designs of a released wish as they shall lie there, in this order: a
+     * new one {name, picture}, one that lies there already {id, name}; what is
+     * not named goes. Nobody but Aras sees them, and they can change until they
+     * are shown (`designs-show`) or one is built.
+     */
+    designs(body) {
+      const wish = wishById(body.id);
+      if (!wish?.released) return fail(404, 'wish_unknown');
+      if (wish.shown || wish.built) return fail(409, 'designs_fixed');
+      const given = readDesigns(body.designs, wish.id);
+      if (!given.ok) return fail(400, given.error);
+      const kept = new Set(given.designs.map((d) => d.id).filter(Boolean));
+      for (const id of designIds(wish.id)) if (!kept.has(id)) db.run(`DELETE FROM public_wish_pictures WHERE id = ?`, [id]);
+      given.designs.forEach((d, pos) => {
+        if (d.id) db.run(`UPDATE public_wish_pictures SET name = ?, pos = ? WHERE id = ?`, [d.name, pos, d.id]);
+        else layPicture(wish.id, pos, d, 1);
+      });
+      return done();
+    },
+    /** From here on people see the designs and pick. */
+    'designs-show'(body) {
+      const wish = wishById(body.id);
+      if (!wish?.released) return fail(404, 'wish_unknown');
+      if (wish.shown) return done();
+      if (wish.built) return fail(409, 'designs_fixed');
+      if (designIds(wish.id).length < 2) return fail(409, 'two_designs_needed');
+      db.run(`UPDATE public_wishes SET shown = 1 WHERE id = ?`, [wish.id]);
+      return done();
+    },
+    /** This design is built: nobody picks any more. Shown or not stays as it is. */
+    build(body) {
+      const wish = wishById(body.id);
+      if (!wish?.released) return fail(404, 'wish_unknown');
+      if (!designOf(wish.id, body.design)) return fail(404, 'design_unknown');
+      if (wish.built && wish.built !== body.design) return fail(409, 'design_built');
+      db.run(`UPDATE public_wishes SET built = ? WHERE id = ?`, [body.design, wish.id]);
+      return done();
     },
     open(body) {
       if (typeof body.open !== 'boolean') return fail(400, 'invalid_open');
@@ -596,7 +677,7 @@ export function createPublicWishesRoutes(deps) {
       if (!device || !deps.isTestRole(device)) return reply(res, auth.status, { error: auth.error });
     }
     if (picture) return sendPicture(res, picture[1], () => true, 'no-store');
-    const body = reading ? {} : await readJson(req, name === 'designs' ? ADMIN_BODY_MAX : 64 * 1024);
+    const body = reading ? {} : await readJson(req, name === 'designs' || name === 'own' ? ADMIN_BODY_MAX : 64 * 1024);
     if (body === 'large') return reply(res, 413, { error: 'body_too_large' });
     if (!body) return reply(res, 400, { error: 'invalid_json' });
     const r = aras[name](body);
@@ -607,9 +688,10 @@ export function createPublicWishesRoutes(deps) {
 
   /** `asJson`: the native app's way to our server (the core's route table) carries text only. */
   function sendPicture(res, id, maySee, cache, asJson = false) {
-    const p = one(`SELECT p.mime, p.bytes, w.released_at, w.person FROM public_wish_pictures p JOIN public_wishes w ON w.id = p.wish WHERE p.id = ?`, [id]);
-    if (!p || !maySee({ released: p[2] !== null, person: p[3] })) return reply(res, 404, { error: 'not_found' });
-    const released = p[2] !== null;
+    const p = one(`SELECT p.mime, p.bytes, p.design, w.released_at, w.shown, w.person FROM public_wish_pictures p JOIN public_wishes w ON w.id = p.wish WHERE p.id = ?`, [id]);
+    // A design Aras has not shown is his alone, whoever wrote the wish.
+    const released = !!p && p[3] !== null && (!p[2] || p[4] === 1);
+    if (!p || !maySee({ released, person: p[2] ? '' : p[5] })) return reply(res, 404, { error: 'not_found' });
     if (asJson) return reply(res, 200, { mime: p[0], data: Buffer.from(p[1]).toString('base64') });
     // Short: a picture Aras deletes is gone from every browser within minutes.
     res.writeHead(200, { 'Content-Type': p[0], 'Content-Length': p[1].length, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': released ? cache : 'no-store', 'Content-Security-Policy': "default-src 'none'" });

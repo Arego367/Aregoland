@@ -301,7 +301,7 @@ function WishPage({ id, list, slots, onBack, reload }: { id: string; list: WishL
     return () => { setWishOnScreen(null); window.removeEventListener(PUBLIC_WISH_NEWS_EVENT, again); };
   }, [id, load]);
 
-  const act = (doing: Promise<WishAnswer<{ wish: PublicWishDetail }>>) => { void doing.then((a) => { if (a.ok) show(a); else sayFailed(t, a.error); }); };
+  const act = (doing: Promise<WishAnswer<{ wish: PublicWishDetail }>>) => { void doing.then((a) => { if (a.ok) return show(a); sayFailed(t, a.error); void load(); }); };
   const vote = (item: string) => (v: WishVote | null) => act(voteWish(item, v));
   const mayWrite = list?.may_write ?? false;
 
@@ -312,11 +312,10 @@ function WishPage({ id, list, slots, onBack, reload }: { id: string; list: WishL
       </Page>
     );
   }
-  const pick = wish.kind === "pick";
   return (
-    <Page title={t(pick ? "publicWishes.pickOne" : "publicWishes.wish")} onBack={onBack} slots={slots}>
-      <WishArticle wish={wish} onVote={vote(wish.id)} menu={!wish.own && !pick && <ReportMenu id={wish.id} text={wish.title} />} />
-      {pick && <DesignPick wish={wish} onPick={(design) => act(pickDesign(wish.id, design))} />}
+    <Page title={t("publicWishes.wish")} onBack={onBack} slots={slots}>
+      <WishArticle wish={wish} onVote={vote(wish.id)} menu={!wish.own && <ReportMenu id={wish.id} text={wish.title} />} />
+      <DesignPick wish={wish} onPick={(design) => act(pickDesign(wish.id, design))} />
       <OurAnswer wish={wish} />
       {wish.released && (
         <>
@@ -329,7 +328,7 @@ function WishPage({ id, list, slots, onBack, reload }: { id: string; list: WishL
               }} />
             </label>
           </SettingsCard>
-          {!pick && (wish.point_list.length > 0 || mayWrite) && (
+          {(wish.point_list.length > 0 || mayWrite) && (
             <section className="space-y-2" aria-label={t("spaces.wishes.points")}>
               <SectionHead>{t("spaces.wishes.points")}</SectionHead>
               {wish.point_list.map((p) => (

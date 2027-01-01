@@ -495,7 +495,11 @@ private fun WishPage(model: PublicWishes, id: String, list: Listing?, onBack: ()
         scope.launch {
             when (val a = withContext(Dispatchers.IO) { doing() }) {
                 is Answer.Ok -> show(a.value)
-                is Answer.Refused -> said = Said(item, failure(a.error), bad = true)
+                is Answer.Refused -> {
+                    said = Said(item, failure(a.error), bad = true)
+                    // What it stood on may have changed: the vote is over, the wish gone.
+                    reads++
+                }
             }
         }
     }
@@ -517,14 +521,17 @@ private fun WishPage(model: PublicWishes, id: String, list: Listing?, onBack: ()
         }
         return
     }
-    HelpPageFrame(label(if (w.pick) R.string.publicWishes__pickOne else R.string.publicWishes__wish), onBack, onMenu) {
+    HelpPageFrame(label(R.string.publicWishes__wish), onBack, onMenu) {
         WishArticle(
             model, w,
             onVote = { v -> act(w.id) { model.vote(w.id, v) } },
-            said = { if (!w.pick) SaidLine(said, w.id) },
-            menu = if (w.own || w.pick) null else ({ ReportMenu(w.title, report(w.id)) }),
+            said = { SaidLine(said, w.id) },
+            menu = if (w.own) null else ({ ReportMenu(w.title, report(w.id)) }),
         )
-        if (w.pick) DesignPick(model, w, onPick = { d -> act(w.id) { model.pick(w.id, d) } }) { SaidLine(said, w.id) }
+        if (w.designs.isNotEmpty()) {
+            Section(R.string.publicWishes__pickOne)
+            DesignPick(model, w, onPick = { d -> act(DESIGNS) { model.pick(w.id, d) } }) { SaidLine(said, DESIGNS) }
+        }
         OurAnswer(w)
         if (!w.released) return@HelpPageFrame
 
@@ -543,7 +550,7 @@ private fun WishPage(model: PublicWishes, id: String, list: Listing?, onBack: ()
             SaidLine(said, BELL)
         }
 
-        if (!w.pick && (w.pointList.isNotEmpty() || mayWrite)) {
+        if (w.pointList.isNotEmpty() || mayWrite) {
             Section(R.string.spaces__wishes__points)
             for (p in w.pointList) key(p.id) {
                 WishBox {
@@ -597,6 +604,7 @@ private fun WishPage(model: PublicWishes, id: String, list: Listing?, onBack: ()
 }
 
 private const val BELL = "bell"
+private const val DESIGNS = "designs"
 
 @Composable
 private fun Section(title: Int) {

@@ -19,7 +19,7 @@ import ProgressBar from "@/app/components/ProgressBar";
 import Toggle from "@/app/components/Toggle";
 import YesNoPairCore, { type YesNoWord } from "@/app/components/spaces/YesNoPairCore";
 import VerdictCardCore, { StatusBadgeCore, type VerdictWord } from "@/app/components/spaces/VerdictCardCore";
-import { PUBLIC_WISH_SORTS, type PublicWish, type PublicWishDetail, type PublicWishSort, type VoteCounts } from "@/app/lib/public-wishes-types";
+import { PUBLIC_WISH_SORTS, picking, type PublicWish, type PublicWishDetail, type PublicWishSort, type VoteCounts } from "@/app/lib/public-wishes-types";
 import type { WishVote } from "@/app/lib/space-wishes";
 
 export type WishWord =
@@ -78,7 +78,7 @@ export function WishCard({ wish, onOpen, href, onVote, freshDot }: {
         {freshDot}
       </span>
       <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-fg-muted">
-        {wish.kind === "pick" && <Badge tone="violet">{word("pickOne")}</Badge>}
+        {picking(wish) && <Badge tone="violet">{word("pickOne")}</Badge>}
         {!wish.released ? <NotPublic /> : wish.state !== "neu" && <StatusBadgeCore status={wish.state} word={word} />}
         {wish.points > 0 && <span>{word("pointCount", { n: wish.points })}</span>}
         {wish.comments > 0 && <span>{word("commentCount", { n: wish.comments })}</span>}
@@ -93,10 +93,10 @@ export function WishCard({ wish, onOpen, href, onVote, freshDot }: {
         : <button type="button" className={cls} onClick={onOpen}>{inside}</button>}
       {wish.designs && (
         <button type="button" tabIndex={-1} aria-hidden="true" onClick={onOpen} className="mt-2 w-full grid grid-cols-3 gap-2">
-          {wish.designs.slice(0, 3).map((d) => <Picture key={d.id} id={d.id} className="w-full aspect-[3/4] rounded-lg object-cover object-top" />)}
+          {wish.designs.slice(0, 3).map((d) => <Picture key={d.id} id={d.id} className="w-full aspect-[3/4] rounded-lg bg-surface-2 object-contain" />)}
         </button>
       )}
-      {wish.votes && wish.released && <div className="mt-2"><Votes votes={wish.votes} mine={wish.mine as WishVote | null} onVote={onVote} small about={wish.title} /></div>}
+      {wish.votes && wish.released && <div className="mt-2"><Votes votes={wish.votes} mine={wish.mine} onVote={onVote} small about={wish.title} /></div>}
     </article>
   );
 }
@@ -125,7 +125,7 @@ export function WishArticle({ wish, onVote, menu }: { wish: PublicWishDetail; on
         </div>
         {menu}
       </div>
-      {wish.votes && wish.released && <div className="mt-3"><Votes votes={wish.votes} mine={wish.mine as WishVote | null} onVote={onVote} about={wish.title} /></div>}
+      {wish.votes && wish.released && <div className="mt-3"><Votes votes={wish.votes} mine={wish.mine} onVote={onVote} about={wish.title} /></div>}
       {large !== null && <PictureLarge pictures={pictures.map((id) => ({ id, name: wish.title }))} at={large} onAt={setLarge} onClose={() => setLarge(null)} />}
     </article>
   );
@@ -136,41 +136,52 @@ export function OurAnswer({ wish }: { wish: PublicWish }) {
   return wish.answer ? <VerdictCardCore status={wish.state} reason={wish.answer} word={word} /> : null;
 }
 
-/** Aras' designs, one at a time and large (Aras' choice in 7238). `onPick` with null takes the own choice back. */
+/**
+ * The designs of a wish, one at a time and large (Aras' choice in 7238), under
+ * their own head. `onPick` with null takes the own choice back; once one of them
+ * is being built nobody picks any more, and that one carries where it stands.
+ */
 export function DesignPick({ wish, onPick }: { wish: PublicWish; onPick?: (design: string | null) => void }) {
   const { word, Picture } = useWishFrame();
   const all = wish.designs ?? [];
-  const [shown, setShown] = useState(0);
+  const [shown, setShown] = useState(() => Math.max(0, all.findIndex((d) => d.id === wish.built)));
   const [large, setLarge] = useState<number | null>(null);
   const at = Math.min(shown, all.length - 1);
   const design = all[at];
   if (!design) return null;
   const sum = all.reduce((n, d) => n + d.votes, 0);
   const share = sum ? Math.round((design.votes / sum) * 100) : 0;
-  const mine = !!onPick && wish.mine === design.id;
+  const mine = !!onPick && wish.picked === design.id;
+  const built = wish.built === design.id;
   const step = (to: number, name: "previousDesign" | "nextDesign") => (
     <Button variant="ghost" size="icon" className="w-11 h-11" disabled={!all[to]} aria-label={word(name)} onClick={() => setShown(to)}>
       {name === "previousDesign" ? <ChevronLeft size={20} className="rtl-mirror" aria-hidden="true" /> : <ChevronRight size={20} className="rtl-mirror" aria-hidden="true" />}
     </Button>
   );
   return (
-    <section aria-label={wish.title} className={`rounded-xl border bg-surface p-2 ${mine ? "border-accent" : "border-line"}`}>
-      <button type="button" className={`block w-full rounded-lg ${FOCUS}`} aria-label={word("showNamed", { name: design.name })} onClick={() => setLarge(at)}>
-        <Picture key={design.id} id={design.id} className="mx-auto max-h-[380px] rounded-lg" />
-      </button>
-      <div className="mt-2 flex items-center justify-between">
-        {step(at - 1, "previousDesign")}
-        <span className="text-sm text-fg-muted" aria-live="polite">{word("nOf", { n: at + 1, total: all.length })}</span>
-        {step(at + 1, "nextDesign")}
+    <section className="space-y-2" aria-label={word("pickOne")}>
+      <SectionHead>{word("pickOne")}</SectionHead>
+      <div className={`rounded-xl border bg-surface p-2 ${mine || built ? "border-accent" : "border-line"}`}>
+        <button type="button" className={`block w-full rounded-lg ${FOCUS}`} aria-label={word("showNamed", { name: design.name })} onClick={() => setLarge(at)}>
+          <Picture key={design.id} id={design.id} className="mx-auto max-h-[380px] rounded-lg" />
+        </button>
+        <div className="mt-2 flex items-center justify-between">
+          {step(at - 1, "previousDesign")}
+          <span className="text-sm text-fg-muted" aria-live="polite">{word("nOf", { n: at + 1, total: all.length })}</span>
+          {step(at + 1, "nextDesign")}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p dir="auto" className="min-w-0 text-sm font-semibold text-fg break-words">{design.name}</p>
+          {built && <StatusBadgeCore status={wish.state === "gebaut" ? "gebaut" : "geplant"} word={word} />}
+        </div>
+        <ProgressBar className="mt-1" value={share} label={word("voteShare", { n: design.votes, share })} />
+        {onPick && !wish.built && (
+          <Button variant={mine ? "primary" : "secondary"} block className="mt-2" aria-pressed={mine} aria-label={word("pickNamed", { name: design.name })} onClick={() => onPick(mine ? null : design.id)}>
+            {mine && <Check size={16} aria-hidden="true" />}{word(mine ? "picked" : "pick")}
+          </Button>
+        )}
+        {large !== null && <PictureLarge pictures={all} at={large} onAt={(i) => { setLarge(i); setShown(i); }} onClose={() => setLarge(null)} />}
       </div>
-      <p dir="auto" className="mt-2 text-sm font-semibold text-fg break-words">{design.name}</p>
-      <ProgressBar className="mt-1" value={share} label={word("voteShare", { n: design.votes, share })} />
-      {onPick && (
-        <Button variant={mine ? "primary" : "secondary"} block className="mt-2" aria-pressed={mine} aria-label={word("pickNamed", { name: design.name })} onClick={() => onPick(mine ? null : design.id)}>
-          {mine && <Check size={16} aria-hidden="true" />}{word(mine ? "picked" : "pick")}
-        </Button>
-      )}
-      {large !== null && <PictureLarge pictures={all} at={large} onAt={(i) => { setLarge(i); setShown(i); }} onClose={() => setLarge(null)} />}
     </section>
   );
 }

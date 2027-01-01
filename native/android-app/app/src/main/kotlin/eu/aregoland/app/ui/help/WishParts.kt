@@ -242,7 +242,7 @@ internal fun WishCard(model: PublicWishes, wish: Wish, onOpen: () -> Unit, onVot
                 if (wish.fresh) FreshDot(R.string.publicWishes__freshWish)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                if (wish.pick) {
+                if (wish.picking) {
                     val (ink, ground) = c.tone(AccentTone.VIOLET)
                     WishBadge(label(R.string.publicWishes__pickOne), ink, ground)
                 }
@@ -252,7 +252,7 @@ internal fun WishCard(model: PublicWishes, wish: Wish, onOpen: () -> Unit, onVot
             }
             if (wish.designs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val row = wish.designs.take(IN_A_ROW)
-                for (d in row) key(d.id) { WishPicture(model, d.id, SMALL, Modifier.weight(1f).aspectRatio(0.75f).clip(RoundedCornerShape(8.dp)), align = Alignment.TopCenter) }
+                for (d in row) key(d.id) { WishPicture(model, d.id, SMALL, Modifier.weight(1f).aspectRatio(0.75f).clip(RoundedCornerShape(8.dp)).background(c.surface2), ContentScale.Fit) }
                 repeat(IN_A_ROW - row.size) { Box(Modifier.weight(1f)) }
             }
         }
@@ -319,20 +319,26 @@ internal fun OurAnswer(wish: Wish) {
     }
 }
 
-/** Aras' designs, one at a time and large (Aras' choice in 7238); the picked one tapped again is taken back. */
+/**
+ * The designs of a wish, one at a time and large (Aras' choice in 7238); the
+ * picked one tapped again is taken back. Once one of them is being built nobody
+ * picks any more, and that one carries where it stands.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DesignPick(model: PublicWishes, wish: Wish, onPick: (String?) -> Unit, said: @Composable () -> Unit) {
     val all = wish.designs
     if (all.isEmpty()) return
-    var shown by rememberSaveable(wish.id) { mutableIntStateOf(0) }
+    var shown by rememberSaveable(wish.id) { mutableIntStateOf(all.indexOfFirst { it.id == wish.built }.coerceAtLeast(0)) }
     var large by rememberSaveable(wish.id) { mutableStateOf(false) }
     val at = shown.coerceIn(all.indices)
     val design = all[at]
     val sum = all.sumOf { it.votes }
     val share = if (sum > 0) (design.votes * 100f / sum).roundToInt() else 0
-    val mine = wish.mine == design.id
+    val mine = wish.picked == design.id
+    val built = wish.built == design.id
     val c = Aregoland.colors
-    WishBox(edge = if (mine) c.accent else null) {
+    WishBox(edge = if (mine || built) c.accent else null) {
         val name = label(R.string.publicWishes__showNamed, design.name)
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).semantics { contentDescription = name }.clickable(role = Role.Button) { large = true },
@@ -356,14 +362,19 @@ internal fun DesignPick(model: PublicWishes, wish: Wish, onPick: (String?) -> Un
                 Glyph(R.drawable.ic_chevron_right, label(R.string.publicWishes__nextDesign), Modifier.mirrorInRtl())
             }
         }
-        Text(design.name, Modifier.padding(top = 8.dp), style = written(MaterialTheme.typography.titleSmall), fontWeight = FontWeight.SemiBold)
+        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(design.name, style = written(MaterialTheme.typography.titleSmall), fontWeight = FontWeight.SemiBold)
+            if (built) StateBadge(if (wish.state == "gebaut") "gebaut" else "geplant")
+        }
         Column(Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             LinearProgressIndicator(progress = { share / 100f }, Modifier.fillMaxWidth().clearAndSetSemantics {}, color = c.accent, trackColor = c.surface2)
             Text(pluralStringResource(R.plurals.kreis__pollOptionShare, design.votes, design.votes.toString(), share.toString()), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
         }
         val pick = label(R.string.publicWishes__pickNamed, design.name)
         val place = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp)
-        if (mine) {
+        if (wish.built != null) {
+            // Nobody picks any more.
+        } else if (mine) {
             Button(onClick = { onPick(null) }, modifier = place.semantics { selected = true }) {
                 Glyph(R.drawable.ic_check, contentDescription = null, size = 16.dp)
                 ButtonLabel(label(R.string.publicWishes__picked), afterGlyph = 8.dp)

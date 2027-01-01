@@ -5,8 +5,9 @@ import { scenarioOf } from '@/app/lib/testmode/scenarios';
  * against the real server (public-wishes-check.ts). `write` — a listed word is
  * refused by the app and by the server, the wish is seen by its author alone;
  * `release` — then by everybody, and the author has news; `talk` — comment,
- * reply, sub-point, votes, our answer; `pick` — designs, picked, changed,
- * taken back; `screen` — the real pages show it. The device plays Aras too: the
+ * reply, sub-point, votes, our answer; `pick` — designs at the wish: seen by
+ * nobody before they are shown, then picked beside the vote, changed, taken
+ * back, over once one is built; `screen` — the real pages show it. The device plays Aras too: the
  * dev server lets a test role do so. On live nothing is written. What a run
  * made it deletes.
  */

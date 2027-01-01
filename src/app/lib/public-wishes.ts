@@ -24,7 +24,7 @@ import { getSessionToken } from "@/app/auth/session-token";
 import i18n from "@/i18n/i18n";
 import { showAppToast } from "@/app/lib/app-toast";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
-import type { PublicWish, PublicWishDetail, PublicWishSort } from "@/app/lib/public-wishes-types";
+import { picking, type PublicWish, type PublicWishDetail, type PublicWishSort } from "@/app/lib/public-wishes-types";
 import type { WishVote } from "@/app/lib/space-wishes";
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
@@ -128,7 +128,7 @@ const whole = (s: string): string => s.replace(/\p{Cs}/gu, "");
 const wishesAsk = <T,>(question: Record<string, unknown>): T => queryCard<T>(CoreCard.App, { publicWishes: question });
 
 const rows = (list: readonly PublicWish[]) => list.map((w) => ({
-  title: whole(w.title), text: whole(w.text), state: w.state, pick: w.kind === "pick", released: w.released, ja: w.votes?.ja ?? 0, nein: w.votes?.nein ?? 0,
+  title: whole(w.title), text: whole(w.text), state: w.state, pick: picking(w), released: w.released, ja: w.votes?.ja ?? 0, nein: w.votes?.nein ?? 0,
 }));
 
 /** The first listed word in a text, by the same rules the server applies. */

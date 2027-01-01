@@ -25,7 +25,7 @@ pub struct Row {
     pub text: String,
     /// „neu“, „angenommen“, „geplant“, „gebaut“, „abgelehnt“.
     pub state: String,
-    /// Aras' designs to pick from.
+    /// Its designs wait to be picked from.
     pub pick: bool,
     pub released: bool,
     pub ja: i64,
@@ -68,7 +68,7 @@ fn list(rows: &[Row], search: &str, sort: Sort, rejected: bool) -> Vec<usize> {
             (rejected || r.state != "abgelehnt") && (!searching || fold(&format!("{} {}", r.title, r.text)).contains(&search))
         })
         .collect();
-    // The own unreleased ones first, then the designs to pick from; stable, so newest first stays below.
+    // The own unreleased ones first, then those with designs to pick from; stable, so newest first stays below.
     out.sort_by_key(|&i| {
         let r = &rows[i];
         let group = if !r.released { 0 } else if r.pick { 1 } else { 2 };
@@ -88,7 +88,7 @@ fn similar(rows: &[Row], typed: &str) -> Vec<usize> {
     let mut hits: Vec<(usize, usize)> = rows
         .iter()
         .enumerate()
-        .filter(|(_, r)| r.released && !r.pick)
+        .filter(|(_, r)| r.released)
         .map(|(i, r)| {
             let title = fold(&r.title);
             (words.iter().filter(|w| title.contains(**w)).count(), i)

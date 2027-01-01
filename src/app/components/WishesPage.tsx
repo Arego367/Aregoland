@@ -16,7 +16,7 @@ import {
   Conversations, DesignPick, OurAnswer, SectionHead, SortAndRejected, Votes, WishArticle, WishCard, WishFrame, type WishFrameValue, type WishWord,
 } from "./wishes/WishParts";
 import { aregolandAppAddress } from "@/app/lib/page-report-net";
-import type { PublicWish, PublicWishDetail, PublicWishSort } from "@/app/lib/public-wishes-types";
+import { picking, type PublicWish, type PublicWishDetail, type PublicWishSort } from "@/app/lib/public-wishes-types";
 import { InlineError, SearchField } from "@/public-page/plain";
 import { pageWord, type PageWord } from "@/public-page/words";
 
@@ -40,14 +40,14 @@ const fold = (s: string) => s.toLowerCase().replaceAll("ß", "ss");
 /**
  * What the list shows and in which order: the app's rule
  * (`core/src/cards/app/public_wishes.rs`, `list`) for a page that loads no
- * core. The server hands them newest first; the designs to pick from stand above.
+ * core. The server hands them newest first; whose designs wait to be picked from stand above.
  */
 function shown(wishes: readonly PublicWish[], search: string, sort: PublicWishSort, rejected: boolean): PublicWish[] {
   const q = fold(search.trim());
   const score = (w: PublicWish) => (!w.votes || sort === "neu" ? 0 : sort === "stimmen" ? w.votes.nein - w.votes.ja : -Math.min(w.votes.ja, w.votes.nein));
   return wishes
     .filter((w) => (rejected || w.state !== "abgelehnt") && ([...q].length < 2 || fold(`${w.title} ${w.text}`).includes(q)))
-    .sort((a, b) => Number(b.kind === "pick") - Number(a.kind === "pick") || score(a) - score(b));
+    .sort((a, b) => Number(picking(b)) - Number(picking(a)) || score(a) - score(b));
 }
 
 type Answer<T> = { value: T } | "gone" | "failed";
@@ -134,7 +134,7 @@ function OneWish({ wish }: { wish: PublicWishDetail }) {
   return (
     <>
       <WishArticle wish={wish} />
-      {wish.kind === "pick" && <DesignPick wish={wish} />}
+      <DesignPick wish={wish} />
       <OurAnswer wish={wish} />
       {wish.point_list.length > 0 && (
         <section className="space-y-2" aria-label={pageWord("wishPoints")}>

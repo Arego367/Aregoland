@@ -1,7 +1,7 @@
 /**
  * 7240 (card 2.3.13) — the wishes for Aregoland, played through by one test
  * device (scenario `connection.public-wishes`): it writes as a person and
- * releases, answers and lays designs as Aras, which the DEV server allows a test
+ * releases, answers, lays and shows designs as Aras, which the DEV server allows a test
  * role (`isTestRole`, signaling-server/public-wishes.js). Everything it lays
  * carries „Testlauf" and goes in {@link PublicWishesRun.clear}.
  */
@@ -24,6 +24,13 @@ async function aras<T = { id?: string }>(name: string, body: unknown): Promise<T
   });
   if (!res.ok) throw new Error(`${name}: HTTP ${res.status} ${(await res.text()).slice(0, 120)}`);
   return (await res.json()) as T;
+}
+
+/** Every wish as Aras sees it, with the designs he has not shown. */
+async function arasList(): Promise<{ id: string; designs: { id: string }[] }[]> {
+  const res = await fetch(`${serverHttpBase()}/admin/public-wishes`, { headers: { 'x-session-token': getSessionToken() ?? '' }, signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`list: HTTP ${res.status}`);
+  return ((await res.json()) as { wishes: { id: string; designs: { id: string }[] }[] }).wishes;
 }
 
 function got<T>(what: string, a: WishAnswer<T>): T {
@@ -68,7 +75,6 @@ export function publicWishesRun(): PublicWishesRun {
   const word = `xq${mark}`;
   const title = `Testlauf ${mark}`;
   let wish = '';
-  let designs = '';
   let wordId = '';
 
   const open = async (id: string): Promise<PublicWishDetail> => got('Wunsch lesen', await fetchWish(id)).wish;
@@ -130,16 +136,26 @@ export function publicWishesRun(): PublicWishesRun {
       await markWishSeen(wish);
     },
     async pick() {
-      designs = (await aras<{ id: string }>('designs', { title: `${title} Entwürfe`, text: '', designs: ['navy', 'maroon'].map((c) => ({ name: c, picture: picture(c) })) })).id;
-      const all = (await open(designs)).designs ?? [];
-      need(all.length === 2, `${all.length} Entwürfe statt 2`);
+      await aras('designs', { id: wish, designs: ['navy', 'maroon'].map((c) => ({ name: c, picture: picture(c) })) });
+      const laid = (await arasList()).find((w) => w.id === wish)?.designs ?? [];
+      need(laid.length === 2, `${laid.length} Entwürfe statt 2`);
+      need(!(await open(wish)).designs, 'der Entwurf ist zu sehen, bevor er gezeigt wurde');
+      const early = await fetch(`${serverHttpBase()}/public-wishes/picture/${laid[0].id}`, { headers: { 'x-session-token': getSessionToken() ?? '' }, signal: AbortSignal.timeout(20_000) });
+      need(early.status === 404, `das Bild des Entwurfs kommt, bevor er gezeigt wurde (HTTP ${early.status})`);
+      need(!(await pickDesign(wish, laid[0].id)).ok, 'ein nicht gezeigter Entwurf lässt sich aussuchen');
+      await aras('designs-show', { id: wish });
+      got('Stimme', await voteWish(wish, 'ja'));
       const chosen = async (id: string | null) => {
-        const w = got('Aussuchen', await pickDesign(designs, id)).wish;
-        need((w.mine ?? null) === id && (w.designs ?? []).every((d) => d.votes === (d.id === id ? 1 : 0)), 'die Auswahl zählt falsch');
+        const w = got('Aussuchen', await pickDesign(wish, id)).wish;
+        need((w.picked ?? null) === id && (w.designs ?? []).every((d) => d.votes === (d.id === id ? 1 : 0)), 'die Auswahl zählt falsch');
+        need(w.mine === 'ja' && w.votes?.ja === 1, 'das Aussuchen ändert die Stimme zum Wunsch');
       };
-      await chosen(all[0].id);
-      await chosen(all[1].id);
+      await chosen(laid[0].id);
       await chosen(null);
+      await chosen(laid[1].id);
+      await aras('build', { id: wish, design: laid[1].id });
+      need((await open(wish)).built === laid[1].id, 'der Entwurf, der gebaut wird, ist nicht markiert');
+      need(!(await pickDesign(wish, laid[0].id)).ok, 'es lässt sich noch aussuchen, obwohl schon gebaut wird');
     },
     async screen(signal) {
       const { default: PublicWishesTab } = await import('@/app/components/PublicWishesTab');
@@ -157,8 +173,8 @@ export function publicWishesRun(): PublicWishesRun {
       const card = (text: string) => [...host.querySelectorAll<HTMLElement>('article')].find((a) => a.textContent?.includes(text));
       try {
         root.render(createElement(PublicWishesTab, { onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing }));
-        await until('die Entwürfe', () => card(`${title} Entwürfe`));
-        (await until('der Wunsch', () => [...host.querySelectorAll<HTMLElement>('article > button')].find((b) => b.textContent?.includes(title) && !b.textContent.includes('Entwürfe')))).click();
+        (await until('der Wunsch', () => [...host.querySelectorAll<HTMLElement>('article > button')].find((b) => b.textContent?.includes(title)))).click();
+        await until('der Entwurf am Wunsch', () => [...host.querySelectorAll<HTMLElement>('section')].find((s) => s.textContent?.includes('maroon')));
         const answer = await until('unsere Antwort', () => [...host.querySelectorAll('section')].find((s) => s.textContent?.includes('Unsere Antwort')));
         need(answer.querySelector('h4'), 'unsere Antwort steht ohne Überschrift da');
         await until('das Bild', () => host.querySelector<HTMLImageElement>('article img')?.naturalWidth);
@@ -166,7 +182,7 @@ export function publicWishesRun(): PublicWishesRun {
       } finally { done(); }
     },
     async clear() {
-      for (const id of [wish, designs]) if (id) await aras('delete', { id }).catch(nothingToDo);
+      if (wish) await aras('delete', { id: wish }).catch(nothingToDo);
       if (wordId) await aras('words/delete', { id: wordId }).catch(nothingToDo);
       setWishOnScreen(null);
     },

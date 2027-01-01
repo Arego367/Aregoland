@@ -10,8 +10,6 @@ export interface PublicWish {
   id: string;
   /** Its public address, aregoland.de/wishes/<nr>; null until it is released. */
   nr: number | null;
-  /** „pick“: designs to pick from. */
-  kind: "wish" | "pick";
   title: string;
   text: string;
   state: WishStatus;
@@ -21,9 +19,13 @@ export interface PublicWish {
   comments: number;
   votes?: VoteCounts;
   pictures?: string[];
+  /** Only once Aras has shown them (6985u). */
   designs?: WishDesign[];
-  /** Only for somebody with an account: the own vote (or the picked design), own text, something new. */
-  mine?: string | null;
+  /** The design that is being built, or was: from then on nobody picks. */
+  built?: string | null;
+  /** Only for somebody with an account: the own vote, the picked design, own text, something new. */
+  mine?: WishVote | null;
+  picked?: string | null;
   own?: boolean;
   fresh?: boolean;
 }
@@ -38,6 +40,9 @@ export interface PublicWishDetail extends PublicWish {
   comment_list: PublicWishComment[];
   bell?: boolean;
 }
+
+/** Its designs wait to be picked from. */
+export const picking = (w: PublicWish): boolean => !!w.designs?.length && !w.built;
 
 export type PublicWishSort = "neu" | "stimmen" | "umstritten";
 export const PUBLIC_WISH_SORTS: readonly PublicWishSort[] = ["neu", "stimmen", "umstritten"];
