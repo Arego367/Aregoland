@@ -49,7 +49,7 @@ data class CloudFile(
 data class CloudLevel(val path: List<CloudFolder>, val folders: List<CloudFolder>, val files: List<CloudFile>, val any: Boolean, val mode: CloudMode)
 
 /** Reads block on the core's store: off the main thread. */
-class CloudList(private val core: AppCore) {
+class CloudList(private val core: AppCore, val files: CloudFiles) {
 
     /** The level of [folder] (null = the top); null when that folder is gone. */
     fun read(folder: String?, tags: String, ready: Boolean, locale: Locale): CloudLevel? {

@@ -336,6 +336,16 @@ uint64_t uniffi_aregoland_core_fn_method_appcore_subscribe(uint64_t ptr, uint64_
 void uniffi_aregoland_core_fn_method_appcore_unsubscribe(uint64_t ptr, uint64_t id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_CLOUD_COPY_READER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_CLOUD_COPY_READER
+uint64_t uniffi_aregoland_core_fn_method_appcore_cloud_copy_reader(uint64_t ptr, RustBuffer from, RustBuffer me, RustBuffer opening_key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_CLOUD_FILE_READER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_CLOUD_FILE_READER
+uint64_t uniffi_aregoland_core_fn_method_appcore_cloud_file_reader(uint64_t ptr, RustBuffer from, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_FOLLOW
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_follow(uint64_t ptr, RustBuffer space_id, RustBuffer sender, RustBuffer outcome, RustBuffer clock, RustBuffer answers, RustCallStatus *_Nonnull out_status
@@ -694,6 +704,31 @@ uint64_t uniffi_aregoland_core_fn_constructor_serverline_open(RustBuffer base_ur
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERLINE_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERLINE_CALL
 RustBuffer uniffi_aregoland_core_fn_method_serverline_call(uint64_t ptr, RustBuffer route, RustBuffer signer_id, RustBuffer path, RustBuffer query, RustBuffer body, RustBuffer public_jwk, RustBuffer token, uint64_t signer, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_CLOUDFILEREADER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_CLOUDFILEREADER
+uint64_t uniffi_aregoland_core_fn_clone_cloudfilereader(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_CLOUDFILEREADER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_CLOUDFILEREADER
+void uniffi_aregoland_core_fn_free_cloudfilereader(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_CHECK
+void uniffi_aregoland_core_fn_method_cloudfilereader_check(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_PIECE
+RustBuffer uniffi_aregoland_core_fn_method_cloudfilereader_piece(uint64_t ptr, uint64_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_PIECES
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_CLOUDFILEREADER_PIECES
+uint64_t uniffi_aregoland_core_fn_method_cloudfilereader_pieces(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_HOUSENODELINES
@@ -1759,6 +1794,18 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_unsubscribe(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_CLOUD_COPY_READER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_CLOUD_COPY_READER
+uint16_t uniffi_aregoland_core_checksum_method_appcore_cloud_copy_reader(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_CLOUD_FILE_READER
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_CLOUD_FILE_READER
+uint16_t uniffi_aregoland_core_checksum_method_appcore_cloud_file_reader(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_FOLLOW
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_follow(void
@@ -2170,6 +2217,24 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERLINE_CALL
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERLINE_CALL
 uint16_t uniffi_aregoland_core_checksum_method_serverline_call(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_CHECK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_CHECK
+uint16_t uniffi_aregoland_core_checksum_method_cloudfilereader_check(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_PIECE
+uint16_t uniffi_aregoland_core_checksum_method_cloudfilereader_piece(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_PIECES
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_CLOUDFILEREADER_PIECES
+uint16_t uniffi_aregoland_core_checksum_method_cloudfilereader_pieces(void
     
 );
 #endif

@@ -640,6 +640,18 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func unsubscribe(id: UInt64) 
     
     /**
+     * The same for a copy out of a house, sealed to this device (`PWv1`,
+     * 548l): `me` is its device id, `opening_key` the private JWK that opens.
+     */
+    func cloudCopyReader(from: String, me: String, openingKey: String) throws  -> CloudFileReader
+    
+    /**
+     * The reader of the sealed file of the own Wolke at `from`. A `WCv1` file
+     * opens only on the device that made it (card 10 10.37).
+     */
+    func cloudFileReader(from: String) throws  -> CloudFileReader
+    
+    /**
      * What the applied state `outcome` (`applyHouseSync`'s answer) names for
      * other cards, stored: the read marks of channels that arrived for the
      * first time, the sender's own AL-ID at the contact, the timetable, the
@@ -1267,6 +1279,34 @@ open func unsubscribe(id: UInt64)  {try! rustCall() {
         FfiConverterUInt64.lower(id),$0
     )
 }
+}
+    
+    /**
+     * The same for a copy out of a house, sealed to this device (`PWv1`,
+     * 548l): `me` is its device id, `opening_key` the private JWK that opens.
+     */
+open func cloudCopyReader(from: String, me: String, openingKey: String)throws  -> CloudFileReader  {
+    return try  FfiConverterTypeCloudFileReader_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_cloud_copy_reader(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(from),
+        FfiConverterString.lower(me),
+        FfiConverterString.lower(openingKey),$0
+    )
+})
+}
+    
+    /**
+     * The reader of the sealed file of the own Wolke at `from`. A `WCv1` file
+     * opens only on the device that made it (card 10 10.37).
+     */
+open func cloudFileReader(from: String)throws  -> CloudFileReader  {
+    return try  FfiConverterTypeCloudFileReader_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_cloud_file_reader(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(from),$0
+    )
+})
 }
     
     /**
@@ -2433,6 +2473,166 @@ public func FfiConverterTypeAppCore_lift(_ handle: UInt64) throws -> AppCore {
 #endif
 public func FfiConverterTypeAppCore_lower(_ value: AppCore) -> UInt64 {
     return FfiConverterTypeAppCore.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A sealed file that opens with this device's keys, read piece by piece.
+ */
+public protocol CloudFileReaderProtocol: AnyObject, Sendable {
+    
+    /**
+     * Opens every piece and keeps none: a file that passes opens to its end.
+     */
+    func check() throws 
+    
+    /**
+     * The opened bytes of piece `index`.
+     */
+    func piece(index: UInt64) throws  -> Data
+    
+    /**
+     * How many pieces there are, at least one.
+     */
+    func pieces()  -> UInt64
+    
+}
+/**
+ * A sealed file that opens with this device's keys, read piece by piece.
+ */
+open class CloudFileReader: CloudFileReaderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_cloudfilereader(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_cloudfilereader(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Opens every piece and keeps none: a file that passes opens to its end.
+     */
+open func check()throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_cloudfilereader_check(
+            self.uniffiCloneHandle(),$0
+    )
+}
+}
+    
+    /**
+     * The opened bytes of piece `index`.
+     */
+open func piece(index: UInt64)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_cloudfilereader_piece(
+            self.uniffiCloneHandle(),
+        FfiConverterUInt64.lower(index),$0
+    )
+})
+}
+    
+    /**
+     * How many pieces there are, at least one.
+     */
+open func pieces() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_cloudfilereader_pieces(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCloudFileReader: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = CloudFileReader
+
+    public static func lift(_ handle: UInt64) throws -> CloudFileReader {
+        return CloudFileReader(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: CloudFileReader) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CloudFileReader {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: CloudFileReader, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudFileReader_lift(_ handle: UInt64) throws -> CloudFileReader {
+    return try FfiConverterTypeCloudFileReader.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCloudFileReader_lower(_ value: CloudFileReader) -> UInt64 {
+    return FfiConverterTypeCloudFileReader.lower(value)
 }
 
 
@@ -9407,6 +9607,12 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_unsubscribe() != 18716) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_cloud_copy_reader() != 12250) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_cloud_file_reader() != 29084) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_follow() != 37339) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9612,6 +9818,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serverline_call() != 10956) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_cloudfilereader_check() != 6792) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_cloudfilereader_piece() != 20921) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_cloudfilereader_pieces() != 8737) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_housenodelines_is_open() != 45691) {

@@ -1240,6 +1240,18 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1347,6 +1359,28 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_appcore_unsubscribe(ulong @ptr,ulong @id,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_method_appcore_cloud_copy_reader(ulong @ptr,RustBuffer @from,RustBuffer @me,RustBuffer @openingKey,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_method_appcore_cloud_file_reader(ulong @ptr,RustBuffer @from,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2139,6 +2173,61 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serverline_call(ulong @ptr,RustBuffer @route,RustBuffer @signerId,RustBuffer @path,RustBuffer @query,RustBuffer @body,RustBuffer @publicJwk,RustBuffer @token,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_cloudfilereader(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_cloudfilereader(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_method_cloudfilereader_check(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_cloudfilereader_piece(ulong @ptr,ulong @index,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_method_cloudfilereader_pieces(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4437,6 +4526,28 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_cloud_copy_reader(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_cloud_file_reader(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_appcore_house_follow(
     );
 
@@ -5186,6 +5297,39 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_serverline_call(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_cloudfilereader_check(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_cloudfilereader_piece(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_cloudfilereader_pieces(
     );
 
     #if NET8_0_OR_GREATER
@@ -6467,6 +6611,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_cloud_copy_reader();
+            if (checksum != 12250) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_cloud_copy_reader` checksum `12250`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_cloud_file_reader();
+            if (checksum != 29084) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_cloud_file_reader` checksum `29084`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_house_follow();
             if (checksum != 37339) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_house_follow` checksum `37339`, library returned `{checksum}`");
@@ -6878,6 +7034,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serverline_call();
             if (checksum != 10956) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serverline_call` checksum `10956`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_cloudfilereader_check();
+            if (checksum != 6792) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_cloudfilereader_check` checksum `6792`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_cloudfilereader_piece();
+            if (checksum != 20921) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_cloudfilereader_piece` checksum `20921`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_cloudfilereader_pieces();
+            if (checksum != 8737) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_cloudfilereader_pieces` checksum `8737`, library returned `{checksum}`");
             }
         }
         {
@@ -7804,6 +7978,18 @@ internal interface IAppCore {
     ulong Subscribe(ChangeListener @listener);
     void Unsubscribe(ulong @id);
     /// <summary>
+    /// The same for a copy out of a house, sealed to this device (`PWv1`,
+    /// 548l): `me` is its device id, `opening_key` the private JWK that opens.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    CloudFileReader CloudCopyReader(string @from, string @me, string @openingKey);
+    /// <summary>
+    /// The reader of the sealed file of the own Wolke at `from`. A `WCv1` file
+    /// opens only on the device that made it (card 10 10.37).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    CloudFileReader CloudFileReader(string @from);
+    /// <summary>
     /// What the applied state `outcome` (`applyHouseSync`'s answer) names for
     /// other cards, stored: the read marks of channels that arrived for the
     /// first time, the sender's own AL-ID at the contact, the timetable, the
@@ -8448,6 +8634,32 @@ internal class AppCore : IAppCore, IDisposable {
 ));
     }
     
+    
+    
+    /// <summary>
+    /// The same for a copy out of a house, sealed to this device (`PWv1`,
+    /// 548l): `me` is its device id, `opening_key` the private JWK that opens.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public CloudFileReader CloudCopyReader(string @from, string @me, string @openingKey) {
+        return CallWithPointer(thisPtr => FfiConverterTypeCloudFileReader.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_cloud_copy_reader(thisPtr, FfiConverterString.INSTANCE.Lower(@from), FfiConverterString.INSTANCE.Lower(@me), FfiConverterString.INSTANCE.Lower(@openingKey), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The reader of the sealed file of the own Wolke at `from`. A `WCv1` file
+    /// opens only on the device that made it (card 10 10.37).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public CloudFileReader CloudFileReader(string @from) {
+        return CallWithPointer(thisPtr => FfiConverterTypeCloudFileReader.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_cloud_file_reader(thisPtr, FfiConverterString.INSTANCE.Lower(@from), ref _status)
+)));
+    }
     
     
     /// <summary>
@@ -9453,6 +9665,183 @@ class FfiConverterTypeAppCore: FfiConverter<AppCore, ulong> {
     }
 
     public override void Write(AppCore value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// A sealed file that opens with this device's keys, read piece by piece.
+/// </summary>
+internal interface ICloudFileReader {
+    /// <summary>
+    /// Opens every piece and keeps none: a file that passes opens to its end.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    void Check();
+    /// <summary>
+    /// The opened bytes of piece `index`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    byte[] Piece(ulong @index);
+    /// <summary>
+    /// How many pieces there are, at least one.
+    /// </summary>
+    ulong Pieces();
+}
+/// <summary>
+/// A sealed file that opens with this device's keys, read piece by piece.
+/// </summary>
+internal class CloudFileReader : ICloudFileReader, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public CloudFileReader(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~CloudFileReader() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_cloudfilereader(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_cloudfilereader(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// Opens every piece and keeps none: a file that passes opens to its end.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public void Check() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_cloudfilereader_check(thisPtr,  ref _status)
+));
+    }
+    
+    
+    
+    /// <summary>
+    /// The opened bytes of piece `index`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public byte[] Piece(ulong @index) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_cloudfilereader_piece(thisPtr, FfiConverterUInt64.INSTANCE.Lower(@index), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// How many pieces there are, at least one.
+    /// </summary>
+    public ulong Pieces() {
+        return CallWithPointer(thisPtr => FfiConverterUInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_cloudfilereader_pieces(thisPtr,  ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class FfiConverterTypeCloudFileReader: FfiConverter<CloudFileReader, ulong> {
+    public static FfiConverterTypeCloudFileReader INSTANCE = new FfiConverterTypeCloudFileReader();
+
+
+    public override ulong Lower(CloudFileReader value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override CloudFileReader Lift(ulong value) {
+        return new CloudFileReader(value);
+    }
+
+    public override CloudFileReader Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(CloudFileReader value) {
+        return 8;
+    }
+
+    public override void Write(CloudFileReader value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }

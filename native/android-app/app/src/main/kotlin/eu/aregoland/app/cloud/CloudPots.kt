@@ -24,7 +24,25 @@ internal fun cloudPots(core: AppCore): List<SyncPot> = listOf(
     "cloudidx_replica" to "replica",
     "cloudidx_settings" to "settings",
     "cloudidx_provider" to "providerAccountRef",
-).map { (pot, kind) -> IndexPot(core, pot, kind) }
+).map { (pot, kind) -> IndexPot(core, pot, kind) } + SecretPot(core)
+
+/** What opens the storage places (`cloud-folder-secret-sync.ts`, `secrets.rs`): only from device to device, never over a server of ours. */
+private class SecretPot(private val core: AppCore) : SyncPot("cloud_folder_secret") {
+    override fun idOf(item: JSONObject) = item.opt("id") as? String
+
+    override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+    override fun read(): List<JSONObject> {
+        val all = JSONArray(core.ask(CARD_CLOUD, "secrets", JSONObject().put("q", "list")) as String)
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+    }
+
+    override fun take(item: JSONObject) = act(JSONObject().put("op", "save").put("record", item.toString()))
+
+    override fun drop(id: String) = act(JSONObject().put("op", "remove").put("id", id))
+
+    private fun act(op: JSONObject) = JSONObject(core.act(CARD_CLOUD, JSONObject().put("secrets", op).toString())).optBoolean("ret")
+}
 
 private class IndexPot(private val core: AppCore, pot: String, private val kind: String) : SyncPot(pot) {
     override fun idOf(item: JSONObject) = item.opt("id") as? String

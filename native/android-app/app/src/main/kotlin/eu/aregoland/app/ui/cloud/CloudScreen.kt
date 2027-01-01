@@ -2,7 +2,10 @@
 
 package eu.aregoland.app.ui.cloud
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -29,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -51,23 +55,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.aregoland.app.LinkActivity
 import eu.aregoland.app.R
 import eu.aregoland.app.cloud.CloudFile
+import eu.aregoland.app.cloud.CloudFiles
 import eu.aregoland.app.cloud.CloudFolder
 import eu.aregoland.app.cloud.CloudGroup
 import eu.aregoland.app.cloud.CloudLevel
 import eu.aregoland.app.cloud.CloudList
 import eu.aregoland.app.cloud.CloudMode
+import eu.aregoland.app.cloud.CloudPress
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.KeptPage
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
@@ -101,8 +112,9 @@ import java.util.Locale
  * search by tags, the filter „may be deleted now" and the view in the menu.
  * Back goes one step (Vision#174): out of a folder into the one above it.
  *
- * What a page or a press is not native for yet: the pages open the
- * placeholder, a file shows what is known about it and takes no press.
+ * A press on a file in the list fetches and opens it and asks for the place on
+ * the phone it goes to; a bookmark opens in the browser (7282c). The pages not
+ * native yet open the placeholder, a tile of the gallery takes no press yet.
  */
 
 /** The pages opened from the Wolke that are not native yet. */
@@ -176,12 +188,18 @@ fun CloudHost(list: CloudList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         ModulePlaceholderScreen(PlaceholderPage(label(p.title), p.glyph, ModuleTones["cloud"]), close, onMenu)
         return
     }
+    // What was said about a file belongs to the folder it was pressed in.
+    val go: (String?) -> Unit = { id ->
+        if (list.files.press is CloudPress.Failed) list.files.drop()
+        folder = id
+    }
+    Outcome(list.files)
     val up: () -> Unit = {
         when {
             folder == null -> onBack()
-            shown != null -> folder = shown.path.dropLast(1).lastOrNull()?.id
+            shown != null -> go(shown.path.dropLast(1).lastOrNull()?.id)
             // Not read yet: what still stands there is where it was opened from.
-            else -> folder = level?.path?.lastOrNull()?.id
+            else -> go(level?.path?.lastOrNull()?.id)
         }
     }
     BackHandler(enabled = folder != null, onBack = up)
@@ -200,7 +218,7 @@ fun CloudHost(list: CloudList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
                 },
                 under = {
                     if (folder != null) {
-                        shown?.let { Way(it.path) { id -> folder = id } }
+                        shown?.let { Way(it.path, go) }
                         SearchField(tags, { tags = it }, placeholder = label(R.string.cloud__tags__filterPlaceholder), spoken = label(R.string.cloud__tags__filterAria), autoFocus = false)
                     }
                 },
@@ -208,14 +226,66 @@ fun CloudHost(list: CloudList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.fillMaxSize().padding(inner), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (folder != null) PressLine(list.files.press)
             if (shown != null) {
                 // Where a folder's list stood is kept while one below it is open.
-                held.KeptPage(folder.orEmpty()) { LevelBody(shown, top = folder == null, ready = only, onFolder = { folder = it.id }, onPage = { page = it }) }
+                held.KeptPage(folder.orEmpty()) {
+                    LevelBody(shown, top = folder == null, ready = only, free = list.files.press !is CloudPress.Working, onFile = { list.files.open(it.id) }, onFolder = { go(it.id) }, onPage = { page = it })
+                }
             }
         }
     }
 }
+
+/** What a pressed file ended as: its place on the phone is asked for, a bookmark goes to the browser. */
+@Composable
+private fun Outcome(files: CloudFiles) {
+    val context = LocalContext.current
+    val press = files.press
+    val ready = press as? CloudPress.Ready
+    // The place is asked for once, also when the phone is turned meanwhile.
+    var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    val kind = ready?.mime?.takeIf { '/' in it } ?: "application/octet-stream"
+    val place = rememberLauncherForActivityResult(remember(kind) { ActivityResultContracts.CreateDocument(kind) }) { files.place(it) }
+    LaunchedEffect(press) {
+        when {
+            ready != null && ready.at.path != asked -> {
+                asked = ready.at.path
+                // A phone without a file picker.
+                runCatching { place.launch(ready.name) }.onFailure { files.place(null) }
+            }
+            press is CloudPress.Link -> {
+                files.drop()
+                LinkActivity.browse(context, Uri.parse(press.url))
+            }
+        }
+    }
+}
+
+/** Under the header, where it is seen wherever the list stands. */
+@Composable
+private fun PressLine(press: CloudPress?) {
+    val line = Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp)
+    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (press is CloudPress.Working) {
+            Row(line, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(glyphSize(16.sp)), color = Aregoland.colors.textMuted, strokeWidth = 2.dp)
+                Text(label(R.string.cloud__downloadingDecrypted), style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.textMuted)
+            }
+        }
+    }
+    Box(Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) {
+        if (press is CloudPress.Failed) ErrorLine(label(press.why.word), line)
+    }
+}
+
+private val CloudPress.Why.word: Int
+    @StringRes get() = when (this) {
+        CloudPress.Why.NO_PLACE -> R.string.cloud__noReachableSource
+        CloudPress.Why.NO_PLACE_HOUSE -> R.string.cloud__crossOwnerSecretMissing
+        CloudPress.Why.BAD_LINK -> R.string.cloud__bookmarkUrlSchemeInvalid
+    }
 
 /** The avatar menu's entries, then in a folder the filter and the view. */
 @Composable
@@ -266,7 +336,15 @@ private fun Way(path: List<CloudFolder>, onStep: (String?) -> Unit) {
 }
 
 @Composable
-private fun LevelBody(level: CloudLevel, top: Boolean, ready: Boolean, onFolder: (CloudFolder) -> Unit, onPage: (CloudPage) -> Unit) {
+private fun LevelBody(
+    level: CloudLevel,
+    top: Boolean,
+    ready: Boolean,
+    free: Boolean,
+    onFile: (CloudFile) -> Unit,
+    onFolder: (CloudFolder) -> Unit,
+    onPage: (CloudPage) -> Unit,
+) {
     val gallery = level.mode != CloudMode.LIST
     val shown = if (gallery) level.files.filterNot { it.link } else level.files
     LazyVerticalGrid(
@@ -299,7 +377,7 @@ private fun LevelBody(level: CloudLevel, top: Boolean, ready: Boolean, onFolder:
                 items(files, key = { "f:${it.id}" }) { FileTile(it) }
             }
         } else {
-            items(shown, key = { "f:${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { FileRow(it) }
+            items(shown, key = { "f:${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { FileRow(it, free, onFile) }
         }
         line("add") { Box(Modifier.padding(top = 8.dp)) { AddRow(label(R.string.cloud__add__title)) { onPage(CloudPage.ADD) } } }
     }
@@ -342,12 +420,16 @@ private fun OpenRow(@DrawableRes glyph: Int, ink: Color, name: String, sub: Stri
     }
 }
 
-/** A file and what is known about it. */
+/** A file and what is known about it; a press fetches it, one at a time. */
 @Composable
-private fun FileRow(file: CloudFile) {
+private fun FileRow(file: CloudFile, free: Boolean, onFile: (CloudFile) -> Unit) {
     val c = Aregoland.colors
     val small = MaterialTheme.typography.bodySmall
-    Row(Modifier.card().heightIn(min = 56.dp).padding(12.dp).semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val spoken = label(R.string.cloud__downloadFile, file.name)
+    Row(
+        Modifier.card().clickable(enabled = free, onClickLabel = spoken, role = Role.Button) { onFile(file) }.heightIn(min = 56.dp).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         LineGlyph(R.drawable.ic_file_text, 22.sp, MaterialTheme.typography.bodyLarge, c.textMuted)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(file.name, style = MaterialTheme.typography.bodyLarge, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -35,7 +35,7 @@ use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
 use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, media_pressure as mp, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, cross_owner_receive as xor, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 #[cfg(not(target_arch = "wasm32"))]
-use super::list_view;
+use super::{file_fetch, list_view};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -916,6 +916,12 @@ fn index_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError>
             };
             let (now, today) = (num("now"), num("today"));
             list_view::view(cx, &list_view::Ask { folder: folder.as_deref(), tags: &tags, ready, now, today })?
+        }
+        // What a press on a file leads to (7282c).
+        #[cfg(not(target_arch = "wasm32"))]
+        "fetch" => {
+            let file = m.string("file").map_err(bad)?;
+            file_fetch::way(cx, &file, cx.clock.now())?
         }
         "restoreCheck" => code(ir::check_restore(&pots, &m.string("file").map_err(bad)?)?),
         other => return Err(bad(format!("cloud indexRules question: unknown variant `{other}`"))),

@@ -76,6 +76,9 @@ pub mod index_rules;
 // Asked by the native apps only (7282b); the web puts its page together itself.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod list_view;
+// Asked by the native apps only (7282c), like the page above.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod file_fetch;
 pub mod nest_auth;
 pub mod nest_carry;
 pub mod nest_mail;
