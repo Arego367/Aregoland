@@ -46,6 +46,7 @@ export function probeRoot(signal: AbortSignal, css?: string, attrs?: Readonly<Re
 /** So long may a check that draws hold the page in one go, and so long is the page free then. */
 const HOLD_MS = 500;
 const FREE_MS = 300;
+const LONG_AGO_MS = 5_000;
 let freeAt = -Infinity;
 
 /**
@@ -55,10 +56,17 @@ let freeAt = -Infinity;
  * counts as free only when a pulse of that measuring (every 200 ms) is taken on
  * time, so a bare `setTimeout(0)` does not end the block. Never call it inside
  * the look at one surface: what is measured there belongs to one moment.
+ *
+ * `rest`: how many times as long as it was held the page is free. A check that
+ * works for more than some 10 s in all gives 4: with the short pause alone the
+ * page was busy for 27 to 35 % of a minute, and from 25 % on it counts as busy.
  */
-export async function breathe(signal: AbortSignal): Promise<void> {
-  if (performance.now() - freeAt < HOLD_MS) return;
-  await new Promise<void>((r) => setTimeout(r, FREE_MS));
+export async function breathe(signal: AbortSignal, rest = 0): Promise<void> {
+  const held = performance.now() - freeAt;
+  if (held < HOLD_MS) return;
+  // Long since the last pause: another check ran then, or none.
+  const free = held < LONG_AGO_MS ? Math.max(FREE_MS, rest * held) : FREE_MS;
+  await new Promise<void>((r) => setTimeout(r, free));
   freeAt = performance.now();
   signal.throwIfAborted();
 }

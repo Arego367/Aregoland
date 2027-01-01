@@ -61,6 +61,17 @@ async function circleDrawn(signal: AbortSignal, page: Document): Promise<void> {
   for (const end = Date.now() + 20_000; !page.querySelector('[data-line-circle]') && Date.now() < end && !signal.aborted;) await wait(100);
 }
 
+/**
+ * Until the frame's own window has the asked size: WebKitGTK gives it late, and
+ * the Linux app read 0×0 right after the styles had come (6957).
+ */
+async function frameStands(frame: HTMLIFrameElement, [w, h]: Size): Promise<void> {
+  const view = () => frame.contentWindow!;
+  for (const end = Date.now() + 5_000; view().innerWidth !== w || view().innerHeight !== h; await wait(20)) {
+    if (Date.now() > end) throw new Error(`der Rahmen ist ${view().innerWidth}×${view().innerHeight} statt ${w}×${h} (sein Kasten ${sizeOf(boxOf(frame))}, Fenster ${innerWidth}×${innerHeight}, ${document.visibilityState})`);
+  }
+}
+
 /** A frame of the given size with the app's styles, the call screen in it. */
 async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'always' | 'never', run: (page: Document, draw: Draw, resize: (size: Size) => Promise<void>) => void | Promise<void>): Promise<void> {
   const { default: SpaceCallOverlay } = await import('@/app/components/SpaceCallOverlay');
@@ -101,6 +112,7 @@ async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'alwa
       page.head.append(copy);
       if (copy.tagName !== 'LINK') ok();
     })));
+    await frameStands(frame, [width, height]);
     const nothing = () => {};
     let n = 0;
     await run(page, (count, over, fresh = true) => {
@@ -121,10 +133,7 @@ async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'alwa
     }, async ([w, h]) => {
       flushSync(() => root.render(null));
       for (const { style } of [host, shell, frame]) { style.width = `${w}px`; style.height = `${h}px`; }
-      for (const end = Date.now() + 5_000; page.defaultView!.innerWidth !== w || page.defaultView!.innerHeight !== h;) {
-        if (Date.now() > end) throw new Error(`der Rahmen wurde nicht ${w}×${h}`);
-        await wait(20);
-      }
+      await frameStands(frame, [w, h]);
     });
   } finally {
     done();
@@ -442,17 +451,15 @@ export async function checkTileButtons(signal: AbortSignal, size: Size): Promise
   const withBar = (props: Partial<OverlayProps>): Partial<OverlayProps> => (bar
     ? { ...props, ...bar.props, localStream: props.mediaType === 'video' ? bar.props.localStream : null } : props);
   await inFrame(signal, size, 'always', async (page, draw) => {
-    const view = page.defaultView!;
-    if (view.innerWidth !== size[0] || view.innerHeight !== size[1]) throw new Error(`der Rahmen ist ${view.innerWidth}×${view.innerHeight} statt ${size.join('×')}`);
     const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
     for (const [call, props] of CALLS) {
-      await breathe(signal);
+      await breathe(signal, 4);
       draw(2, props);
       ringUncut(`${size.join('×')}, ${call}, 2 Personen`, page, gridOf(page).tiles[0]!);
     }
     for (const [call, props] of CALLS) for (const count of COUNTS) {
       const at = `${size.join('×')}, ${call}, ${count} Personen`;
-      await breathe(signal);
+      await breathe(signal, 4);
       draw(count, withBar(props));
       const { grid, tiles } = gridOf(page);
       const own = tiles.filter((tile) => tile.hasAttribute('data-own-tile')).length;
@@ -497,11 +504,11 @@ export async function checkTileButtons(signal: AbortSignal, size: Size): Promise
     if (!bar) return;
     for (const [call, props] of CALLS) {
       const at = `${size.join('×')}, ${call}`;
-      await breathe(signal);
+      await breathe(signal, 4);
       draw(5, withBar(props));
       await checkBar(at, page, size, props.mediaType === 'video');
       for (const count of COUNTS) {
-        await breathe(signal);
+        await breathe(signal, 4);
         draw(count, { ...withBar(props), localStream: bar.props.localStream, micLoss: 'failed' });
         checkSentence(`${at}, ${count} Personen, Mikrofon verloren`, page);
       }
@@ -705,7 +712,7 @@ export async function checkNothingBehindCall(signal: AbortSignal): Promise<void>
   const wordOf = (el: HTMLElement) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() || el.tagName.toLowerCase();
   try {
     for (const [name, place, window] of cases) {
-      await breathe(signal);
+      await breathe(signal, 4);
       flushSync(() => root.render(createPortal(window(), place)));
       const call = [...place.children].filter((el) => el.matches('.inset-visible')).pop() ?? null;
       if (!call) throw new Error(`${name}: das Anruf-Fenster steht nicht da`);

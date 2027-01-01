@@ -25,7 +25,7 @@ export default scenarioOf({
       still: 'Geschobene Felder bleiben, wo sie sind',
     },
   },
-  timeoutMs: 540_000,
+  timeoutMs: 720_000,
   async run(ctx) {
     const { calls, houseCall } = getTestBridge();
     const check = await import('@/app/lib/testmode/call-tiles-check');
