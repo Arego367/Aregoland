@@ -254,6 +254,8 @@ export interface SpaceCallCallbacks {
   onScreenProblem?: (problem: ScreenProblem | null) => void;
   onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
+  /** 5686: the house's node says this call is over for its guest (the last member left) — comes before `idle`. */
+  onEnded?: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
   onScreenShareChange: (sharing: boolean, deviceId: string) => void;
   /**
@@ -1533,6 +1535,7 @@ export class SpaceCallManager {
       }
       if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
       this.noteLeft(msg);
+      if (msg?.type === 'space_call_ended' && this.state !== 'idle') this.callbacks.onEnded?.();
       this.takeFrame(msg);
       if (msg?.type === 'space_call_joined') resolveJoin?.();
     };

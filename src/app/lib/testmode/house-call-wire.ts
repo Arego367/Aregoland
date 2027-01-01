@@ -18,6 +18,8 @@ export class HouseCallWire {
   sdpAfterMs = 0;
   /** 6946: the next answer to this device id gets lost. */
   loseAnswerTo: string | null = null;
+  /** 5686: every join is refused with this word. */
+  refuse: string | null = null;
   constructor(readonly spaceId: string) {}
 
   /** The line of one call, as `SpaceCallManager` opens it. */
@@ -41,6 +43,7 @@ export class HouseCallWire {
     if (f.type === 'ping') return from.give({ type: 'pong' });
     if (f.type === 'auth') { from.deviceId = String(f.deviceId); return from.give({ type: 'auth_ok' }); }
     if (f.type === 'join') {
+      if (this.refuse) return from.give({ type: 'space_call_error', spaceId, error: this.refuse });
       this.seats.set(from.deviceId, from);
       const ids = [...this.seats.keys()];
       const roster = { moderatorIds: [ids[0]], guestIds: [], mode: 'mesh' };
@@ -76,6 +79,8 @@ export class HouseCallWire {
       s.drop();
     }
   }
+  /** 5686: one frame to one call, as the house's node says it. */
+  tell(deviceId: string, type: string): void { this.seats.get(deviceId)?.give({ type, spaceId: this.spaceId }); }
   seated(deviceId: string): boolean { return this.seats.has(deviceId); }
 
   gone(from: WireSocket): void {

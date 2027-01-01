@@ -213,7 +213,7 @@ import type { CameraProblem } from "@/app/lib/camera-problem";
 import type { MicLoss } from "@/app/lib/call-mic";
 import type { ScreenProblem } from "@/app/lib/screen-problem";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, maxGroupCallMembers } from "@/app/lib/group-call";
-import { forgetGuestCall, guestCallReturn, guestCallStillRuns, guestJoinUnanswered, inviterChat, noteGuestCall, setGuestCallHere, setGuestCallRefusal, startGuestCallReturn, useGuestCallReturn, type GuestCall } from "@/app/lib/guest-call-return";
+import { guestCallGone, guestCallReturn, guestCallStillRuns, guestJoinUnanswered, inviterChat, noteGuestCall, setGuestCallHere, setGuestCallRefusal, startGuestCallReturn, useGuestCallReturn, type GuestCall } from "@/app/lib/guest-call-return";
 import { groupCallLiveMessage, groupCallLiveTeller, groupCallLiveSendTo, groupCallLiveTimes, groupCallLiveOf, groupCallLiveFull, setOwnGroupCallSpace } from "@/app/lib/group-call-live";
 import { ownDeviceIds } from "@/app/lib/tasks";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
@@ -3102,6 +3102,9 @@ export default function App() {
    * Gruppen-Profil). Lebt vom Start bis zum Ende des Anrufs.
    */
   const groupCallLateReasonRef = useRef<((reason: string) => void) | null>(null);
+  // 5686: why this call is ending. The call window goes in the same moment, so
+  // the reason is said once the call is gone; `stood` = it came in a running call.
+  const groupCallRefusedRef = useRef<{ reason: string; stood: boolean } | null>(null);
   // 5019: a rung device that answered on its lock screen or from the system
   // notification says „accepted, my line is coming" (the callaccept signal,
   // like a 1:1 call). The ring went out once and was lost on the sleeping
@@ -3193,6 +3196,7 @@ export default function App() {
         // Ein neuer Anruf-Zustand räumt die alte Absage weg — ihr Grund ist mit
         // dem vorigen Versuch vorbei (0.1.56: sie bleibt, bis er weg ist).
         if (st === "joining" || st === "idle") setGroupCallError(null);
+        if (st === "joining") groupCallRefusedRef.current = null;
         setGroupCallState(st);
         // 5530hp: from now on a restart of the app finds the way back.
         const guestCall = guestCallRef.current;
@@ -3201,7 +3205,15 @@ export default function App() {
           noteGuestCall(guestCall.call);
         }
         if (st !== "idle") return;
+        const refused = groupCallRefusedRef.current;
+        groupCallRefusedRef.current = null;
+        const sayLate = groupCallLateReasonRef.current;
         groupCallLateReasonRef.current = null;
+        if (refused && !(guestCall?.back && !guestCall.stood)) { // the way back says it on its card
+          // A call that never stood was started a moment ago: the reason goes where it was tapped.
+          if (sayLate && !refused.stood) sayLate(refused.reason);
+          else showAppToast({ text: refused.reason, type: "warning" });
+        }
         groupCallRingAgainRef.current = null;
         groupCallAcceptPendingRef.current = new Set();
         groupCallAnsweredRoomRef.current = null; // 5102c
@@ -3335,6 +3347,7 @@ export default function App() {
         // Bild, nicht auf den oberen Bildschirmrand.
         const reason = i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") });
         setGroupCallError(reason);
+        groupCallRefusedRef.current = { reason, stood: groupCallLiveStateRef.current === "active" };
         if (guestCallRef.current) guestCallRef.current.refused = reason; // 5530hp: said on the card
       },
       onModeratorsChange: setGroupCallModeratorIds,
@@ -3346,11 +3359,15 @@ export default function App() {
           setActiveHouseCall({ spaceId: callSpaceId, guestIds: ids, asGuest: true });
         }
       },
+      // 5686: the node said so itself — nothing is left to ask it for, so no way back.
+      onEnded: () => {
+        if (guestCallRef.current?.stood) { guestCallRef.current = null; guestCallGone(); }
+      },
       // Beides tut ein ANDERER an mir (Moderator) — ein Ereignis von woanders,
       // und das darf ein Toast sein (0.1.20). Ein Ziel braucht er nicht: das
       // Anruf-Bild, um das es geht, steht bereits vor dem Nutzer.
       onKicked: () => {
-        if (guestCallRef.current) { guestCallRef.current = null; forgetGuestCall(); setGuestCallHere(false); }
+        if (guestCallRef.current) { guestCallRef.current = null; guestCallGone(); }
         showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" });
       },
       onMutedByModerator: () => { showAppToast({ text: i18n.t("spaceCall.mutedByModerator"), type: "info" }); },
@@ -6496,7 +6513,7 @@ export default function App() {
         readAudioLevels={() => groupCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
         onLeave={() => {
           // 5530hp: hung up myself — no way back.
-          if (guestCallRef.current) { guestCallRef.current = null; forgetGuestCall(); setGuestCallHere(false); }
+          if (guestCallRef.current) { guestCallRef.current = null; guestCallGone(); }
           void groupCallManagerRef.current?.leave();
         }}
         onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}

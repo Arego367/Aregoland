@@ -115,6 +115,12 @@ export function setGuestCallHere(on: boolean): void {
   if (started) plan(ASK_AGAIN_SOON_MS);
 }
 
+/** 5686: he hung up, was removed, or the house's node said it is over: known for certain, so nobody is asked. */
+export function guestCallGone(): void {
+  forgetGuestCall();
+  setGuestCallHere(false);
+}
+
 /** May this call still be shown: the inviter stands in Menschen, not blocked, and the house is not mine by now. null: not readable yet. */
 function stillMine(c: GuestCall): boolean | null {
   if (!ownIdentityForDevice(c.me) || loadPersistedChats().length === 0) return null;
