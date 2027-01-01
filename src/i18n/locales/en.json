@@ -7317,6 +7317,7 @@
       "roomVisibleViaRole": "You can now see the Room “{{room}}” (through the role {{role}}).",
       "roomVisible": "You can now see the Room “{{room}}”.",
       "roomHidden": "You can no longer see the Room “{{room}}”.",
+      "chatHidden": "You can no longer see the Chat “{{chat}}”.",
       "roleGained": "You now have the role {{role}}.",
       "roleLost": "You no longer have the role {{role}}.",
       "roomFallback": "Room",

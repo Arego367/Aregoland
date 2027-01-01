@@ -251,7 +251,7 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-tap";
 import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
-import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
+import { markChannelRead, forgetChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getLineProof } from "@/app/auth/ownership-proof";
@@ -431,6 +431,7 @@ import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeChannelData } from "@/app/lib/space-purge";
+import { chatEndUntold, chatHiddenText, noteOwnHouseChange, openHouseChat, roomOfHouseChat, seesHouseChat, setOpenHouseChat } from "@/app/lib/open-house-chat";
 import { noteListDeleted } from "@/app/lib/space-list-deleted";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
@@ -5074,6 +5075,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const stamps5937 = plainFieldStamps(current.find(s => s.id === updated.id), updated);
     if (stamps5937) updated = { ...updated, fieldStamps: stamps5937 };
     const list = current.map(s => s.id === updated.id ? updated : s);
+    noteOwnHouseChange(updated); // 5530lk
     setSpaces(applyOrder(list));
     saveSpaces(list);
     if (opts?.keepSelection) setSelectedSpace(prev => (prev && prev.id === updated.id ? updated : prev));
@@ -8170,6 +8172,61 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSendError(null);
     setSendLineDown(false);
     setRecordingLost(false);
+    setShowLargeFileWarning(null); // it asks about a file for THIS chat
+  };
+
+  /**
+   * 5530lk: the focus into the list a chat or its report sheet left behind —
+   * only when it stands on nothing (the element that held it went with them).
+   */
+  const focusChatListSoon = () => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if ((at && at !== document.body) || openChannelIdRef.current) return;
+      const last = (sel: string, pick: (els: HTMLElement[]) => HTMLElement | undefined) =>
+        pick([...document.querySelectorAll<HTMLElement>(sel)].filter(el => el.getClientRects().length > 0));
+      const target = last('[data-chat-row="room"]', els => els[0])
+        ?? last('[data-chat-row="house"]', els => els[0])
+        ?? last("header [data-device-back]", els => els[els.length - 1]);
+      target?.focus({ preventScroll: true });
+    }));
+  };
+  const reportSheetOpen = !!reportSheet;
+  const reportSheetWasOpen = useRef(false);
+  useEffect(() => {
+    if (reportSheetWasOpen.current && !reportSheetOpen && view === "detail" && activeTab === "chats") focusChatListSoon();
+    reportSheetWasOpen.current = reportSheetOpen;
+  }, [reportSheetOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * 5530lk: the open chat is one this person may not see any more — the
+   * reading right went, they are kept out of it, its room closed to them, or
+   * the house no longer holds it. It closes as if left: to the room it was in,
+   * else to the house's chats; a toast says so, unless this device did it.
+   * What the person is just reporting stays: the sheet holds its own copy.
+   */
+  const closeLostChannel = (space: Space, channel: SpaceChannel) => {
+    const was = openHouseChat();
+    const untold = chatEndUntold();
+    const room = was?.roomId ? (space.rooms ?? []).find(r => r.id === was.roomId) : null;
+    const deleted = !collectSpaceChannels(space).some(c => c.id === channel.id)
+      && !!space.listDeletedIds?.includes(channel.id);
+    handleCloseChannel();
+    setShowEmojiPicker(false);
+    setShowMentions(false);
+    for (const audio of Object.values(audioRefs.current)) audio.pause();
+    setPlayingAudio(null);
+    if (deleted) {
+      // The purge ran before this close: nothing of the deleted chat is written back.
+      clearChatInputDraft();
+      forgetChannelRead([channel.id]);
+    }
+    if (was?.roomId) {
+      if (!room || !canAccessRoom(space.rooms ?? [], room, was.me, space.members)) setOpenRoom(null);
+      else if (!houseWide && openRoom?.id !== room.id) { setRoomSubTab("chats"); setOpenRoom(room); }
+    }
+    if (untold) showAppToast({ text: chatHiddenText(was?.name ?? channel.name), type: "info" });
+    focusChatListSoon();
   };
 
   // 2134: A CHANNEL STANDS ONLY WHILE ITS OWN HOUSE IS ON THE SCREEN.
@@ -8200,14 +8257,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       && (payStatus === "suspended" || payStatus === "deleted_pending");
     return payMemberBlocked || isSpaceDead(space.id) || refusals.has(space.id); // 5530ip
   }
-  const channelOnScreen = !!openChannel
+  const channelInHouse = !!openChannel
     && view === "detail"
     && !!selectedSpace
     && openChannel.spaceId === selectedSpace.id
     && !spaceContentBlockedFor(selectedSpace);
+  // 5530lk: and only while this person may see it in the house as it stands now.
+  const channelSeen = useMemo(
+    () => !!openChannel && !!selectedSpace && seesHouseChat(selectedSpace, openChannel.id, identity?.deviceId ?? ""),
+    [openChannel?.id, selectedSpace, identity?.deviceId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const channelOnScreen = channelInHouse && channelSeen;
   useLayoutEffect(() => {
-    if (openChannel && !channelOnScreen) handleCloseChannel();
-  }, [openChannel?.id, channelOnScreen]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!openChannel || !selectedSpace || !channelInHouse) {
+      if (openChannel) handleCloseChannel();
+      setOpenHouseChat(null);
+    } else if (channelSeen) {
+      setOpenHouseChat({
+        spaceId: selectedSpace.id, channelId: openChannel.id, name: openChannel.name,
+        roomId: roomOfHouseChat(selectedSpace, openChannel.id)?.id ?? null, me: identity?.deviceId ?? "",
+      });
+    } else closeLostChannel(selectedSpace, openChannel);
+  }, [openChannel?.id, channelInHouse, channelSeen, selectedSpace]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setOpenHouseChat(null), []);
 
   /**
    * 1686: Steht die Kanal-Leitung so, dass eine Sendung wirklich hinausgeht?
@@ -8563,6 +8635,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // microphone) and the type this engine offers (WebKitGTK: only MP4).
       stream = await navigator.mediaDevices.getUserMedia({ audio: VOICE_AUDIO_CONSTRAINTS });
       const recStream = stream;
+      // The chat went while the microphone was asked for: nothing would show this recording or end it.
+      if (openChannelIdRef.current !== openChannel?.id) {
+        recStream.getTracks().forEach(tr => tr.stop());
+        return;
+      }
       const recMime = voiceRecorderMime();
       const mr = new MediaRecorder(recStream, { mimeType: recMime });
       const fileOf = recordedFile(mr);
@@ -12890,6 +12967,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {roomSubTab === "chats" && roomChannels.map(ch => (
                       <div key={ch.id} className="flex items-center gap-2">
                         <button
+                          data-chat-row="room"
                           onClick={() => houseReplace.guard(openChannel && openChannel.id !== ch.id ? ["channel"] : [], () => handleOpenChannel(ch))}
                           aria-current={openChannel?.id === ch.id ? "true" : undefined}
                           className={`flex-1 flex items-center gap-3 p-3 rounded-xl border hover:border-line transition-all text-start ${openChannel?.id === ch.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
@@ -13092,6 +13170,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {channels.map(ch => (
                     <button
                       key={ch.id}
+                      data-chat-row="house"
                       onClick={() => houseReplace.guard(openChannel && openChannel.id !== ch.id ? ["channel"] : [], () => handleOpenChannel(ch))}
                       aria-current={openChannel?.id === ch.id ? "true" : undefined}
                       className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-line transition-all text-start ${openChannel?.id === ch.id ? "bg-surface-2 border-accent" : "bg-surface border-line"}`}
