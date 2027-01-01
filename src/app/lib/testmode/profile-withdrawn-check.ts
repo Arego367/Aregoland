@@ -31,7 +31,7 @@ const EVENTS = [CHANGED, CHATS_CHANGED_EVENT, 'aregoland-contacts-changed', 'are
 const PICTURE = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 
 /** Runs `fn` over made-up stores in one turn; `heard` counts the app's events, which reach nobody else. */
-function turn<T>(values: [LocalKey, string | null][], fn: (heard: string[]) => T): T {
+export function turn<T>(values: [LocalKey, string | null][], fn: (heard: string[]) => T): T {
   const before = values.map(([k]) => readLocal(k));
   const heard: string[] = [];
   const caught = (e: Event) => { e.stopImmediatePropagation(); heard.push(e.type); };
@@ -45,11 +45,11 @@ function turn<T>(values: [LocalKey, string | null][], fn: (heard: string[]) => T
   }
 }
 
-const made = (id: string, displayName: string, alId: string): StoredContact => ({
+export const made = (id: string, displayName: string, alId: string): StoredContact => ({
   deviceId: id, displayName: wireName(displayName), alId, publicKeyJwk: {}, addedAt: new Date().toISOString(),
 } as StoredContact);
 
-const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
 /** The person's own side: what stays here, and what each contact is told. Gives the withdrawal that went out. */
 export function ownProfileWithdrawn(signal: AbortSignal, me: UserIdentity, nonce: string): ProfileShareMessage {

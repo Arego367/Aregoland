@@ -59,7 +59,7 @@ const PROFILE_KEY = 'aregoland_profile';
 // 74: Aregoland-IDs von Kontakten, deren KONTO (nicht nur Profil) gelöscht wurde.
 // Anders als die reine Profil-Löschung (69a) ist die Person dauerhaft weg — die
 // Anzeige zeigt „Gelöschtes Konto" ohne Bild, der Chatverlauf bleibt lesbar.
-const DELETED_ACCOUNTS_KEY = localKey("aregoland_deleted_account_contacts", {
+export const DELETED_ACCOUNTS_KEY = localKey("aregoland_deleted_account_contacts", {
   travels: "sender",
   how: "Die Meldung „Konto gelöscht“ kommt vom Kontakt auf jedes meiner Geräte.",
 });
