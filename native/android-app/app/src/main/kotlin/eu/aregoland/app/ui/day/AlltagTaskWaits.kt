@@ -114,7 +114,7 @@ private fun draftOf(a: JSONArray) = TaskDraft(a.getString(0), a.getString(1))
 
 /** What stands under „Hängt von etwas ab" below the time block. */
 @Composable
-internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, onPick: () -> Unit, onChange: (TaskDepends) -> Unit) {
+internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, before: Boolean, onPick: () -> Unit, onChange: (TaskDepends) -> Unit) {
     val locale = appFormatLocale()
     val look = LocalLookOnly.current
     SwitchLine(label(R.string.day__editorWaitsOn), null, v.waitsOn) { onChange(v.copy(waitsOn = it)) }
@@ -129,7 +129,7 @@ internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, onPick: () -> Unit, 
             OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(label(R.string.day__editorBlockerAdd)) }
         }
     }
-    if (look) return
+    if (look || !before) return
     SwitchLine(label(R.string.day__editorBeforeTask), label(R.string.day__editorBeforeTaskHint), v.beforeOn) { onChange(v.copy(beforeOn = it)) }
     if (v.beforeOn) {
         v.drafts.forEachIndexed { i, d ->

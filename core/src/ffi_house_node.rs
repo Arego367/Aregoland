@@ -10,16 +10,16 @@
 //! * [`AppCore::house_lines_follow`] says which house dials which address, reads
 //!   the server's node list where one is missing, keeps the addresses the node
 //!   key signed and takes the founder's grant from the list (5530y).
-//! * The second way: what goes to a house by `/space-sync`,
-//!   `/space-sync-request` and `/space-sender-key-share` goes on its line too ([`HouseNodeLines::copy`]); of
-//!   an envelope that came over both ways the later one is dropped before it is
-//!   opened ([`HouseNodeLines::passes`]) — an Olm message opens once.
+//! * The one way (4478gs, 5530ac): the house's sync, channel keys, the ask for
+//!   its state and the 1:1 messages to its node go on its line and nowhere else
+//!   ([`HouseNodeLines::carry`]); our server sees none of it. Without an open
+//!   line the caller hears that nothing went, and repeats it itself.
 //!
-//! What it keeps: the lines, the list's cache and the fingerprints in memory;
+//! What it keeps: the lines, the list's cache and the last minute's times in memory;
 //! the addresses and the way to a cleared house in their own stores.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -29,22 +29,34 @@ use tokio::sync::mpsc;
 use crate::doors::{families, LocalKey};
 use crate::ffi::{AppCore, CoreFault, RequestSigner};
 use crate::ffi_house::{bad, items, Host, Said};
+use crate::ffi_house_version::meta_room;
 use crate::ffi_house_line::{forget_other, host, last, note, part, text, truthy, HouseSide};
 use crate::ffi_session::{identity_of, ServerSession};
 use crate::jsv::jv::Jv;
-use crate::transport::house::{HouseMachine, Note, State};
+use crate::transport::house::{HouseMachine, Note, State, MAX_FRAME};
 use crate::transport::line::{Prover, SharedProver};
 use crate::transport::net::{now_ms, LineJob, Net};
 use crate::transport::{LineCommand, LineEvent, LineMachine, Millis};
 use crate::viewmodel::Card;
 
-/// `HOUSE_ROOM_SEEN_MS`, `HOUSE_ROOM_SEEN_MAX`: how long a copy counts as the twin of the other way's.
-const SEEN_MS: Millis = 2 * 60_000;
-const SEEN_MAX: usize = 2_048;
+/// `HOUSE_LINE_SEND_WAIT_MS`: a send waits this long for a line that is not open yet …
+const SEND_WAIT: Duration = Duration::from_secs(6);
+/// … and after a wait in vain the next ones say at once that there is none, this long (`HOUSE_LINE_NO_WAIT_MS`).
+const NO_WAIT_MS: Millis = 30_000;
+/// `HOUSE_LINE_PACE_BYTES`: more than this unsent, and the sender waits until it has left.
+const PACE_BYTES: usize = 1024 * 1024;
+const PACE_TICK: Duration = Duration::from_millis(50);
+/// What the node drops without a word when it is larger: an envelope or an Olm body (`SYNC_MAX`, `TO_NODE_MAX`), a key (`KEY_MAX`).
+const SYNC_MAX: usize = 1_048_576;
+const KEY_MAX: usize = 8_192;
+/// `PER_MIN`: the node takes 600 frames a minute.
+const PER_MIN: usize = 580;
 /// `HOUSE_LINE_ASK_EVERY_MS`: a house without a known address asks the node list again after this …
 const ASK_EVERY_MS: f64 = 10.0 * 60_000.0;
 /// … a house that names no node after this (`HOUSE_LINE_NODELESS_ASK_MS`) …
 const NODELESS_ASK_MS: f64 = 30.0 * 60_000.0;
+/// … a house that waits for its server after this, while the app is on the screen (`HOUSE_LINE_CLOSED_ASK_MS`) …
+const CLOSED_ASK_MS: f64 = 2.0 * 60_000.0;
 /// … and an unread list after this (`HOUSE_LINE_UNREAD_AGAIN_MS`).
 const UNREAD_AGAIN_MS: f64 = 30_000.0;
 /// `LEFT_LINE_DAYS`: longest a cleared house's line is kept.
@@ -73,17 +85,21 @@ struct Line {
     state: State,
     /// Which line of this house it is: a late word of an ended one counts no more.
     run: u64,
+    /// Refused for good as it looks: nothing to wait for.
+    shut_out: bool,
+    max_frame: usize,
+    /// Bytes handed over that have not left yet.
+    unsent: Arc<AtomicUsize>,
 }
-
-#[derive(Default)]
-struct Seen(VecDeque<([u8; 32], Millis)>);
 
 #[derive(Default)]
 struct Inner {
     lines: HashMap<String, Line>,
     events: VecDeque<String>,
-    /// By way: 0 the server's, 1 the house's.
-    seen: [Seen; 2],
+    /// When a send last waited in vain for a house's line.
+    vain: HashMap<String, Millis>,
+    /// The last minute's frames per kind and house.
+    rates: HashMap<(&'static str, String), VecDeque<Millis>>,
     runs: u64,
     stopped: bool,
 }
@@ -112,6 +128,11 @@ impl Told {
         let Some(line) = s.lines.get_mut(&self.space).filter(|l| l.run == self.run) else { return };
         let (node, left) = (line.want.node.clone(), line.want.left);
         line.state = self.machine.state();
+        line.shut_out = self.machine.shut_out();
+        line.max_frame = self.machine.max_frame();
+        if line.state == State::Open {
+            s.vain.remove(&self.space);
+        }
         for n in notes {
             let mut e = json!({ "house": self.space, "node": node, "left": left });
             match n {
@@ -119,9 +140,15 @@ impl Told {
                     e["event"] = json!("state");
                     e["state"] = json!(state.word());
                     e["why"] = json!(why);
+                    e["without"] = json!(state == State::Open && self.machine.without_house());
                 }
                 Note::Moved if !left => e["event"] = json!("moved"),
                 Note::NoMemberAnyMore if left => e["event"] = json!("gone"),
+                Note::RefusedForGood { why, until } if !left => {
+                    e["event"] = json!("refused");
+                    e["why"] = json!(why);
+                    e["until"] = json!(until);
+                }
                 Note::Frame(f) => match taken(&self.space, &node, f) {
                     Some(f) => {
                         e["event"] = json!("frame");
@@ -154,9 +181,14 @@ impl LineMachine for Told {
     }
 }
 
-/// `registerHouseSyncReceiver`'s frames as the server sends them; the house is the line's. Any other
+/// `registerHouseSyncReceiver`'s frames; the house is the line's. Any other
 /// kind has no receiver natively yet.
 fn taken(space: &str, node: &str, f: Value) -> Option<Value> {
+    // 4478gy: what the meta room says of the house's version names the house by its room.
+    if f["room"] == json!(meta_room(space)) {
+        let known = ["joined", "space-version-probe", "space-version-sync-request"];
+        return f["type"].as_str().is_some_and(|t| known.contains(&t)).then_some(f);
+    }
     if f["space_id"] != json!(space) {
         return None;
     }
@@ -194,39 +226,46 @@ fn door(url: &str) -> Option<(String, String)> {
 }
 
 /// A core request as a frame of the house's line.
-struct Copied {
+struct Framed {
     space: String,
     /// Only to this node; the line may lead to another.
     node: Option<String>,
     frame: String,
-    /// It wakes nobody.
-    still: bool,
+    /// What the node measures, and the most it takes.
+    size: usize,
+    most: usize,
+    /// Counted against the frames a minute under this name.
+    rate: Option<&'static str>,
 }
 
-/// `copySyncToHouseLine`, `copyOlmToHouseLine`, `copyKeyShareToHouseLine`.
-fn copied(route: &str, body: &str) -> Option<Copied> {
+fn framed(route: &str, body: &str) -> Option<Framed> {
     let fields: Map<String, Value> = serde_json::from_str::<Vec<(String, Value)>>(body).ok()?.into_iter().collect();
     let space = fields.get("space_id").or_else(|| fields.get("payload")?.get("space_id"))?.as_str().filter(|s| !s.is_empty())?;
     let yes = |k: &str| fields.get(k) == Some(&Value::Bool(true));
     match route {
-        // `copyKeyShareToHouseLine`: the house stands in the envelope.
+        // The house stands in the envelope.
         "space-sender-key-share" => {
             let target = fields.get("target_user_id")?.as_str().filter(|t| !t.is_empty())?;
-            let frame = json!({ "type": "space_sender_key_share", "space_id": space, "target": target, "payload": fields.get("payload")? });
-            Some(Copied { space: space.into(), node: None, frame: frame.to_string(), still: false })
+            let frame = json!({ "type": "space_sender_key_share", "space_id": space, "target": target, "payload": fields.get("payload")? }).to_string();
+            Some(Framed { space: space.into(), node: None, size: frame.len(), most: KEY_MAX, frame, rate: Some("key") })
         }
         // The asker is the line itself.
-        "space-sync-request" => Some(Copied { space: space.into(), node: None, frame: json!({ "type": "space_sync_request", "space_id": space }).to_string(), still: false }),
+        "space-sync-request" => {
+            let frame = json!({ "type": "space_sync_request", "space_id": space }).to_string();
+            Some(Framed { space: space.into(), node: None, size: frame.len(), most: SYNC_MAX, frame, rate: None })
+        }
         "space-sync" => {
             let target = fields.get("target_user_id")?.as_str().filter(|t| !t.is_empty())?;
             let enc = fields.get("enc").filter(|e| e.is_object())?;
             let mut frame = json!({ "type": "space_sync", "space_id": space, "target": target, "enc": enc });
-            for k in ["notice", "report"] {
+            // `still` (6575): a repeat of something still waiting — the node wakes nobody for it.
+            for k in ["notice", "report", "still"] {
                 if yes(k) {
                     frame[k] = json!(true);
                 }
             }
-            Some(Copied { space: space.into(), node: None, frame: frame.to_string(), still: yes("still") })
+            let frame = frame.to_string();
+            Some(Framed { space: space.into(), node: None, size: frame.len(), most: SYNC_MAX, frame, rate: Some("sync") })
         }
         "space-node-olm" => {
             let node = fields.get("node_id")?.as_str().filter(|n| !n.is_empty())?;
@@ -237,25 +276,10 @@ fn copied(route: &str, body: &str) -> Option<Copied> {
                     frame[k] = v.clone();
                 }
             }
-            Some(Copied { space: space.into(), node: Some(node.into()), frame: frame.to_string(), still: false })
+            let size = m["body"].as_str().map_or(0, str::len);
+            Some(Framed { space: space.into(), node: Some(node.into()), frame: frame.to_string(), size, most: SYNC_MAX, rate: None })
         }
         _ => None,
-    }
-}
-
-impl Seen {
-    fn take(&mut self, key: &[u8; 32], now: Millis) -> bool {
-        match self.0.iter().position(|(k, at)| k == key && now - at <= SEEN_MS) {
-            Some(i) => self.0.remove(i).is_some(),
-            None => false,
-        }
-    }
-
-    fn keep(&mut self, key: [u8; 32], now: Millis) {
-        self.0.push_back((key, now));
-        while self.0.len() > SEEN_MAX || self.0.front().is_some_and(|(_, at)| now - at > SEEN_MS) {
-            self.0.pop_front();
-        }
     }
 }
 
@@ -317,7 +341,7 @@ impl HouseNodeLines {
                 out
             }));
             let run = s.runs;
-            s.lines.insert(space, Line { want, jobs, state: State::Waiting, run });
+            s.lines.insert(space, Line { want, jobs, state: State::Waiting, run, shut_out: false, max_frame: MAX_FRAME, unsent: Arc::default() });
             drop(s);
             self.rt.spawn(async move {
                 let _ = net.run_line(&path, &mut told, inbox, TICK).await;
@@ -325,21 +349,95 @@ impl HouseNodeLines {
         }
     }
 
-    /// `withHouseLineCopy`'s second half; `status`: the server's answer, `None` without one.
-    pub(crate) fn copy(&self, route: &str, body: &str, status: Option<u16>) -> bool {
-        if status.is_some_and(|s| s >= 400) {
-            return false;
-        }
-        match copied(route, body) {
-            Some(c) if status.is_none() || !c.still => self.send(&c.space, c.node.as_deref(), c.frame),
-            _ => false,
+    /// `whenHouseLine(spaceId)`: is the house's line open — or does it open within [`SEND_WAIT`]? Blocking.
+    pub(crate) fn when_open(&self, space: &str) -> bool {
+        let until = std::time::Instant::now() + SEND_WAIT;
+        let mut s = lock(&self.shared);
+        loop {
+            let line = s.lines.get(space);
+            if line.is_some_and(|l| l.state == State::Open) {
+                return true;
+            }
+            let vain = s.vain.get(space).is_some_and(|at| (now_ms() - at).abs() < NO_WAIT_MS);
+            if space.is_empty() || s.stopped || vain || line.is_some_and(|l| l.shut_out) || !self.online.load(Ordering::Relaxed) {
+                return false;
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                s.vain.insert(space.into(), now_ms());
+                return false;
+            }
+            s = self.shared.1.wait_timeout(s, left).unwrap_or_else(|p| p.into_inner()).0;
         }
     }
 
-    fn send(&self, space: &str, node: Option<&str>, frame: String) -> bool {
+    /// `lineLeadsTo(spaceId, nodeId)`. Blocking.
+    pub(crate) fn leads_to(&self, space: &str, node: &str) -> bool {
+        self.when_open(space) && lock(&self.shared).lines.get(space).is_some_and(|l| l.state == State::Open && l.want.node == node)
+    }
+
+    /// `sendPacedOnHouseLine`: waits for a line on its way, and until all but [`PACE_BYTES`] has left. False: no
+    /// line, or it ended before. Blocking.
+    pub(crate) fn send_paced(&self, space: &str, node: Option<&str>, frame: String) -> bool {
+        if !self.when_open(space) {
+            return false;
+        }
+        let Some((run, unsent)) = lock(&self.shared).lines.get(space).map(|l| (l.run, l.unsent.clone())) else { return false };
+        if !self.send(space, node, frame) {
+            return false;
+        }
+        while unsent.load(Ordering::Relaxed) > PACE_BYTES {
+            if !lock(&self.shared).lines.get(space).is_some_and(|l| l.run == run && l.state == State::Open) {
+                return false;
+            }
+            std::thread::sleep(PACE_TICK);
+        }
+        true
+    }
+
+    /// `withinRate`: the node drops what goes over its frames a minute without a word; here the caller hears it.
+    fn within_rate(&self, kind: &'static str, space: &str) -> bool {
+        let now = now_ms();
+        let mut s = lock(&self.shared);
+        let times = s.rates.entry((kind, space.into())).or_default();
+        times.retain(|t| *t > now - 60_000);
+        let ok = times.len() < PER_MIN;
+        if ok {
+            times.push_back(now);
+        }
+        ok
+    }
+
+    /// `houseLineFetch`, `sendKeyShareOnHouseLine`, `sendOlmToNode`: a core request never leaves as one — its
+    /// content goes on the house's line, and the caller reads the answer a server would give. `None` = no line. Blocking.
+    pub(crate) fn carry(&self, route: &str, body: &str) -> Option<(u16, String)> {
+        let f = framed(route, body)?;
+        let status = if f.size > f.most {
+            413
+        } else if f.rate.is_some_and(|kind| !self.within_rate(kind, &f.space)) {
+            429
+        } else {
+            self.send_paced(&f.space, f.node.as_deref(), f.frame).then_some(200)?
+        };
+        Some((status, json!({ "ok": status == 200 }).to_string()))
+    }
+
+    pub(crate) fn send(&self, space: &str, node: Option<&str>, frame: String) -> bool {
         let s = lock(&self.shared);
         let Some(line) = s.lines.get(space).filter(|l| l.state == State::Open && node.is_none_or(|n| l.want.node == n)) else { return false };
-        line.jobs.send(Box::new(move |m: &mut Told, _| m.machine.send(frame))).is_ok()
+        // Sent all the same it would end the line, and everything else on it.
+        if frame.len() > line.max_frame {
+            return false;
+        }
+        let (size, unsent) = (frame.len(), line.unsent.clone());
+        unsent.fetch_add(size, Ordering::Relaxed);
+        // The line takes its next job only when what the one before asked for has left.
+        let went = line.jobs.send(Box::new(move |m: &mut Told, _| m.machine.send(frame))).is_ok();
+        let _ = line.jobs.send(Box::new(move |_: &mut Told, _| {
+            unsent.fetch_sub(size, Ordering::Relaxed);
+            Vec::new()
+        }));
+        went
     }
 }
 
@@ -367,10 +465,12 @@ impl HouseNodeLines {
     /// for the first; empty when the time ran out or the lines were stopped.
     /// Each: `{house, node, left, event, …}` with `event`
     ///
-    /// * `state` — `state`, `why` (`open` after every login);
-    /// * `frame` — `frame`, as the server's of that type;
+    /// * `state` — `state`, `why` (`open` after every login; `without`: the node holds no house yet);
+    /// * `frame` — `frame`, one of the house's kinds;
     /// * `moved` — the node stays out of reach: follow with `moved`;
-    /// * `gone` — the node of a cleared house no longer knows this device: follow with `gone`.
+    /// * `gone` — the node of a cleared house no longer knows this device: follow with `gone`;
+    /// * `refused` — the node holds the house and keeps refusing this person (`why`, `until`):
+    ///   hand it to [`AppCore::house_line_said`], as every `state`.
     ///
     /// Blocking: off the main thread.
     pub fn next_events(&self, timeout_ms: u64) -> Vec<String> {
@@ -388,29 +488,6 @@ impl HouseNodeLines {
         }
     }
 
-    /// Is this copy of a frame (its text) to be taken? `house`: it came over a
-    /// house's line, else from the server. The twin of the other way within two
-    /// minutes is not.
-    pub fn passes(&self, house: bool, frame: String) -> bool {
-        let Ok(f) = serde_json::from_str::<Value>(&frame) else { return true };
-        let key = match f["type"].as_str() {
-            Some("space_sync_enc") => f["enc"].to_string(),
-            Some("space_sync_request") => json!([f["requester_id"], f["space_id"]]).to_string(),
-            Some("space_sender_key_share") => f["payload"].to_string(),
-            Some("node_olm_from") => format!("olm|{}", f["olm_message"]["body"]),
-            _ => return true,
-        };
-        let (key, now) = (crate::crypto::sha256(&[key.as_bytes()]), now_ms());
-        let mut s = lock(&self.shared);
-        let [server, own] = &mut s.seen;
-        let (mine, other) = if house { (own, server) } else { (server, own) };
-        if other.take(&key, now) {
-            return false;
-        }
-        mine.keep(key, now);
-        true
-    }
-
     /// The device has a network or none: nothing is counted as the node's trouble without one.
     pub fn network(&self, there: bool) {
         self.online.store(there, Ordering::Relaxed);
@@ -426,6 +503,17 @@ impl HouseNodeLines {
                 out
             }));
         });
+    }
+
+    /// `knockAgain(spaceId)`: the house took me in (again) — a refused line knocks now and starts its waits anew.
+    pub fn knock(&self, space_id: String) {
+        if let Some(line) = lock(&self.shared).lines.get(&space_id) {
+            let _ = line.jobs.send(Box::new(|m: &mut Told, now| {
+                let out = m.machine.again(now);
+                m.tell();
+                out
+            }));
+        }
     }
 
     /// `houseLineOpen(spaceId)`.
@@ -458,6 +546,11 @@ fn listed(space: &str) -> Option<(f64, String)> {
     LISTS.lock().unwrap_or_else(|p| p.into_inner()).as_ref()?.get(space).cloned()
 }
 
+/// Is the server's node list of this house in memory?
+pub(crate) fn has_list(space: &str) -> bool {
+    listed(space).is_some()
+}
+
 /// What the rules read of a house: its id, founder and grants (`grantHouse`).
 pub(crate) fn grant_house(h: &Jv) -> Jv {
     let mut o = Jv::obj();
@@ -481,10 +574,35 @@ fn line_of(l: &Jv) -> Option<(String, String)> {
     Some((word(l.get("nodeId"))?, word(l.get("url"))?))
 }
 
-const ASKED: &str = "nodes|";
+/// When a house last asked the node list, and which nodes read it then: other ones since, and it asks
+/// at once (5530iz). `again`: the list could not be read.
+#[derive(Clone)]
+struct Asked {
+    at: f64,
+    readers: String,
+    again: Option<f64>,
+}
 
-fn asked_key(space: &str) -> String {
-    format!("{ASKED}{space}")
+static ASKED: Mutex<Option<HashMap<String, Asked>>> = Mutex::new(None);
+
+fn asked<T>(job: impl FnOnce(&mut HashMap<String, Asked>) -> T) -> T {
+    job(ASKED.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(HashMap::new))
+}
+
+/// When a line that does not get through last asked for a newer node.
+const MOVED: &str = "moved|";
+
+fn moved_key(space: &str) -> String {
+    format!("{MOVED}{space}")
+}
+
+fn moved_free(space: &str) {
+    forget_other(MOVED, |id| id != space);
+}
+
+/// The house's line stands: its next trouble asks the node list at once again.
+pub(crate) fn line_opened(space: &str) {
+    moved_free(space);
 }
 
 #[derive(PartialEq)]
@@ -572,6 +690,7 @@ impl Host<'_> {
         let Some(nodes @ Jv::Arr(_)) = self.crossed("nodeListAnswer", &[("data", json!(body))])? else { return Ok(None) };
         let nodes = nodes.text();
         LISTS.lock().unwrap_or_else(|p| p.into_inner()).get_or_insert_with(HashMap::new).insert(space.into(), (now, nodes.clone()));
+        self.note_node_list(space, &nodes)?;
         self.keep_lines(space, &nodes)?;
         Ok(Some(nodes))
     }
@@ -581,9 +700,15 @@ impl Host<'_> {
         let me = self.me()?;
         let Some(house) = self.house(&json!(space))? else { return Ok(Listed::Nothing) };
         let Some(founder) = word(house.get("founderId")) else { return Ok(Listed::Nothing) };
-        // The founder's own devices sign the grants, they adopt none.
-        if !truthy(&me) || me == json!(founder) || self.dead(&text(&json!(space)))? {
+        if self.dead(&text(&json!(space)))? {
             return Ok(Listed::Nothing);
+        }
+        if !truthy(&me) {
+            return Ok(Listed::Unread);
+        }
+        // The founder's own devices sign the grants, they adopt none; the list says all the same whether the house has a server (5530dz).
+        if me == json!(founder) {
+            return Ok(if self.node_list(space, fresh, session)?.is_some() { Listed::Nothing } else { Listed::Unread });
         }
         let Some(nodes) = self.node_list(space, fresh, session)? else { return Ok(Listed::Unread) };
         let incoming: Vec<Jv> = items(&json!(nodes))
@@ -710,19 +835,20 @@ impl Host<'_> {
         Ok(out)
     }
 
-    /// `takeListedNode`: true when the list could not be read and the house still names no node.
-    fn take_listed(&mut self, space: &str, fresh: bool, session: &ServerSession) -> Result<bool, CoreFault> {
-        if self.adopt(space, fresh, session)? != Listed::Unread {
-            return Ok(false);
+    /// `takeListedNode`: the grant out of the list; one that could not be read is asked again shortly.
+    fn take_listed(&mut self, space: &str, fresh: bool, session: &ServerSession) -> Result<(), CoreFault> {
+        if self.adopt(space, fresh, session)? == Listed::Unread {
+            let at = self.now() as f64;
+            asked(|m| m.insert(space.into(), Asked { at, readers: String::new(), again: Some(at + UNREAD_AGAIN_MS) }));
+            moved_free(space);
         }
-        let Some(house) = self.house(&json!(space))? else { return Ok(false) };
-        Ok(self.readers(&house)?.is_empty())
+        Ok(())
     }
 
-    /// `reconcileHouseLines`. The answer: the milliseconds until a list that could not be read is asked again.
-    fn follow(&mut self, lines: &HouseNodeLines, session: &ServerSession, why: &str, space: Option<&str>) -> Result<Option<f64>, CoreFault> {
+    /// `reconcileHouseLines`. The answer: the milliseconds until a list that could not be read is asked again,
+    /// and until a house that waits for its server looks for one again.
+    fn follow(&mut self, lines: &HouseNodeLines, session: &ServerSession, why: &str, space: Option<&str>) -> Result<(Option<f64>, Option<f64>), CoreFault> {
         let now = self.now() as f64;
-        let mut unread = false;
         if let ("gone", Some(id)) = (why, space) {
             // `endLeaveByRefusal`: the node holds the house and no longer knows this device — the leave was applied.
             let args = [("spaceId", text(&json!(id)))];
@@ -731,41 +857,62 @@ impl Host<'_> {
             }
         }
         lines.want(self.wanted()?);
-        if let ("moved", Some(id)) = (why, space) {
-            if last(&asked_key(id)).is_none_or(|at| now - at >= ASK_EVERY_MS) {
-                note(&asked_key(id), now);
-                unread |= self.take_listed(id, true, session)?;
+        match (why, space) {
+            // The question of a line that does not get through has a time of its own (5530iz).
+            ("moved", Some(id)) if last(&moved_key(id)).is_none_or(|at| now - at >= ASK_EVERY_MS) => {
+                note(&moved_key(id), now);
+                self.take_listed(id, true, session)?;
             }
+            ("listed", Some(id)) => self.take_listed(id, true, session)?,
+            _ => {}
         }
         let houses = self.houses()?;
         // Left and joined again: asked anew.
-        forget_other(ASKED, |id| houses.iter().any(|(h, _)| h == id));
+        forget_other(MOVED, |id| houses.iter().any(|(h, _)| h == id));
+        asked(|m| m.retain(|id, _| houses.iter().any(|(h, _)| h == id)));
+        let shut = self.without_server()?;
+        let (mut again, mut waits) = (None::<f64>, None::<f64>);
+        let sooner = |held: &mut Option<f64>, ms: f64| *held = Some(held.map_or(ms, |h| h.min(ms)).max(0.0));
         for (id, house) in houses {
             let readers = self.readers(&house)?;
-            if self.line_to(&id, &readers)?.is_some() {
+            // It waits for its server: the kept list is the old one, and so is an address it still has.
+            let closed = shut.contains(&id);
+            if !closed && self.line_to(&id, &readers)?.is_some() {
                 continue;
             }
-            let every = if readers.is_empty() { NODELESS_ASK_MS } else { ASK_EVERY_MS };
-            if last(&asked_key(&id)).is_some_and(|at| now - at < every) {
-                continue;
-            }
-            note(&asked_key(&id), now);
-            if !readers.is_empty() {
-                // Kept addresses of a gone node: the cached list is the old one too.
-                let fresh = !self.lines_of(&id)?.is_empty();
-                self.node_list(&id, fresh, session)?;
-                if self.line_to(&id, &readers)?.is_some() {
-                    continue;
+            let mut names = readers.clone();
+            names.sort();
+            let names = names.join(",");
+            let before = asked(|m| m.get(&id).cloned());
+            // Its nodes changed since the last question, or that one was not answered: read fresh, never the kept list.
+            let changed = before.as_ref().is_some_and(|b| b.again.is_some() || b.readers != names);
+            let every = if closed { CLOSED_ASK_MS } else if readers.is_empty() { NODELESS_ASK_MS } else { ASK_EVERY_MS };
+            let due = before.as_ref().is_none_or(|b| match b.again {
+                Some(at) => now >= at,
+                None => changed || now - b.at >= every,
+            });
+            if due {
+                asked(|m| m.insert(id.clone(), Asked { at: now, readers: names, again: None }));
+                if closed || readers.is_empty() {
+                    self.take_listed(&id, closed || changed, session)?;
+                } else {
+                    // Kept addresses of a gone node: the cached list is the old one too.
+                    let fresh = changed || !self.lines_of(&id)?.is_empty();
+                    self.node_list(&id, fresh, session)?;
+                    if self.line_to(&id, &readers)?.is_none() {
+                        self.take_listed(&id, false, session)?;
+                    }
                 }
             }
-            if self.take_listed(&id, false, session)? {
-                // Asked again shortly, not in half an hour.
-                note(&asked_key(&id), now - NODELESS_ASK_MS + UNREAD_AGAIN_MS - 1.0);
-                unread = true;
+            let Some(b) = asked(|m| m.get(&id).cloned()) else { continue };
+            match b.again {
+                Some(at) => sooner(&mut again, at - now),
+                None if closed => sooner(&mut waits, b.at + CLOSED_ASK_MS - now),
+                None => {}
             }
         }
         lines.want(self.wanted()?);
-        Ok(unread.then_some(UNREAD_AGAIN_MS))
+        Ok((again, waits))
     }
 }
 
@@ -773,11 +920,12 @@ impl Host<'_> {
 impl AppCore {
     /// Brings `lines` to what this device's houses want now, and reads the node list
     /// where a house has no address of its node. `why`: `look` (start, a house
-    /// changed, the network, the front), or an event's word with its house:
-    /// `moved`, `gone`. The answer is `{"again": ms | null}`: call again after that
-    /// time. Blocking: off the main thread, one call after the other.
+    /// changed, the network, the front), an event's word with its house (`moved`,
+    /// `gone`), or `listed` (our server says a node of the house came or went). The
+    /// answer is `{"again": ms | null, "waits": ms | null}`: call again after that
+    /// time, after `waits` only while the app is on the screen. Blocking: off the main thread, one call after the other.
     pub fn house_lines_follow(&self, lines: Arc<HouseNodeLines>, session: Arc<ServerSession>, why: String, space_id: Option<String>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
-        let again = host(self, None, side.as_ref()).follow(&lines, session.as_ref(), &why, space_id.as_deref())?;
-        Ok(json!({ "again": again }).to_string())
+        let (again, waits) = host(self, None, side.as_ref()).follow(&lines, session.as_ref(), &why, space_id.as_deref())?;
+        Ok(json!({ "again": again, "waits": waits }).to_string())
     }
 }

@@ -506,8 +506,8 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   const closedForServer = housesWithoutServer();
   for (const space of spaces) {
     const readers = houseNodeReaders(space);
-    if (readers.length && !houseLineMissing(space.id, readers)) continue;
-    const closed = closedForServer.has(space.id); // 5530dz: it waits for its server, the kept list is the old one
+    const closed = closedForServer.has(space.id); // 5530dz: it waits for its server, the kept list is the old one — and so is an address it still has
+    if (!closed && readers.length && !houseLineMissing(space.id, readers)) continue;
     const last = asked.get(space.id);
     const names = [...readers].sort().join(',');
     // 5530iz: its nodes changed since the last question — the answer of then is about others.
@@ -516,10 +516,10 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
     if (last && !changed && Date.now() - last.at < every) continue;
     asked.set(space.id, { at: Date.now(), readers: names });
     // Beside the round: houses without a node must not hold up the lines of the others.
-    if (!readers.length) { void takeListedNode(space.id, closed || changed); continue; }
+    if (closed || !readers.length) { void takeListedNode(space.id, closed || changed); continue; }
     const me = hausIdentity(space.id)?.deviceId;
     // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
-    if (me) { try { await nodeListFor(space.id, me, closed || changed || houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
+    if (me) { try { await nodeListFor(space.id, me, changed || houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
     if (houseLineMissing(space.id, houseNodeReaders(space))) void takeListedNode(space.id, false);
   }
   const held = loadSpaces();

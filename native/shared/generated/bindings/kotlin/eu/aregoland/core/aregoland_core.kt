@@ -744,6 +744,12 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_follow(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_run(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_own_device_learned(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_own_devices(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_tell_own_devices(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_invite(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_join(
@@ -786,6 +792,8 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_node_opened(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_node_send(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_report_again(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_report_open(
@@ -806,15 +814,33 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_search_tags(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_leave(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_left_take(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_lefts(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_line_said(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_shut(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_photo_senders(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_task_do(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_task_editing(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_task_photos(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_task_taken(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_tasks_from_node(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_tasks_page(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_version_ask(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_version_heard(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
@@ -840,11 +866,11 @@ external fun uniffi_aregoland_core_checksum_method_serverline_call(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_housenodelines_is_open(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_housenodelines_knock(
+): Short
 external fun uniffi_aregoland_core_checksum_method_housenodelines_network(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_housenodelines_next_events(
-): Short
-external fun uniffi_aregoland_core_checksum_method_housenodelines_passes(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_housenodelines_stop(
 ): Short
@@ -873,6 +899,8 @@ external fun uniffi_aregoland_core_checksum_method_pairline_wake(
 external fun uniffi_aregoland_core_checksum_method_meshline_drain(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_meshline_is_reachable(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_present(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_meshline_room_of(
 ): Short
@@ -1087,6 +1115,12 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_follow(`ptr`: Long,`s
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_run(`ptr`: Long,`part`: RustBuffer.ByValue,`op`: RustBuffer.ByValue,`args`: RustBuffer.ByValue,`act`: Byte,`answers`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_own_device_learned(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_own_devices(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`cluster`: RustBuffer.ByValue,`lines`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_tell_own_devices(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`lines`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_house_invite(`ptr`: Long,`code`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_join(`ptr`: Long,`request`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1129,6 +1163,8 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_node_opened(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_node_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_state_to_nodes(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`present`: RustBuffer.ByValue,`waited`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_report_again(`ptr`: Long,`id`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_report_open(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`alId`: RustBuffer.ByValue,`pageUrl`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1149,15 +1185,33 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_search_tags(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_house_leave(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`refused`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_left_take(`ptr`: Long,`item`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_house_lefts(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_line_said(`ptr`: Long,`event`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_aregoland_core_fn_method_appcore_house_shut(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_photo_senders(`ptr`: Long,`container`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_task_do(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`press`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_task_editing(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_task_photos(`ptr`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_task_taken(`ptr`: Long,`packet`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_house_tasks_from_node(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_tasks_page(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`child`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_version_ask(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`lines`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_version_heard(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`frame`: RustBuffer.ByValue,`lines`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1195,12 +1249,12 @@ external fun uniffi_aregoland_core_fn_constructor_housenodelines_start(`deviceId
 ): Long
 external fun uniffi_aregoland_core_fn_method_housenodelines_is_open(`ptr`: Long,`spaceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_housenodelines_knock(`ptr`: Long,`spaceId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 external fun uniffi_aregoland_core_fn_method_housenodelines_network(`ptr`: Long,`there`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_housenodelines_next_events(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_aregoland_core_fn_method_housenodelines_passes(`ptr`: Long,`house`: Byte,`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-): Byte
 external fun uniffi_aregoland_core_fn_method_housenodelines_stop(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_housenodelines_wake(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1241,6 +1295,8 @@ external fun uniffi_aregoland_core_fn_method_meshline_drain(`ptr`: Long,uniffi_o
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_meshline_is_reachable(`ptr`: Long,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_meshline_present(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_meshline_room_of(`ptr`: Long,`peer`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_meshline_send_to(`ptr`: Long,`peer`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1641,6 +1697,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_own_device_learned() != 64409.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_own_devices() != 59637.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tell_own_devices() != 46693.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_invite() != 6137.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1671,7 +1736,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_keys() != 53984.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_ask() != 26757.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_ask() != 6000.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_asked() != 26224.toShort()) {
@@ -1686,22 +1751,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_opened() != 41801.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_owed() != 3974.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_owed() != 16228.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_send() != 22982.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_send() != 5363.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_shown() != 58382.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 38407.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 14648.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 8244.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 41917.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes() != 17257.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071.toShort()) {
@@ -1734,10 +1802,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 61163.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_leave() != 42637.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_left_take() != 4479.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_lefts() != 29212.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_line_said() != 3162.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_shut() != 19194.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_photo_senders() != 13693.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41213.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_photos() != 57819.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876.toShort()) {
@@ -1747,6 +1836,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 42613.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_version_ask() != 42837.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_version_heard() != 41018.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -1785,13 +1880,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_housenodelines_is_open() != 45691.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_housenodelines_knock() != 4663.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_housenodelines_network() != 8091.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_housenodelines_next_events() != 40946.toShort()) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if (lib.uniffi_aregoland_core_checksum_method_housenodelines_passes() != 33974.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_housenodelines_next_events() != 52958.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_housenodelines_stop() != 37082.toShort()) {
@@ -1834,6 +1929,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_meshline_is_reachable() != 34317.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_meshline_present() != 1380.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_meshline_room_of() != 28180.toShort()) {
@@ -2669,6 +2767,26 @@ public interface AppCoreInterface {
     fun `houseRun`(`part`: kotlin.String, `op`: kotlin.String, `args`: kotlin.String, `act`: kotlin.Boolean, `answers`: kotlin.String, `olm`: PeerOlm?): kotlin.String
     
     /**
+     * The houses an own device gets now that it can be sealed to: those whose
+     * stored list names it, as [`AppCore::house_own_devices`] answers.
+     */
+    fun `houseOwnDeviceLearned`(`deviceId`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * My device list in my houses, or in `space_id` alone. `cluster`: the ids
+     * the server lists as my account's devices, this one among them; `None`
+     * before it has. A changed list goes to the house's node in `lines` first
+     * — before the new device gets the house and knocks. The answer is a list
+     * of `{house, send}`: the sendings of each house that changed.
+     */
+    fun `houseOwnDevices`(`spaceId`: kotlin.String?, `cluster`: List<kotlin.String>?, `lines`: HouseNodeLines?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * My stored device list to the house's node, on its open line; whether it left.
+     */
+    fun `houseTellOwnDevices`(`spaceId`: kotlin.String, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.Boolean
+    
+    /**
      * What the invitation `code` (six letters, or the on-site token of a
      * children's house) opens: `{ok: true, invite}` with the house's name,
      * whom the request goes to and what the house asks (`joinIdentity`);
@@ -2757,8 +2875,8 @@ public interface AppCoreInterface {
     /**
      * An open house asks its founder for its state, when an ask is due:
      * `cause` is `open` (the house opens, or the time named by the answer
-     * before has come) or `back` (this device's line is up again — the
-     * server keeps no house frame, so what was sent meanwhile is lost) or
+     * before has come) or `back` (the house's line is up again — what
+     * was sent meanwhile is lost) or
      * `joined` (a moment after the yes to my joining). The
      * answer is `{asked, taken, next?}`: `next` are the milliseconds after
      * which the page calls again with `open`, while it stands. Blocking.
@@ -2791,13 +2909,15 @@ public interface AppCoreInterface {
     fun `houseOpened`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
     
     /**
-     * What is still owed to somebody of a closed house: a list of sendings.
+     * What is still owed of a house gone here: its closing to its members, my
+     * leave to those who take me out — a list of sendings.
      */
     fun `houseOwed`(`side`: HouseSide): kotlin.String
     
     /**
-     * One sending, sealed and posted, on the house's line in `lines` too:
-     * `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+     * One sending, sealed and put on the house's line in `lines`: `{ok,
+     * reason?, status?}` — `network` without an open line. `session` reads
+     * the node list, nothing of the house goes there. Blocking: off the main thread.
      */
     fun `houseSend`(`spaceId`: kotlin.String, `sending`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
     
@@ -2810,14 +2930,15 @@ public interface AppCoreInterface {
     /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
-     * changed, the network, the front), or an event's word with its house:
-     * `moved`, `gone`. The answer is `{"again": ms | null}`: call again after that
-     * time. Blocking: off the main thread, one call after the other.
+     * changed, the network, the front), an event's word with its house (`moved`,
+     * `gone`), or `listed` (our server says a node of the house came or went). The
+     * answer is `{"again": ms | null, "waits": ms | null}`: call again after that
+     * time, after `waits` only while the app is on the screen. Blocking: off the main thread, one call after the other.
      */
     fun `houseLinesFollow`(`lines`: HouseNodeLines, `session`: ServerSession, `why`: kotlin.String, `spaceId`: kotlin.String?, `side`: HouseSide): kotlin.String
     
     /**
-     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * A `node_olm_from` frame of the house's line, opened:
      * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
      * It may ask the server's node list. Blocking.
      */
@@ -2829,6 +2950,16 @@ public interface AppCoreInterface {
      * Blocking: off the main thread.
      */
     fun `houseNodeSend`(`spaceId`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The whole house to its nodes, when this device acts for its founder
+     * (`node-house-state.ts`): `{took, missed, next}`. A node keeps the house
+     * running without a founder's device, so it gets every change; `next` are
+     * the milliseconds after which a missed one goes again, null when nothing
+     * is owed. `waited`: the `next` of the try before, null for a first one.
+     * `present`: my other devices in reach now. Blocking.
+     */
+    fun `houseStateToNodes`(`spaceId`: kotlin.String, `me`: kotlin.String, `present`: List<kotlin.String>, `waited`: kotlin.Double?, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
     
     /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
@@ -2900,14 +3031,53 @@ public interface AppCoreInterface {
     fun `houseWishWithdraw`(`spaceId`: kotlin.String, `side`: HouseSide): kotlin.Boolean
     
     /**
+     * I leave the house: `{result}` — `left` (`item`: the entry for my own
+     * devices, pot `own_house`), `founder`, `not-member`, `not-signed`. The house is
+     * gone from this device then; [`AppCore::house_owed`] names whom to tell.
+     */
+    fun `houseLeave`(`spaceId`: kotlin.String, `refused`: kotlin.Boolean, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A leave of mine from another own device: true when it counts here now.
+     */
+    fun `houseLeftTake`(`item`: kotlin.String, `side`: HouseSide): kotlin.Boolean
+    
+    /**
+     * The leaves the pot `own_house` offers my other devices, a JSON list.
+     */
+    fun `houseLefts`(`side`: HouseSide): kotlin.String
+    
+    /**
+     * An event of [`HouseNodeLines::next_events`](crate::ffi_house_node::HouseNodeLines::next_events)
+     * that says whether the house lets me in: `refused`, or `state` with `open`; `state` with the
+     * reason `wrong-house` takes a mark back, that server never spoke for this house (5530ld). Of a cleared house nothing counts.
+     */
+    fun `houseLineSaid`(`event`: kotlin.String, `side`: HouseSide)
+    
+    /**
+     * The houses of this device that cannot be entered now, by id:
+     * `{why: "serverless", runs}` (no server; `runs` = I may connect one) or
+     * `{why: "not_member" | "banned", until}` (its server refuses me).
+     */
+    fun `houseShut`(`side`: HouseSide): kotlin.String
+    
+    /**
+     * Whose photos a house task's container (`room~<house>~<task>`) takes: a
+     * JSON list of device ids, `null` while the task is not here. None = another kind of container.
+     */
+    fun `housePhotoSenders`(`container`: kotlin.String, `side`: HouseSide): kotlin.String?
+    
+    /**
      * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
      * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
      * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
      * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
-     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
-     * the changed task's id, null when nothing changed.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
+     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
+     * = the ids of the photos no longer on the task.
      */
     fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
     
@@ -2918,6 +3088,11 @@ public interface AppCoreInterface {
      * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
      */
     fun `houseTaskEditing`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The ids of all photos the tasks of the houses here name: none of them is left over.
+     */
+    fun `houseTaskPhotos`(`side`: HouseSide): List<kotlin.String>
     
     /**
      * A member's packet (`room_task_upsert`, `room_task_remove`,
@@ -2940,6 +3115,19 @@ public interface AppCoreInterface {
      * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
     fun `houseTasksPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `child`: kotlin.Boolean, `side`: HouseSide): kotlin.String
+    
+    /**
+     * Asks the house's room for the version heard of, when it has not arrived
+     * meanwhile: `{asked, next?}`, call again after `next` milliseconds.
+     */
+    fun `houseVersionAsk`(`spaceId`: kotlin.String, `me`: kotlin.String, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The house's line came open (`frame` none), or a frame of its meta room
+     * came in: `{ask?, send?}` — after `ask` milliseconds call
+     * [`Self::house_version_ask`]; `send` is a list for [`AppCore::house_send`].
+     */
+    fun `houseVersionHeard`(`spaceId`: kotlin.String, `me`: kotlin.String, `frame`: kotlin.String?, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.String
     
     /**
      * Removes the medium; true when there was one.
@@ -3242,6 +3430,62 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
+     * The houses an own device gets now that it can be sealed to: those whose
+     * stored list names it, as [`AppCore::house_own_devices`] answers.
+     */
+    @Throws(CoreFault::class)override fun `houseOwnDeviceLearned`(`deviceId`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_own_device_learned(
+        it,
+        FfiConverterString.lower(`deviceId`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * My device list in my houses, or in `space_id` alone. `cluster`: the ids
+     * the server lists as my account's devices, this one among them; `None`
+     * before it has. A changed list goes to the house's node in `lines` first
+     * — before the new device gets the house and knocks. The answer is a list
+     * of `{house, send}`: the sendings of each house that changed.
+     */
+    @Throws(CoreFault::class)override fun `houseOwnDevices`(`spaceId`: kotlin.String?, `cluster`: List<kotlin.String>?, `lines`: HouseNodeLines?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_own_devices(
+        it,
+        FfiConverterOptionalString.lower(`spaceId`),FfiConverterOptionalSequenceString.lower(`cluster`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * My stored device list to the house's node, on its open line; whether it left.
+     */
+    @Throws(CoreFault::class)override fun `houseTellOwnDevices`(`spaceId`: kotlin.String, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_tell_own_devices(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterTypeHouseNodeLines.lower(`lines`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * What the invitation `code` (six letters, or the on-site token of a
      * children's house) opens: `{ok: true, invite}` with the house's name,
      * whom the request goes to and what the house asks (`joinIdentity`);
@@ -3450,8 +3694,8 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     /**
      * An open house asks its founder for its state, when an ask is due:
      * `cause` is `open` (the house opens, or the time named by the answer
-     * before has come) or `back` (this device's line is up again — the
-     * server keeps no house frame, so what was sent meanwhile is lost) or
+     * before has come) or `back` (the house's line is up again — what
+     * was sent meanwhile is lost) or
      * `joined` (a moment after the yes to my joining). The
      * answer is `{asked, taken, next?}`: `next` are the milliseconds after
      * which the page calls again with `open`, while it stands. Blocking.
@@ -3543,7 +3787,8 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
-     * What is still owed to somebody of a closed house: a list of sendings.
+     * What is still owed of a house gone here: its closing to its members, my
+     * leave to those who take me out — a list of sendings.
      */
     @Throws(CoreFault::class)override fun `houseOwed`(`side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(
@@ -3560,8 +3805,9 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
-     * One sending, sealed and posted, on the house's line in `lines` too:
-     * `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+     * One sending, sealed and put on the house's line in `lines`: `{ok,
+     * reason?, status?}` — `network` without an open line. `session` reads
+     * the node list, nothing of the house goes there. Blocking: off the main thread.
      */
     @Throws(CoreFault::class)override fun `houseSend`(`spaceId`: kotlin.String, `sending`: kotlin.String, `me`: kotlin.String, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(
@@ -3598,9 +3844,10 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
-     * changed, the network, the front), or an event's word with its house:
-     * `moved`, `gone`. The answer is `{"again": ms | null}`: call again after that
-     * time. Blocking: off the main thread, one call after the other.
+     * changed, the network, the front), an event's word with its house (`moved`,
+     * `gone`), or `listed` (our server says a node of the house came or went). The
+     * answer is `{"again": ms | null, "waits": ms | null}`: call again after that
+     * time, after `waits` only while the app is on the screen. Blocking: off the main thread, one call after the other.
      */
     @Throws(CoreFault::class)override fun `houseLinesFollow`(`lines`: HouseNodeLines, `session`: ServerSession, `why`: kotlin.String, `spaceId`: kotlin.String?, `side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(
@@ -3617,7 +3864,7 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
-     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * A `node_olm_from` frame of the house's line, opened:
      * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
      * It may ask the server's node list. Blocking.
      */
@@ -3647,6 +3894,28 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_node_send(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The whole house to its nodes, when this device acts for its founder
+     * (`node-house-state.ts`): `{took, missed, next}`. A node keeps the house
+     * running without a founder's device, so it gets every change; `next` are
+     * the milliseconds after which a missed one goes again, null when nothing
+     * is owed. `waited`: the `next` of the try before, null for a first one.
+     * `present`: my other devices in reach now. Blocking.
+     */
+    @Throws(CoreFault::class)override fun `houseStateToNodes`(`spaceId`: kotlin.String, `me`: kotlin.String, `present`: List<kotlin.String>, `waited`: kotlin.Double?, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_state_to_nodes(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterSequenceString.lower(`present`),FfiConverterOptionalDouble.lower(`waited`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -3843,14 +4112,124 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
+     * I leave the house: `{result}` — `left` (`item`: the entry for my own
+     * devices, pot `own_house`), `founder`, `not-member`, `not-signed`. The house is
+     * gone from this device then; [`AppCore::house_owed`] names whom to tell.
+     */
+    @Throws(CoreFault::class)override fun `houseLeave`(`spaceId`: kotlin.String, `refused`: kotlin.Boolean, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_leave(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterBoolean.lower(`refused`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A leave of mine from another own device: true when it counts here now.
+     */
+    @Throws(CoreFault::class)override fun `houseLeftTake`(`item`: kotlin.String, `side`: HouseSide): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_left_take(
+        it,
+        FfiConverterString.lower(`item`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The leaves the pot `own_house` offers my other devices, a JSON list.
+     */
+    @Throws(CoreFault::class)override fun `houseLefts`(`side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_lefts(
+        it,
+        FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * An event of [`HouseNodeLines::next_events`](crate::ffi_house_node::HouseNodeLines::next_events)
+     * that says whether the house lets me in: `refused`, or `state` with `open`; `state` with the
+     * reason `wrong-house` takes a mark back, that server never spoke for this house (5530ld). Of a cleared house nothing counts.
+     */
+    @Throws(CoreFault::class)override fun `houseLineSaid`(`event`: kotlin.String, `side`: HouseSide)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_line_said(
+        it,
+        FfiConverterString.lower(`event`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The houses of this device that cannot be entered now, by id:
+     * `{why: "serverless", runs}` (no server; `runs` = I may connect one) or
+     * `{why: "not_member" | "banned", until}` (its server refuses me).
+     */
+    @Throws(CoreFault::class)override fun `houseShut`(`side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_shut(
+        it,
+        FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Whose photos a house task's container (`room~<house>~<task>`) takes: a
+     * JSON list of device ids, `null` while the task is not here. None = another kind of container.
+     */
+    @Throws(CoreFault::class)override fun `housePhotoSenders`(`container`: kotlin.String, `side`: HouseSide): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_photo_senders(
+        it,
+        FfiConverterString.lower(`container`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
      * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
      * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
      * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
-     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
-     * the changed task's id, null when nothing changed.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
+     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
+     * = the ids of the photos no longer on the task.
      */
     @Throws(CoreFault::class)override fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(
@@ -3879,6 +4258,23 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_editing(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The ids of all photos the tasks of the houses here name: none of them is left over.
+     */
+    @Throws(CoreFault::class)override fun `houseTaskPhotos`(`side`: HouseSide): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_task_photos(
+        it,
+        FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -3937,6 +4333,43 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_tasks_page(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`child`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Asks the house's room for the version heard of, when it has not arrived
+     * meanwhile: `{asked, next?}`, call again after `next` milliseconds.
+     */
+    @Throws(CoreFault::class)override fun `houseVersionAsk`(`spaceId`: kotlin.String, `me`: kotlin.String, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_version_ask(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseNodeLines.lower(`lines`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The house's line came open (`frame` none), or a frame of its meta room
+     * came in: `{ask?, send?}` — after `ask` milliseconds call
+     * [`Self::house_version_ask`]; `send` is a list for [`AppCore::house_send`].
+     */
+    @Throws(CoreFault::class)override fun `houseVersionHeard`(`spaceId`: kotlin.String, `me`: kotlin.String, `frame`: kotlin.String?, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_version_heard(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterOptionalString.lower(`frame`),FfiConverterTypeHouseNodeLines.lower(`lines`),FfiConverterTypeHouseSide.lower(`side`),_status)
 }
     }
     )
@@ -4274,6 +4707,11 @@ public interface HouseNodeLinesInterface {
     fun `isOpen`(`spaceId`: kotlin.String): kotlin.Boolean
     
     /**
+     * `knockAgain(spaceId)`: the house took me in (again) — a refused line knocks now and starts its waits anew.
+     */
+    fun `knock`(`spaceId`: kotlin.String)
+    
+    /**
      * The device has a network or none: nothing is counted as the node's trouble without one.
      */
     fun `network`(`there`: kotlin.Boolean)
@@ -4283,21 +4721,16 @@ public interface HouseNodeLinesInterface {
      * for the first; empty when the time ran out or the lines were stopped.
      * Each: `{house, node, left, event, …}` with `event`
      *
-     * * `state` — `state`, `why` (`open` after every login);
-     * * `frame` — `frame`, as the server's of that type;
+     * * `state` — `state`, `why` (`open` after every login; `without`: the node holds no house yet);
+     * * `frame` — `frame`, one of the house's kinds;
      * * `moved` — the node stays out of reach: follow with `moved`;
-     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`.
+     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`;
+     * * `refused` — the node holds the house and keeps refusing this person (`why`, `until`):
+     * hand it to [`AppCore::house_line_said`], as every `state`.
      *
      * Blocking: off the main thread.
      */
     fun `nextEvents`(`timeoutMs`: kotlin.ULong): List<kotlin.String>
-    
-    /**
-     * Is this copy of a frame (its text) to be taken? `house`: it came over a
-     * house's line, else from the server. The twin of the other way within two
-     * minutes is not.
-     */
-    fun `passes`(`house`: kotlin.Boolean, `frame`: kotlin.String): kotlin.Boolean
     
     /**
      * Ends every line for good.
@@ -4431,6 +4864,21 @@ open class HouseNodeLines: Disposable, AutoCloseable, HouseNodeLinesInterface
 
     
     /**
+     * `knockAgain(spaceId)`: the house took me in (again) — a refused line knocks now and starts its waits anew.
+     */override fun `knock`(`spaceId`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_housenodelines_knock(
+        it,
+        FfiConverterString.lower(`spaceId`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * The device has a network or none: nothing is counted as the node's trouble without one.
      */override fun `network`(`there`: kotlin.Boolean)
         = 
@@ -4450,10 +4898,12 @@ open class HouseNodeLines: Disposable, AutoCloseable, HouseNodeLinesInterface
      * for the first; empty when the time ran out or the lines were stopped.
      * Each: `{house, node, left, event, …}` with `event`
      *
-     * * `state` — `state`, `why` (`open` after every login);
-     * * `frame` — `frame`, as the server's of that type;
+     * * `state` — `state`, `why` (`open` after every login; `without`: the node holds no house yet);
+     * * `frame` — `frame`, one of the house's kinds;
      * * `moved` — the node stays out of reach: follow with `moved`;
-     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`.
+     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`;
+     * * `refused` — the node holds the house and keeps refusing this person (`why`, `until`):
+     * hand it to [`AppCore::house_line_said`], as every `state`.
      *
      * Blocking: off the main thread.
      */override fun `nextEvents`(`timeoutMs`: kotlin.ULong): List<kotlin.String> {
@@ -4463,24 +4913,6 @@ open class HouseNodeLines: Disposable, AutoCloseable, HouseNodeLinesInterface
     UniffiLib.uniffi_aregoland_core_fn_method_housenodelines_next_events(
         it,
         FfiConverterULong.lower(`timeoutMs`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Is this copy of a frame (its text) to be taken? `house`: it came over a
-     * house's line, else from the server. The twin of the other way within two
-     * minutes is not.
-     */override fun `passes`(`house`: kotlin.Boolean, `frame`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_aregoland_core_fn_method_housenodelines_passes(
-        it,
-        FfiConverterBoolean.lower(`house`),FfiConverterString.lower(`frame`),_status)
 }
     }
     )
@@ -4682,6 +5114,11 @@ public interface MeshLineInterface {
     fun `isReachable`(`peer`: kotlin.String): kotlin.Boolean
     
     /**
+     * The peers that are there now (`presentPeerIds`).
+     */
+    fun `present`(): List<kotlin.String>
+    
+    /**
      * The room of `peer` (where its offer, answer and ice go), if linked.
      */
     fun `roomOf`(`peer`: kotlin.String): kotlin.String?
@@ -4852,6 +5289,22 @@ open class MeshLine: Disposable, AutoCloseable, MeshLineInterface
     UniffiLib.uniffi_aregoland_core_fn_method_meshline_is_reachable(
         it,
         FfiConverterString.lower(`peer`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The peers that are there now (`presentPeerIds`).
+     */override fun `present`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_meshline_present(
+        it,
+        _status)
 }
     }
     )

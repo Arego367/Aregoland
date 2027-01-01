@@ -6,12 +6,15 @@
 //! ```text
 //! Open ─► Opened ─► auth_challenge_request ◄─ auth_challenge N
 //!        ─► {"type":"auth",<proof bound to N, purpose auth>}
-//!        ◄─ auth_ok {space_id} | auth_error {not_member [house_known] | banned | …}
+//!        ◄─ auth_ok {space_id} | auth_error {not_member [house_known] | banned | …, [house]}
 //!        ─► {"type":"ping"} on the session's beat  ◄─ any frame (10 s, else a new line)
 //! ```
 //!
 //! * `auth_ok` must name this house; another house's node is asked again
-//!   after half an hour only.
+//!   after half an hour only, and the node list is asked for the house's own.
+//! * A refusal names its house too (5530ld, `house`, [`refusing_house`]): another
+//!   one's says nothing about this house and counts like a foreign `auth_ok`.
+//!   A node from before names none.
 //! * `not_member` and `banned` wait 2, 4, 8 … s up to half an hour, and dial
 //!   at once when the house changed ([`HouseMachine::again`]).
 //! * The one frame taken before the login is a notice (5530v): what it says is
@@ -28,6 +31,7 @@ use super::api::iso_from_ms;
 use super::line::{frames, jitter, Entropy, SharedProver, SystemEntropy, NONCE_MAX_LEN, RECONNECT_DELAYS_MS};
 use super::{LineCommand, LineEvent, LineMachine, Millis};
 use crate::formats::account::LinePurpose;
+use crate::formats::nest::sha256_hex;
 
 /// `HOUSE_LINE_PONG_WAIT_MS`.
 pub const PONG_WAIT_MS: Millis = 10_000;
@@ -45,6 +49,8 @@ pub const MOVED_AFTER: usize = 4;
 pub const SPARE_BEAT_MS: Millis = 17_000;
 /// `TROUBLE_MAX`.
 const TROUBLE_MAX: u32 = 10_000;
+/// `HOUSE_LINE_MAX_FRAME`: the largest text a node that names none takes.
+pub const MAX_FRAME: usize = 4 * 1024 * 1024;
 
 /// When the session line last pinged: the house lines ping in that same second, so
 /// a phone's radio is not woken once more for each of them (7184).
@@ -86,8 +92,10 @@ pub enum Note {
     State(State, Option<&'static str>),
     /// Three refusals in a row by a node that holds the house: it no longer knows this device.
     NoMemberAnyMore,
-    /// The node stays out of reach: the node list may name a newer one.
+    /// The node stays out of reach, or another house's answers there: the node list may name a newer one.
     Moved,
+    /// 5530ip: a node that holds the house keeps refusing this person; `until` = a ban's end as it was sent.
+    RefusedForGood { why: &'static str, until: Option<String> },
     /// A frame that is not the line's own.
     Frame(Value),
 }
@@ -105,6 +113,8 @@ pub struct HouseMachine {
     space: String,
     prover: SharedProver,
     entropy: Box<dyn Entropy>,
+    /// The node's challenge on this socket: a refusal's `house` is bound to it.
+    nonce: String,
     /// Whether this device has a network, shared by all lines.
     online: Arc<AtomicBool>,
     state: State,
@@ -113,6 +123,9 @@ pub struct HouseMachine {
     swallow: u32,
     attempts: usize,
     refusals: u32,
+    banned: bool,
+    max_frame: usize,
+    without_house: bool,
     dial_at: Option<Millis>,
     login_by: Option<Millis>,
     pong_by: Option<Millis>,
@@ -128,6 +141,11 @@ pub fn refused_wait(refusals: u32) -> Millis {
     (REFUSED_FIRST_MS << doubled).min(REFUSED_WAIT_MS)
 }
 
+/// `refusingHouse(nonce, spaceId)`: who knows the house's id can compare it, a stranger reads nothing out of it.
+pub fn refusing_house(nonce: &str, space: &str) -> String {
+    sha256_hex(format!("aregoland/house-refusal/v1|{nonce}|{space}").as_bytes())
+}
+
 impl HouseMachine {
     pub fn new(space: &str, prover: SharedProver, online: Arc<AtomicBool>) -> HouseMachine {
         HouseMachine::new_with(space, prover, online, Box::new(SystemEntropy))
@@ -138,12 +156,16 @@ impl HouseMachine {
             space: space.into(),
             prover,
             entropy,
+            nonce: String::new(),
             online,
             state: State::Waiting,
             sock: false,
             swallow: 0,
             attempts: 0,
             refusals: 0,
+            banned: false,
+            max_frame: MAX_FRAME,
+            without_house: false,
             dial_at: None,
             login_by: None,
             pong_by: None,
@@ -160,6 +182,21 @@ impl HouseMachine {
 
     pub fn state(&self) -> State {
         self.state
+    }
+
+    /// `wontOpenSoon`: shut out more often than a newcomer's first knocks explain.
+    pub fn shut_out(&self) -> bool {
+        self.state == State::Refused && (self.banned || self.refusals as usize >= MOVED_AFTER)
+    }
+
+    /// The largest text the node takes; a larger one would end the line.
+    pub fn max_frame(&self) -> usize {
+        self.max_frame
+    }
+
+    /// `houseLineWithoutHouse`: the node said at the login that it holds no house.
+    pub fn without_house(&self) -> bool {
+        self.without_house
     }
 
     fn set(&mut self, state: State, why: Option<&'static str>) {
@@ -213,9 +250,21 @@ impl HouseMachine {
         self.set(State::Refused, Some(why));
     }
 
+    /// `anotherHouse(line)`: another house's node behind this address, never talk to it.
+    fn another_house(&mut self, now: Millis, out: &mut Vec<LineCommand>) {
+        self.refuse(now, REFUSED_WAIT_MS, "wrong-house", out);
+        self.banned = false;
+        // Certain at once: the house's own node is elsewhere (5530iz).
+        self.refusals = MOVED_AFTER as u32;
+        if self.online.load(Ordering::Relaxed) {
+            self.notes.push(Note::Moved);
+        }
+    }
+
     fn dial(&mut self, now: Millis, out: &mut Vec<LineCommand>) {
         self.drop_socket(out);
         self.dial_at = None;
+        self.nonce.clear();
         self.login_by = Some(now + LOGIN_WAIT_MS);
         self.set(State::Connecting, None);
         out.push(LineCommand::Open);
@@ -278,6 +327,7 @@ impl HouseMachine {
         self.login_by = None;
         self.attempts = 0;
         self.refusals = 0;
+        self.banned = false;
         self.pinged = now;
         self.beat = BEAT.load(Ordering::Relaxed);
         let t = std::mem::take(&mut self.trouble);
@@ -301,17 +351,23 @@ impl HouseMachine {
             "auth_challenge" => {
                 let nonce = m.get("nonce").and_then(Value::as_str).unwrap_or_default();
                 if self.state == State::Proving && !nonce.is_empty() && nonce.len() <= NONCE_MAX_LEN {
+                    self.nonce = nonce.into();
                     self.login(now, nonce, out);
                 }
             }
             "auth_ok" if self.state == State::Proving => {
                 if m.get("space_id").and_then(Value::as_str) == Some(self.space.as_str()) {
+                    self.max_frame = m.get("max_frame").and_then(Value::as_u64).filter(|n| *n > 0).map_or(MAX_FRAME, |n| n as usize);
+                    self.without_house = m.get("house_known") == Some(&Value::Bool(false));
                     self.opened(now, out);
                 } else {
-                    self.refuse(now, REFUSED_WAIT_MS, "wrong-house", out);
+                    self.another_house(now, out);
                 }
             }
             "auth_error" => {
+                if m.get("house").and_then(Value::as_str).is_some_and(|h| h != refusing_house(&self.nonce, &self.space)) {
+                    return self.another_house(now, out);
+                }
                 let why = match m.get("error").and_then(Value::as_str) {
                     Some("not_member") => "not_member",
                     Some("banned") => "banned",
@@ -319,14 +375,20 @@ impl HouseMachine {
                     _ => return,
                 };
                 self.refusals += 1;
+                self.banned = why == "banned";
                 self.refuse(now, refused_wait(self.refusals), why, out);
                 // 5530ik: the server at this address may serve another house now; the node list says so.
                 if why == "not_member" && self.refusals as usize >= MOVED_AFTER && self.online.load(Ordering::Relaxed) {
                     self.notes.push(Note::Moved);
                 }
+                let known = m.get("house_known") == Some(&Value::Bool(true));
                 // A newcomer's first knock may come before the node has them.
-                if why == "not_member" && self.refusals >= 3 && m.get("house_known") == Some(&Value::Bool(true)) {
+                if why == "not_member" && self.refusals >= 3 && known {
                     self.notes.push(Note::NoMemberAnyMore);
+                }
+                if self.refusals as usize >= MOVED_AFTER && (known || why == "banned") {
+                    let until = m.get("until").and_then(Value::as_str).filter(|_| why == "banned").map(String::from);
+                    self.notes.push(Note::RefusedForGood { why, until });
                 }
             }
             "auth_ok" | "pong" => {}

@@ -92,6 +92,15 @@ pub mod ffi_house_search;
 // „Melden" on a found house: the report of a page (4478eo).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_report;
+// This member's own signed device list in its houses (4478di).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_devices;
+// A house without a server, one that refuses me, and leaving a house (4478fv, gb).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_shut;
+// A change of a house is heard at once (4478gy).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_version;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

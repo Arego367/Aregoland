@@ -15,9 +15,11 @@ import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.HouseholdSend
 import eu.aregoland.app.help.ReportKeep
+import eu.aregoland.app.house.HouseShut
 import eu.aregoland.app.house.askHouse
 import eu.aregoland.app.house.houseSurface
 import eu.aregoland.app.house.houseText
+import eu.aregoland.app.house.housesShut
 import eu.aregoland.app.house.unseenChannels
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
@@ -322,10 +324,12 @@ class PeopleList(
         val fails = JSONArray()
         val unseen = JSONArray()
         val textColor = JSONArray()
+        // 5530ip: nothing new comes from a house whose server refuses me.
+        val refused = core.housesShut().filterValues { it is HouseShut.Refused }.keys
         for (i in 0 until houses.length()) {
             val h = houses.optJSONObject(i)?.takeIf { it.opt("id") is String }
             fails.put(h?.let { core.askHouse("roles", "storedSpaceFailsOwnFsk", JSONObject().put("space", it.toString()).put("myDeviceId", myId).put("ownLevel", level)) } ?: JSONObject.NULL)
-            unseen.put(h?.let(core::unseenChannels) ?: JSONObject.NULL)
+            unseen.put(h?.takeUnless { it.getString("id") in refused }?.let(core::unseenChannels) ?: JSONObject.NULL)
             // The core answers the lettering as JSON text.
             textColor.put(h?.let { (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "textColor").put("id", it.getString("id"))).orNull() as? String)?.let { text -> JSONTokener(text).nextValue() } } ?: JSONObject.NULL)
         }

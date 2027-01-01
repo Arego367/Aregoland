@@ -14,9 +14,9 @@ import java.util.concurrent.Executors
  * What a house sends me (card 6 6.23, covers 4478cw, 4478cx, 4478cy) — the
  * web's `space_sync_enc` and `space_sync_request` (`use-inbox-listener.ts`).
  *
- * An envelope is sealed for this device in the 1:1 session and laid into its
- * own inbox — by the server and, where the house's line stands, by its node
- * ([HouseNodes]). The order is the web's: open (card 6 `line`
+ * An envelope is sealed for this device in the 1:1 session and comes over the
+ * line to the house's own node ([HouseNodes]), from nowhere else: what our server
+ * still hands on of a house is not taken (4478gs). The order is the web's: open (card 6 `line`
  * `spaceSyncEnvelopeSender`, `spaceSyncOpened`), the sender counts as awake,
  * then the core says what the message is ([AppCore.houseMessage]): a closing
  * and its receipt, a removal, a leave and its answer, a member's name, AL-ID
@@ -36,8 +36,8 @@ import java.util.concurrent.Executors
  * judge ([AppCore.houseTasksFromNode], 4478au), and so are the channel keys it
  * hands on (`sender_key_from_node`).
  *
- * A member's channel key (`space_sender_key_share`, 4478ax) comes both ways too;
- * the core opens and keeps it ([AppCore.houseKeyTaken]).
+ * A member's channel key (`space_sender_key_share`, 4478ax) comes there too; the
+ * core opens and keeps it ([AppCore.houseKeyTaken]).
  */
 class HouseInbox(
     private val core: AppCore,
@@ -45,30 +45,31 @@ class HouseInbox(
     /** Something of this sender arrived just now: it is awake. */
     private val alive: (String) -> Unit,
     private val line: HouseLine,
-    /** 4478cz: the houses' own lines — the second way in. */
+    /** 4478cz: the houses' own lines — the one way in. */
     private val nodes: HouseNodes,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "house-inbox").apply { isDaemon = true } }
 
     init {
-        nodes.onFrame = { frame -> take(frame.optString("type"), frame, fromHouse = true) }
+        nodes.onFrame = { frame -> take(frame.optString("type"), frame) }
     }
 
-    /** The line's roomless frames. */
+    /** Our server's roomless frames: who signed in, and which houses have a node. Never what a house says. */
     fun onFrame(type: String, frame: JSONObject) {
-        if (type == "auth_ok") {
-            nodes.look()
-            return line.signedIn()
+        if (type == "auth_ok") return nodes.look()
+        if (type == "space_node_registered" || type == "space_node_revoked") {
+            val house = (frame.optJSONObject("node") ?: frame).opt("space_id") as? String ?: return
+            nodes.listed(house)
         }
-        if (type == "space_sync_enc" || type == "space_sync_request" || type == "space_sender_key_share" || type == "node_olm_from") take(type, frame, fromHouse = false)
     }
 
-    /** Of an envelope that came both ways the later copy goes before it is opened: an Olm message opens once. */
-    private fun take(type: String, frame: JSONObject, fromHouse: Boolean) {
+    private fun take(type: String, frame: JSONObject) {
+        // 4478gy: what the house's meta room says of its version names the house by its room.
+        val room = frame.optString("room")
+        if (room.startsWith(META_ROOM)) return line.metaFrame(room.removePrefix(META_ROOM), frame)
         // A key's envelope names its house itself.
         val house = (frame.opt("space_id") ?: frame.optJSONObject("payload")?.opt("space_id")) as? String ?: return
-        if (!nodes.passes(fromHouse, frame)) return
-        if (fromHouse) log(house, "$type over the house's line")
+        log(house, "$type over the house's line")
         when (type) {
             "space_sync_enc" -> {
                 val envelope = frame.optJSONObject("enc") ?: return
@@ -185,5 +186,6 @@ class HouseInbox(
 
     private companion object {
         const val TAG = "HouseInbox"
+        const val META_ROOM = "space-meta:"
     }
 }

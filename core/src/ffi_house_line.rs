@@ -16,14 +16,14 @@
 //! * [`AppCore::house_ask`] — an open house asks its founder for its state,
 //!   and when it asks again (2957cl, 3510gg, 5922, 5976, 6525dd).
 //! * [`AppCore::house_send`] — one sending of these, sealed 1:1 and posted
-//!   through the signed-in session (`server` `sendSpaceSync`: a dead house
+//!   on the house's own line (`server` `sendSpaceSync`: a dead house
 //!   sends nothing but its death, no sending without a seal, the fan-out).
 //! * [`AppCore::house_clear`] — a house cleared from this device
 //!   (`purgeSpaceData`).
 //!
 //! A sending is `{to, message | state, opts, undo?}`: `message` its JSON
 //! text; `state` a house id, its state built for the recipient at the moment
-//! it goes; `undo` what a failed sending takes back. Two more are the channel
+//! it goes; `undo` what a failed sending takes back, `done` what a taken one notes. Two more are the channel
 //! keys' (`ffi_house_keys`): `{to, key}` and `{keys}`.
 //!
 //! What a message brings belongs on ONE thread, one after the other: the
@@ -65,57 +65,37 @@ pub(crate) fn answered(side: &dyn HouseSide, f: &str, args: &Value) -> Result<Va
     side.answer(f.into(), args).map_or(Ok(Value::Null), |t| parse(&t, f))
 }
 
-/// The way to the server: the token of the signed-in line and one call of the route table.
+/// The way out of this device: the token the rules ask for and one call of the route table.
 pub(crate) trait Way {
     fn token(&self) -> Option<String>;
     /// Status and text; `None` without an answer.
     fn call(&self, route: &str, body: &str) -> Option<(u16, String)>;
-    /// The server's answer, and whether the house's own line took a copy.
-    fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
-        (self.call(route, body), false)
-    }
-    /// The way that also reaches the house's nodes.
-    fn house_way(&self) -> Option<&Carried<'_>> {
-        None
-    }
 }
 
-impl Way for ServerSession {
-    fn token(&self) -> Option<String> {
-        ServerSession::token(self)
-    }
-
-    fn call(&self, route: &str, body: &str) -> Option<(u16, String)> {
-        ServerSession::call(self, route.into(), Vec::new(), "[]".into(), body.into(), None, None).ok().map(|a| (a.status, a.body))
-    }
-}
-
-/// The signed-in session with the house's own line beside it.
+/// The house's own line, the one way of what a house says (4478gs); the signed-in session beside it only reads
+/// the server's node list.
 pub(crate) struct Carried<'a> {
     pub(crate) session: &'a ServerSession,
     pub(crate) lines: Option<&'a HouseNodeLines>,
 }
 
+impl Carried<'_> {
+    /// Is the house's line open, or does it open in a moment? Asked before anything is built or sealed: an
+    /// envelope that cannot leave would only use up a key. Blocking.
+    pub(crate) fn ready(&self, space: &str) -> bool {
+        self.lines.is_some_and(|l| l.when_open(space))
+    }
+}
+
 impl Way for Carried<'_> {
+    /// The line is the login; the rule only asks for one.
     fn token(&self) -> Option<String> {
-        self.session.token()
+        Some("house-line".into())
     }
 
-    /// `withHouseLineCopy`: the server first; what it did not refuse goes on the house's line too, and that
-    /// line alone carries it when the server gave no answer. A repeat that wakes nobody (`still`) takes the
-    /// line only then (6575). The caller reads the server's answer.
+    /// `houseLineFetch`.
     fn call(&self, route: &str, body: &str) -> Option<(u16, String)> {
-        self.carried(route, body).0
-    }
-
-    fn carried(&self, route: &str, body: &str) -> (Option<(u16, String)>, bool) {
-        let answer = Way::call(self.session, route, body);
-        let copied = self.lines.is_some_and(|l| l.copy(route, body, answer.as_ref().map(|a| a.0)));
-        (answer, copied)
-    }
-
-    fn house_way(&self) -> Option<&Carried<'_>> {
-        Some(self)
+        self.lines?.carry(route, body)
     }
 }
 
@@ -185,7 +165,7 @@ fn sending(to: &Value, message: String, opts: Value) -> Value {
     json!({ "to": to, "message": message, "opts": opts })
 }
 
-fn state_for(to: &Value, space: &str) -> Value {
+pub(crate) fn state_for(to: &Value, space: &str) -> Value {
     json!({ "to": to, "state": space, "opts": {} })
 }
 
@@ -368,7 +348,7 @@ impl Host<'_> {
     }
 
     /// `buildSyncPayload(space, recipient)` with this device's stores; `None`: nothing goes to this recipient.
-    fn state(&mut self, space: &str, to: &str) -> Result<Option<String>, CoreFault> {
+    pub(crate) fn state(&mut self, space: &str, to: &str) -> Result<Option<String>, CoreFault> {
         let Some(house) = self.house(&json!(space))? else { return Ok(None) };
         let id = json!(space).to_string();
         let raw = self.stored("aregoland_space_image_refs")?.map_or(Value::Null, |t| text(&json!(t)));
@@ -610,7 +590,7 @@ impl Host<'_> {
     }
 
     /// `purgeSpaceData(spaceId)`: the house off the list, the guard against its return, then every store that names it.
-    fn clear(&mut self, space: &str, guard: bool) -> Result<(), CoreFault> {
+    pub(crate) fn clear(&mut self, space: &str, guard: bool) -> Result<(), CoreFault> {
         let id = json!(json!(space).to_string());
         let houses = items(&self.ask(Card::House, "store", json!({ "q": "spaces" }))?);
         let key = Jv::s(space);
@@ -619,6 +599,7 @@ impl Host<'_> {
         if let Some(h) = &house {
             self.keep_left_line(space, h)?;
         }
+        self.forget_shut(space)?;
         let steps = self.roles("purgeAfter", &[("keepDeletedMarker", json!(guard.to_string()))])?;
         if steps["markDeleted"] == json!(true) {
             self.roles_act("markSpaceDeleted", &[("spaceId", id.clone())])?;
@@ -721,7 +702,7 @@ impl Host<'_> {
         Ok(())
     }
 
-    fn ask_founder(&mut self, space: &str, me: &str, cause: &str, way: &dyn Way) -> Result<Value, CoreFault> {
+    fn ask_founder(&mut self, space: &str, me: &str, cause: &str, way: &Carried<'_>) -> Result<Value, CoreFault> {
         let none = json!({ "asked": false, "taken": false });
         let Some(house) = self.house(&json!(space))? else { return Ok(none) };
         let Some(founder) = house.get("founderId").filter(|f| f.truthy()).map(Jv::to_value) else { return Ok(none) };
@@ -746,7 +727,7 @@ impl Host<'_> {
         }
         if cause == "back" {
             if let Some(m) = memory().as_mut() {
-                m.retain(|k, _| !k.starts_with("ask|"));
+                m.remove(&open);
             }
             note(&since, now);
         }
@@ -781,8 +762,8 @@ impl Host<'_> {
         Ok(json!({ "asked": due, "taken": taken, "next": next }))
     }
 
-    /// `requestSpaceSyncFromFounder`: whether the server took the ask.
-    fn request_state(&mut self, space: &str, founder: &Value, me: &str, way: &dyn Way) -> Result<bool, CoreFault> {
+    /// `requestSpaceSyncFromFounder`: whether the house's line took the ask.
+    fn request_state(&mut self, space: &str, founder: &Value, me: &str, way: &Carried<'_>) -> Result<bool, CoreFault> {
         let args = [
             ("at", json!(self.now().to_string())),
             ("token", way.token().map_or(Value::Null, |t| text(&json!(t)))),
@@ -794,37 +775,44 @@ impl Host<'_> {
         Ok(h.go("server", "requestSpaceSyncFromFounder", &args, false)? == json!(true))
     }
 
-    pub(crate) fn send(&mut self, space: &str, item: &Value, me: &str, way: &dyn Way) -> Result<Value, CoreFault> {
+    pub(crate) fn send(&mut self, space: &str, item: &Value, me: &str, way: &Carried<'_>) -> Result<Value, CoreFault> {
         if let Some(done) = self.key_sending(space, item, me, way)? {
             return Ok(done);
         }
         let to = item["to"].as_str().unwrap_or_default();
-        let message = match item["message"].as_str() {
-            Some(m) => m.to_string(),
-            None => match self.state(space, to)? {
-                Some(s) => s,
-                // 1274: silence — not an empty state and no word that there is one.
-                None => return Ok(json!({ "ok": false, "reason": "silent" })),
-            },
+        let done = if way.ready(space) {
+            let message = match item["message"].as_str() {
+                Some(m) => m.to_string(),
+                None => match self.state(space, to)? {
+                    Some(s) => s,
+                    // 1274: silence — not an empty state and no word that there is one.
+                    None => return Ok(json!({ "ok": false, "reason": "silent" })),
+                },
+            };
+            self.sealed_out(space, to, message, &item["opts"], me, way)?
+        } else {
+            json!({ "ok": false, "reason": "network" })
         };
+        let then = &item[if done["ok"] == json!(true) { "done" } else { "undo" }];
+        if let Some(op) = then["op"].as_str() {
+            let args: Vec<(&str, Value)> = then["args"].as_object().into_iter().flatten().map(|(k, v)| (k.as_str(), v.clone())).collect();
+            self.roles_act(op, &args)?;
+        }
+        Ok(done)
+    }
 
+    /// `sendSpaceSync` of one text.
+    fn sealed_out(&mut self, space: &str, to: &str, message: String, opts: &Value, me: &str, way: &Carried<'_>) -> Result<Value, CoreFault> {
         let args = [
             ("at", json!(self.now().to_string())),
             ("token", way.token().map_or(Value::Null, |t| text(&json!(t)))),
             ("spaceId", text(&json!(space))),
             ("targetUserId", text(&json!(to))),
-            ("opts", text(&item["opts"])),
+            ("opts", text(opts)),
             ("myId", text(&json!(me))),
         ];
         let mut h = Host { core: self.core, olm: self.olm, answers: Map::new(), need: Vec::new(), side: self.side, out: Some(Outgoing { way, me: me.into(), message }) };
-        let done = h.go("server", "sendSpaceSync", &args, false)?;
-        if done["ok"] != json!(true) {
-            if let Some(op) = item["undo"]["op"].as_str() {
-                let args: Vec<(&str, Value)> = item["undo"]["args"].as_object().into_iter().flatten().map(|(k, v)| (k.as_str(), v.clone())).collect();
-                self.roles_act(op, &args)?;
-            }
-        }
-        Ok(done)
+        h.go("server", "sendSpaceSync", &args, false)
     }
 }
 
@@ -866,9 +854,13 @@ impl AppCore {
         Ok(came.text())
     }
 
-    /// What is still owed to somebody of a closed house: a list of sendings.
+    /// What is still owed of a house gone here: its closing to its members, my
+    /// leave to those who take me out — a list of sendings.
     pub fn house_owed(&self, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
-        Ok(Value::Array(host(self, None, side.as_ref()).deaths(None)?).to_string())
+        let mut h = host(self, None, side.as_ref());
+        let mut out = h.deaths(None)?;
+        out.extend(h.leaves_owed()?);
+        Ok(Value::Array(out).to_string())
     }
 
     /// Whom the applied state `outcome` (`applyHouseSync`'s answer) shows this
@@ -930,8 +922,9 @@ impl AppCore {
         Ok(came.text())
     }
 
-    /// One sending, sealed and posted, on the house's line in `lines` too:
-    /// `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+    /// One sending, sealed and put on the house's line in `lines`: `{ok,
+    /// reason?, status?}` — `network` without an open line. `session` reads
+    /// the node list, nothing of the house goes there. Blocking: off the main thread.
     #[allow(clippy::too_many_arguments)]
     pub fn house_send(&self, space_id: String, sending: String, me: String, session: Arc<ServerSession>, lines: Option<Arc<HouseNodeLines>>, olm: Option<Arc<PeerOlm>>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let item = Value::Object(object(&sending, "the sending")?);
@@ -940,8 +933,8 @@ impl AppCore {
 
     /// An open house asks its founder for its state, when an ask is due:
     /// `cause` is `open` (the house opens, or the time named by the answer
-    /// before has come) or `back` (this device's line is up again — the
-    /// server keeps no house frame, so what was sent meanwhile is lost) or
+    /// before has come) or `back` (the house's line is up again — what
+    /// was sent meanwhile is lost) or
     /// `joined` (a moment after the yes to my joining). The
     /// answer is `{asked, taken, next?}`: `next` are the milliseconds after
     /// which the page calls again with `open`, while it stands. Blocking.

@@ -318,7 +318,7 @@ class MainActivity : ComponentActivity() {
             // 4477ha: Alltag's read model; its tasks' photos and the children's names serve a house's page too.
             val dayView = remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) }
             // 4478au: a house's tasks to its members and its node, a queue family of the same outbox.
-            val houseTaskOutbox = remember(core) { HouseTaskOutbox(core, lineSelf, lineOutbox, houseLine) }
+            val houseTaskOutbox = remember(core) { HouseTaskOutbox(core, lineSelf, lineOutbox, houseLine, taskOutbox::photos) }
             // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
             val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
             // 4477ew: the one reader for what the camera reads.
@@ -413,13 +413,18 @@ class MainActivity : ComponentActivity() {
             val accountDevices = remember(core) {
                 val key = eu.aregoland.app.account.AccountKey(core, keys)
                 val devices = eu.aregoland.app.account.AccountDevices(core, keys, seal, lineSelf, key) { ownDeviceFacts() }
-                ownDevices.onListed = { all, _ -> devices.prune(all) }
+                ownDevices.onListed = { all, _ ->
+                    devices.prune(all)
+                    houseLine.ownDevices(all)
+                }
+                devices.onHouses = { learned -> if (learned == null) houseLine.ownDevices() else houseLine.ownDeviceLearned(learned) }
+                houseLine.present = ownDevices::present
                 ownDevices.onInitial = devices::start
                 key to devices
             }
             // 4476ff: that list to my contacts.
             val ownRoster = remember(core) { eu.aregoland.app.live.OwnRoster(core, lineSelf, peerLinks, lineOutbox, accountDevices.first, accountDevices.second) }
-            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second)) }
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + eu.aregoland.app.house.HouseLeftPot(core, houseLine.side)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -450,6 +455,7 @@ class MainActivity : ComponentActivity() {
                         }
                         Lifecycle.Event.ON_STOP -> {
                             wishes.front(false)
+                            houseNodes.away()
                             // 6469: held wake catch-ups go before the app can be frozen.
                             lineWake.flush()
                             lineInbox.stop()

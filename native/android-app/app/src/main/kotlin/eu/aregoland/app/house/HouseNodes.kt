@@ -32,8 +32,11 @@ class HouseNodes(
     @Volatile private var stopped = false
     private var lookNext: ScheduledFuture<*>? = null
     private var again: ScheduledFuture<*>? = null
+    /** The next look for a house that waits for its server; only while the app is in front. */
+    private var waits: ScheduledFuture<*>? = null
+    @Volatile private var inFront = false
 
-    /** What a house's line brought, as a frame of the server's. */
+    /** What a house's line brought. */
     var onFrame: (JSONObject) -> Unit = {}
 
     private val watch = core.subscribe(object : ChangeListener {
@@ -55,8 +58,24 @@ class HouseNodes(
 
     /** The app is in front: a waiting line dials now, an open one shows whether it still lives. */
     fun front() {
+        inFront = true
         lines?.wake()
         lookSoon()
+    }
+
+    /** The app left the front. */
+    fun away() {
+        inFront = false
+    }
+
+    /** Our server says that a node of [house] came or went: the list says whether it has a server (5530dz). */
+    fun listed(house: String) {
+        later(0) { follow("listed", house) }
+    }
+
+    /** [house] took me in (again): a refused line knocks now. */
+    fun knock(house: String) {
+        lines?.knock(house)
     }
 
     /** The device has a network again. */
@@ -70,11 +89,8 @@ class HouseNodes(
         lines?.network(false)
     }
 
-    /** The lines where they stand, for a sending's second way. */
+    /** The lines where they stand, for a sending. */
     fun current(): HouseNodeLines? = lines
-
-    /** Is this copy of a frame to be taken — not the twin of one that came the other way? */
-    fun passes(fromHouse: Boolean, frame: JSONObject): Boolean = lines?.passes(fromHouse, frame.toString()) ?: true
 
     fun stop() {
         stopped = true
@@ -91,6 +107,8 @@ class HouseNodes(
             again?.cancel(false)
             again = later(done.getDouble("again").toLong()) { follow("look") }
         }
+        waits?.cancel(false)
+        waits = if (done.isNull("waits")) null else later(done.getDouble("waits").toLong()) { if (inFront) follow("look") }
     }
 
     private fun open(): HouseNodeLines? {
@@ -122,10 +140,24 @@ class HouseNodes(
                 val state = event.getString("state")
                 val why = if (event.isNull("why")) "" else " ${event.optString("why")}"
                 Log.i(TAG, "${house.takeLast(8)} node ${event.optString("node").takeLast(8)} $state$why")
-                if (state == "open") line.houseOpen(house, cleared = event.optBoolean("left"))
+                // Another house's server answers there now: its refusal was never this house's word (5530ld).
+                if (event.optString("why") == "wrong-house") letIn(event)
+                if (state == "open") {
+                    letIn(event)
+                    line.houseOpen(house, cleared = event.optBoolean("left"), without = event.optBoolean("without"))
+                }
+            }
+            "refused" -> {
+                Log.i(TAG, "${house.takeLast(8)} keeps refusing this person: ${event.optString("why")}")
+                letIn(event)
             }
             else -> later(0) { follow(event.getString("event"), house) }
         }
+    }
+
+    /** What the line says of the way in; the core keeps it. */
+    private fun letIn(event: JSONObject) {
+        later(0) { core.houseLineSaid(event.toString(), line.side) }
     }
 
     private fun later(ms: Long, job: () -> Unit): ScheduledFuture<*>? = runCatching {

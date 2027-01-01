@@ -123,8 +123,8 @@ import org.json.JSONObject
  *
  * A house's task (4478er, 0.1.119) is the same page with [HouseTaskEdit]: only
  * the house's members, all ticked on a new one, „Für alle im Haus sichtbar",
- * its points where the house has some, and of the switches the priority. It is
- * read and saved in the house; „Löschen" takes it from every member.
+ * its photos, its points where the house has some, the priority, and this device's own list,
+ * time block and „Wartet auf …" (4894u). It is read and saved in the house; „Löschen" takes it from every member.
  */
 
 /** The house a task on this page belongs to. */
@@ -461,7 +461,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             if (house != null) {
                 // The house writes every field, so a rule the page cannot show is named too.
                 if (ruleLocked) fields.put("recurrence", task?.member("recurrence") ?: undefMark())
-                check(house.page.save(house.id, if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), whom, visible, points))
+                check(house.page.save(house.id, if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked, whom, visible, points))
                 return@write
             }
             // Without a repetition the core lets the turns go.
@@ -474,7 +474,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
 
     fun duplicate() = make {
         refusal.clear()
-        val own = if (house != null) emptyList() else withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) } ?: return@make refusal.tell(day)
+        val own = withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) } ?: return@make refusal.tell(day)
         picked = picked + own.map { it.id }
         photos = own
         title = "${title.trim().ifEmpty { untitled }} ${context.getString(R.string.calendar__copySuffix)}"
@@ -504,7 +504,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                 final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
                                 refusal = refusal,
                                 onCancel = { ask(false) },
-                                onConfirm = { write { if (house != null) check(house.page.remove(house.id, task.optString("id"))) else day.tasks.remove(task.optString("id"), picked) } },
+                                onConfirm = { write { if (house != null) check(house.page.remove(house.id, task.optString("id"), picked)) else day.tasks.remove(task.optString("id"), picked) } },
                             ) { if (house != null) NoticeBox(NoticeKind.DANGER, label(R.string.day__editorHouseTaskDeleteHint)) else if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
                         } else {
                             if (editing) {
@@ -583,7 +583,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         readOnly = locked,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (house == null) TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
+                    TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
                         // A device without the system's picker and without a files app adds nothing.
                         runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                     }

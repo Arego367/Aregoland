@@ -79,6 +79,11 @@ class MeshLinks(
         thread.submit<Boolean> { links[peer]?.channel?.state() == DataChannel.State.OPEN }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
 
+    /** The own devices that are there now (`presentPeerIds`). */
+    fun present(): List<String> = runCatching {
+        thread.submit<List<String>> { mesh.present() }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
+    }.getOrDefault(emptyList())
+
     /** Whether a frame to [peer] would leave now — a direct channel, or the relay where allowed (`isReachable`). */
     fun isReachable(peer: String): Boolean = runCatching {
         thread.submit<Boolean> { var ok = false; step { ok = mesh.isReachable(peer) }; ok }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)

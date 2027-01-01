@@ -95,7 +95,7 @@ class OwnDeviceLine(
     private val requests = Executors.newSingleThreadExecutor { Thread(it, "own-device-requests").apply { isDaemon = true } }
 
     // ── the state, only on [thread] ────────────────────────────────────────
-    private var links: MeshLinks? = null
+    @Volatile private var links: MeshLinks? = null
     private var me: String? = null
     private var known: List<String> = emptyList()
     private var needsInitial = false
@@ -177,6 +177,9 @@ class OwnDeviceLine(
 
     /** `sendEventTo`: one event to one sibling, not kept. */
     fun sendTo(peer: String, event: JSONObject) = run { send(peer, event) }
+
+    /** My other devices in reach now (`presentOwnDeviceIds`); waits a moment, never on the main thread. */
+    fun present(): List<String> = links?.present().orEmpty()
 
     /** The previous secret's grace has ended (1531): it no longer reads. */
     fun dropPreviousKey() = run { sync("op", "dropPrev") }
@@ -275,6 +278,11 @@ class OwnDeviceLine(
         }
         act("deviceNotes", JSONObject().put("op", "registry").put("state", state))
         if (self == null) return Unit.also { Log.i(TAG, "device list: $state (${answer?.status ?: "none"})") }
+        // `recordElectedMainDevice`: who of my devices is the main one and who follows it.
+        act("identity", JSONObject().put("op", "record").put("devices", JSONArray(all.map { row ->
+            JSONObject().put("deviceId", row.optString("device_id")).put("createdAt", row.optString("created_at"))
+                .put("isSeparated", row.optBoolean("is_separated")).put("isStorageDevice", row.optBoolean("is_storage_device"))
+        })))
         val root = self.opt("profile_root").orNull() as? String
         val cluster = when {
             !self.optBoolean("is_separated") -> all.filter { !it.optBoolean("is_separated") }

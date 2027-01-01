@@ -20,15 +20,20 @@ import java.util.concurrent.TimeUnit
  * What goes to whom is the core's answer ([AppCore.houseMessage],
  * [AppCore.houseAsked], [AppCore.houseShown], [AppCore.houseOwed],
  * [AppCore.houseOpened]); here it is carried: each sending on its own through
- * [AppCore.houseSend], one after the other, over the signed-in session and the
- * house's own line ([HouseNodes]). A sending that finds no session is not kept
- * — the server keeps no house frame either; who missed one asks. Only a closed house is told again until every
- * member has acknowledged it.
+ * [AppCore.houseSend], one after the other, over the house's own line
+ * ([HouseNodes]) and nowhere else: our server sees none of it (4478gs). The core
+ * waits a moment for a line on its way; without one the sending did not go and is
+ * not kept — who missed one asks when the line opens. Only a closed house is told again until every
+ * member has acknowledged it, and my leave until its founder answered.
  *
  * My channel keys follow the readers (4478ax, the web's
  * `sender-key-reader-watch.ts`): after every change of the houses the core looks
  * whether a device that holds one no longer reads there, and gives a fresh one to
  * those who do ([AppCore.houseKeys]).
+ *
+ * My own devices stand in each house as one signed list (4478di, the web's
+ * `space-member-devices-sync.ts`): made anew when the account's list changed,
+ * sent to the members and to the house's node ([AppCore.houseOwnDevices]).
  */
 class HouseLine(
     private val core: AppCore,
@@ -44,8 +49,11 @@ class HouseLine(
     /** The house whose page is open, and when it asks again. */
     @Volatile private var open: String? = null
     private var askNext: ScheduledFuture<*>? = null
-    /** 4478cz: the houses' own lines — a sending goes there too. */
+    /** 4478cz: the houses' own lines — the one way of a sending. */
     var nodes: HouseNodes? = null
+
+    /** The server's list of my account's devices; null until it named this one. */
+    @Volatile private var cluster: List<String>? = null
 
     private var keysNext: ScheduledFuture<*>? = null
     private val watch = core.subscribe(object : ChangeListener {
@@ -65,7 +73,6 @@ class HouseLine(
     private fun keysFollow() {
         val me = self.me() ?: return
         val line = session.ensure() ?: return
-        line.waitToken(TOKEN_WAIT_MS.toULong())
         val done = JSONObject(core.houseKeys("left", null, null, me, line, nodes?.current(), self.olm, side))
         val fresh = done.optJSONArray("rotated")?.length() ?: 0
         if (fresh > 0) Log.i(TAG, "fresh keys for $fresh channels: held ${done.opt("held")}, missed ${done.opt("missed")}")
@@ -112,44 +119,138 @@ class HouseLine(
             run {
                 val me = self.me() ?: return@run
                 val line = session.ensure() ?: return@run
-                line.waitToken(TOKEN_WAIT_MS.toULong())
                 val done = JSONObject(core.houseNodeSend(house, one.toString(), me, line, nodes?.current(), self.olm, side))
                 Log.i(TAG, "${house.takeLast(8)} ${one.optString("kind")} to its nodes: ${done.opt("took")} of ${done.opt("nodes")}")
             }
         }
     }
 
-    /** The own line is signed in: what is owed goes, and the open house asks again. */
-    fun signedIn() = run {
+    /**
+     * The line to [house]'s node came open: what waited for it goes now, and the
+     * house is asked for what was said meanwhile — also without its page, Alltag
+     * shows its appointments, names and colours (4478gy; the core's five-minute gate). Of a [cleared] house only its
+     * closing or my leave still waits. [without]: the node holds no house yet, it
+     * gets the whole one whatever this device sent before.
+     */
+    fun houseOpen(house: String, cleared: Boolean, without: Boolean = false) = run {
         owedWait = OWED_FIRST_MS
-        owed()
-        open?.let { ask(it, "back") }
+        owed(house)
+        if (cleared) return@run
+        // 5530jo: the node lets a new device of mine in by this list, without the founder.
+        nodes?.current()?.let { if (core.houseTellOwnDevices(house, it, side)) Log.i(TAG, "${house.takeLast(8)} my devices to its node") }
+        if (open == house) ask(house, "back") else if (!askJoined(house)) askOnce(house, "open")
+        version(house, null)
+        if (without || stateOwed.containsKey(house)) stateSoon(house)
         keysSoon()
     }
 
-    /**
-     * The line to [house]'s node came open: what waits for a [cleared] house goes
-     * now; an open page whose ask is still unanswered asks again.
-     */
-    fun houseOpen(house: String, cleared: Boolean) = run {
-        if (cleared) owed() else if (open == house) ask(house, "open")
+    // ── the whole house to its node (`node-house-state.ts`) ────────────────
+
+    /** My other devices in reach now: one of the founder's devices acts at a time. */
+    @Volatile var present: () -> List<String> = { emptyList() }
+    /** On [runner]: a house whose node is told in a moment, and one whose node did not take it, with the wait. */
+    private val stateNext = HashMap<String, ScheduledFuture<*>?>()
+    private val stateOwed = HashMap<String, Pair<Double, ScheduledFuture<*>?>>()
+    private val stateSent = HashSet<String>()
+
+    /** One send per burst: a change goes to every member in a row, the node gets the latest state once. */
+    private fun stateSoon(house: String) {
+        if (stateNext[house]?.isDone == false) return
+        stateNext[house] = later(STATE_GAP_MS) { stateToNodes(house) }
+    }
+
+    private fun stateToNodes(house: String) {
+        stateNext.remove(house)
+        val before = stateOwed.remove(house)
+        before?.second?.cancel(false)
+        stateSent += house
+        val me = self.me() ?: return
+        val server = session.ensure() ?: return
+        val done = JSONObject(core.houseStateToNodes(house, me, present(), before?.first, server, nodes?.current(), self.olm, side))
+        if (done.optInt("took") + done.optInt("missed") > 0) Log.i(TAG, "${house.takeLast(8)} whole house to its nodes: took ${done.opt("took")}, missed ${done.opt("missed")}")
+        if (done.isNull("next")) return
+        val wait = done.getDouble("next")
+        stateOwed[house] = wait to later(wait.toLong()) { stateToNodes(house) }
+    }
+
+    /** My account's devices changed, or the server listed them ([listed]): my houses hear it. */
+    fun ownDevices(listed: List<String>? = null) = run {
+        listed?.let { cluster = it }
+        renewDevices(null)
+    }
+
+    /** An own device can be sealed to now: it gets its houses. */
+    fun ownDeviceLearned(device: String) = run { deliver(core.houseOwnDeviceLearned(device, side)) }
+
+    private fun renewDevices(house: String?) = deliver(core.houseOwnDevices(house, cluster, nodes?.current(), side))
+
+    private fun deliver(answer: String) {
+        val houses = JSONArray(answer)
+        for (i in 0 until houses.length()) {
+            val one = houses.getJSONObject(i)
+            val house = one.getString("house")
+            Log.i(TAG, "${house.takeLast(8)} goes out with my devices")
+            val sendings = one.getJSONArray("send")
+            for (k in 0 until sendings.length()) post(house, sendings.getJSONObject(k))
+        }
     }
 
     /** A house of mine was closed or its closing passed on: what is still owed goes on being told. */
     fun owedSoon() = run { if (owedNext?.isDone != false) owedLater() }
+
+    /** I left a house: those who take me out hear it now, and again until one answered. */
+    fun left() = run {
+        owedWait = OWED_FIRST_MS
+        owed()
+    }
 
     /**
      * I was let into [house] just now: the founder sends its state on his own,
      * and is asked for it once when none came until then (2957cl).
      */
     fun joined(house: String) {
-        later(JOINED_ASK_MS) {
-            val me = self.me() ?: return@later
-            val line = session.ensure() ?: return@later
-            line.waitToken(TOKEN_WAIT_MS.toULong())
-            val done = JSONObject(core.houseAsk(house, me, "joined", line, nodes?.current(), side))
-            Log.i(TAG, "${house.takeLast(8)} let in, asked ${done.optBoolean("asked")}, taken ${done.optBoolean("taken")}")
-        }
+        later(JOINED_ASK_MS) { askJoined(house) }
+    }
+
+    /** Asks for the state of a house that let me in and sent none since; any other house is not asked. */
+    private fun askJoined(house: String): Boolean = askOnce(house, "joined")
+
+    private fun askOnce(house: String, cause: String): Boolean {
+        val me = self.me() ?: return false
+        val line = session.ensure() ?: return false
+        val done = JSONObject(core.houseAsk(house, me, cause, line, nodes?.current(), side))
+        if (done.optBoolean("asked")) Log.i(TAG, "${house.takeLast(8)} asked for its state ($cause), taken ${done.optBoolean("taken")}")
+        return done.optBoolean("asked")
+    }
+
+    // ── a change is announced (`space-version-probe`, 4478gy) ──────────────
+
+    /** On [runner]: when a house's announced version is asked for. */
+    private val versionNext = HashMap<String, ScheduledFuture<*>?>()
+
+    /** A frame of [house]'s meta room came in. */
+    fun metaFrame(house: String, frame: JSONObject) = run { version(house, frame) }
+
+    /** [frame] null: the line came open, into the meta room. */
+    private fun version(house: String, frame: JSONObject?) {
+        val me = self.me() ?: return
+        val lines = nodes?.current() ?: return
+        val done = JSONObject(core.houseVersionHeard(house, me, frame?.toString(), lines, side))
+        done.optJSONArray("send")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { post(house, it) } }
+        if (done.has("ask")) versionAskLater(house, done.getLong("ask"))
+    }
+
+    private fun versionAskLater(house: String, ms: Long) {
+        versionNext[house]?.cancel(false)
+        versionNext[house] = later(ms) { versionAsk(house) }
+    }
+
+    private fun versionAsk(house: String) {
+        val me = self.me() ?: return
+        val lines = nodes?.current() ?: return
+        val done = JSONObject(core.houseVersionAsk(house, me, lines, side))
+        if (done.optBoolean("asked")) Log.i(TAG, "${house.takeLast(8)} a newer version was announced, asked for it")
+        if (!done.isNull("next")) versionAskLater(house, done.getLong("next"))
     }
 
     /** The page of [house] opened: it hears what it lacks of me, and its founder is asked for the state. */
@@ -159,7 +260,10 @@ class HouseLine(
             val me = self.me() ?: return@run
             val came = JSONObject(core.houseOpened(house, me, side))
             came.optJSONArray("send")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { post(house, it) } }
+            renewDevices(house)
             ask(house, "open")
+            // Once per run: a state that was owed when the app closed is made up.
+            if (house !in stateSent) stateSoon(house)
         }
     }
 
@@ -170,7 +274,6 @@ class HouseLine(
      */
     internal fun nodeMessage(frame: JSONObject): JSONObject? {
         val line = session.ensure() ?: return null
-        line.waitToken(TOKEN_WAIT_MS.toULong())
         return JSONObject(core.houseNodeOpened(frame.toString(), line, self.olm, side))
     }
 
@@ -188,33 +291,36 @@ class HouseLine(
     private fun post(house: String, sending: JSONObject) {
         val me = self.me() ?: return
         val line = session.ensure() ?: return
-        line.waitToken(TOKEN_WAIT_MS.toULong())
         val done = JSONObject(core.houseSend(house, sending.toString(), me, line, nodes?.current(), self.olm, side))
         val what = if (sending.has("state")) "state" else if (sending.has("key") || sending.has("keys")) "channel key" else (JSONObject(sending.optString("message", "{}")).optString("kind")).ifEmpty { "message" }
         val how = if (done.optBoolean("ok")) "sent" else "not sent: ${done.optString("reason")} ${done.opt("status") ?: ""}"
         Log.i(TAG, "${house.takeLast(8)} $what to ${sending.optString("to").takeLast(8)} $how")
+        if (sending.has("state")) stateSoon(house)
     }
 
     private fun ask(house: String, cause: String) {
         if (open != house) return
         val me = self.me() ?: return
         val line = session.ensure() ?: return
-        line.waitToken(TOKEN_WAIT_MS.toULong())
         val done = JSONObject(core.houseAsk(house, me, cause, line, nodes?.current(), side))
         if (done.optBoolean("asked")) Log.i(TAG, "${house.takeLast(8)} asked for its state, taken ${done.optBoolean("taken")}")
         askNext?.cancel(false)
         askNext = if (done.isNull("next")) null else later(done.getDouble("next").toLong()) { ask(house, "open") }
     }
 
-    /** Tells the closed houses to whoever has not acknowledged yet, and again after a while that doubles. */
-    private fun owed() {
+    /** Tells closings and leaves to whoever has not answered yet, and again after a while that doubles; [only] = this house's now. */
+    private fun owed(only: String? = null) {
         val list = JSONArray(core.houseOwed(side))
         for (i in 0 until list.length()) {
             val one = list.getJSONObject(i)
-            post(JSONObject(one.getString("message")).optString("space_id"), one)
+            val house = JSONObject(one.getString("message")).optString("space_id")
+            if (only == null || house == only) post(house, one)
         }
         owedNext?.cancel(false)
         owedNext = null
+        // Only a leave notes the day it was taken.
+        val leaves = (0 until list.length()).any { list.getJSONObject(it).has("done") }
+        if (leaves) owedWait = owedWait.coerceAtMost(LEAVE_LAST_MS)
         if (list.length() > 0) owedLater() else owedWait = OWED_FIRST_MS
     }
 
@@ -237,11 +343,14 @@ class HouseLine(
 
     private companion object {
         const val TAG = "HouseLine"
-        const val TOKEN_WAIT_MS = 10_000L
         const val JOINED_ASK_MS = 4_000L
         const val KEYS_GAP_MS = 500L
+        /** `NODE_STATE_COALESCE_MS`. */
+        const val STATE_GAP_MS = 1_500L
         /** `App.tsx`: a closing nobody acknowledged goes again after 30 s, doubling up to 17 min. */
         const val OWED_FIRST_MS = 30_000L
         const val OWED_LAST_MS = 17 * 60_000L
+        /** A leave at least this often (`RESEND_INTERVAL_MS`). */
+        const val LEAVE_LAST_MS = 5 * 60_000L
     }
 }

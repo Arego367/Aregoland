@@ -8,6 +8,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTasks
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.member
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
@@ -42,19 +43,36 @@ data class HouseView(
     val members: List<HouseMember>,
     /** The house's tasks I see, open and all; null = the house has none switched on. */
     val tasks: Pair<Int, Int>?,
+    /** Its server refuses me (4478gb); never of a closed house. */
+    val refused: HouseShut.Refused? = null,
 )
 
 /** Reads block on the core's store: off the main thread. */
 class HousePage(private val core: AppCore, private val paint: DayPaint, private val line: HouseLine, private val unknown: String) {
     private val names = NameFacts(core)
 
-    /** The page of [id] opened or closed: an open house asks its founder and tells what it lacks of me. */
-    fun opened(id: String) = line.opened(id)
+    /** The page of [id] opened or closed: an open house asks its founder and tells what it lacks of me. One that refuses me gets nothing. */
+    fun opened(id: String) {
+        if (core.housesShut()[id] == null) line.opened(id)
+    }
 
     fun closed(id: String) = line.closed(id)
 
     /** A closed house taken off my list (6.98). */
     fun remove(id: String) = core.houseClear(id, line.side)
+
+    /**
+     * I leave [id] (6.99): signed, then the house goes from here and from my
+     * other devices, and those who may take me out hear it. [refused]: its
+     * server refuses me. The answer is the core's word; `left` when it is gone.
+     */
+    fun leave(id: String, refused: Boolean): String {
+        val done = JSONObject(core.houseLeave(id, refused, line.side))
+        (done.opt("item") as? String)?.let(::JSONObject)?.let { core.syncChanged(POT_OWN_HOUSE, id, it.optString("updatedAt"), it) }
+        val result = done.getString("result")
+        if (result == "left") line.left()
+        return result
+    }
 
     /** Null = this device does not hold the house (any more). */
     fun read(id: String): HouseView? {
@@ -65,6 +83,7 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
         val roles = core.askHouse("sync", "memberRoleList", JSONObject().put("member", (mine ?: JSONObject().put("role", "guest")).toString())) ?: JSONArray().put("guest")
         val channels = (h.optJSONArray("channels") ?: JSONArray()).let { c -> (0 until c.length()).mapNotNull { c.optJSONObject(it) } }
         val dead = core.askHouse("roles", "isSpaceDead", JSONObject().put("spaceId", houseText(id))) == true
+        val refused = if (dead) null else core.housesShut()[id] as? HouseShut.Refused
         val gone = if (dead) null else core.askHouse("roles", "founderGoneFor", JSONObject().put("spaceId", houseText(id))) as? JSONObject
         val look = (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "appearance").put("id", id)).orNull() as? String)
             ?.let { runCatching { JSONTokener(it).nextValue() as? JSONObject }.getOrNull() }
@@ -89,7 +108,8 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
                 HouseMember(m.optString("deviceId"), nameOf(m, me), has(m, me), m.member("role") as? String ?: "guest", joined?.let(DayTasks::stampMs))
             },
             // A house from before the switch has them all on.
-            tasks = if (dead || h.optJSONObject("features")?.optBoolean("tasks") == false) null else tasksOf(id)?.let { it.getInt("open") to it.getInt("total") },
+            tasks = if (dead || refused != null || h.optJSONObject("features")?.optBoolean("tasks") == false) null else tasksOf(id)?.let { it.getInt("open") to it.getInt("total") },
+            refused = refused,
         )
     }
 

@@ -23,7 +23,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
 
-use crate::cards::app::sender_key_dist::share_result;
 use crate::crypto::{b64, b64_decode, random};
 use crate::doors::{keys, LocalKey};
 use crate::ffi::{AppCore, CoreFault};
@@ -147,7 +146,7 @@ impl Host<'_> {
 
     /// `distributeOwnSenderKey`: my current key of the channel (`fresh`: a new one), sealed for each of `readers`.
     #[allow(clippy::too_many_arguments)]
-    fn distribute(&mut self, space: &str, channel: &str, readers: &[Jv], fresh: bool, me: &str, way: &dyn Way, out: &mut Shared) -> Result<(), CoreFault> {
+    fn distribute(&mut self, space: &str, channel: &str, readers: &[Jv], fresh: bool, me: &str, way: &Carried<'_>, out: &mut Shared) -> Result<(), CoreFault> {
         let own = {
             let _one = hold();
             match self.own_key(channel)?.filter(|_| !fresh) {
@@ -165,9 +164,9 @@ impl Host<'_> {
             let house = self.house(&json!(space))?;
             let message = self.crossed("nodeSenderKeyMessage", &[("args", json!(obj(named.clone()).text()))])?;
             for node in &nodes {
-                let took = match (&house, &message, way.house_way()) {
+                let took = match (&house, &message) {
                     // One node out of reach holds nobody else up.
-                    (Some(h), Some(m), Some(w)) => self.node_send(space, h, node, me, &m.text(), w).unwrap_or(false),
+                    (Some(h), Some(m)) => self.node_send(space, h, node, me, &m.text(), way).unwrap_or(false),
                     _ => false,
                 };
                 if took {
@@ -191,21 +190,23 @@ impl Host<'_> {
         self.note_shared(channel, &own, held)
     }
 
-    /// One share: sealed 1:1, to the server and on the house's line. No session to be had: not shared.
-    fn share(&self, space: &str, channel: &str, target: &str, me: &str, words: &str, way: &dyn Way) -> bool {
+    /// One share: sealed 1:1, on the house's line. No line or no session to be had: not shared.
+    fn share(&self, space: &str, channel: &str, target: &str, me: &str, words: &str, way: &Carried<'_>) -> bool {
+        if !way.ready(space) {
+            return false;
+        }
         let Some(sealed) = self.olm.and_then(|o| o.encrypt(target.into(), words.as_bytes().to_vec(), self.now() as f64).ok()) else { return false };
         let envelope = json!({
             "sender_device_id": me, "channel_id": channel, "space_id": space,
             "olm_message": { "type": sealed.message_type, "body": b64(&sealed.body) },
         });
-        let (answer, copied) = way.carried("space-sender-key-share", &json!([["target_user_id", target], ["payload", envelope]]).to_string());
-        share_result(false, answer.map(|a| f64::from(a.0)), copied, false) == "delivered"
+        way.call("space-sender-key-share", &json!([["target_user_id", target], ["payload", envelope]]).to_string()).is_some_and(|a| a.0 == 200)
     }
 
     /// `reconcileSpaceSenderKeys` over `channels`; `only_left`: nothing goes out but a fresh key where a holder no
     /// longer reads (`rotateOwnSenderKeysWhereReadersLeft`).
     #[allow(clippy::too_many_arguments)]
-    fn reconcile(&mut self, space: &str, channels: &[Jv], members: &[Jv], rotate: bool, only_left: bool, me: &str, way: &dyn Way, out: &mut Shared) -> Result<(), CoreFault> {
+    fn reconcile(&mut self, space: &str, channels: &[Jv], members: &[Jv], rotate: bool, only_left: bool, me: &str, way: &Carried<'_>, out: &mut Shared) -> Result<(), CoreFault> {
         let Some(house) = self.house(&json!(space))? else { return Ok(()) };
         let nodes: Vec<Jv> = self.readers(&house)?.iter().map(|n| Jv::s(n)).collect();
         for ch in channels {
@@ -243,7 +244,7 @@ impl Host<'_> {
         self.keep(&keys::AREGOLAND_RECEIVED_SENDER_KEYS, &got["text"]).map(|_| ())
     }
 
-    fn keys_pass(&mut self, why: &str, space: Option<&str>, channel: Option<&str>, me: &str, way: &dyn Way) -> Result<Shared, CoreFault> {
+    fn keys_pass(&mut self, why: &str, space: Option<&str>, channel: Option<&str>, me: &str, way: &Carried<'_>) -> Result<Shared, CoreFault> {
         let mut out = Shared::default();
         match (why, space) {
             // Every house: did a key of mine go to a device that no longer reads there?
@@ -307,7 +308,7 @@ impl Host<'_> {
     }
 
     /// The two sendings of this module: `{to, key}` and `{keys: "rotate"}`.
-    pub(crate) fn key_sending(&mut self, space: &str, item: &Value, me: &str, way: &dyn Way) -> Result<Option<Value>, CoreFault> {
+    pub(crate) fn key_sending(&mut self, space: &str, item: &Value, me: &str, way: &Carried<'_>) -> Result<Option<Value>, CoreFault> {
         let out = match (item["key"].as_str(), item["keys"].as_str()) {
             (Some(channel), _) => {
                 let mut out = Shared::default();
@@ -321,7 +322,7 @@ impl Host<'_> {
     }
 
     /// `askForMissingSenderKeys`.
-    fn key_wanted(&mut self, space: &str, channel: &str, authors: &[String], me: &str, way: &dyn Way) -> Result<Value, CoreFault> {
+    fn key_wanted(&mut self, space: &str, channel: &str, authors: &[String], me: &str, way: &Carried<'_>) -> Result<Value, CoreFault> {
         let Some(house) = self.house(&json!(space))? else { return Ok(json!({ "asked": 0, "nodes": 0, "next": null })) };
         let now = self.now() as f64;
         let pacer = self.sk_do("pacerOwn", vec![])?;
@@ -344,9 +345,9 @@ impl Host<'_> {
         }
         // 3510ee: the node holds every channel key, the author may be away for days.
         let mut nodes = 0;
-        if let (Value::Array(from), Some(w)) = (&plan["nodes"], way.house_way()) {
+        if let Value::Array(from) = &plan["nodes"] {
             let message = json!({ "kind": "sender_key_ask", "spaceId": space, "channelId": channel, "authorIds": from }).to_string();
-            nodes = self.nodes_send(space, me, &message, w).map_or(0, |(took, _)| took);
+            nodes = self.nodes_send(space, me, &message, way).map_or(0, |(took, _)| took);
         }
         Ok(json!({ "asked": asked, "nodes": nodes, "next": plan["next"].as_f64().map(|at| (at - now).max(0.0)) }))
     }

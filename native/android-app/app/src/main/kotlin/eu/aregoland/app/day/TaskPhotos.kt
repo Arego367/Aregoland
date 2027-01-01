@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import eu.aregoland.app.core.CARD_CIRCLE
+import eu.aregoland.app.house.PlainSide
 import eu.aregoland.app.live.LineMedia
 import eu.aregoland.app.people.HeldShares
 import eu.aregoland.core.AppCore
@@ -89,9 +90,12 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
         runCatching { core.act(CARD_CIRCLE, JSONObject().put("attachments", out).toString()) }
     }
 
-    /** No answer = nothing is loose: a picture is only deleted when the core said so. One a waiting share names is not loose (7128). */
-    private fun loose(ids: List<String>): List<String> =
-        if (ids.isEmpty()) emptyList() else texts(tasks.ask("loosePhotos", JSONObject().put("ids", JSONArray(ids))) as? JSONArray) - HeldShares.photos(core).toSet()
+    /** No answer = nothing is loose: a picture is only deleted when the core said so. One a waiting share (7128) or a house's task (4478fg) names is not loose. */
+    private fun loose(ids: List<String>): List<String> {
+        if (ids.isEmpty()) return emptyList()
+        val houses = runCatching { core.houseTaskPhotos(PlainSide) }.getOrNull() ?: return emptyList()
+        return texts(tasks.ask("loosePhotos", JSONObject().put("ids", JSONArray(ids))) as? JSONArray) - HeldShares.photos(core).toSet() - houses.toSet()
+    }
 
     private fun scopeOf(id: String): String? = core.mediaMeta(id)?.let { runCatching { JSONObject(it).member("scope") as? String }.getOrNull() }
 

@@ -7,6 +7,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.day.TaskPhotos
 import eu.aregoland.app.day.TaskStore
 import eu.aregoland.app.day.sameAccountAnswer
+import eu.aregoland.app.house.PlainSide
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,7 +19,8 @@ import org.json.JSONTokener
  * What a head and a piece may do is the core's (card 0 part `attachrx`), and
  * so is whose photo a task takes (card 11 `attachmentHead` `admit`, asked at
  * the head and again once the picture is whole): the line's peer, as a member
- * or the creator of a task that lies here, or of one that still waits for
+ * or the creator of a task that lies here, as one who may make tasks in the
+ * house whose task it is (4478fg), or of one that still waits for
  * „Annehmen" and names this very photo (7128). Native has no groups yet, so a
  * group's attachment finds no member list and gets no buffer; its sender
  * keeps it.
@@ -107,7 +109,9 @@ internal class PhotoInbox(
                 val arg = { j: Int -> (args.opt(j) as? String)?.let { JSONTokener(it).nextValue() as? String }.orEmpty() }
                 answers.put(n.getString("key"), when (n.getString("fn")) {
                     "accountProven" -> same(JSONObject().put("k", "same").put("t", JSONArray().put(arg(0)).put(arg(1))))
-                    "taskAllowed" -> TaskStore(core).ask("photoSenders", JSONObject().put("id", arg(0))) ?: JSONObject.NULL
+                    // A house's task names its container `room~<house>~<task>` (4894).
+                    "taskAllowed" -> runCatching { core.housePhotoSenders(arg(0), PlainSide) }.getOrDefault("null")?.let { JSONTokener(it).nextValue() }
+                        ?: TaskStore(core).ask("photoSenders", JSONObject().put("id", arg(0))) ?: JSONObject.NULL
                     else -> JSONObject.NULL
                 })
             }

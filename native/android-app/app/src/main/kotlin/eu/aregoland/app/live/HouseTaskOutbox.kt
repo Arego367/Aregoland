@@ -23,6 +23,8 @@ class HouseTaskOutbox(
     private val self: LineSelf,
     private val outbox: LineOutbox,
     private val line: HouseLine,
+    /** The photos [ids] of a container to its people ([PhotoOutbox.send]). */
+    private val photos: (container: String, ids: List<String>, to: List<String>) -> Unit,
 ) : QueueFamily {
     private val queue = HouseQueue(core, outbox, QUEUE, ::rowOf) { items ->
         rule("roomTasksAsLoaded", JSONObject().put("queue", items.toString())) as? JSONArray ?: JSONArray()
@@ -32,14 +34,19 @@ class HouseTaskOutbox(
         outbox.add(this)
     }
 
-    /** One press on the tasks of [house]; the changed task's id, null when nothing changed. Blocks on the core's store. */
-    fun press(house: String, press: JSONObject): String? {
+    /** One press on the tasks of [house]; the changed task's id, null when nothing changed; [letGo] hears of the photos it took off a task. Blocks on the core's store. */
+    fun press(house: String, press: JSONObject, letGo: (List<String>) -> Unit = {}): String? {
         val me = self.me() ?: return null
         val done = JSONObject(core.houseTaskDo(house, press.toString(), me, line.side))
         done.optJSONArray("sends")?.let { all -> for (i in 0 until all.length()) all.optJSONObject(i)?.let { deliver(it.getJSONObject("item"), it.getJSONArray("to")) } }
         line.toNodes(house, done.optJSONArray("nodes"))
+        // After the task itself, so their device knows it by then.
+        done.optJSONObject("photos")?.let { photos(it.getString("container"), texts(it.optJSONArray("ids")), texts(it.optJSONArray("to"))) }
+        texts(done.optJSONArray("letGo")).let { if (it.isNotEmpty()) letGo(it) }
         return if (done.isNull("task")) null else done.optString("task")
     }
+
+    private fun texts(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String }
 
     private fun deliver(item: JSONObject, to: JSONArray) {
         val people = (0 until to.length()).mapNotNull { to.opt(it) as? String }.filter { it.isNotEmpty() }.distinct()

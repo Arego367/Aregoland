@@ -256,10 +256,13 @@ fun AppHome(
 
     // After the start screen, so the invitation stands over it (support #91). The same link tapped again asks again, wherever its page stands.
     var inviteTurn by rememberSaveable { mutableIntStateOf(0) }
+    // Whose turn it is: the page of an older invitation below this one is not asked again when it comes back up.
+    var turnOf by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(invite, booted) {
         if (invite == null || !booted) return@LaunchedEffect
         val at = Place.Invite(invite)
         inviteTurn++
+        turnOf = at.key
         LoadTimes.asked()
         stack.raise(at)
         keep()
@@ -274,7 +277,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.KeptPage(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, inviteTurn, cloud, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, if (top.key == turnOf) inviteTurn else 0, cloud, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
     // 869: over whatever stands there, until it is answered.

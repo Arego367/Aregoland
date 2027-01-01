@@ -133,7 +133,7 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
     var chosen by rememberSaveable(id) { mutableStateOf(if (onTasks) HousePart.TASKS else HousePart.OVERVIEW) }
     // Switched off or closed while it stood open: the page falls back by itself.
     val part = if (chosen == HousePart.TASKS && view?.let { it.tasks == null } == true) HousePart.OVERVIEW else chosen
-    val back: () -> Unit = { if (part != HousePart.OVERVIEW && !(onTasks && part == HousePart.TASKS) && view?.dead != true) chosen = HousePart.OVERVIEW else onBack() }
+    val back: () -> Unit = { if (part != HousePart.OVERVIEW && !(onTasks && part == HousePart.TASKS) && view?.dead != true && view?.refused == null) chosen = HousePart.OVERVIEW else onBack() }
     BackHandler(onBack = back)
     val scope = rememberCoroutineScope()
     var later by rememberSaveable(id) { mutableStateOf<String?>(null) }
@@ -179,6 +179,7 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
                 view, part, back, onMenu, onSearch,
                 onPart = { chosen = it },
                 onRemove = { scope.launch { withContext(Dispatchers.Default) { runCatching { page.remove(id) } } } },
+                onLeave = { page.leave(id, refused = true) },
             ) {
                 HouseTasks(
                     list, refusal,
@@ -229,6 +230,7 @@ private fun HousePageScreen(
     onSearch: () -> Unit,
     onPart: (HousePart) -> Unit,
     onRemove: () -> Unit,
+    onLeave: suspend () -> String,
     tasks: @Composable () -> Unit,
 ) {
     val ink = if (view == null) MaterialTheme.colorScheme.onSurface else if (view.lightInk) Color.White else Color.Black
@@ -251,10 +253,11 @@ private fun HousePageScreen(
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Under a closed house neither line stands: nothing they promise comes any more (designer 4478do).
                 if (view.awaitsFounder && !view.dead) Line(R.drawable.ic_cloud_download, label(R.string.spaces__awaitingFounderBanner))
-                if (view.guest && !view.dead) Line(R.drawable.ic_user_plus, label(R.string.spaces__guestBanner))
-                if (view.founderGone) NoticeBox(NoticeKind.WARNING, view.goneAt?.let { label(R.string.spaces__founderGoneNotice, longDate(it)) } ?: label(R.string.spaces__founderGoneNoticeNoDate))
+                if (view.guest && !view.dead && view.refused == null) Line(R.drawable.ic_user_plus, label(R.string.spaces__guestBanner))
+                if (view.founderGone && view.refused == null) NoticeBox(NoticeKind.WARNING, view.goneAt?.let { label(R.string.spaces__founderGoneNotice, longDate(it)) } ?: label(R.string.spaces__founderGoneNoticeNoDate))
                 when {
                     view.dead -> Closed(onRemove)
+                    view.refused != null -> RefusedHouse(view.name, view.refused, onLeave)
                     part == HousePart.TASKS -> tasks()
                     part == HousePart.MEMBERS -> Members(view.members)
                     else -> Overview(view, onPart)

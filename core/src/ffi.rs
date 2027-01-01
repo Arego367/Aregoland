@@ -168,6 +168,12 @@ impl AppCore {
         self.model().cx.clock.now()
     }
 
+    /// A store of `card` changed outside its actions: the listeners hear it.
+    pub(crate) fn changed(&self, card: Card) {
+        self.pending.lock().unwrap_or_else(|p| p.into_inner()).push(card);
+        self.tell();
+    }
+
     /// Tells every listener what the last call changed, once per card and
     /// in the order the cards changed.
     fn tell(&self) {

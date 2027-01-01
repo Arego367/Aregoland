@@ -204,8 +204,11 @@ impl Host<'_> {
         if self.dead(&text(&space))? {
             return Ok(stop("dead"));
         }
-        if self.house(&space)?.is_some() {
-            return Ok(json!({ "ok": true, "here": space }));
+        // 5530ip: a house whose server no longer takes me is asked like a new one.
+        if let Some(held) = self.house(&space)? {
+            if self.refused(&held)?.is_none() {
+                return Ok(json!({ "ok": true, "here": space }));
+            }
         }
         if !truthy(&out["invite"]["founderId"]) {
             return Ok(stop("noFounder"));

@@ -121,6 +121,11 @@ impl MeshLine {
         self.with(|m| m.is_reachable(&peer))
     }
 
+    /// The peers that are there now (`presentPeerIds`).
+    pub fn present(&self) -> Vec<String> {
+        self.with(|m| m.present_peer_ids())
+    }
+
     /// The room of `peer` (where its offer, answer and ice go), if linked.
     pub fn room_of(&self, peer: String) -> Option<String> {
         self.with(|m| m.room_of(&peer).map(str::to_string))

@@ -9,7 +9,9 @@ import eu.aregoland.app.day.HouseTaskState
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.PutOff
 import eu.aregoland.app.day.TaskEditing
+import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskFor
+import eu.aregoland.app.day.TaskPhoto
 import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.TaskSubLine
 import eu.aregoland.app.day.TaskSwitches
@@ -211,14 +213,18 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
     /**
      * The page's fields onto [task], or a new one (null); its people get it.
      * [fields] as `DayTasks.save` takes them, [points] = the task's own count
-     * (null = what the house gives).
+     * (null = what the house gives). Its list, its time block and what it
+     * waits for ([depends]) stay on this device (4894u). Of its [photos] the
+     * task names the references; those let go and those [picked] on the page
+     * that no task carries are deleted.
      */
     fun save(
         house: String, task: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean,
-        whom: TaskFor, visible: Boolean, points: Int?,
+        depends: TaskDepends, photos: List<TaskPhoto>, picked: List<String>, whom: TaskFor, visible: Boolean, points: Int?,
     ): Boolean {
         val due = fields.member("dueDate") as? String
-        val switched = day.tasks.ask("switchFields", JSONObject().put("switches", switches.json()).put("hasDue", !due.isNullOrEmpty()).put("repeats", repeats)) as? JSONObject ?: return false
+        val on = switches.copy(timeBlockOn = depends.on && switches.timeBlockOn)
+        val switched = day.tasks.ask("switchFields", JSONObject().put("switches", on.json()).put("hasDue", !due.isNullOrEmpty()).put("repeats", repeats)) as? JSONObject ?: return false
         val form = JSONObject()
             .put("due", due ?: JSONObject.NULL)
             .put("rows", day.tasks.rowsOf(reminders))
@@ -226,16 +232,22 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
             .put("approval", whom.approval).put("visible", visible)
             .put("people", JSONArray(whom.ids)).put("withMe", whom.withMe)
             .put("points", points ?: JSONObject.NULL)
+            .put("photos", JSONArray(photos.map { JSONObject().put("attachmentId", it.id).put("mime", it.mime) }))
+            .put(
+                "own",
+                JSONObject().put("listId", switched.member("listId")).put("timeBlockId", switched.member("timeBlockId"))
+                    .put("dependsOn", day.tasks.waitsFor(if (depends.on && depends.waitsOn) depends.rows else emptyList())),
+            )
         for (k in listOf("title", "description", "recurrence", "color")) form.put(k, fields.member(k) ?: JSONObject.NULL)
         val press = JSONObject().put("do", "save").put("form", form)
-        return press(house, if (task == null) press.put("id", UUID.randomUUID().toString()) else press.put("task", task))
+        return press(house, if (task == null) press.put("id", UUID.randomUUID().toString()) else press.put("task", task), picked)
     }
 
     fun addSub(house: String, parent: String, title: String): Boolean =
         press(house, JSONObject().put("do", "add-sub").put("task", parent).put("text", title).put("id", UUID.randomUUID().toString()))
 
-    /** „Löschen": the task and its sub-tasks, for every member. */
-    fun remove(house: String, task: String): Boolean = press(house, JSONObject().put("do", "remove").put("task", task))
+    /** „Löschen": the task and its sub-tasks, for every member; their photos go from here, with those [picked] meanwhile. */
+    fun remove(house: String, task: String, picked: List<String>): Boolean = press(house, JSONObject().put("do", "remove").put("task", task), picked)
 
     /** A template as it was typed; the core trims it and leaves out a task without a title. */
     fun saveTemplate(house: String, t: HouseTemplate): Boolean {
@@ -262,7 +274,11 @@ class HouseTaskPage(private val core: AppCore, private val page: HousePage, priv
     private fun change(house: String, task: String, field: String, value: String?): Boolean =
         press(house, JSONObject().put("do", "change").put("task", task).put("patch", JSONArray().put(JSONArray().put(field).put(value?.let(JSONObject::quote) ?: JSONObject.NULL))))
 
-    private fun press(house: String, press: JSONObject): Boolean = stored(press.getString("do")) { outbox.press(house, press) }
+    private fun press(house: String, press: JSONObject, picked: List<String> = emptyList()): Boolean = stored(press.getString("do")) {
+        var gone = picked
+        outbox.press(house, press) { gone = gone + it }
+        if (gone.isNotEmpty()) day.tasks.photos.sweep(gone)
+    }
 
     private fun stored(what: String, act: () -> Unit): Boolean = try {
         act()

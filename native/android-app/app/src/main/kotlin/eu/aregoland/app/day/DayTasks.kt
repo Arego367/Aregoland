@@ -467,9 +467,11 @@ class DayTasks internal constructor(
         val sw = ask("switches", JSONObject().put("task", task ?: undefMark()).put("today", DayView.today())) as? JSONObject ?: return null
         val switches = TaskSwitches.of(sw)
         val today = DayView.today()
+        // A house's task waits for one of the house or of my own.
+        val sources = among?.let { JSONArray((records(it) + records(ask("load", JSONObject()) as? JSONArray))) }
         // Without appointments handed in the core reads the stored ones.
-        val waits = ask("waitRows", JSONObject().put("task", task ?: undefMark())) as? JSONArray
-        val choices = ask("waitChoices", JSONObject().put("id", task?.optString("id") ?: undefMark()).put("own", own).put("today", today).put("localToday", today)) as? JSONArray
+        val waits = ask("waitRows", JSONObject().put("task", task ?: undefMark()).within(sources)) as? JSONArray
+        val choices = ask("waitChoices", JSONObject().put("id", task?.optString("id") ?: undefMark()).put("own", own).put("today", today).put("localToday", today).within(sources)) as? JSONArray
         val byName = java.text.Collator.getInstance(java.util.Locale.getDefault())
         val lists = records(ask("lists", JSONObject()) as? JSONArray)
         // Not one only looked at or withdrawn: its people are not mine to reach; the one it already lies in stays named.
@@ -546,7 +548,7 @@ class DayTasks internal constructor(
             val made = d.listId.takeIf { it.isNotEmpty() }?.let { answers.addEntry(it, d.title) }
             (made ?: answers.saveTask(null, JSONObject().put("title", d.title), null, null, null))?.let(TaskWaitRow::once)
         }
-        val waits = ask("waitDeps", JSONObject().put("rows", JSONArray((rowsOn + made).map { it.json() }))) as? JSONArray
+        val waits = waitsFor(rowsOn + made)
         patch.put("photos", if (pictures.isEmpty()) undefMark() else JSONArray(pictures.map { JSONObject().put("attachmentId", it.id).put("mime", it.mime) }))
         patch.put("dependsOn", waits?.takeIf { it.length() > 0 } ?: undefMark())
         patch.put("requiresApproval", if (whom.approval && whom.ids.isNotEmpty()) true else undefMark())
@@ -554,6 +556,9 @@ class DayTasks internal constructor(
         answers.saveTask(id, patch, whom.ids.map { it to day.inviteeName(it, whom.names[it]) }, whom.withMe.takeIf { whom.ids.isNotEmpty() }, whom.viewers)
         photos.sweep(had + picked)
     }
+
+    /** The rows of „Wartet auf …" as they are stored. */
+    internal fun waitsFor(rows: List<TaskWaitRow>): JSONArray? = ask("waitDeps", JSONObject().put("rows", JSONArray(rows.map { it.json() }))) as? JSONArray
 
     /** The reminder rows as the core reads them. */
     internal fun rowsOf(reminders: List<TaskReminderRow>): JSONArray = JSONArray(

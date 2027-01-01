@@ -11,7 +11,6 @@ import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
-import eu.aregoland.app.day.DayTasks
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.people.NameFacts
@@ -23,9 +22,6 @@ import eu.aregoland.core.HouseSide
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -283,6 +279,8 @@ class HouseJoin(
             notice(context.getString(if (yes) R.string.spaceInbox__joinApproved else R.string.spaceInbox__joinRejected, one.optString("name")))
             if (yes) {
                 nodes.look()
+                // 5530ip: a house that lay here while its server refused me — its line may wait half an hour.
+                nodes.knock(house)
                 this.line.joined(house)
                 // 6660w: the choice made while joining counts from now on.
                 requests.push()
@@ -311,18 +309,10 @@ class HouseJoin(
         return context.getString(if (id != 0) id else R.string.common__error)
     }
 
-    /** `spaceBanNoticeText` (3299): the fact, its end, where objections go. */
+    /** [houseBanNotice] of a notice as the server words it. */
     internal fun banned(notice: JSONObject?): String {
         fun of(k: String) = (notice?.opt(k) as? String)?.takeIf { it.isNotEmpty() }
-        val fact = of("bannedUntil")?.let { context.getString(R.string.spaces__banNoticeUntil, day(it)) } ?: context.getString(R.string.spaces__banNotice)
-        val to = of("objectionContact")?.let { context.getString(R.string.spaces__banNoticeContact, it) } ?: context.getString(R.string.spaces__banNoticeNoContact)
-        return "$fact $to"
-    }
-
-    private fun day(iso: String): String {
-        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
-        val at = DayTasks.stampMs(iso) ?: return iso
-        return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "ddMMyyyy"), locale).format(Date(at))
+        return context.houseBanNotice(of("bannedUntil"), of("objectionContact"))
     }
 
     private companion object {

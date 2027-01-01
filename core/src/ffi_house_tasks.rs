@@ -17,6 +17,9 @@
 //!
 //! My own other devices are in no sending: they get the change over the
 //! account's sync.
+//!
+//! List, time block and „Wartet auf …" of a house's task are this device's
+//! own (`RoomTaskOwn`, 4894u): kept beside the task, in no message.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -24,6 +27,7 @@ use std::sync::Mutex;
 use serde_json::{json, Map, Value};
 
 use crate::cards::day::task_editor;
+use crate::doors::LocalKey;
 use crate::ffi::{AppCore, CoreFault};
 use crate::ffi_house::{bad, object, Host};
 use crate::ffi_house_line::{host, part, text, truthy, HouseSide};
@@ -33,6 +37,9 @@ use crate::viewmodel::Card;
 /// `WAITING_COMMENT_MS`, `WAITING_COMMENT_MAX`.
 const WAITING_MS: f64 = 2.0 * 60_000.0;
 const WAITING_MAX: usize = 300;
+
+/// `ownKeyOf`: one map per house, task id → its own choices.
+const OWN: &str = "aregoland_room_task_own_";
 
 /// What the page shows of a house's task as it is stored.
 const SHOWN: [&str; 14] = [
@@ -68,6 +75,10 @@ fn list(v: Option<&Jv>) -> &[Jv] {
 struct Out {
     sends: Vec<Jv>,
     nodes: Vec<Jv>,
+    /// `{container, ids, to}`: the saved task's photos and who gets it whole.
+    photos: Option<Jv>,
+    /// Photos the press took off a task.
+    let_go: Vec<Jv>,
 }
 
 /// Who acts: the id the house knows me by, and every device of mine.
@@ -148,7 +159,38 @@ impl Host<'_> {
         Ok(())
     }
 
+    /// `sendHousePhotos`: a kept photo goes again, somebody added since needs it as well.
+    fn photos_out(&mut self, space: &str, device: &str, task: &Jv, ids: Vec<Jv>) -> Result<Option<Jv>, CoreFault> {
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let container = self.crossed("roomTaskPhotoContainer", &[("spaceId", text(&json!(space))), ("taskId", part(task.get("id")))])?.unwrap_or(Jv::Null);
+        let to = self.crossed("roomTaskFullRecipients", &[("spaceId", text(&json!(space))), ("task", json!(task.text()))])?;
+        let to = list(to.as_ref()).iter().filter(|t| **t != Jv::s(device)).cloned().collect();
+        Ok(Some(obj(vec![("container", container), ("ids", Jv::Arr(ids)), ("to", Jv::Arr(to))])))
+    }
+
+    /// Every photo a task of a house here names.
+    fn named_photos(&mut self) -> Result<Vec<String>, CoreFault> {
+        let mut out = Vec::new();
+        for house in crate::ffi_house::items(&self.ask(Card::House, "store", json!({ "q": "spaces" }))?) {
+            let Some(id) = word(house.get("id")) else { continue };
+            let tasks = self.crossed("loadRoomTasks", &[("spaceId", text(&json!(id)))])?;
+            out.extend(list(tasks.as_ref()).iter().flat_map(photo_ids).filter_map(|p| word(Some(&p))));
+        }
+        Ok(out)
+    }
+
+    /// Whose photos the container `room~<house>~<task>` takes; None = it is no such container, null = the task is not here.
+    fn photo_senders(&mut self, container: &str) -> Result<Option<Jv>, CoreFault> {
+        let Some(at) = self.crossed("parseRoomTaskPhotoContainer", &[("id", text(&json!(container)))])?.filter(Jv::truthy) else { return Ok(None) };
+        let (Some(space), Some(id)) = (word(at.get("spaceId")), at.get("taskId").cloned()) else { return Ok(None) };
+        let Some(task) = self.task(&space, &id)?.filter(Jv::truthy) else { return Ok(Some(Jv::Null)) };
+        Ok(Some(self.crossed("roomTaskPhotoSenders", &[("spaceId", text(&json!(space))), ("task", json!(task.text()))])?.unwrap_or(Jv::Null)))
+    }
+
     fn task_do(&mut self, space: &str, me: &str, press: &Map<String, Value>) -> Result<(Value, Out), CoreFault> {
+        let device = me;
         let me = self.task_me(space, me)?;
         let mut out = Out::default();
         let id = Jv::from_value(&press.get("task").cloned().unwrap_or(Value::Null));
@@ -181,6 +223,7 @@ impl Host<'_> {
             "save" => {
                 let form = press.get("form").unwrap_or(&Value::Null);
                 let fields = self.task_fields(space, &me, form)?;
+                let had = if id.truthy() { self.task(space, &id)?.map(|t| photo_ids(&t)).unwrap_or_default() } else { Vec::new() };
                 let saved = if id.truthy() {
                     let entries: Vec<Value> = fields.iter().map(|(k, v)| json!([k, v.as_ref().map(Jv::text)])).collect();
                     self.task_act(space, "updateRoomTask", &[("taskId", json!(id.text())), ("patch", text(&json!({ "entries": entries })))])?
@@ -193,6 +236,12 @@ impl Host<'_> {
                 };
                 if let Some(task) = saved {
                     self.task_changed(space, &me, &task, &mut out)?;
+                    let ids = photo_ids(&task);
+                    out.let_go = had.into_iter().filter(|id| !ids.contains(id)).collect();
+                    out.photos = self.photos_out(space, device, &task, ids)?;
+                    if let (Some(at), true) = (word(task.get("id")), form["own"].is_object()) {
+                        self.keep_own(space, &at, &form["own"])?;
+                    }
                     kept = part(task.get("id"));
                 }
             }
@@ -224,6 +273,8 @@ impl Host<'_> {
             // 4894: a task goes with its sub-tasks.
             "remove" => {
                 let all = self.crossed("loadRoomTasks", &[("spaceId", text(&json!(space)))])?;
+                let goes = |t: &&Jv| t.get("id") == Some(&id) || t.get("parentTaskId") == Some(&id);
+                out.let_go = list(all.as_ref()).iter().filter(goes).flat_map(photo_ids).collect();
                 let below = list(all.as_ref()).iter().filter(|t| t.get("parentTaskId") == Some(&id)).filter_map(|t| t.get("id").cloned());
                 let everyone = self.everyone(space)?;
                 for id in std::iter::once(id.clone()).chain(below.collect::<Vec<_>>()) {
@@ -232,6 +283,9 @@ impl Host<'_> {
                     self.to_nodes(space, obj(vec![("op", Jv::s("remove")), ("taskId", id.clone()), ("removedAt", at.clone())]), &mut out)?;
                     let msg = obj(vec![("_t", Jv::s("room_task_remove")), ("spaceId", Jv::s(space)), ("taskId", id.clone()), ("removedAt", at)]);
                     self.push_send(space, &me, msg, Some(&id), None, &everyone, &mut out);
+                    if let Some(at) = word(Some(&id)) {
+                        self.keep_own(space, &at, &Value::Null)?;
+                    }
                 }
             }
             // `template`: the one that changes, none = a new one; `form`: what was typed.
@@ -317,6 +371,11 @@ fn yes(v: Option<&Jv>) -> bool {
     v.is_some_and(Jv::truthy)
 }
 
+/// The photos a task carries, by their ids.
+fn photo_ids(task: &Jv) -> Vec<Jv> {
+    list(task.get("photos")).iter().filter_map(|p| p.get("attachmentId")).filter(|id| id.truthy()).cloned().collect()
+}
+
 fn new_id() -> Result<String, CoreFault> {
     crate::formats::device_sync::random_uuid().map_err(|e| bad(e.to_string()))
 }
@@ -370,7 +429,7 @@ impl Host<'_> {
     /// What the page saves (`handleSave`, `houseTaskFields`), every member as
     /// it stands: one that is empty is cleared on the task (None). `form`:
     /// `{title, description, due, recurrence, rows, priority, color, approval,
-    /// visible, people, withMe, points}`; `points` counts only where the house
+    /// visible, people, withMe, points, photos, own}`; `own` stays here ([`Host::keep_own`]); `points` counts only where the house
     /// has points, else what the task carries stays.
     fn task_fields(&mut self, space: &str, me: &Me, form: &Value) -> Result<Vec<(&'static str, Option<Jv>)>, CoreFault> {
         let said = |k: &str| form[k].as_str().map(str::trim).filter(|t| !t.is_empty()).map(Jv::s);
@@ -397,10 +456,49 @@ impl Host<'_> {
             ("color", said("color")),
             ("requiresApproval", approval.then_some(Jv::Bool(true))),
         ];
+        // `taskPhotoRefs`: the references only.
+        if let Some(photos) = form["photos"].as_array() {
+            let refs: Vec<Jv> = photos
+                .iter()
+                .filter_map(|p| Some(obj(vec![("attachmentId", Jv::s(p["attachmentId"].as_str().filter(|i| !i.is_empty())?)), ("mime", Jv::s(p["mime"].as_str()?))])))
+                .collect();
+            fields.push(("photos", (!refs.is_empty()).then_some(Jv::Arr(refs))));
+        }
         if self.house_points(space)?.is_number() {
             fields.push(("rewardPoints", form["points"].as_f64().filter(|n| *n >= 0.0).map(Jv::Num)));
         }
         Ok(fields)
+    }
+
+    /// `loadRoomTaskOwn(spaceId)`.
+    fn own_choices(&self, space: &str) -> Result<crate::js::JsObject<Jv>, CoreFault> {
+        Ok(match self.stored(&format!("{OWN}{space}"))?.as_deref().and_then(Jv::parse) {
+            Some(Jv::Obj(all)) => all,
+            _ => Jv::obj(),
+        })
+    }
+
+    /// `setRoomTaskOwn(spaceId, taskId, own)`: `{listId, timeBlockId, dependsOn}`; nothing in it = none kept.
+    fn keep_own(&self, space: &str, task: &str, own: &Value) -> Result<(), CoreFault> {
+        let mut all = self.own_choices(space)?;
+        let mut kept = Vec::new();
+        for k in ["listId", "timeBlockId"] {
+            kept.extend(own[k].as_str().filter(|v| !v.is_empty()).map(|v| (k, Jv::s(v))));
+        }
+        kept.extend(own["dependsOn"].as_array().filter(|d| !d.is_empty()).map(|_| ("dependsOn", Jv::from_value(&own["dependsOn"]))));
+        if kept.is_empty() {
+            if all.get(task).is_none() {
+                return Ok(());
+            }
+            all.remove(task);
+        } else {
+            all.set(task, obj(kept));
+        }
+        let Some(key) = LocalKey::known(&format!("{OWN}{space}")) else { return Ok(()) };
+        if all.iter().next().is_none() {
+            return Ok(self.core.store().remove(&key)?);
+        }
+        Ok(self.core.store().put(&key, Jv::Obj(all).text().as_bytes())?)
     }
 
     /// What the house gives per task (6.142), null without points.
@@ -415,11 +513,15 @@ impl Host<'_> {
         let Some(house) = self.house(&json!(space))? else { return Ok(Jv::Null) };
         let who = self.task_me(space, me)?;
         let stored = self.crossed("loadRoomTasks", &[("spaceId", text(&json!(space)))])?;
+        let own = self.own_choices(space)?;
         let tasks = list(stored.as_ref())
             .iter()
             .map(|t| {
                 let ended = matches!(word(t.get("status")).as_deref(), Some("done" | "rejected"));
                 let mut one: Vec<(&str, Jv)> = SHOWN.iter().filter_map(|k| Some((*k, t.get(k)?.clone()))).collect();
+                if let Some(mine) = word(t.get("id")).and_then(|id| own.get(&id)) {
+                    one.extend(["listId", "timeBlockId", "dependsOn"].iter().filter_map(|k| Some((*k, mine.get(k)?.clone()))));
+                }
                 one.push(("status", Jv::s(if ended { "done" } else { "open" })));
                 one.push(("invitedBy", Jv::s(me)));
                 // The page asks for this device.
@@ -547,14 +649,27 @@ impl AppCore {
     /// null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
     /// `template-save` (`template?`, `form`), `template-remove` and
     /// `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
-    /// The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
-    /// the changed task's id, null when nothing changed.
+    /// The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
+    /// letGo}`; `task` is the changed task's id, null when nothing changed.
+    /// `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
+    /// = the ids of the photos no longer on the task.
     pub fn house_task_do(&self, space_id: String, press: String, me: String, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let press = object(&press, "the press")?;
         let (task, out) = host(self, None, side.as_ref()).task_do(&space_id, &me, &press)?;
         // The answer keeps the messages' members in their order.
         let task = task.as_str().and_then(Jv::parse).unwrap_or(Jv::Null);
-        Ok(obj(vec![("task", task), ("sends", Jv::Arr(out.sends)), ("nodes", Jv::Arr(out.nodes))]).text())
+        Ok(obj(vec![("task", task), ("sends", Jv::Arr(out.sends)), ("nodes", Jv::Arr(out.nodes)), ("photos", out.photos.unwrap_or(Jv::Null)), ("letGo", Jv::Arr(out.let_go))]).text())
+    }
+
+    /// The ids of all photos the tasks of the houses here name: none of them is left over.
+    pub fn house_task_photos(&self, side: Box<dyn HouseSide>) -> Result<Vec<String>, CoreFault> {
+        host(self, None, side.as_ref()).named_photos()
+    }
+
+    /// Whose photos a house task's container (`room~<house>~<task>`) takes: a
+    /// JSON list of device ids, `null` while the task is not here. None = another kind of container.
+    pub fn house_photo_senders(&self, container: String, side: Box<dyn HouseSide>) -> Result<Option<String>, CoreFault> {
+        Ok(host(self, None, side.as_ref()).photo_senders(&container)?.map(|s| s.text()))
     }
 
     /// A member's packet (`room_task_upsert`, `room_task_remove`,

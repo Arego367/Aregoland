@@ -10,6 +10,7 @@ import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.member
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.people.PeopleRow
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.core.AppCore
@@ -30,7 +31,7 @@ enum class HouseSort(val wire: String) { ACTIVITY("activity"), NAME("name"), TAG
 
 /** The one state a tile names (6.125). */
 enum class HouseState(val wire: String) {
-    DEAD("dead"), FOUNDER_GONE("founderGone"), AWAITING_FOUNDER("awaitingFounder"), ANCHOR_FOREIGN("anchorForeign"), ANCHOR_PENDING("anchorPending")
+    DEAD("dead"), REFUSED("refused"), FOUNDER_GONE("founderGone"), AWAITING_FOUNDER("awaitingFounder"), ANCHOR_FOREIGN("anchorForeign"), ANCHOR_PENDING("anchorPending")
 }
 
 /** The sign of a house: its picture (a data address), an emoji, else its first letter. */
@@ -50,10 +51,22 @@ data class HouseTile(
     val state: HouseState?,
     val unread: Int,
     val unseen: Boolean,
+    /** It has no server: the row says only that. */
+    val waiting: HouseWaiting? = null,
 )
 
 /** What the page shows. [any] = this device holds a house at all; [tags] of all of them; [crisis] = the search is a call for help. */
-data class HouseListView(val tiles: List<HouseTile>, val any: Boolean, val tags: List<String>, val crisis: Boolean)
+data class HouseListView(
+    val tiles: List<HouseTile>,
+    val any: Boolean,
+    val tags: List<String>,
+    val crisis: Boolean,
+    /** The houses without a server, by id: closed until one is connected (4478fv). */
+    val waiting: Map<String, HouseWaiting> = emptyMap(),
+)
+
+/** A house without a server; [letters] = its sign, [runs] = I may connect one. */
+data class HouseWaiting(val name: String, val letters: String, val runs: Boolean)
 
 /** Reads block on the core's store: off the main thread. [page] = the page of one of them. */
 class HouseList(
@@ -71,6 +84,7 @@ class HouseList(
     fun read(search: String, tag: String?, sort: HouseSort): HouseListView {
         val me = core.myDeviceId()
         val houses = shown(me)
+        val shut = core.housesShut()
         val rows = core.askHouse(
             "roles", "houseListRows",
             JSONObject()
@@ -85,8 +99,9 @@ class HouseList(
                 .put("waiting", "[]").put("closing", "[]")
                 .put("search", houseText(search)).put("tag", houseText(tag)).put("sort", houseText(sort.wire)),
         ) as? JSONArray ?: JSONArray()
-        val tiles = (0 until rows.length()).mapNotNull { rows.optJSONArray(it) }.filter { it.optString(0) == "house" }.map { tile(houses[it.getInt(1)], me) }
-        return HouseListView(tiles, any = houses.isNotEmpty(), tags = houses.flatMap(::tagsOf).distinct(), crisis = search.isNotBlank() && crisis(search))
+        val tiles = (0 until rows.length()).mapNotNull { rows.optJSONArray(it) }.filter { it.optString(0) == "house" }.map { tile(houses[it.getInt(1)], me, shut) }
+        val waiting = houses.mapNotNull { h -> waiting(h, shut)?.let { h.optString("id") to it } }.toMap()
+        return HouseListView(tiles, any = houses.isNotEmpty(), tags = houses.flatMap(::tagsOf).distinct(), crisis = search.isNotBlank() && crisis(search), waiting = waiting)
     }
 
     /** My own order (`saveSpaceOrder`): [ids] of the whole list as it stands now. */
@@ -134,7 +149,13 @@ class HouseList(
         return (at?.let { members.optJSONObject(it.toInt()) }?.member("joinedAt") ?: h.member("createdAt")) as? String
     }
 
-    private fun tile(h: JSONObject, me: String?): HouseTile {
+    private fun waiting(h: JSONObject, shut: Map<String, HouseShut>): HouseWaiting? {
+        val why = shut[h.optString("id")] as? HouseShut.Serverless ?: return null
+        val name = h.member("name") as? String ?: ""
+        return HouseWaiting(name, PeopleRow.initials(name).ifEmpty { "?" }, why.runs)
+    }
+
+    private fun tile(h: JSONObject, me: String?, shut: Map<String, HouseShut>): HouseTile {
         val id = h.optString("id")
         val name = h.member("name") as? String ?: ""
         val look = (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "appearance").put("id", id)).orNull() as? String)
@@ -147,9 +168,11 @@ class HouseList(
             paint = surface.paint,
             lightInk = surface.lightInk,
             icon = icon(look?.optJSONObject("icon"), name),
-            state = state(h, id, me),
-            unread = (h.optJSONArray("channels") ?: JSONArray()).let { own -> (0 until own.length()).sumOf { own.optJSONObject(it)?.optInt("unreadCount") ?: 0 } },
-            unseen = core.unseenChannels(h) > 0,
+            state = state(h, id, me).let { if (shut[id] is HouseShut.Refused && it != HouseState.DEAD) HouseState.REFUSED else it },
+            // Nothing new comes from a house that cannot be entered (5530ip).
+            unread = if (id in shut) 0 else (h.optJSONArray("channels") ?: JSONArray()).let { own -> (0 until own.length()).sumOf { own.optJSONObject(it)?.optInt("unreadCount") ?: 0 } },
+            unseen = id !in shut && core.unseenChannels(h) > 0,
+            waiting = waiting(h, shut),
         )
     }
 

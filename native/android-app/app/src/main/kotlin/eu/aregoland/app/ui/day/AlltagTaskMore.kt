@@ -48,7 +48,7 @@ internal val TaskSwitchesSaver = Saver<TaskSwitches, String>(
     restore = { TaskSwitches.of(JSONObject(it)) },
 )
 
-/** The switches, each behind its line; [repeats] = the task has a repetition. A house's task ([house]) holds only the priority (0.1.119). */
+/** The switches, each behind its line; [repeats] = the task has a repetition. A house's task ([house]) has no time of day, no rising priority and no count per day; its list, its time block and what it waits for are this device's own (0.1.119, 4894u), chosen from what is there. */
 @Composable
 internal fun TaskSwitchParts(
     v: TaskSwitches,
@@ -88,8 +88,7 @@ internal fun TaskSwitchParts(
             }
         }
     }
-    if (house) return
-    Part {
+    if (!house) Part {
         SwitchLine(label(R.string.day__editorMultiDay), label(R.string.day__editorMultiDayHint), v.multiOn) { onChange(v.copy(multiOn = it)) }
         if (v.multiOn) {
             val name = label(R.string.day__editorTimesPerDay)
@@ -117,13 +116,13 @@ internal fun TaskSwitchParts(
                     PickSelect(listOf(none) + gone + of.blocks, v.timeBlockId, label(R.string.day__taskCard__timeBlock), Modifier.fillMaxWidth()) { onChange(v.copy(timeBlockId = it)) }
                 }
             }
-            TaskWaitParts(depends, of, onPickWait, onDepends)
+            TaskWaitParts(depends, of, before = !house, onPickWait, onDepends)
         }
     }
     Part {
         SwitchLine(label(R.string.day__editorInList), null, v.listOn) { onChange(v.copy(listOn = it)) }
         if (v.listOn) {
-            if (!look) TextButton(onClick = onNewList) {
+            if (!look && !house) TextButton(onClick = onNewList) {
                 Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
                 Text(" " + label(R.string.day__listNew))
             }

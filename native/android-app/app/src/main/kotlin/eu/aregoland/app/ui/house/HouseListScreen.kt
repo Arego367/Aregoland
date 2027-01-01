@@ -79,6 +79,8 @@ import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
+import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.day.SortColumn
 import eu.aregoland.app.ui.day.toneOf
 import eu.aregoland.app.ui.gallery.Glyph
@@ -146,13 +148,41 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         EmergencyPanel(onBack = { emergency = false })
         return
     }
-    opened?.let { what ->
+    // A house without a server is not entered: every way into it ends at its window, over the list (4478fv).
+    var shut by rememberSaveable { mutableStateOf<String?>(null) }
+    var connecting by rememberSaveable { mutableStateOf(false) }
+    val waits = view?.waiting
+    val stands = opened
+    LaunchedEffect(stands, waits) {
+        if (stands != null && waits?.containsKey(stands) == true) {
+            shut = stands
+            opened = null
+        }
+    }
+    // Its server came back: the window goes and does not open again by itself.
+    LaunchedEffect(shut, waits) { if (waits != null && shut !in waits) shut = null }
+    if (connecting) {
+        val leave = { connecting = false }
+        BackHandler(onBack = leave)
+        ModulePlaceholderScreen(PlaceholderPage(label(R.string.spaces__pendingHouseConnect), R.drawable.ic_server, tone = null), leave, onMenu)
+        return
+    }
+    opened?.takeUnless { waits == null || it in waits }?.let { what ->
         HousePageHost(list.page, list.tasks, what, { tick }, onTasks = direct && onTasks, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
             direct = false
             opened = null
             searching = true
         })
         return
+    }
+    if (stands != null && making == null) return // which page stands is not read yet
+    shut?.let { id ->
+        waits?.get(id)?.let { house ->
+            WaitingHouseWindow(id, house, onConnect = { shut = null; connecting = true }, onClose = {
+                shut = null
+                if (direct) onBack()
+            })
+        }
     }
     flow.ask?.let { JoinSheet(list.join, it, flow::close) }
     var fromList by rememberSaveable { mutableStateOf(false) }
@@ -267,7 +297,7 @@ private fun HouseOrder(tiles: List<HouseTile>, scroll: ScrollState, seen: () -> 
         view = seen,
         gap = 12.dp,
         onMove = { id, to, refused -> onPlace((tiles.map { it.id } - id).toMutableList().apply { add(to, id) }, refused) },
-        ink = { id -> byId[id]?.let { if (it.lightInk) Color.White else Color.Black } },
+        ink = { id -> byId[id]?.takeIf { it.waiting == null }?.let { if (it.lightInk) Color.White else Color.Black } },
     ) { id, _, grip -> byId[id]?.let { HouseTileCard(it, onHouse, grip) } }
 }
 
@@ -335,6 +365,7 @@ internal fun houseGround(p: DayPaint.Paint): Color = when (p) {
 
 @Composable
 private fun HouseTileCard(h: HouseTile, onOpen: (HouseTile) -> Unit, grip: (@Composable () -> Unit)? = null) {
+    if (h.waiting != null) return WaitingHouseRow(h.id, h.waiting, { onOpen(h) }, grip)
     val shape = RoundedCornerShape(16.dp)
     val ink = if (h.lightInk) Color.White else Color.Black
     Row(
@@ -392,6 +423,7 @@ private class StateLook(@DrawableRes val glyph: Int, @StringRes val word: Int, v
 private val HouseState.look: StateLook
     get() = when (this) {
         HouseState.DEAD -> StateLook(R.drawable.ic_lock, R.string.spaces__deadListLabel, chip = false)
+        HouseState.REFUSED -> StateLook(R.drawable.ic_lock, R.string.spaces__refusedListLabel, chip = false)
         HouseState.FOUNDER_GONE -> StateLook(R.drawable.ic_hourglass, R.string.spaces__founderGoneListLabel, chip = false)
         HouseState.AWAITING_FOUNDER -> StateLook(R.drawable.ic_cloud_download, R.string.spaces__awaitingFounderListLabel, chip = true)
         HouseState.ANCHOR_FOREIGN -> StateLook(R.drawable.ic_cloud_off, R.string.spaces__anchorListForeign, chip = true)

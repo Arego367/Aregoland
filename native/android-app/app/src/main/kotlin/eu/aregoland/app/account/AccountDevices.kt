@@ -31,6 +31,8 @@ internal class AccountDevices(
     /** This installation as the list names it: `kind`, `shell`, `appVersion`, and the kind in the person's language. */
     private val facts: () -> Pair<JSONObject, String>,
 ) {
+    /** What my houses follow (4478di): null — the list or the key says something else; an id — that device can be sealed to only now. */
+    @Volatile var onHouses: (learned: String?) -> Unit = {}
     /** `ACCOUNT_DEVICES_UPDATED_EVENT`: the list says something else now; my contacts get it anew ([eu.aregoland.app.live.OwnRoster]). */
     @Volatile var onChanged: () -> Unit = {}
 
@@ -54,6 +56,7 @@ internal class AccountDevices(
     private fun keyChanged() = safely("key") {
         accountKey.proofs()
         announce()
+        onHouses(null)
     }
 
     /** `getAccountRoster`, with the own entry as it stands now. */
@@ -78,13 +81,22 @@ internal class AccountDevices(
         device.opt("sealCert")?.orNull()?.let { cert ->
             act("sealKeys", JSONObject().put("op", "learnSeal").put("device", id).put("identity", jwk.toString()).put("cert", cert.toString()))
         }
-        if (id != me) device.optJSONObject("signalBundle")?.let { b -> runCatching { line.olm?.learnBundle(id, jwk.toString(), b.toString()) } }
+        val learned = id != me && device.optJSONObject("signalBundle")?.let { learn(id, jwk, it) } == true
         val changed = roster(JSONObject().put("op", "merge").put("device", text).put("selfId", me)) == true
         // 7180: a sibling held only a note about this device — it gets the whole entry.
         if (changed && id == me) announce()
+        if (changed) onHouses(null)
+        if (learned) onHouses(id)
         if (changed) onChanged()
         return changed
     }
+
+    /** True when the device can be sealed to now and could not before. */
+    private fun learn(id: String, jwk: JSONObject, bundle: JSONObject): Boolean = runCatching {
+        val olm = line.olm ?: return@runCatching false
+        val before = olm.usable(id, System.currentTimeMillis().toDouble())
+        olm.learnBundle(id, jwk.toString(), bundle.toString()) && !before
+    }.getOrDefault(false)
 
     /** `pruneUnlinked`: [listed] is the server's list, taken only when it names this device (1131a). */
     fun prune(listed: List<String>) = safely("prune") {

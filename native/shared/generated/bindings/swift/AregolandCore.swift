@@ -661,6 +661,26 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseRun(part: String, op: String, args: String, act: Bool, answers: String, olm: PeerOlm?) throws  -> String
     
     /**
+     * The houses an own device gets now that it can be sealed to: those whose
+     * stored list names it, as [`AppCore::house_own_devices`] answers.
+     */
+    func houseOwnDeviceLearned(deviceId: String, side: HouseSide) throws  -> String
+    
+    /**
+     * My device list in my houses, or in `space_id` alone. `cluster`: the ids
+     * the server lists as my account's devices, this one among them; `None`
+     * before it has. A changed list goes to the house's node in `lines` first
+     * — before the new device gets the house and knocks. The answer is a list
+     * of `{house, send}`: the sendings of each house that changed.
+     */
+    func houseOwnDevices(spaceId: String?, cluster: [String]?, lines: HouseNodeLines?, side: HouseSide) throws  -> String
+    
+    /**
+     * My stored device list to the house's node, on its open line; whether it left.
+     */
+    func houseTellOwnDevices(spaceId: String, lines: HouseNodeLines, side: HouseSide) throws  -> Bool
+    
+    /**
      * What the invitation `code` (six letters, or the on-site token of a
      * children's house) opens: `{ok: true, invite}` with the house's name,
      * whom the request goes to and what the house asks (`joinIdentity`);
@@ -749,8 +769,8 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     /**
      * An open house asks its founder for its state, when an ask is due:
      * `cause` is `open` (the house opens, or the time named by the answer
-     * before has come) or `back` (this device's line is up again — the
-     * server keeps no house frame, so what was sent meanwhile is lost) or
+     * before has come) or `back` (the house's line is up again — what
+     * was sent meanwhile is lost) or
      * `joined` (a moment after the yes to my joining). The
      * answer is `{asked, taken, next?}`: `next` are the milliseconds after
      * which the page calls again with `open`, while it stands. Blocking.
@@ -783,13 +803,15 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseOpened(spaceId: String, me: String, side: HouseSide) throws  -> String
     
     /**
-     * What is still owed to somebody of a closed house: a list of sendings.
+     * What is still owed of a house gone here: its closing to its members, my
+     * leave to those who take me out — a list of sendings.
      */
     func houseOwed(side: HouseSide) throws  -> String
     
     /**
-     * One sending, sealed and posted, on the house's line in `lines` too:
-     * `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+     * One sending, sealed and put on the house's line in `lines`: `{ok,
+     * reason?, status?}` — `network` without an open line. `session` reads
+     * the node list, nothing of the house goes there. Blocking: off the main thread.
      */
     func houseSend(spaceId: String, sending: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
     
@@ -802,14 +824,15 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
-     * changed, the network, the front), or an event's word with its house:
-     * `moved`, `gone`. The answer is `{"again": ms | null}`: call again after that
-     * time. Blocking: off the main thread, one call after the other.
+     * changed, the network, the front), an event's word with its house (`moved`,
+     * `gone`), or `listed` (our server says a node of the house came or went). The
+     * answer is `{"again": ms | null, "waits": ms | null}`: call again after that
+     * time, after `waits` only while the app is on the screen. Blocking: off the main thread, one call after the other.
      */
     func houseLinesFollow(lines: HouseNodeLines, session: ServerSession, why: String, spaceId: String?, side: HouseSide) throws  -> String
     
     /**
-     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * A `node_olm_from` frame of the house's line, opened:
      * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
      * It may ask the server's node list. Blocking.
      */
@@ -821,6 +844,16 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * Blocking: off the main thread.
      */
     func houseNodeSend(spaceId: String, message: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * The whole house to its nodes, when this device acts for its founder
+     * (`node-house-state.ts`): `{took, missed, next}`. A node keeps the house
+     * running without a founder's device, so it gets every change; `next` are
+     * the milliseconds after which a missed one goes again, null when nothing
+     * is owed. `waited`: the `next` of the try before, null for a first one.
+     * `present`: my other devices in reach now. Blocking.
+     */
+    func houseStateToNodes(spaceId: String, me: String, present: [String], waited: Double?, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
     
     /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
@@ -892,14 +925,53 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseWishWithdraw(spaceId: String, side: HouseSide) throws  -> Bool
     
     /**
+     * I leave the house: `{result}` — `left` (`item`: the entry for my own
+     * devices, pot `own_house`), `founder`, `not-member`, `not-signed`. The house is
+     * gone from this device then; [`AppCore::house_owed`] names whom to tell.
+     */
+    func houseLeave(spaceId: String, refused: Bool, side: HouseSide) throws  -> String
+    
+    /**
+     * A leave of mine from another own device: true when it counts here now.
+     */
+    func houseLeftTake(item: String, side: HouseSide) throws  -> Bool
+    
+    /**
+     * The leaves the pot `own_house` offers my other devices, a JSON list.
+     */
+    func houseLefts(side: HouseSide) throws  -> String
+    
+    /**
+     * An event of [`HouseNodeLines::next_events`](crate::ffi_house_node::HouseNodeLines::next_events)
+     * that says whether the house lets me in: `refused`, or `state` with `open`; `state` with the
+     * reason `wrong-house` takes a mark back, that server never spoke for this house (5530ld). Of a cleared house nothing counts.
+     */
+    func houseLineSaid(event: String, side: HouseSide) throws 
+    
+    /**
+     * The houses of this device that cannot be entered now, by id:
+     * `{why: "serverless", runs}` (no server; `runs` = I may connect one) or
+     * `{why: "not_member" | "banned", until}` (its server refuses me).
+     */
+    func houseShut(side: HouseSide) throws  -> String
+    
+    /**
+     * Whose photos a house task's container (`room~<house>~<task>`) takes: a
+     * JSON list of device ids, `null` while the task is not here. None = another kind of container.
+     */
+    func housePhotoSenders(container: String, side: HouseSide) throws  -> String?
+    
+    /**
      * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
      * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
      * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
      * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
-     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
-     * the changed task's id, null when nothing changed.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
+     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
+     * = the ids of the photos no longer on the task.
      */
     func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
     
@@ -910,6 +982,11 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * `allTasks`, with `rewardPoints` and `visibleToAll`. Null without the house.
      */
     func houseTaskEditing(spaceId: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * The ids of all photos the tasks of the houses here name: none of them is left over.
+     */
+    func houseTaskPhotos(side: HouseSide) throws  -> [String]
     
     /**
      * A member's packet (`room_task_upsert`, `room_task_remove`,
@@ -932,6 +1009,19 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * points}]}], roles, members: [{id, role}], points}}`, null without the house. `people` and `author` are ids; `child` = this is a child account.
      */
     func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSide) throws  -> String
+    
+    /**
+     * Asks the house's room for the version heard of, when it has not arrived
+     * meanwhile: `{asked, next?}`, call again after `next` milliseconds.
+     */
+    func houseVersionAsk(spaceId: String, me: String, lines: HouseNodeLines, side: HouseSide) throws  -> String
+    
+    /**
+     * The house's line came open (`frame` none), or a frame of its meta room
+     * came in: `{ask?, send?}` — after `ask` milliseconds call
+     * [`Self::house_version_ask`]; `send` is a list for [`AppCore::house_send`].
+     */
+    func houseVersionHeard(spaceId: String, me: String, frame: String?, lines: HouseNodeLines, side: HouseSide) throws  -> String
     
     /**
      * Removes the medium; true when there was one.
@@ -1176,6 +1266,53 @@ open func houseRun(part: String, op: String, args: String, act: Bool, answers: S
 }
     
     /**
+     * The houses an own device gets now that it can be sealed to: those whose
+     * stored list names it, as [`AppCore::house_own_devices`] answers.
+     */
+open func houseOwnDeviceLearned(deviceId: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_own_device_learned(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(deviceId),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * My device list in my houses, or in `space_id` alone. `cluster`: the ids
+     * the server lists as my account's devices, this one among them; `None`
+     * before it has. A changed list goes to the house's node in `lines` first
+     * — before the new device gets the house and knocks. The answer is a list
+     * of `{house, send}`: the sendings of each house that changed.
+     */
+open func houseOwnDevices(spaceId: String?, cluster: [String]?, lines: HouseNodeLines?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_own_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(spaceId),
+        FfiConverterOptionSequenceString.lower(cluster),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * My stored device list to the house's node, on its open line; whether it left.
+     */
+open func houseTellOwnDevices(spaceId: String, lines: HouseNodeLines, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_tell_own_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterTypeHouseNodeLines_lower(lines),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * What the invitation `code` (six letters, or the on-site token of a
      * children's house) opens: `{ok: true, invite}` with the house's name,
      * whom the request goes to and what the house asks (`joinIdentity`);
@@ -1369,8 +1506,8 @@ open func houseKeys(why: String, spaceId: String?, channel: String?, me: String,
     /**
      * An open house asks its founder for its state, when an ask is due:
      * `cause` is `open` (the house opens, or the time named by the answer
-     * before has come) or `back` (this device's line is up again — the
-     * server keeps no house frame, so what was sent meanwhile is lost) or
+     * before has come) or `back` (the house's line is up again — what
+     * was sent meanwhile is lost) or
      * `joined` (a moment after the yes to my joining). The
      * answer is `{asked, taken, next?}`: `next` are the milliseconds after
      * which the page calls again with `open`, while it stands. Blocking.
@@ -1454,7 +1591,8 @@ open func houseOpened(spaceId: String, me: String, side: HouseSide)throws  -> St
 }
     
     /**
-     * What is still owed to somebody of a closed house: a list of sendings.
+     * What is still owed of a house gone here: its closing to its members, my
+     * leave to those who take me out — a list of sendings.
      */
 open func houseOwed(side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -1466,8 +1604,9 @@ open func houseOwed(side: HouseSide)throws  -> String  {
 }
     
     /**
-     * One sending, sealed and posted, on the house's line in `lines` too:
-     * `{ok, reason?, status?, softBlock?}`. Blocking: off the main thread.
+     * One sending, sealed and put on the house's line in `lines`: `{ok,
+     * reason?, status?}` — `network` without an open line. `session` reads
+     * the node list, nothing of the house goes there. Blocking: off the main thread.
      */
 open func houseSend(spaceId: String, sending: String, me: String, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -1501,9 +1640,10 @@ open func houseShown(spaceId: String, outcome: String)throws  -> String  {
     /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
-     * changed, the network, the front), or an event's word with its house:
-     * `moved`, `gone`. The answer is `{"again": ms | null}`: call again after that
-     * time. Blocking: off the main thread, one call after the other.
+     * changed, the network, the front), an event's word with its house (`moved`,
+     * `gone`), or `listed` (our server says a node of the house came or went). The
+     * answer is `{"again": ms | null, "waits": ms | null}`: call again after that
+     * time, after `waits` only while the app is on the screen. Blocking: off the main thread, one call after the other.
      */
 open func houseLinesFollow(lines: HouseNodeLines, session: ServerSession, why: String, spaceId: String?, side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -1519,7 +1659,7 @@ open func houseLinesFollow(lines: HouseNodeLines, session: ServerSession, why: S
 }
     
     /**
-     * A `node_olm_from` frame of the server or of the house's line, opened:
+     * A `node_olm_from` frame of the house's line, opened:
      * `{how: "opened", house, node, kind, message}`, or `{how}` with why not.
      * It may ask the server's node list. Blocking.
      */
@@ -1547,6 +1687,30 @@ open func houseNodeSend(spaceId: String, message: String, me: String, session: S
         FfiConverterString.lower(spaceId),
         FfiConverterString.lower(message),
         FfiConverterString.lower(me),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The whole house to its nodes, when this device acts for its founder
+     * (`node-house-state.ts`): `{took, missed, next}`. A node keeps the house
+     * running without a founder's device, so it gets every change; `next` are
+     * the milliseconds after which a missed one goes again, null when nothing
+     * is owed. `waited`: the `next` of the try before, null for a first one.
+     * `present`: my other devices in reach now. Blocking.
+     */
+open func houseStateToNodes(spaceId: String, me: String, present: [String], waited: Double?, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_state_to_nodes(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterSequenceString.lower(present),
+        FfiConverterOptionDouble.lower(waited),
         FfiConverterTypeServerSession_lower(session),
         FfiConverterOptionTypeHouseNodeLines.lower(lines),
         FfiConverterOptionTypePeerOlm.lower(olm),
@@ -1709,14 +1873,99 @@ open func houseWishWithdraw(spaceId: String, side: HouseSide)throws  -> Bool  {
 }
     
     /**
+     * I leave the house: `{result}` — `left` (`item`: the entry for my own
+     * devices, pot `own_house`), `founder`, `not-member`, `not-signed`. The house is
+     * gone from this device then; [`AppCore::house_owed`] names whom to tell.
+     */
+open func houseLeave(spaceId: String, refused: Bool, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_leave(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterBool.lower(refused),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A leave of mine from another own device: true when it counts here now.
+     */
+open func houseLeftTake(item: String, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_left_take(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(item),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The leaves the pot `own_house` offers my other devices, a JSON list.
+     */
+open func houseLefts(side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_lefts(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * An event of [`HouseNodeLines::next_events`](crate::ffi_house_node::HouseNodeLines::next_events)
+     * that says whether the house lets me in: `refused`, or `state` with `open`; `state` with the
+     * reason `wrong-house` takes a mark back, that server never spoke for this house (5530ld). Of a cleared house nothing counts.
+     */
+open func houseLineSaid(event: String, side: HouseSide)throws   {try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_line_said(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(event),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+}
+}
+    
+    /**
+     * The houses of this device that cannot be entered now, by id:
+     * `{why: "serverless", runs}` (no server; `runs` = I may connect one) or
+     * `{why: "not_member" | "banned", until}` (its server refuses me).
+     */
+open func houseShut(side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_shut(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Whose photos a house task's container (`room~<house>~<task>`) takes: a
+     * JSON list of device ids, `null` while the task is not here. None = another kind of container.
+     */
+open func housePhotoSenders(container: String, side: HouseSide)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_photo_senders(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(container),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * One press on a house's tasks: `{do, task?, …}` as JSON text — `save`
      * (`form`: the page's fields, `id` for a new one), `add-sub` (`text`,
      * `id`), `add` (`input`: JSON text, `id`), `change` (`patch`: `[[name, JSON text |
      * null]…]`), `done`, `comment` (`text`, `id`), `remove`; for the templates
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
-     * The answer: `{task, sends: [{item, to}…], nodes: [message…]}`; `task` is
-     * the changed task's id, null when nothing changed.
+     * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
+     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
+     * = the ids of the photos no longer on the task.
      */
 open func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -1742,6 +1991,18 @@ open func houseTaskEditing(spaceId: String, me: String, side: HouseSide)throws  
             self.uniffiCloneHandle(),
         FfiConverterString.lower(spaceId),
         FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The ids of all photos the tasks of the houses here name: none of them is left over.
+     */
+open func houseTaskPhotos(side: HouseSide)throws  -> [String]  {
+    return try  FfiConverterSequenceString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_task_photos(
+            self.uniffiCloneHandle(),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -1794,6 +2055,40 @@ open func houseTasksPage(spaceId: String, me: String, child: Bool, side: HouseSi
         FfiConverterString.lower(spaceId),
         FfiConverterString.lower(me),
         FfiConverterBool.lower(child),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Asks the house's room for the version heard of, when it has not arrived
+     * meanwhile: `{asked, next?}`, call again after `next` milliseconds.
+     */
+open func houseVersionAsk(spaceId: String, me: String, lines: HouseNodeLines, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_version_ask(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterTypeHouseNodeLines_lower(lines),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The house's line came open (`frame` none), or a frame of its meta room
+     * came in: `{ask?, send?}` — after `ask` milliseconds call
+     * [`Self::house_version_ask`]; `send` is a list for [`AppCore::house_send`].
+     */
+open func houseVersionHeard(spaceId: String, me: String, frame: String?, lines: HouseNodeLines, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_version_heard(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterOptionString.lower(frame),
+        FfiConverterTypeHouseNodeLines_lower(lines),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -1986,6 +2281,11 @@ public protocol HouseNodeLinesProtocol: AnyObject, Sendable {
     func isOpen(spaceId: String)  -> Bool
     
     /**
+     * `knockAgain(spaceId)`: the house took me in (again) — a refused line knocks now and starts its waits anew.
+     */
+    func knock(spaceId: String) 
+    
+    /**
      * The device has a network or none: nothing is counted as the node's trouble without one.
      */
     func network(there: Bool) 
@@ -1995,21 +2295,16 @@ public protocol HouseNodeLinesProtocol: AnyObject, Sendable {
      * for the first; empty when the time ran out or the lines were stopped.
      * Each: `{house, node, left, event, …}` with `event`
      *
-     * * `state` — `state`, `why` (`open` after every login);
-     * * `frame` — `frame`, as the server's of that type;
+     * * `state` — `state`, `why` (`open` after every login; `without`: the node holds no house yet);
+     * * `frame` — `frame`, one of the house's kinds;
      * * `moved` — the node stays out of reach: follow with `moved`;
-     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`.
+     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`;
+     * * `refused` — the node holds the house and keeps refusing this person (`why`, `until`):
+     * hand it to [`AppCore::house_line_said`], as every `state`.
      *
      * Blocking: off the main thread.
      */
     func nextEvents(timeoutMs: UInt64)  -> [String]
-    
-    /**
-     * Is this copy of a frame (its text) to be taken? `house`: it came over a
-     * house's line, else from the server. The twin of the other way within two
-     * minutes is not.
-     */
-    func passes(house: Bool, frame: String)  -> Bool
     
     /**
      * Ends every line for good.
@@ -2107,6 +2402,17 @@ open func isOpen(spaceId: String) -> Bool  {
 }
     
     /**
+     * `knockAgain(spaceId)`: the house took me in (again) — a refused line knocks now and starts its waits anew.
+     */
+open func knock(spaceId: String)  {try! rustCall() {
+    uniffi_aregoland_core_fn_method_housenodelines_knock(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),$0
+    )
+}
+}
+    
+    /**
      * The device has a network or none: nothing is counted as the node's trouble without one.
      */
 open func network(there: Bool)  {try! rustCall() {
@@ -2122,10 +2428,12 @@ open func network(there: Bool)  {try! rustCall() {
      * for the first; empty when the time ran out or the lines were stopped.
      * Each: `{house, node, left, event, …}` with `event`
      *
-     * * `state` — `state`, `why` (`open` after every login);
-     * * `frame` — `frame`, as the server's of that type;
+     * * `state` — `state`, `why` (`open` after every login; `without`: the node holds no house yet);
+     * * `frame` — `frame`, one of the house's kinds;
      * * `moved` — the node stays out of reach: follow with `moved`;
-     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`.
+     * * `gone` — the node of a cleared house no longer knows this device: follow with `gone`;
+     * * `refused` — the node holds the house and keeps refusing this person (`why`, `until`):
+     * hand it to [`AppCore::house_line_said`], as every `state`.
      *
      * Blocking: off the main thread.
      */
@@ -2134,21 +2442,6 @@ open func nextEvents(timeoutMs: UInt64) -> [String]  {
     uniffi_aregoland_core_fn_method_housenodelines_next_events(
             self.uniffiCloneHandle(),
         FfiConverterUInt64.lower(timeoutMs),$0
-    )
-})
-}
-    
-    /**
-     * Is this copy of a frame (its text) to be taken? `house`: it came over a
-     * house's line, else from the server. The twin of the other way within two
-     * minutes is not.
-     */
-open func passes(house: Bool, frame: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-    uniffi_aregoland_core_fn_method_housenodelines_passes(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(house),
-        FfiConverterString.lower(frame),$0
     )
 })
 }
@@ -2238,6 +2531,11 @@ public protocol MeshLineProtocol: AnyObject, Sendable {
      * Whether `peer` is reachable now (a direct channel, or the relay where allowed).
      */
     func isReachable(peer: String)  -> Bool
+    
+    /**
+     * The peers that are there now (`presentPeerIds`).
+     */
+    func present()  -> [String]
     
     /**
      * The room of `peer` (where its offer, answer and ice go), if linked.
@@ -2361,6 +2659,17 @@ open func isReachable(peer: String) -> Bool  {
     uniffi_aregoland_core_fn_method_meshline_is_reachable(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(peer),$0
+    )
+})
+}
+    
+    /**
+     * The peers that are there now (`presentPeerIds`).
+     */
+open func present() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_meshline_present(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -8933,6 +9242,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_run() != 62561) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_own_device_learned() != 64409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_own_devices() != 59637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_tell_own_devices() != 46693) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_invite() != 6137) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -8963,7 +9281,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_keys() != 53984) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_ask() != 26757) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_ask() != 6000) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_asked() != 26224) {
@@ -8978,22 +9296,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_opened() != 41801) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_owed() != 3974) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_owed() != 16228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_send() != 22982) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_send() != 5363) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_shown() != 58382) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 38407) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 14648) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 8244) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_node_opened() != 41917) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_node_send() != 24486) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes() != 17257) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071) {
@@ -9026,10 +9347,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_wish_withdraw() != 59234) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 61163) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_leave() != 42637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_left_take() != 4479) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_lefts() != 29212) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_line_said() != 3162) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_shut() != 19194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_photo_senders() != 13693) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41213) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_photos() != 57819) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_task_taken() != 44876) {
@@ -9039,6 +9381,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_tasks_page() != 42613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_version_ask() != 42837) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_version_heard() != 41018) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {
@@ -9077,13 +9425,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_housenodelines_is_open() != 45691) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_housenodelines_knock() != 4663) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_housenodelines_network() != 8091) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_housenodelines_next_events() != 40946) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_aregoland_core_checksum_method_housenodelines_passes() != 33974) {
+    if (uniffi_aregoland_core_checksum_method_housenodelines_next_events() != 52958) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_housenodelines_stop() != 37082) {
@@ -9126,6 +9474,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_meshline_is_reachable() != 34317) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_meshline_present() != 1380) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_meshline_room_of() != 28180) {
