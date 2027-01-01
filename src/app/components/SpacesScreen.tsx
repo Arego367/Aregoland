@@ -14023,7 +14023,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.organigram.membersHeading')}</p>
                                   <div className="flex flex-wrap gap-1.5">
                                     {effectiveMembers.map(m => {
-                                      const isMe = m.deviceId === viewerDeviceId;
+                                      const isMe = memberHasDevice(m, viewerDeviceId);
                                       const name = memberDisplayName(m);
                                       const memberChip = (
                                         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-background text-[11px] text-fg-muted border border-line">
