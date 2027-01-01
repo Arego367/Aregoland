@@ -128,6 +128,14 @@ export function trailBack<S extends string>(
 }
 
 /**
+ * 4477apj: the trail without any stop on `screen` — what stood there is gone
+ * for good (the chat of a person just removed or blocked), no back leads there.
+ */
+export function trailWithout<S extends string>(trail: readonly TrailStop<S>[], screen: S): TrailStop<S>[] {
+  return trail.filter((stop) => stop.screen !== screen);
+}
+
+/**
  * 6050e: a trail read back from storage (ui-restore.ts, after a reload in the
  * same run). Anything that is not a well-formed stop on an allowed screen is
  * dropped, a spot keeps only its known fields, and at most {@link TRAIL_MAX}

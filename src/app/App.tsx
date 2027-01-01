@@ -172,7 +172,7 @@ import { chatBackStop, chatBackTarget, chatOriginOnOpen, type ChatOrigin } from 
 import { installDeviceBack, setDeviceBackFallback } from "@/app/lib/device-back";
 import { installBrowserBack, syncBrowserBack } from "@/app/lib/browser-back";
 import { isDemoRun } from "@/app/lib/demo-run";
-import { houseBackLink, trailAfterMove, trailBack, trailWithSpot, type HousePlace, type SettingsPageSpot, type TrailStop } from "@/app/lib/screen-trail";
+import { houseBackLink, trailAfterMove, trailBack, trailWithout, trailWithSpot, type HousePlace, type SettingsPageSpot, type TrailStop } from "@/app/lib/screen-trail";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
@@ -5298,8 +5298,9 @@ export default function App() {
               // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
               // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
               purgeContactEverywhere(contactId);
-              setCurrentScreen("menschen");
+              leaveContactOf(contactId);
             }}
+            onBlockContact={(contactId) => leaveContactOf(contactId)}
             chatLockReason={
               // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
               // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
@@ -5393,7 +5394,10 @@ export default function App() {
   const leaveContactOf = (contactId: string) => {
     setContactDetail(null);
     const chat = activeChatDataRef.current;
-    if (currentScreen === "chatConversation" && chat && !chat.isGroup && (chat.id === contactId || chatPeerId(chat) === contactId)) setCurrentScreen("menschen");
+    if (!chat || chat.isGroup || (chat.id !== contactId && chatPeerId(chat) !== contactId)) return;
+    // 4477apj: back must not open it again either, wherever it was opened from.
+    trailRef.current = trailWithout(trailRef.current, "chatConversation");
+    if (currentScreen === "chatConversation") setCurrentScreen("menschen");
   };
   const contactDetailNode = contactDetail ? (
         <AfterPaint><ContactDetailModal

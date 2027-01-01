@@ -159,6 +159,8 @@ interface ChatScreenProps {
   onBack: () => void;
   /** Forgejo #24: Konto restlos löschen (inkl. alter Geräte-IDs) — aus dem Chat-Menü. */
   onDeleteContact?: (contactId: string) => void;
+  /** 4477apj: the person was blocked here — the app leaves the chat for Menschen. */
+  onBlockContact?: (contactId: string) => void;
   onLastMessage?: (text: string) => void;
   /** null = voll zugriff, string = Sperrgrund (wird angezeigt) */
   chatLockReason?: string | null;
@@ -565,7 +567,7 @@ const COMPOSER_CAP = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inse
 const COMPOSER_CAP_WITH_BAR = '[&_textarea]:max-h-[max(3.5rem,calc(100dvh_-_var(--kb-inset,0px)_-_var(--vv-top,0px)_-_max(var(--banner-row-bottom,0px),env(safe-area-inset-top,0px))_-_env(safe-area-inset-bottom,0px)_-_13rem))]';
 
 export default function ChatScreen({
-  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall, guestCallReturn,
+  chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onBlockContact, onLastMessage, onStartGroupCall, runningGroupCall, guestCallReturn,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
   sendP2PEdit, sendP2PDelete, sendP2PChatClear,
   registerMessageHandler, unregisterMessageHandler,
@@ -592,6 +594,8 @@ export default function ChatScreen({
   onOpenHelp,
 }: ChatScreenProps) {
   const { t } = useTranslation();
+  /** The person of this chat is blocked now: to Menschen, whatever was open below the chat. */
+  const leaveBlocked = () => { if (onBlockContact) onBlockContact(chatId); else onBack(); };
   // 838b: Zentraler Link-Schalter — steuert, ob nackte URLs im Chat klickbar sind.
   // Nachrichtenverlauf: aus localStorage laden (enthält auch Hintergrund-Nachrichten)
   const [messages, setMessages] = useState<Message[]>(() =>
@@ -2930,7 +2934,7 @@ export default function ChatScreen({
             onClick: () => setReportOpen({ reported: null }),
           },
           ...(!isGroup && !isBlocked(chatId)
-            ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
+            ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); leaveBlocked(); } }]
             : []),
           ...(!isGroup && onDeleteContact
             ? [{
@@ -3943,6 +3947,9 @@ export default function ChatScreen({
             }
             setContactDetailData(updated);
           }}
+          // 4477apj: removed or blocked on this page, the chat below it goes too.
+          onRemoveContact={onDeleteContact}
+          onBlockContact={leaveBlocked}
           onStartCall={(_contact, type) => { setShowContactDetail(false); setContactDetailData(null); initiateCall(type); }}
           // 5812bq: the contact is a page over the chat (0.1.124); its account menu leaves it.
           onOpenProfile={() => { setShowContactDetail(false); setContactDetailData(null); onOpenProfile(); }}
@@ -3984,7 +3991,7 @@ export default function ChatScreen({
             reported={reported}
             senderOf={senderOf}
             canBlock={!!target.deviceId && !isBlocked(target.deviceId)}
-            onBlocked={() => { if (!isGroup) onBack(); }}
+            onBlocked={() => { if (!isGroup) leaveBlocked(); }}
             onOpenHelp={onOpenHelp}
             roomId={roomId}
             // 5812bt: the report is a page (0.1.124); its account menu leaves it.
