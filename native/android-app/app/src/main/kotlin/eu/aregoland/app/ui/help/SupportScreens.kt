@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -36,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +75,7 @@ import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,8 +86,8 @@ import kotlinx.coroutines.withContext
  * mapping. What a request is and where it stands is the core's
  * (SupportTickets); the screens only draw it.
  *
- * „Neues Anliegen" and the follow-up in the same request since 6097d. Not
- * yet native here: the answer's way into the manual (6097g).
+ * „Neues Anliegen" and the follow-up in the same request since 6097d; the
+ * answer's way into the manual since 7094.
  */
 
 /** How many requests the menu lists before „Alle Anliegen (n)". */
@@ -228,6 +231,12 @@ internal fun ThreadScreen(
     var askClose by rememberSaveable { mutableStateOf(false) }
     // 3295n — „Nein, nachfragen": the field under the answer.
     var askFollowup by rememberSaveable(id) { mutableStateOf(false) }
+    // Held here, not in the field: the manual stands in the page's place while it is read, and what was typed or is on its way must outlive that.
+    val followupText = rememberSaveable(id) { mutableStateOf("") }
+    val followup = remember(id) { FollowupDraft(followupText) }
+    val scroll = rememberScrollState()
+    // The section of the manual an answer named, opened in the page's place: its file and its heading.
+    var manualAt by rememberSaveable(id) { mutableStateOf<Pair<String, String>?>(null) }
     var closing by remember { mutableStateOf(false) }
     var closeFailure by remember { mutableStateOf<String?>(null) }
     val status = model.status(t)
@@ -246,7 +255,12 @@ internal fun ThreadScreen(
         }
     }
 
-    HelpPageFrame(model.title(t) ?: label(R.string.help__supportWindowAskedElsewhere), onBack, onMenu) {
+    manualAt?.let { (file, heading) ->
+        HelpChapterPage(file, heading, onBack = { manualAt = null }, onMenu = onMenu, onNewRequest = onNewRequest)
+        return
+    }
+
+    HelpPageFrame(model.title(t) ?: label(R.string.help__supportWindowAskedElsewhere), onBack, onMenu, scroll) {
         // Right after its own send: the arrival sentence in place (a toast is never the answer to one's own action, 0.1.20).
         if (justSent) Notice(c.accent, c.accentSoft, R.drawable.ic_check, label(R.string.help__requestArrived))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,16 +288,19 @@ internal fun ThreadScreen(
             Notice(c.warning, c.warningSoft, R.drawable.ic_info, pluralStringResource(R.plurals.help__supportWindowFilesMissing, t.filesMissing, t.filesMissing))
         }
 
-        t.answer?.let { AnswerCard(it) }
+        t.answer?.let { a -> AnswerCard(a) { file, heading -> manualAt = file to heading } }
         for (f in t.followups) {
             OwnMessage(f.text, emptyList(), null)
             EndNote(label(R.string.help__followupSentAt, whenText(f.sentAt)))
-            f.answer?.let { AnswerCard(it) }
+            f.answer?.let { a -> AnswerCard(a) { file, heading -> manualAt = file to heading } }
         }
 
         when (status) {
             Status.ANSWERED -> if (askFollowup) {
-                FollowupField(model, t, onClose = { askFollowup = false })
+                FollowupField(model, t, followup, scope) {
+                    askFollowup = false
+                    followup.clear()
+                }
             } else {
                 MenuCard {
                 Column(Modifier.padding(16.dp)) {
@@ -413,9 +430,9 @@ private fun EndNote(text: String) {
     Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted, textAlign = TextAlign.End)
 }
 
-/** One answer with who wrote it („Aregoland" a person, „Aregoland-KI" the earlier ones), its time and the video (the way into the manual joins with 6097g). */
+/** One answer with who wrote it („Aregoland" a person, „Aregoland-KI" the earlier ones), its time, the way into the manual (HelpLink.kt, 7094) and the video. */
 @Composable
-private fun AnswerCard(answer: SupportTickets.Answer) {
+private fun AnswerCard(answer: SupportTickets.Answer, onManual: (file: String, heading: String) -> Unit) {
     val c = Aregoland.colors
     val context = LocalContext.current
     Column {
@@ -425,6 +442,10 @@ private fun AnswerCard(answer: SupportTickets.Answer) {
                 Column(Modifier.padding(12.dp)) {
                     Text(label(if (answer.byPerson) R.string.help__supportWindowPersonName else R.string.help__supportWindowAgentName), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c.textMuted)
                     Text(answer.text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+                    // 2729ap — straight to the section the answer came from.
+                    if (answer.sectionFile != null && answer.sectionHeading != null) {
+                        HelpLink(label(R.string.help__supportWindowManual)) { onManual(answer.sectionFile, answer.sectionHeading) }
+                    }
                     // 2729z — the how-to video CC chose for the answer's section; only an https address opens.
                     answer.video?.takeIf { it.startsWith("https://") }?.let { video ->
                         TextButton(onClick = {
@@ -659,14 +680,25 @@ private fun ManualHints(hints: List<Manual.Chapter>, onOpen: (String) -> Unit) {
     }
 }
 
+/** A follow-up being written: its text, whether it is on its way, the last refusal and the id a retry keeps. */
+private class FollowupDraft(text: MutableState<String>) {
+    var text by text
+    var sending by mutableStateOf(false)
+    var failure by mutableStateOf<String?>(null)
+    val attempt = Attempt()
+
+    fun clear() {
+        text = ""
+        failure = null
+        attempt.clear()
+    }
+}
+
 /** „Nein, nachfragen" (3295n): the field „Nachfrage" under the answer, „Senden" and „Abbrechen". */
 @Composable
-private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var text by rememberSaveable(t.id) { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    val attempt = remember { Attempt() }
+private fun FollowupField(model: SupportTickets, t: Ticket, draft: FollowupDraft, scope: CoroutineScope, onClose: () -> Unit) {
+    val text = draft.text
+    val sending = draft.sending
     val max = remember(model) { runCatching { model.textMax() }.getOrDefault(0) }
     val tooLong = remember(text) { runCatching { model.tooLong(text) }.getOrDefault(false) }
     val trimmed = text.trim()
@@ -674,8 +706,8 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
         OutlinedTextField(
             value = text,
             onValueChange = {
-                text = it
-                failure = null
+                draft.text = it
+                draft.failure = null
             },
             label = { Text(label(R.string.help__followupField)) },
             supportingText = if (tooLong) {
@@ -692,21 +724,18 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = {
-                    if (trimmed.isNotEmpty() && !tooLong && !sending) {
-                        sending = true
-                        failure = null
-                        val id = attempt.idFor(trimmed)
+                    if (trimmed.isNotEmpty() && !tooLong && !draft.sending) {
+                        draft.sending = true
+                        draft.failure = null
+                        val id = draft.attempt.idFor(trimmed)
                         scope.launch {
                             val r = withContext(Dispatchers.IO) {
                                 runCatching { model.followup(t, trimmed, id) }.getOrDefault(SupportTickets.Sent.Refused("unavailable"))
                             }
-                            sending = false
+                            draft.sending = false
                             when (r) {
-                                is SupportTickets.Sent.Ok -> {
-                                    attempt.clear()
-                                    onClose()
-                                }
-                                is SupportTickets.Sent.Refused -> failure = r.reason
+                                is SupportTickets.Sent.Ok -> onClose()
+                                is SupportTickets.Sent.Refused -> draft.failure = r.reason
                             }
                         }
                     }
@@ -720,7 +749,7 @@ private fun FollowupField(model: SupportTickets, t: Ticket, onClose: () -> Unit)
             }
             OutlinedButton(onClick = onClose, enabled = !sending, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.common__cancel)) }
         }
-        failure?.let { reason -> refusalText(reason)?.let { RefusalLine(it) } }
+        draft.failure?.let { reason -> refusalText(reason)?.let { RefusalLine(it) } }
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +61,8 @@ import kotlinx.coroutines.withContext
  * Meldungen"" (off by default). A report is always kept, never sent (6137),
  * so „Für mich speichern" is gone. Switching the PIN on unfolds
  * its fields; switching it off removes it. With an app lock the place already
- * asks that lock — the switch then stands on and cannot be tapped. The way
- * into the manual („Mehr zum Melden") joins with the native manual (6097g).
+ * asks that lock — the switch then stands on and cannot be tapped. At the
+ * end „Mehr zum Melden" opens the manual (HelpLink.kt, 7094).
  */
 
 /** One switch row (the web's ReportSwitchRow): the glyph on its soft tile, the title, the switch; 56 dp. */
@@ -92,7 +94,7 @@ internal fun ReportSwitchRow(
 }
 
 @Composable
-internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onNewRequest: () -> Unit) {
     val c = Aregoland.colors
     val scope = rememberCoroutineScope()
     var values by remember(settings) { mutableStateOf(settings.load()) }
@@ -105,6 +107,8 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
     var error by remember { mutableStateOf<Int?>(null) }
     val refused = remember { RefusedPress() }
     var busy by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    var helping by rememberSaveable { mutableStateOf(false) }
 
     val togglePin = {
         if (!appLock) {
@@ -147,7 +151,12 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
         }
     }
 
-    HelpPageFrame(label(R.string.chat__report__settings), onBack, onMenu) {
+    if (helping) {
+        HelpChapterPage(MANUAL_PEOPLE, "Jemanden melden", onBack = { helping = false }, onMenu = onMenu, onNewRequest = onNewRequest)
+        return
+    }
+
+    HelpPageFrame(label(R.string.chat__report__settings), onBack, onMenu, scroll) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ReportSwitchRow(label(R.string.chat__report__earlierLabel), values.sendEarlier, R.drawable.ic_message_square, c.accent to c.accentSoft) {
                 if (settings.save(sendEarlier = !values.sendEarlier)) values = values.copy(sendEarlier = !values.sendEarlier)
@@ -190,6 +199,7 @@ internal fun ReportSettingsScreen(settings: ReportSettings, lock: ReportsLock, o
                     Text(label(R.string.help__moreRequestsPinSet))
                 }
             }
+            HelpLink(label(R.string.help__reportSettingsMore)) { helping = true }
         }
     }
 }

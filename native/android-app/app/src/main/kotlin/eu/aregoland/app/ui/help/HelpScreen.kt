@@ -234,7 +234,7 @@ fun HelpHost(
         HelpPage.REPORT_SETTINGS -> if (reportSettings != null && lock != null) {
             val back = { page = HelpPage.MORE }
             BackHandler(onBack = back)
-            ReportSettingsScreen(reportSettings, lock, back, menu)
+            ReportSettingsScreen(reportSettings, lock, back, menu, onNewRequest = { open(HelpPage.NEW_REQUEST) })
         } else {
             LaunchedEffect(Unit) { page = HelpPage.MENU }
         }

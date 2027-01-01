@@ -48,6 +48,9 @@ val LocalHelpDesk = staticCompositionLocalOf<HelpDesk?> { null }
 /** The chapter on Alltag; its sections are named word for word as in the manual. */
 internal const val MANUAL_DAY = "5 Alltag Bedienung.md"
 
+/** The chapter on Menschen; its sections are named word for word as in the manual. */
+internal const val MANUAL_PEOPLE = "4 Menschen Bedienung.md"
+
 /** [topic] names the subject — „Mehr zu Aufgaben". */
 @Composable
 internal fun HelpLink(topic: String, onOpen: () -> Unit) {
@@ -73,12 +76,19 @@ internal fun HelpLink(topic: String, onOpen: () -> Unit) {
 
 /** The chapter [file] at its [section]; a section the manual no longer has opens it at its top. */
 @Composable
-internal fun HelpChapterPage(file: String, section: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun HelpChapterPage(
+    file: String,
+    section: String,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    /** „Neues Anliegen" after a „Nein" at the chapter's end; null where the page has no way to it. */
+    onNewRequest: (() -> Unit)? = null,
+) {
     val desk = LocalHelpDesk.current
     if (desk == null) {
         LaunchedEffect(Unit) { onBack() }
         return
     }
     BackHandler(onBack = onBack)
-    ManualScreen(desk.manual, onBack, onMenu, desk.tickets, startChapter = file, startSection = section, entered = true)
+    ManualScreen(desk.manual, onBack, onMenu, desk.tickets, onNewRequest, startChapter = file, startSection = section, entered = true)
 }

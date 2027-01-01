@@ -299,7 +299,10 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.KeptPage(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, if (top.key == turnOf) inviteTurn else 0, cloud, onBack = back, onMenu = onMenu, onOpen = open)
+            // Every page may point into the manual (HelpLink.kt, 0.1.34).
+            CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
+                PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, if (top.key == turnOf) inviteTurn else 0, cloud, onBack = back, onMenu = onMenu, onOpen = open)
+            }
         }
     }
     // 869: over whatever stands there, until it is answered.
@@ -351,9 +354,7 @@ private fun PlaceView(
         return
     }
     if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
-        CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
-            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, tasks = houses?.tasks, onHouse = { onOpen(Place.House(it, tasks = true)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
-        }
+        AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, tasks = houses?.tasks, onHouse = { onOpen(Place.House(it, tasks = true)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
         return
     }
     if (place == Place.Module("community") && houses != null) {
