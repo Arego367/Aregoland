@@ -87,7 +87,12 @@ function gateState<T>(g: number): T {
 // ── SeenSet — Deduplizierung von Nachrichten ──
 
 export class SeenSet {
-  private readonly g = newGate("seen", this);
+  private g = newGate("seen", this);
+
+  /** 5530lc: the channel's history left this device — what was seen before may come in again. */
+  forgetAll(): void {
+    this.g = newGate("seen", this);
+  }
 
   has(id: string): boolean {
     return gossipAsk("seenHas", { g: this.g, id }) as boolean;

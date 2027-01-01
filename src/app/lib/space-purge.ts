@@ -50,6 +50,7 @@ import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
+import { dispatchSpaceChatCleared } from "@/app/lib/space-chats";
 import { forgetChannelRead } from "@/app/lib/space-chat-unread";
 import { clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { clearDraft } from "@/app/lib/drafts";
@@ -152,6 +153,8 @@ function channelEffects(plan: PurgePlan): Promise<void> {
   }
   if (plan.channelIds.length) {
     forgetChannelRead(plan.channelIds);
+    // 5530lc: an open chat takes these posts again should it see the channel again.
+    for (const channelId of plan.channelIds) dispatchSpaceChatCleared(channelId);
     for (const channelId of plan.channelIds) clearDraft(`space-chat:${channelId}`);
   }
   return Promise.all(byteJobs).then(() => undefined);

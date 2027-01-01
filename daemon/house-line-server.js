@@ -54,13 +54,21 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { createSecureContext } from 'node:tls';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { ReceiveBudget, WebSocketServer, OPEN } from './websocket-server.js';
 import { isKeySelfCertifying, verifyAnyIdentitySignature } from './member-bundle.js';
 import { verifyData } from './house-keys.js';
 import { findSpaceMember } from './house-view.js';
 import { nodeBindText } from './house-servers.js';
+
+/**
+ * 5530ld: which house refuses, for whoever knows its id already — a stranger
+ * reads nothing out of it. A server that serves another house now answers a
+ * member of the old one with `not_member` too; without this the app took it for
+ * the old house's word and told the member that they are out.
+ */
+export const refusingHouse = (nonce, spaceId) => createHash('sha256').update(`aregoland/house-refusal/v1|${nonce}|${spaceId}`).digest('hex');
 
 /** The session certificate's age window — the server's (4117, `wsSessionCertInWindow`). */
 export const SESSION_CERT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -356,7 +364,10 @@ export function startHouseLineServer({
           // (no state yet, the house closed) the refusal proves nothing.
           // 5530x: somebody banned still stands in the roster — a word of its own,
           // since `not_member` would end a leave of theirs as if it had been applied.
-          send(inRoster ? banned(banEnd(deviceId)) : { type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) });
+          send({
+            ...(inRoster ? banned(banEnd(deviceId)) : { type: 'auth_error', error: 'not_member', ...(state ? { house_known: true } : {}) }),
+            house: refusingHouse(ws._nonce, spaceId),
+          });
           ws.close(CLOSE_NOT_MEMBER, 'not a member');
           return;
         }

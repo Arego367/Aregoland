@@ -97,6 +97,11 @@ export function noteHouseLetIn(spaceId: string): void {
   if (!known.includes(spaceId) && isFurtherDevice(spaceId)) writeLocal(LET_IN, JSON.stringify([...known, spaceId]));
 }
 
+/** 5530ld: that server serves another house now — what it refused was never this house's word. */
+export function noteHouseElsewhere(spaceId: string): void {
+  if (dropMark(spaceId)) logDiag("connection", "house-refused:elsewhere", `house=${shortId(spaceId)}`);
+}
+
 /** The house left this device (`purgeSpaceData`): whoever joins it again starts without the mark. */
 export function forgetHouseRefusal(spaceId: string): void {
   dropMark(spaceId);

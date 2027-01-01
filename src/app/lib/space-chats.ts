@@ -189,6 +189,7 @@ export const SPACE_CHATS_KEY = localKey("aregoland_space_chats", {
   how: "Haus-Chat-Nachrichten kommen über den Kanal-Raum und das Nachliefern der Mitglieder auf jedes Gerät einzeln.",
 });
 const SPACE_CHATS_CHANGED_EVENT = "aregoland:space-chats-changed";
+const SPACE_CHAT_CLEARED_EVENT = "aregoland:space-chat-cleared";
 
 /**
  * Where an UNREADABLE history goes before the next save starts a fresh one.
@@ -373,6 +374,22 @@ export function dispatchSpaceChatsChanged(channelId: string): void {
   window.dispatchEvent(
     new CustomEvent(SPACE_CHATS_CHANGED_EVENT, { detail: { channelId } }),
   );
+}
+
+/** 5530lc: a channel's history left this device (the channel was deleted, its reading right or the house is gone). */
+export function dispatchSpaceChatCleared(channelId: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(SPACE_CHAT_CLEARED_EVENT, { detail: { channelId } }));
+}
+
+export function subscribeSpaceChatCleared(handler: (channelId: string) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const on = (e: Event) => {
+    const id = (e as CustomEvent<{ channelId?: string }>).detail?.channelId;
+    if (id) handler(id);
+  };
+  window.addEventListener(SPACE_CHAT_CLEARED_EVENT, on);
+  return () => window.removeEventListener(SPACE_CHAT_CLEARED_EVENT, on);
 }
 
 export function subscribeSpaceChatsChanged(

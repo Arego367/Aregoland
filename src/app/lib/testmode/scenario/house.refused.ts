@@ -7,7 +7,7 @@ import { dropMadeUpHouse, layMadeUpHouse } from '@/app/lib/testmode/made-up-hous
 import { newNonce } from '@/app/lib/testmode/peer';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { openDialogs } from '@/app/lib/testmode/scenario-shared';
-import { forgetHouseRefusal, noteHouseLetIn, noteHouseRefused, refusedHouses } from '@/app/lib/house-refused';
+import { forgetHouseRefusal, noteHouseElsewhere, noteHouseLetIn, noteHouseRefused, refusedHouses } from '@/app/lib/house-refused';
 import { formatSpaceBanDay } from '@/app/lib/space-bans';
 import RefusedHouseCard from '@/app/components/spaces/RefusedHouseCard';
 import { SpaceTileStateLabel } from '@/app/components/SpaceTileState';
@@ -16,7 +16,8 @@ import { SpaceTileStateLabel } from '@/app/components/SpaceTileState';
  * 5530ip (card 6.73 „A house whose server refuses this person"):
  *  - `mark`: on a made-up house, through the app's own rule — the refusal is
  *    kept with its reason and the ban's end, goes when the server lets the
- *    person in, and never stands for the founder.
+ *    person in or turns out to serve another house (5530ld), and never stands
+ *    for the founder.
  *  - `device` (5530jo): this device as a further one of a member — a refusal
  *    before the server ever let it in marks nothing (the house does not know
  *    the new device yet), after that it does; a ban always does.
@@ -53,6 +54,9 @@ export default scenarioOf({
         if (seen()?.until !== null) throw new Error('ein unlesbares Ende steht als Ende da');
         noteHouseLetIn(id);
         if (seen()) throw new Error('nach dem Einlass gilt das Haus noch als abgewiesen');
+        noteHouseRefused(id, 'not_member');
+        noteHouseElsewhere(id);
+        if (seen()) throw new Error('der Server dient einem anderen Haus, und dieses gilt noch als abgewiesen');
         dropMadeUpHouse(id);
         layMadeUpHouse({ id, me: identity.deviceId, role: 'founder', founder: identity.deviceId });
         noteHouseRefused(id, 'not_member');

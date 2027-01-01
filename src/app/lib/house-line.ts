@@ -49,7 +49,7 @@
 import { requiresTouchToSign, type UserIdentity } from '@/app/auth/identity';
 import { canProveSilently, getGuestLineProof, getLineProof, onSessionProofSigned } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
-import { noteHouseLetIn, noteHouseRefused } from '@/app/lib/house-refused';
+import { noteHouseElsewhere, noteHouseLetIn, noteHouseRefused } from '@/app/lib/house-refused';
 import { HOUSE_DOORS_CHANGED } from '@/app/lib/house-closed';
 import { housesWithoutServer } from '@/app/lib/house-without-server';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
@@ -59,6 +59,7 @@ import { hausIdentity, ownIdentityForDevice } from '@/app/lib/identities/haus-id
 import { houseLineMissing, houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
+import { sha256Hex } from '@/app/lib/support-outside';
 
 /** 5530z: a touch key without a usable proof looks again after this (sooner when the person signs one). */
 export const HOUSE_LINE_NO_PROOF_WAIT_MS = 30 * 60_000;
@@ -214,6 +215,19 @@ function tellLeft(spaceId: string, event: 'open' | 'refused'): void {
   }
 }
 
+/** 5530ld: the house a refusal comes from, as `refusingHouse` in daemon/house-line-server.js writes it. */
+const refusingHouse = (nonce: string, spaceId: string) => sha256Hex(`aregoland/house-refusal/v1|${nonce}|${spaceId}`);
+
+/** Another house's node behind this address: never talk to it. */
+function anotherHouse(line: Line): void {
+  plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
+  setState(line, 'refused', 'wrong-house');
+  line.banned = false;
+  line.refusals = HOUSE_LINE_MOVED_AFTER; // certain at once: the house's own node is elsewhere
+  if (!line.leftAs && !line.guestAs) noteHouseElsewhere(line.spaceId);
+  askForMovedNode(line);
+}
+
 /** 5530ip: refused this often in a row it is no newcomer's first knock any more — the house says so to the person. */
 function refusedForGood(line: Line, why: 'not_member' | 'banned', until?: unknown): void {
   if (line.leftAs || line.guestAs || line.refusals < HOUSE_LINE_MOVED_AFTER) return;
@@ -290,6 +304,7 @@ function dial(line: Line): void {
 function connect(line: Line, identity: UserIdentity): void {
   let ws: WebSocket;
   try { ws = new WebSocket(line.url); } catch { plan(line); return; }
+  let nonce = '';
   line.ws = ws;
   line.door = doorKey(loadSpaces().find((s) => s.id === line.spaceId));
   setState(line, 'connecting');
@@ -319,14 +334,12 @@ function connect(line: Line, identity: UserIdentity): void {
     // 7184: any frame proves the line alive, not the `pong` alone.
     if (line.pongTimer) { clearTimeout(line.pongTimer); line.pongTimer = null; }
     switch (msg.type) {
-      case 'auth_challenge': return; // the proof's own listener reads it
+      case 'auth_challenge': // the proof's own listener reads it too
+        nonce = typeof msg.nonce === 'string' ? msg.nonce : '';
+        return;
       case 'auth_ok':
         if (msg.space_id !== line.spaceId) {
-          // Another house's node behind this address: never talk to it.
-          plan(line, HOUSE_LINE_REFUSED_WAIT_MS);
-          setState(line, 'refused', 'wrong-house');
-          line.refusals = HOUSE_LINE_MOVED_AFTER; // certain at once: the house's own node is elsewhere
-          askForMovedNode(line);
+          anotherHouse(line);
           return;
         }
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
@@ -363,6 +376,11 @@ function connect(line: Line, identity: UserIdentity): void {
         });
         return;
       case 'auth_error':
+        // 5530ld: the refusal names its house (a node before it does not) — another one's says nothing about this one.
+        if (typeof msg.house === 'string' && msg.house !== refusingHouse(nonce, line.spaceId)) {
+          anotherHouse(line);
+          return;
+        }
         if (msg.error === 'not_member') {
           line.banned = false;
           line.refusals += 1;

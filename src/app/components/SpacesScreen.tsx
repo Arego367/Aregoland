@@ -197,6 +197,7 @@ import {
   type SpaceChatMessage,
   loadSpaceChatMessages,
   saveSpaceChatMessage,
+  subscribeSpaceChatCleared,
   subscribeSpaceChatsChanged,
   signSpaceChatMessage,
   verifySpaceChatMessage,
@@ -8025,6 +8026,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const unsub = subscribeCustomEmojisChanged(refresh);
     return () => unsub();
   }, [selectedSpace?.id]);
+
+  // 5530lc: a channel whose history left this device (deleted, or this person
+  // may no longer read it) starts over: with the old duplicate guard the posts
+  // from before stayed away for good when the reading right came back.
+  useEffect(() => subscribeSpaceChatCleared((channelId) => seenSetsRef.current[channelId]?.forgetAll()), []);
 
   // 1160b: External space-chat-writes (z.B. Mini-Chat unter einer Container-
   // Bubble) feuern `aregoland:space-chats-changed`. Wir reloaden den offenen
