@@ -51,6 +51,7 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.house.pagePartName
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -207,7 +208,7 @@ private fun ReportRows(reports: List<KeptReports.Kept>, onOpen: (String) -> Unit
                 val holds = when {
                     page == null -> pluralStringResource(R.plurals.help__reportCountMessages, 0, 0)
                     page.part == null -> label(R.string.pageReport__wholeHouse)
-                    else -> label(R.string.pageReport__bereich, page.part)
+                    else -> label(R.string.pageReport__bereich, pagePartName(page.part))
                 }
                 val sent = if (page == null) null else label(if (rep.sentAt != null) R.string.help__reportSent else R.string.help__reportNotSent)
                 val sub = listOfNotNull(whenText(rep.savedAt), holds, sent).joinToString(" · ")

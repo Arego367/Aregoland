@@ -17,6 +17,7 @@
  * the house's node (`POST /report` there) and never names who reports; to us
  * through `POST /support/report` with the target `space`.
  */
+import { pageSectionName } from "@/app/lib/page-section-name";
 import { usePageCore } from "@/app/hooks/use-page-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Flag, Lock, Send, TriangleAlert, X } from "lucide-react";
@@ -116,7 +117,7 @@ function PageReportSheetBody({ open, onClose, start }: PageReportSheetProps) {
   const house = start.house.name;
   const targetWord = start.target.kind === "house"
     ? t("pageReport.wholeHouse")
-    : t("pageReport.bereich", { name: start.target.title ?? start.target.id ?? "" });
+    : t("pageReport.bereich", { name: pageSectionName(start.target, t) });
 
   const toggle = (r: PageReportReason) => setReasons((s) => {
     const next = new Set(s);

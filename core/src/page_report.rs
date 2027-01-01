@@ -476,6 +476,11 @@ pub fn node_body(r: &Jv) -> Result<Jv, CoreError> {
         if let Some(id) = need(t.as_ref(), "id")? {
             target.set("id", id);
         }
+        // 6785di: the name the section had on the page — without it the founder reads the id.
+        let title = clean_text(need(t.as_ref(), "title")?.as_ref(), 120);
+        if !title.is_empty() {
+            target.set("title", s(title));
+        }
     }
     let mut o = JsObject::new();
     o.set("target", Jv::Obj(target));

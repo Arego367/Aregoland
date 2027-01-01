@@ -2,6 +2,7 @@
 // Aufgabe 1171b: Rollenspezifische Meldungs-Inbox. Setzen/Aufheben von
 // Soft-Blocks bzw. Permanent-Bans übernehmen die Handler im Parent (SpacesScreen).
 
+import { pageSectionName } from "@/app/lib/page-section-name";
 import { appLocale } from "@/app/lib/clock-format";
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check, Globe, Pencil, Mail } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
@@ -325,7 +326,7 @@ export default function ReportsTab({
     const seen = isReportSeen(p.id);
     const was = p.target.kind === "house"
       ? t("pageReport.wholeHouse")
-      : t("pageReport.bereich", { name: p.target.title ?? p.target.id ?? "" });
+      : t("pageReport.bereich", { name: pageSectionName(p.target, t) });
     const reasons = p.reasons.map((r) => (r === "copyright" ? t("pageReport.reasonCopyright") : t(`chat.report.reason.${r}`))).join(", ");
     const mail = p.contact ? mailtoHref(p.contact) : null;
     return (

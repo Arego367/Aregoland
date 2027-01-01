@@ -188,7 +188,7 @@ private fun What(open: HouseReport.Open) {
     Column(Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(8.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label(R.string.pageReport__whatLabel), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = c.textMuted)
         Text(
-            open.part?.let { label(R.string.pageReport__bereich, it) } ?: label(R.string.pageReport__wholeHouse),
+            open.part?.let { label(R.string.pageReport__bereich, pagePartName(it)) } ?: label(R.string.pageReport__wholeHouse),
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
         )
         Text(

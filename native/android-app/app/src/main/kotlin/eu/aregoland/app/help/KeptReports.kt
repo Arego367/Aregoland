@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.house.HouseReport
+import eu.aregoland.app.house.PagePart
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -56,7 +57,7 @@ class KeptReports(private val core: AppCore) {
     /** What a kept report of a house's page names (the web's `rep.page`); its reasons may name `copyright` too. */
     data class Page(
         /** The reported part; null = the whole house. */
-        val part: String?,
+        val part: PagePart?,
         val address: String,
         /** Empty when the house had no page to be seen. */
         val host: String,
@@ -202,7 +203,7 @@ class KeptReports(private val core: AppCore) {
         val seen = report.optJSONObject("snapshot") ?: JSONObject()
         val id = target.opt("id").orNull() as? String
         return Page(
-            part = if (target.optString("kind") == "house") null else (target.opt("title").orNull() as? String) ?: id.orEmpty(),
+            part = PagePart.of(target),
             address = seen.optString("url").let { if (it.isEmpty() || id.isNullOrEmpty()) it else "$it#$id" },
             host = seen.optString("host"),
             signed = signed,

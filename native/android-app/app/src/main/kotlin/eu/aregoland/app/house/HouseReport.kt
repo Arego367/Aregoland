@@ -26,8 +26,8 @@ class HouseReport(private val core: AppCore, private val session: OwnSession, pr
         val alId: String?,
         /** The node that served the page; null without a page. */
         val host: String?,
-        /** The reported part's title; null = the whole house. */
-        val part: String?,
+        /** The reported part; null = the whole house. */
+        val part: PagePart?,
         val quote: String,
         /** The founder can be reached through the house's node. */
         val toFounder: Boolean,
@@ -87,7 +87,7 @@ class HouseReport(private val core: AppCore, private val session: OwnSession, pr
             house = house.optString("name"),
             alId = house.opt("alHId").orNull() as? String,
             host = o.optJSONObject("snapshot")?.optString("host"),
-            part = if (target.optString("kind") == "house") null else (target.opt("title").orNull() ?: target.opt("id").orNull())?.toString().orEmpty(),
+            part = PagePart.of(target),
             quote = o.optString("quote"),
             toFounder = o.optBoolean("fromNode"),
             reasons = words(o.optJSONArray("reasons")),

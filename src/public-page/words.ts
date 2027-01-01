@@ -81,12 +81,17 @@ function raw(key: PageWord, count?: number): string {
   return table[key] ?? (en as Table)[key] ?? (en as Table)[`${key}_other`] ?? "";
 }
 
-/** The text; `{name}` takes the value given, a counted text its form by `n`. */
+/**
+ * The text; `{name}` takes the value given, a counted text its form by `n`. A
+ * text put in reads in its own direction (U+2068 … U+2069): without that a
+ * German title in an Arabic sentence loses its „!" to the other side, and an
+ * Arabic one in a German sentence too (6785dh).
+ */
 export function pageWord(key: PageWord, values: Readonly<Record<string, string | number>> = {}): string {
   const n = typeof values.n === "number" ? values.n : undefined;
   return raw(key, n).replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = values[name];
-    return value === undefined ? all : typeof value === "number" ? pageNumber(value) : value;
+    return value === undefined ? all : typeof value === "number" ? pageNumber(value) : `\u2068${value}\u2069`;
   });
 }
 

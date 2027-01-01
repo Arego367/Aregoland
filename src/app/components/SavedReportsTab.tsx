@@ -33,6 +33,7 @@ import Button from "./Button";
 import InlineError from "./InlineError";
 import StatusDot from "./StatusDot";
 import { ConfirmDialog } from "./ui/AppDialog";
+import { pageSectionName } from "@/app/lib/page-section-name";
 import { appLocale } from "@/app/lib/clock-format";
 import TextField from "./TextField";
 import ReportCheckRow from "./ReportCheckRow";
@@ -104,7 +105,7 @@ function useContentLine() {
     // 3400 — a page report holds no messages: the line names what was reported.
     if (rep.page) {
       const tg = rep.page.report.target;
-      return tg.kind === "house" ? t("pageReport.wholeHouse") : t("pageReport.bereich", { name: tg.title ?? tg.id ?? "" });
+      return tg.kind === "house" ? t("pageReport.wholeHouse") : t("pageReport.bereich", { name: pageSectionName(tg, t) });
     }
     const n = (k: SavedReportMessage["kind"]) => rep.messages.filter((m) => m.kind === k).length;
     const parts = [t("help.reportCountMessages", { count: rep.messages.length })];
@@ -307,7 +308,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
             <SettingsCard>
               {kv(t("help.reportReported"), rep.page.report.target.kind === "house"
                 ? t("help.reportPageHouse", { house: rep.page.report.snapshot.house })
-                : t("help.reportPageBereich", { name: rep.page.report.target.title ?? rep.page.report.target.id ?? "", house: rep.page.report.snapshot.house }))}
+                : t("help.reportPageBereich", { name: pageSectionName(rep.page.report.target, t), house: rep.page.report.snapshot.house }))}
               {kv(t("help.reportHouse"), rep.target.alId, true)}
               {rep.page.report.snapshot.url && kv(t("help.reportAddress"), rep.page.report.snapshot.url + (rep.page.report.target.id ? `#${rep.page.report.target.id}` : ""), true)}
               {rep.page.report.snapshot.host && kv(t("help.reportServedBy"), rep.page.nodeOk === null

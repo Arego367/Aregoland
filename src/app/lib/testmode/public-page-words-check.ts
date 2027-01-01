@@ -16,9 +16,11 @@ import { SchreibUnsSeite } from '@/app/components/SchreibUns';
 import { loadPageCore } from '@/app/lib/core/page-core';
 import { nodeReportBody, pageReportLines, type PageData, type PageReport } from '@/app/lib/page-report';
 import { reportsAsk, reportsReady } from '@/app/lib/reports-core';
+import { pageSectionName } from '@/app/lib/page-section-name';
 import { noFixedWord } from '@/app/lib/testmode/greek-words';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { loadReportFileWords, type FilePart } from '@/report-file/words';
+import type { TFunction } from '@/i18n/lookup';
 import { loadPageWords, pageLanguage, pageWord, pageWordList } from '@/public-page/words';
 
 const LANGUAGE = 'el';
@@ -64,7 +66,7 @@ const SAME_EVERYWHERE = [
   new RegExp(`\\b${HOUSE}(?: \\p{Script=Latin}+)?`),
 ];
 
-async function inGreek(signal: AbortSignal, look: (draw: (node: ReactNode, state: string) => Promise<HTMLElement>) => Promise<void>): Promise<void> {
+async function inLanguage(language: string, signal: AbortSignal, look: (host: HTMLElement, show: (node: ReactNode) => void) => Promise<void>): Promise<void> {
   const before = pageLanguage();
   const { host, root, done } = probeRoot(
     signal,
@@ -72,20 +74,25 @@ async function inGreek(signal: AbortSignal, look: (draw: (node: ReactNode, state
     { 'aria-hidden': 'true', inert: '' },
   );
   try {
-    if ((await loadPageWords(LANGUAGE)) !== LANGUAGE) throw new Error('die griechischen Worte der öffentlichen Seite kamen nicht — nichts geprüft');
+    if ((await loadPageWords(language)) !== language) throw new Error(`die Worte der öffentlichen Seite in „${language}“ kamen nicht — nichts geprüft`);
     let round = 0;
-    await look(async (node, state) => {
+    await look(host, (node) => {
       round += 1;
       flushSync(() => root.render(createElement('div', { key: round }, node)));
       signal.throwIfAborted();
-      noFixedWord(state, host, SAME_EVERYWHERE);
-      return host;
     });
   } finally {
     done();
     await loadPageWords(before);
   }
 }
+
+const inGreek = (signal: AbortSignal, look: (draw: (node: ReactNode, state: string) => Promise<HTMLElement>) => Promise<void>): Promise<void> =>
+  inLanguage(LANGUAGE, signal, (host, show) => look(async (node, state) => {
+    show(node);
+    noFixedWord(state, host, SAME_EVERYWHERE);
+    return host;
+  }));
 
 const page = (fenster: string, schreibUns?: 'offen' | 'kachel') =>
   createElement(PublicSpace, { slug: 'hausprobe', schreibUns, vorgelegt: { data: PAGE(), fenster } });
@@ -162,7 +169,44 @@ async function checkReportFile(): Promise<void> {
   }
   // What goes to the founder keeps the stored German name, whatever the visitor reads.
   const sent = nodeReportBody(cases[1].r) as { target?: { title?: string } };
-  if (sent.target?.title !== undefined && sent.target.title !== 'Neuigkeiten') throw new Error('die gesendete Meldung trägt nicht mehr den gespeicherten Namen des Bereichs');
+  if (sent.target?.title !== 'Neuigkeiten') throw new Error('die gesendete Meldung trägt nicht den gespeicherten Namen des Bereichs');
+  // The app says our own names in its language, a heading of the house as written (6785di).
+  const t = ((key: string) => key) as unknown as TFunction;
+  const named = (id: string, title: string | null) => pageSectionName({ id, title }, t);
+  for (const [id, title] of [['news', 'Neuigkeiten'], ['recht', null], ['willkommen', 'Willkommen'], ['willkommen', null], ['angebot', 'Was wir machen']] as const) {
+    if (named(id, title) !== `spaces.siteName_${id}`) throw new Error(`der Gründer liest den Bereich „${id}“ nicht in der Sprache der App`);
+  }
+  if (named('willkommen', `${HOUSE} Fest!`) !== `${HOUSE} Fest!`) throw new Error('die eigene Überschrift des Hauses fehlt beim Gründer');
+}
+
+/** A German title inside an Arabic sentence keeps its „!“ at its end — in the choice, and in the sentence of „Als Beweis speichern“ (6785dh). */
+export async function checkTitleDirection(signal: AbortSignal): Promise<void> {
+  await loadPageCore();
+  const title = own('Fest!');
+  const data = PAGE();
+  data.site!.blocks.willkommen = { heading: title, text: own('Gruss') };
+  await inLanguage('ar', signal, async (host, show) => {
+    show(createElement('div', { dir: 'rtl' }, createElement(PublicSpace, { slug: 'hausprobe', vorgelegt: { data, fenster: 'melden' } })));
+    const ends = (state: string) => {
+      const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const at = node.nodeValue!.indexOf(title);
+        if (at < 0) continue;
+        const left = (i: number) => { const r = document.createRange(); r.setStart(node!, i); r.setEnd(node!, i + 1); return r.getBoundingClientRect(); };
+        const [last, mark] = [left(at + title.length - 2), left(at + title.length - 1)];
+        if (!mark.width || Math.abs(mark.left - last.right) > 2) throw new Error(`${state}: das „!“ steht nicht hinter der Überschrift des Hauses`);
+        return node.parentElement!;
+      }
+      throw new Error(`${state}: die Überschrift des Hauses fehlt`);
+    };
+    const row = ends('Auswahl').closest<HTMLElement>('[role="checkbox"]');
+    if (!row) throw new Error('die Auswahl des Bereichs fehlt');
+    flushSync(() => row.click());
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === pageWord('saveProof'));
+    if (!save) throw new Error('der Knopf „Als Beweis speichern“ fehlt');
+    flushSync(() => save.click());
+    ends('Als Beweis speichern');
+  });
 }
 
 /** „Schreib uns", the authenticity check, and every single text of the table. */

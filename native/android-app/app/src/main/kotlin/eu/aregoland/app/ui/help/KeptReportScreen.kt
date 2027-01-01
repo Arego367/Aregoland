@@ -42,6 +42,7 @@ import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.house.HouseReportSheet
+import eu.aregoland.app.ui.house.pagePartName
 import eu.aregoland.app.ui.people.reasonText
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +114,7 @@ internal fun KeptReportScreen(
         MenuCard {
             Column(Modifier.padding(12.dp)) {
                 if (page != null) {
-                    Field(label(R.string.help__reportReported), page.part?.let { label(R.string.help__reportPageBereich, it, rep.name) } ?: label(R.string.help__reportPageHouse, rep.name))
+                    Field(label(R.string.help__reportReported), page.part?.let { label(R.string.help__reportPageBereich, pagePartName(it), rep.name) } ?: label(R.string.help__reportPageHouse, rep.name))
                     Field(label(R.string.help__reportHouse), rep.alId, mono = true)
                     if (page.address.isNotEmpty()) Field(label(R.string.help__reportAddress), page.address, mono = true)
                     if (page.host.isNotEmpty()) {
