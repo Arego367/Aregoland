@@ -566,6 +566,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("read", "apply") => PeopleAction::Read(read::ReadAction::Apply { mark: m.string("mark")? }),
         ("read", "take") => PeopleAction::Read(read::ReadAction::Take { mark: m.string("mark")? }),
         ("read", "drop") => PeopleAction::Read(read::ReadAction::Drop { id: m.string("id")? }),
+        ("read", "arrived") => PeopleAction::Read(read::ReadAction::Arrived { room: m.string("room")?, id: m.string("id")?, live: m.bool("live")? }),
         ("family", "addAnchor") => PeopleAction::Family(family::FamilyAction::AddAnchor { id: m.string("id")?, now: num(&mut m, "now")? }),
         ("family", "revokeAnchor") => PeopleAction::Family(family::FamilyAction::RevokeAnchor { id: m.string("id")?, guardian: m.bool("guardian")? }),
         ("family", "takeAnchor") => PeopleAction::Family(family::FamilyAction::TakeAnchor { entry: m.string("entry")? }),

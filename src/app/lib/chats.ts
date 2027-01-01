@@ -262,9 +262,8 @@ export function applyBackfilledChatPreview(roomId: string, text: string, at: num
  * Multi-Device (506, Phase 4c): aktualisiert Vorschau-Text + Sortierung eines
  * Chats aus einem GESPIEGELTEN Eintrag eines eigenen Geräts. Anders als
  * {@link updateChatLastMessage} (Sender-Sicht) wird der Ungelesen-Zähler NICHT
- * angefasst — der reguläre Empfangspfad (use-p2p-handlers) verwaltet ihn; der
- * Spiegel würde ihn sonst doppelt zählen, wenn dieselbe Nachricht auch direkt per
- * Fan-out (Phase 4b) ankam. Existiert kein Chat-Eintrag, passiert nichts (der
+ * angefasst — den zählt der Spiegel nach der Vorschau selbst, einmal je Nachricht
+ * (`chat-read-sync.ts` `noteMirroredArrival`, 7234). Existiert kein Chat-Eintrag, passiert nichts (der
  * Spiegel legt keine Chats an — die Kontaktliste synct über ihren eigenen Kanal).
  */
 export function applyMirroredChatPreview(roomId: string, text: string, identityId?: string): void {

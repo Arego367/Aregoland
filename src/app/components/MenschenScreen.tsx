@@ -25,7 +25,7 @@ import { useGuardianBitten } from "@/app/hooks/use-guardian-bitten";
 import { useContactAbsences } from "@/app/hooks/use-contact-absence";
 import { formatAbsenceDay, type ShownAbsence } from "@/app/lib/contact-absence";
 import { openCallbacks } from "@/app/lib/callback-request";
-import { loadHistory, loadPersistedChats } from "@/app/lib/chats";
+import { CHATS_CHANGED_EVENT, loadHistory, loadPersistedChats } from "@/app/lib/chats";
 import GuardianBitteStateLine from "./GuardianBitteStateLine";
 import GuardianBitteSheet from "./GuardianBitteSheet";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -415,8 +415,12 @@ export default function MenschenScreen({
     window.addEventListener("aregoland-fsk-updated", refresh);
     // 6084: sorted into an own tab (here or on an own device) — the tab's rows change.
     window.addEventListener(CONTACT_CATEGORIES_EVENT, refresh);
+    // 7234: the chat list says every change itself (preview, order, unread) —
+    // also a message another own device handed on, which no caller announces.
+    window.addEventListener(CHATS_CHANGED_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {
+      window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener(CONTACT_CATEGORIES_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
       window.removeEventListener("aregoland-contact-requests-changed", refresh);

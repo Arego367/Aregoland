@@ -44,6 +44,11 @@ pub enum ReadAction {
     Take { mark: String },
     /// 4476hw: the mark with this id goes, no unread changes; `true` when one went.
     Drop { id: String },
+    /// 7234: a message another own device handed on was new to the history
+    /// here. A contact hands a message to ONE of the person's devices, so the
+    /// others count it at this point; the sender's own copy, should it still
+    /// come, is a double by its id and counts nothing. `{changed}`.
+    Arrived { room: String, id: String, live: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -161,6 +166,25 @@ fn take(cx: &Context, text: &str) -> Result<Value, CoreError> {
     Ok(out)
 }
 
+/// Does this message, taken over from another own device, count as unread? The
+/// contact's, and not read by the mark that lies here. Without a mark only one
+/// that came live: a new own device gets old conversations whole, and nothing
+/// says what of them was read.
+fn is_news(history: &[Jv], id: &str, mark: Option<&Jv>, live: bool) -> Result<bool, CoreError> {
+    let Some(i) = history.iter().position(|m| m.get("id").is_some_and(|v| v.is_str(id))) else { return Ok(false) };
+    if !js::is_text(prop(Some(&history[i]), "sender")?, "them") {
+        return Ok(false);
+    }
+    let Some(mark) = mark else { return Ok(live) };
+    if matches!(mark.get("ids"), Some(Jv::Arr(a)) if a.iter().any(|x| x.is_str(id))) {
+        return Ok(false);
+    }
+    // It is among the unread ones when they are one fewer without it.
+    let mut others = history.to_vec();
+    others.remove(i);
+    Ok(unread_after(history, mark)? > unread_after(&others, mark)?)
+}
+
 fn drop_mark(cx: &Context, id: &str) -> bool {
     let all = marks(cx);
     let left: Vec<Jv> = all.iter().filter(|m| !m.get("id").is_some_and(|v| v.is_str(id))).cloned().collect();
@@ -224,6 +248,15 @@ pub fn act(cx: &Context, a: ReadAction) -> Result<Value, CoreError> {
         }
         ReadAction::Take { mark } => take(cx, &mark)?,
         ReadAction::Drop { id } => json!(drop_mark(cx, &id)),
+        ReadAction::Arrived { room, id, live } => {
+            let Some(row) = find_row(&chat_rows(cx)?, Some(&Jv::s("")), Some(&Jv::s(&room)))? else { return Ok(json!({ "changed": false })) };
+            let all = marks(cx);
+            let mark = all.iter().find(|m| js::same(m.get("id"), row.get("id"))).or_else(|| all.iter().find(|m| m.get("roomId").is_some_and(|v| v.is_str(&room))));
+            if !is_news(&super::history::load(cx, &room), &id, mark, live)? {
+                return Ok(json!({ "changed": false }));
+            }
+            super::chats::act(cx, super::chats::ChatsAction::Unread { id: js::key_of(row.get("id")) })?
+        }
         ReadAction::Apply { mark } => {
             let mark = js::parse(&mark)?;
             let rows = chat_rows(cx)?;

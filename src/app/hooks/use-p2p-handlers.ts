@@ -76,7 +76,7 @@ import { noteAndAnnounceKreisNews } from "@/app/lib/kreis-news-notice";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
 import { noteWakeDelivery } from "@/app/lib/wake-marks";
-import { noteChatRead } from "@/app/lib/chat-read-sync";
+import { noteChatRead, setOpenChatLook } from "@/app/lib/chat-read-sync";
 import { loadContacts, updateContactDisplayName, updateContactAlId, clearContactDisplayName } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
@@ -6596,6 +6596,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
     // dann oft tot — ensureFreshConnection im Flush zieht sie hoch).
     const onBackOnline = () => flushAllPending('online');
+    // 7234: a message from another own device into the open chat is read here, not counted.
+    setOpenChatLook(() => (currentScreenRef.current === 'chatConversation' && activeChatHandlerRef.current ? activeChatDataRef.current : null));
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       flushAllPending('visible');

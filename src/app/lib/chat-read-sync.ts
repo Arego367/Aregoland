@@ -41,7 +41,7 @@ import { notifyChatsChanged, setChatReadListener } from "@/app/lib/chats";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 import { encodeNotificationTarget } from "@/app/lib/notification-target";
 import { targetForChat } from "@/app/lib/notification-tap";
-import { closeAppNotifications } from "@/app/lib/app-notification";
+import { appIsVisible, closeAppNotifications } from "@/app/lib/app-notification";
 import { nativeClearReadWakeup } from "@/app/lib/native/bridge";
 import { getDeviceSync } from "@/app/lib/device-sync";
 
@@ -115,6 +115,28 @@ function writeMark(chatId: string): void {
   if (!mark) return;
   syncUpsert(POT_CHAT_READ, JSON.parse(mark) as ChatReadMark);
   if (noneUnread) scheduleSeenWake();
+}
+
+/** 7234: the chat that stands open on this screen; the receive handlers hold it and tell it here. */
+let openChat: () => { id: string; roomId: string } | null = () => null;
+
+export function setOpenChatLook(look: () => { id: string; roomId: string } | null): void {
+  openChat = look;
+}
+
+/**
+ * 7234: a message another own device handed on is new here. A contact hands a
+ * message to ONE of the person's devices, so on the others this is where it is
+ * counted unread. In the open chat it is read, as on the direct way
+ * (`use-p2p-handlers.ts`). What counts says the core (`read.rs`, `Arrived`).
+ */
+export function noteMirroredArrival(roomId: string, messageId: string, live: boolean): void {
+  const open = openChat();
+  if (open?.roomId === roomId) {
+    if (appIsVisible()) noteChatRead(open.id);
+    return;
+  }
+  if (peopleAct<{ changed: boolean }>("read", { op: "arrived", room: roomId, id: messageId, live }).changed) notifyChatsChanged();
 }
 
 let markDelay: number | null = null;

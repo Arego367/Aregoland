@@ -90,6 +90,7 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
 import { messagePreview } from "@/app/lib/message-preview";
 import { peopleAsk } from "@/app/lib/core/people-core";
+import { noteMirroredArrival } from "@/app/lib/chat-read-sync";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
 export const POT_CHAT_MESSAGE = definePot<ChatMirrorItem>("chat_message");
@@ -276,6 +277,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
         detail: { roomId: localRoomId },
       }),
     );
+    noteMirroredArrival(localRoomId, message.id, ctx.live); // 7234
     return true;
   },
   applyRemove: applyMirroredRemoval,
