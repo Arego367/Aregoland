@@ -763,11 +763,19 @@ export default function SpaceCallOverlay({
   const barRef = useRef<HTMLDivElement>(null);
   // 5530ok: „Neu beitreten" goes with the line or the card. Who stood on it goes
   // on at the first button of the bar (the microphone), not at the page's start.
-  const onRejoinButton = useRef(false);
+  // Asked of the page as the button goes, never counted by focus events: a window
+  // that is not in front (another program lies over it) gets none (5530pk).
+  const rejoinRef = useRef<HTMLButtonElement | null>(null);
+  const stoodOnRejoin = useRef(false);
+  const keepRejoin = useCallback((button: HTMLButtonElement | null) => {
+    const gone = rejoinRef.current;
+    if (!button && gone) stoodOnRejoin.current = gone.ownerDocument.activeElement === gone;
+    rejoinRef.current = button;
+  }, []);
   const canRejoin = sfuStranded && !lineDown && !!onRejoin;
   useEffect(() => {
-    if (canRejoin || !onRejoinButton.current) return;
-    onRejoinButton.current = false;
+    if (canRejoin || !stoodOnRejoin.current) return;
+    stoodOnRejoin.current = false;
     barRef.current?.querySelector('button')?.focus();
   }, [canRejoin]);
   const [barSlots, setBarSlots] = useState(Infinity);
@@ -1033,11 +1041,10 @@ export default function SpaceCallOverlay({
                   : t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
                 action={canRejoin ? (
                   <Button
+                    ref={keepRejoin}
                     size="sm"
                     variant="secondary"
                     onClick={onRejoin}
-                    onFocus={() => { onRejoinButton.current = true; }}
-                    onBlur={() => { onRejoinButton.current = false; }}
                   >{t('spaceCall.sfuLostRejoin')}</Button>
                 ) : undefined}
               />
