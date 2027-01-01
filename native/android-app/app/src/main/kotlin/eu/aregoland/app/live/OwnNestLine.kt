@@ -77,6 +77,8 @@ class OwnNestLine(
             onFrame = { peer, raw -> runCatching { frame(peer, raw) } },
             onReachable = { peer ->
                 if (peer in peers) {
+                    // 7285: what went into the line before this one gets no answer any more.
+                    for (w in waiting.values) if (w.from == peer) w.latch.countDown()
                     upWaiters.forEach { it.countDown() }
                     runCatching { onReachable() }
                 }
@@ -121,6 +123,8 @@ class OwnNestLine(
             JSONObject().put("t", "nr").put("sender", me).put("rid", rid).put("m", method)
                 .put("b", if (body.isNullOrEmpty()) "" else b64(body.toByteArray(Charsets.UTF_8)))
         }
+
+    override fun open(nestId: String): Boolean = nestId in peers && links?.isReachable(nestId) == true
 
     /** One request to [nestId] over the line, waiting for its answer; null = no line, no answer in time. */
     private fun ask(nestId: String, timeoutMs: Long, frame: (rid: String, me: String) -> JSONObject): OwnNest.Answer? {

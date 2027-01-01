@@ -234,16 +234,18 @@ export class NestSyncBridge {
 
   /** Push + Pull gegen alle konfigurierten Nest-Endpunkte (überlappungsfrei). */
   private async syncNow(): Promise<void> {
-    if (this.stopped || this.busy) return;
+    if (this.stopped) return;
+    // 7285: opened while a take from a wake-up still hangs — its mail is asked for again right after.
+    if (this.busy) { this.mailAgain = true; return; }
     this.busy = true;
     try {
       await this.refreshMaterial();
+      // 4220ba/7285: before anything else what contacts handed to the Nest while I was away (Regel 228).
+      await this.takeMailAll();
       // 5561: in front of the round, whether a Nest newly needs the person
       // („Braucht deine Aufmerksamkeit" as a notification) — no wake-up of its own.
       // 6590: a Nest in its refusal pause is not asked, but its mail state still counts.
       await checkNestAttention(this.endpoints(), (ep) => this.isRefused(ep)).catch(() => { /* next round */ });
-      // 4220ba: first what contacts handed to the Nest while I was away.
-      await this.takeMailAll();
       await this.pushAll();
       await this.pullAll();
     } finally {

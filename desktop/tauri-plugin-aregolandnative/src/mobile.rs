@@ -214,6 +214,12 @@ struct LogLinePayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct WakeWindowProbePayload {
+    hidden_ms: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ClearReadWakeupPayload {
     target: Option<String>,
 }
@@ -623,6 +629,14 @@ impl<R: Runtime> AregolandNative<R> {
 
     pub fn log_line(&self, line: String) -> crate::Result<()> {
         self.0.run_mobile_plugin::<serde_json::Value>("logLine", LogLinePayload { line })?;
+        Ok(())
+    }
+
+    pub fn wake_window_probe(&self, hidden_ms: u32) -> crate::Result<()> {
+        self.0.run_mobile_plugin::<serde_json::Value>(
+            "wakeWindowProbe",
+            WakeWindowProbePayload { hidden_ms },
+        )?;
         Ok(())
     }
 

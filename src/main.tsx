@@ -9,6 +9,7 @@
 // Tauri-Hülle) — der Umweg kostet dort nichts Messbares. Der statische
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
+import "./app/lib/wake-window"; // first: its listener stands before every other one (7285)
 import { isPlaygroundHost } from "./app/lib/playground-host";
 import { holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";

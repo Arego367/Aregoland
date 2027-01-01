@@ -273,8 +273,16 @@ async function nestFetchWay(
     if (other) return other;
     throw new NestUnreachableError(origin, retryAt);
   }
+  // 7285: the line stands and the address says nothing — the request does not wait for it.
+  if (!(await addressCarries(url))) {
+    log(act({ op: "unreachable", origin, now: Date.now() }));
+    const other = await otherWays(url, init, authToken, force, plain);
+    if (other) return other;
+    throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
+  }
   try {
     const res = await signedFetch(url, init, authToken, plain);
+    noteAddressAnswer(origin);
     // 6587: no key known (its health did not answer, or named no key of ours):
     // nothing went — its internet address and its line may still carry it
     // (the line learns the key itself, `lineSeal2`).
@@ -293,6 +301,54 @@ async function nestFetchWay(
     }
     throw err;
   }
+}
+
+/** 7285: an address that answered within this time is asked without a look first. */
+const ADDRESS_FRESH_MS = 20_000;
+/** 7285: how long an address may stay silent while the line to the same Nest stands open. */
+const ADDRESS_GRACE_MS = 1_500;
+const addressAnsweredAt = new Map<string, number>();
+const addressLooks = new Map<string, Promise<boolean>>();
+
+function noteAddressAnswer(origin: string): void {
+  addressAnsweredAt.set(origin, Date.now());
+}
+
+/**
+ * 7285: is a request at this address worth its wait? Away from home the home
+ * address answers nothing, and the network says so only after 15 to 20 s.
+ * Every request waited that long, one after the other, while the line stood
+ * open: a message in the Nest came 35 s after the app was opened. Now the open
+ * health is asked first (one look for all callers); once it has been silent for
+ * {@link ADDRESS_GRACE_MS} and the line is open, the answer is no. Without an
+ * open line it waits as before. A late answer ends the backoff again.
+ */
+function addressCarries(url: string): Promise<boolean> {
+  const origin = new URL(url).origin;
+  if (!lineOpen || Date.now() - (addressAnsweredAt.get(origin) ?? 0) < ADDRESS_FRESH_MS) return Promise.resolve(true);
+  const running = addressLooks.get(origin);
+  if (running) return running;
+  const look = new Promise<boolean>((resolve) => {
+    const since = Date.now();
+    const timer = setInterval(() => {
+      if (Date.now() - since >= ADDRESS_GRACE_MS && lineOpen?.(url)) end(false);
+    }, 100);
+    let ended = false;
+    const end = (carries: boolean) => {
+      if (ended) return;
+      ended = true;
+      clearInterval(timer);
+      addressLooks.delete(origin);
+      resolve(carries);
+    };
+    fetch(`${origin}/nest/health`, { cache: "no-store", signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) }).then(() => {
+      noteAddressAnswer(origin);
+      if (ended) log(act({ op: "reachable", origin, now: Date.now() }));
+      end(true);
+    }, () => end(false));
+  });
+  addressLooks.set(origin, look);
+  return look;
 }
 
 /**
@@ -417,6 +473,10 @@ let lineSealedRoute: NestLineSealedRoute | null = null;
 export type NestLineRotateRoute = (url: string, method: "GET" | "POST", body: string | null, timeoutMs: number) => Promise<{ status: number; body: Uint8Array } | null>;
 let lineRotateRoute: NestLineRotateRoute | null = null;
 
+/** 7285: does the line to the Nest behind this URL (its home or its internet address) stand open right now? */
+export type NestLineOpen = (url: string) => boolean;
+let lineOpen: NestLineOpen | null = null;
+
 /**
  * 6264p: an own Nest's address on the internet („Adresse im Internet“ on its
  * page, `netUrl` of its list entry) for the origin of its home address — set
@@ -454,8 +514,13 @@ async function overNet(url: string, init: RequestInit, authToken: string, force:
   if (!net || addressBlockedHere(net)) return null;
   const origin = new URL(net).origin;
   if (act<number | null>({ op: "held", origin, now: Date.now(), force: !!force }) !== null) return null;
+  if (!(await addressCarries(net))) {
+    log(act({ op: "unreachable", origin, now: Date.now() }));
+    return null;
+  }
   try {
     const res = await signedFetch(net, init, authToken, plain);
+    noteAddressAnswer(origin);
     log(act({ op: "reachable", origin, now: Date.now() }));
     if (!keyUnknown(res)) noteNestAnswer(url, Date.now(), "address");
     return res;
@@ -473,8 +538,9 @@ async function overNet(url: string, init: RequestInit, authToken: string, force:
  * 6116co: only the envelope v2 (`nb2`) and the hand-over (`nr`) — the old
  * frame with the account token's envelope is gone.
  */
-export function setNestLineRoute(sealedRoute: NestLineSealedRoute | null, rotateRoute: NestLineRotateRoute | null = null): void {
+export function setNestLineRoute(sealedRoute: NestLineSealedRoute | null, rotateRoute: NestLineRotateRoute | null = null, open: NestLineOpen | null = null): void {
   lineSealedRoute = sealedRoute;
+  lineOpen = sealedRoute ? open : null;
   lineRotateRoute = sealedRoute ? rotateRoute : null;
 }
 

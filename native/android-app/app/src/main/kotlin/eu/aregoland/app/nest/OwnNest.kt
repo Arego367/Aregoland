@@ -17,7 +17,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The request to the account's OWN Nest (card 10 „Nest — signing in", cover
@@ -65,6 +68,8 @@ class OwnNest(private val core: AppCore) {
         fun sealed(nestId: String, envelope: ByteArray): Answer?
         /** `GET`/`POST /nest/rotate` plain — frame `nr` (Nest 1.94+). */
         fun rotate(nestId: String, method: String, body: String?, timeoutMs: Int): Answer?
+        /** 7285: does the line to this Nest stand open right now? */
+        fun open(nestId: String): Boolean
     }
 
     /** 6591b: set by `OwnNestLine` while it stands; null = no line way. */
@@ -198,8 +203,14 @@ class OwnNest(private val core: AppCore) {
             otherWays(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
             throw Unreachable(origin, retryAt.toLong())
         }
+        // 7285: the line stands and the address says nothing — the request does not wait for it.
+        if (!addressCarries(origin)) {
+            log(authAct(JSONObject().put("op", "unreachable").put("origin", origin).put("now", now())))
+            otherWays(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
+            throw Unreachable(origin, now() + LINE_ONLY_RETRY_MS)
+        }
         val res = try {
-            signedFetch(url, keys, method, headers, body, plain, timeoutMs)
+            signedFetch(url, keys, method, headers, body, plain, timeoutMs).also { addressAnsweredAt[origin] = now() }
         } catch (e: IOException) {
             if (e is SealedAnswerUnreadable) throw e
             log(authAct(JSONObject().put("op", "unreachable").put("origin", origin).put("now", now())))
@@ -212,6 +223,47 @@ class OwnNest(private val core: AppCore) {
         }
         log(authAct(JSONObject().put("op", "reachable").put("origin", origin).put("now", now())))
         return res
+    }
+
+    /** 7285: when each address last answered, and the look running at it. */
+    private val addressAnsweredAt = ConcurrentHashMap<String, Long>()
+    private val addressLooks = ConcurrentHashMap<String, CompletableFuture<Boolean>>()
+
+    /**
+     * 7285 (the web's `addressCarries`): is a request at this address worth its
+     * wait? Away from home the home address answers nothing, and every request
+     * waited its full time limit there while the line stood open. The open
+     * health is asked first (one look for all callers); once it has been silent
+     * for [ADDRESS_GRACE_MS] and the line is open, the answer is no. Without an
+     * open line it waits as before. A late answer ends the backoff again.
+     */
+    private fun addressCarries(origin: String): Boolean {
+        val route = lineRoute ?: return true
+        val nestId = endpointOf(origin)?.deviceId ?: return true
+        if (now() - (addressAnsweredAt[origin] ?: 0L) < ADDRESS_FRESH_MS) return true
+        val fresh = CompletableFuture<Boolean>()
+        val look = addressLooks.putIfAbsent(origin, fresh) ?: fresh.also {
+            Thread({
+                val carries = try {
+                    http("$origin/nest/health", "GET", emptyMap(), null, healthMs())
+                    addressAnsweredAt[origin] = now()
+                    runCatching { log(authAct(JSONObject().put("op", "reachable").put("origin", origin).put("now", now()))) }
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+                addressLooks.remove(origin, fresh)
+                fresh.complete(carries)
+            }, "nest-address-look").start()
+        }
+        val since = now()
+        while (true) {
+            try {
+                return look.get(ADDRESS_POLL_MS, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                if (now() - since >= ADDRESS_GRACE_MS && route.open(nestId)) return false
+            }
+        }
     }
 
     /**
@@ -258,8 +310,13 @@ class OwnNest(private val core: AppCore) {
         val net = netUrlFor(url) ?: return null
         val origin = originOf(net)
         if (auth(JSONObject().put("q", "held").put("origin", origin).put("now", now()).put("force", force), act = true) is Number) return null
+        if (!addressCarries(origin)) {
+            log(authAct(JSONObject().put("op", "unreachable").put("origin", origin).put("now", now())))
+            return null
+        }
         return try {
             signedFetch(net, keys, method, headers, body, plain, timeoutMs).also {
+                addressAnsweredAt[origin] = now()
                 log(authAct(JSONObject().put("op", "reachable").put("origin", origin).put("now", now())))
             }
         } catch (e: IOException) {
@@ -506,6 +563,11 @@ class OwnNest(private val core: AppCore) {
         const val DEFAULT_TIMEOUT_MS = 15_000
         /** 6775b: how long a request no other way carried waits for a running look (the search and one health). */
         private const val LOOK_WAIT_MS = 10_000L
+        /** 7285: an address that answered within this time is asked without a look first. */
+        private const val ADDRESS_FRESH_MS = 20_000L
+        /** 7285: how long an address may stay silent while the line to the same Nest stands open. */
+        private const val ADDRESS_GRACE_MS = 1_500L
+        private const val ADDRESS_POLL_MS = 200L
         private const val SEAL2_ASK_MS = 10 * 60 * 1000L
 
         private fun now(): Long = System.currentTimeMillis()

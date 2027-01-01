@@ -256,6 +256,11 @@ class LogLineArgs {
 }
 
 @InvokeArg
+class WakeWindowProbeArgs {
+    var hiddenMs: Long = 0L
+}
+
+@InvokeArg
 class ClearReadWakeupArgs {
     var target: String? = null
 }
@@ -441,6 +446,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     // letzte Wieder-Einfrier-Lauf friert dann wirklich ein.
     @Volatile
     private var thawUntilElapsed = 0L
+
+    /** 7285: the WebView has been told it is shown, for a wake-up ([openWakeWindow]). */
+    private var wakeWindowOpen = false
 
     /**
      * 3378: true while [thawWebViewForWakeup] has frozen the WebView again
@@ -1951,6 +1959,41 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     /**
+     * 7285: plays the wake window on the app in front, for the scenario
+     * `connection.wake-window`: the WebView is told it is hidden, [WakeWindowProbeArgs.hiddenMs]
+     * later (long enough to be frozen) the window opens as for a wake-up and a
+     * message wake-up goes in, then everything is as before. The page finds the
+     * times in `window.__aregoWakeProbe`. Answers at once — the page cannot wait
+     * for an answer while it is frozen.
+     */
+    @Command
+    fun wakeWindowProbe(invoke: Invoke) {
+        val hiddenMs = invoke.parseArgs(WakeWindowProbeArgs::class.java).hiddenMs.coerceIn(1_000L, 120_000L)
+        invoke.resolve()
+        mainHandler.post {
+            val wv = callWebView ?: return@post
+            showWebViewAs(wv, View.GONE)
+            mainHandler.postDelayed(Runnable {
+                val openAt = System.currentTimeMillis()
+                openWakeWindow(wv, probe = true)
+                injectWakeIntoPage("{\"_t\":\"wakeup\",\"kind\":\"message\"}")
+                mainHandler.postDelayed(Runnable {
+                    val opened = wakeWindowOpen
+                    val endAt = System.currentTimeMillis()
+                    closeWakeWindow(wv, shown = false)
+                    mainHandler.postDelayed(Runnable {
+                        showWebViewAs(wv, View.VISIBLE)
+                        tellPage(wv, "shown")
+                        try {
+                            wv.evaluateJavascript("window.__aregoWakeProbe={openAt:$openAt,endAt:$endAt,opened:$opened}", null)
+                        } catch (_: Throwable) {}
+                    }, WAKE_PROBE_AFTER_MS)
+                }, WAKE_PROBE_OPEN_MS)
+            }, hiddenMs)
+        }
+    }
+
+    /**
      * 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung
      * dieses Chats (`target`) geht; ohne Ziel alle, es ist nichts mehr ungelesen.
      */
@@ -2691,8 +2734,11 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         try { wv.resumeTimers() } catch (_: Throwable) {}
         CallDiagStore.log(activity.applicationContext, "push:thaw", "windowMs=$WAKEUP_THAW_MS")
         probePageAlive(wv)
+        openWakeWindow(wv)
         mainHandler.postDelayed(Runnable {
             if (SystemClock.elapsedRealtime() < thawUntilElapsed) return@Runnable // verlängert
+            // `windowVisibility` is the system's own word, not ours: a split screen shows an app that is not resumed.
+            closeWakeWindow(wv, shown = isAppVisible.get() || wv.windowVisibility == View.VISIBLE)
             if (isAppVisible.get() || CallForegroundService.isActive()) return@Runnable
             // 3378: a finishing activity takes its WebView along; the global pause
             // would outlive it and freeze the next activity's WebView before its
@@ -2705,6 +2751,52 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }, WAKEUP_THAW_MS)
         return true
     }
+
+    /**
+     * 7285: a bridge until the app fetches in the background by itself (4480e
+     * removes it). The WebView freezes a page one minute after it was hidden:
+     * then nothing that waits for an answer goes on, foreground service or not,
+     * and a message in the Nest came only on opening. For the wake window the
+     * WebView is told it is shown, through the public view call the system
+     * itself uses for it. The page goes on hearing „hidden" (`wake-window.ts`);
+     * only when it has answered so (`held`) the window opens. An older page, or
+     * a WebView that does not follow: no window, as before.
+     */
+    private fun openWakeWindow(wv: WebView, probe: Boolean = false) {
+        try {
+            wv.evaluateJavascript(wakeWindowJs("open")) { answer ->
+                val over = !probe && (isAppVisible.get() || SystemClock.elapsedRealtime() >= thawUntilElapsed)
+                val opens = answer == "\"held\"" && !over
+                Log.i("AregoFcmService", "push:thaw window opens=$opens answer=$answer")
+                if (opens) {
+                    wakeWindowOpen = true
+                    showWebViewAs(wv, View.VISIBLE)
+                } else if (answer == "\"held\"") {
+                    tellPage(wv, if (isAppVisible.get()) "shown" else "end")
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** The real state is back: the person has the app in front ([shown]), or the WebView is hidden again. */
+    private fun closeWakeWindow(wv: WebView, shown: Boolean) {
+        if (!wakeWindowOpen) return
+        wakeWindowOpen = false
+        if (!shown) showWebViewAs(wv, View.GONE)
+        tellPage(wv, if (shown) "shown" else "end")
+        Log.i("AregoFcmService", "push:thaw window closed shown=$shown")
+    }
+
+    private fun showWebViewAs(wv: WebView, visibility: Int) {
+        try { wv.dispatchWindowVisibilityChanged(visibility) } catch (_: Throwable) {}
+    }
+
+    private fun tellPage(wv: WebView, command: String) {
+        try { wv.evaluateJavascript(wakeWindowJs(command), null) } catch (_: Throwable) {}
+    }
+
+    private fun wakeWindowJs(command: String) =
+        "(function(){try{return window.__aregoWakeWindow('$command')}catch(e){return ''}})()"
 
     /**
      * 6145al: hand the wake to the page directly — the same window event the
@@ -2786,6 +2878,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private fun unfreezeWebView(reason: String) {
         thawUntilElapsed = 0L
         val wv = callWebView ?: return
+        closeWakeWindow(wv, shown = reason == "resumed")
         try { wv.onResume() } catch (_: Throwable) {}
         try { wv.resumeTimers() } catch (_: Throwable) {}
         if (frozenByThaw) {
@@ -3057,5 +3150,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
          * auf 60 s je Ziel, das Fenster überlappt also nie mehrfach).
          */
         const val WAKEUP_THAW_MS = 45_000L
+
+        /** 7285: how long [wakeWindowProbe] keeps the window open, and the rest hidden after it. */
+        private const val WAKE_PROBE_OPEN_MS = 8_000L
+        private const val WAKE_PROBE_AFTER_MS = 1_000L
     }
 }

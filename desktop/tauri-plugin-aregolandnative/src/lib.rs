@@ -177,6 +177,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::set_call_diag,
             commands::call_ring_probe,
             commands::log_line,
+            commands::wake_window_probe,
             commands::drain_pending_call_events,
             commands::ack_notification_target,
             commands::leave_app,

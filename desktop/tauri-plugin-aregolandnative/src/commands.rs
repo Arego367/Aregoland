@@ -488,6 +488,12 @@ pub(crate) fn log_line<R: Runtime>(app: AppHandle<R>, line: String) -> Result<()
     app.aregolandnative().log_line(line)
 }
 
+/// 7285: plays the wake window on the app in front (Android, test mode); answers at once.
+#[tauri::command]
+pub(crate) fn wake_window_probe<R: Runtime>(app: AppHandle<R>, hidden_ms: u32) -> Result<()> {
+    app.aregolandnative().wake_window_probe(hidden_ms)
+}
+
 /// 3495j: Auf einem anderen eigenen Gerät gelesen — die Nachrichten-Meldung
 /// dieses Chats (`target`) geht; ohne Ziel alle, es ist nichts mehr ungelesen.
 #[tauri::command]

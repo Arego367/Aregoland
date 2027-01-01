@@ -874,6 +874,7 @@ export class NestByteTransport {
     setNestLineRoute(
       (url, env) => this.sealedOverLine(url, env),
       (url, method, body, timeoutMs) => this.rotateOverLine(url, method, body, timeoutMs),
+      (url) => this.lineStands(url),
     );
     // 4220bb: which Nest answered at an address — for its „zuletzt gesehen" (`nest-seen.ts`).
     setNestIdResolver((origin) => this.getShownEndpoints().find((ep) => { try { return new URL(ep.url).origin === origin; } catch { return false; } })?.deviceId ?? null);
@@ -881,7 +882,9 @@ export class NestByteTransport {
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
       // jetzt anbieten (2916g, dieselbe Warteschlange wie für die Nester).
-      onPeerReachable: () => {
+      onPeerReachable: (peerId) => {
+        // 7285: what went into the line before this one gets no answer any more.
+        this.endLineWaits(peerId);
         this.kickQueue();
         // 4352c: an own device came up — a sister fetches the bytes of waiting files now.
         try { window.dispatchEvent(new Event(BYTE_MESH_PEER_UP_EVENT)); } catch { /* SSR/tests */ }
@@ -1448,6 +1451,12 @@ export class NestByteTransport {
     if (Date.now() - (this.renewedAt.get(peerId) ?? 0) < LINE_RENEW_GAP_MS) return;
     if (!this.mesh.renewLink(peerId)) return;
     this.renewedAt.set(peerId, Date.now());
+    const ended = this.endLineWaits(peerId);
+    logDiag("sync", "nest line silent", `peer=${diagShortId(peerId)} ms=${Date.now() - sentAt} ended=${ended}`);
+  }
+
+  /** Every request still waiting on the line to `peerId` ends without an answer; how many. */
+  private endLineWaits(peerId: string): number {
     let ended = 0;
     for (const map of [this.lineSealed, this.lineRotate] as Array<Map<string, { from: string; resolve: (r: null) => void; timer: ReturnType<typeof setTimeout> }>>) {
       for (const [k, r] of map) {
@@ -1458,7 +1467,16 @@ export class NestByteTransport {
         ended++;
       }
     }
-    logDiag("sync", "nest line silent", `peer=${diagShortId(peerId)} ms=${Date.now() - sentAt} ended=${ended}`);
+    return ended;
+  }
+
+  /** 7285: is the line to the own Nest behind `url` (its home or its internet address) open right now? */
+  private lineStands(url: string): boolean {
+    if (this.stopped || !this.mesh) return false;
+    const origin = new URL(url).origin;
+    const at = (u: string | undefined) => { try { return !!u && new URL(u).origin === origin; } catch { return false; } };
+    const ep = this.getShownEndpoints().find((e) => !!e.deviceId && (at(e.url) || at(e.netUrl)));
+    return !!ep?.deviceId && this.mesh.reachablePeerIds().includes(ep.deviceId);
   }
 
   /** 6266a: a Nest's `nr` answer — taken only from the Nest that was asked under that rid. */

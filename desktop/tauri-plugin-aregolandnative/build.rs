@@ -68,6 +68,7 @@ const COMMANDS: &[&str] = &[
     // 6216g: the one-ringtone probe of the test devices.
     "call_ring_probe",
     "log_line",
+    "wake_window_probe",
     "drain_pending_call_events",
     "ack_notification_target",
     // 3529: the device back on the start page leaves the app (moveTaskToBack).
