@@ -60,6 +60,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.FieldHint
+import eu.aregoland.app.ui.FieldRow
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.PlainPageBar
 import eu.aregoland.app.ui.appFormatLocale
@@ -360,25 +361,31 @@ private fun YearView(base: Int, chosen: Int, current: Int, onPage: (Int) -> Unit
         }
     }
     val wrongText = label(R.string.common__typeYearError, YEAR_FIRST.toString(), YEAR_LAST.toString())
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = typed,
-            onValueChange = { v ->
-                typed = v.filter { it.isDigit() }.take(4)
-                wrong = false
-            },
-            modifier = Modifier.weight(1f).semantics { contentDescription = typeLabel },
-            placeholder = { FieldHint(label(R.string.common__typeYearPlaceholder)) },
-            singleLine = true,
-            isError = wrong,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submit() }),
-            supportingText = if (wrong) {
-                { ErrorLine(wrongText, Modifier.refusalInView(wrong).semantics { liveRegion = LiveRegionMode.Assertive }) }
-            } else {
-                null
-            },
-        )
+    val example = label(R.string.common__typeYearPlaceholder)
+    FieldRow(
+        example,
+        alignment = Alignment.Top,
+        field = {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { v ->
+                    typed = v.filter { it.isDigit() }.take(4)
+                    wrong = false
+                },
+                modifier = Modifier.semantics { contentDescription = typeLabel },
+                placeholder = { FieldHint(example) },
+                singleLine = true,
+                isError = wrong,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                supportingText = if (wrong) {
+                    { ErrorLine(wrongText, Modifier.refusalInView(wrong).semantics { liveRegion = LiveRegionMode.Assertive }) }
+                } else {
+                    null
+                },
+            )
+        },
+    ) {
         Button(onClick = submit, modifier = Modifier.heightIn(min = 56.dp)) {
             Text(label(R.string.common__typeYearGo))
         }

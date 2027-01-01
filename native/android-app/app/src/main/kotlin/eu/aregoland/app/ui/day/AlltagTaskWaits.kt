@@ -64,6 +64,7 @@ import eu.aregoland.app.day.TaskSubLine
 import eu.aregoland.app.day.TaskWaitRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.FieldHint
+import eu.aregoland.app.ui.FieldRow
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -153,17 +154,23 @@ internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, before: Boolean, onP
             keyboardActions = KeyboardActions(onDone = { add() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PickSelect(
-                listOf("" to label(R.string.day__freestandingTasksTitle)) + of.ownLists,
-                typed.listId,
-                label(R.string.day__editorBlockerDraftTarget),
-                Modifier.weight(1f),
-            ) { type(typed.copy(listId = it)) }
+        val targets = listOf("" to label(R.string.day__freestandingTasksTitle)) + of.ownLists
+        // The choice wraps between its words, so only the longest word has to stand whole; the row does not jump with what is chosen.
+        val longestWord = remember(targets) { targets.flatMap { it.second.split(' ') }.maxByOrNull { it.length }.orEmpty() }
+        FieldRow(
+            longestWord,
+            fieldRoom = SELECT_ROOM,
+            field = {
+                PickSelect(targets, typed.listId, label(R.string.day__editorBlockerDraftTarget), Modifier) { type(typed.copy(listId = it)) }
+            },
+        ) {
             TextButton(onClick = ::add, enabled = typed.title.isNotBlank()) { Text(label(R.string.day__editorBlockerDraftAdd), fontWeight = FontWeight.Bold) }
         }
     }
 }
+
+/** What [PickSelect] keeps free beside its words: its padding, the gap and the arrow. */
+private val SELECT_ROOM = 56.dp
 
 /** One thing waited for: its glyph and name, „Nicht mehr darauf warten" at the end, [content] below. */
 @Composable
@@ -343,16 +350,20 @@ internal fun TaskSubsGroup(day: DayView, id: String, read: (String) -> List<Task
         if (LocalLookOnly.current) return@Group
         val field = label(R.string.day__editorSubtaskPlaceholder)
         Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = onTitle,
-                    placeholder = { FieldHint(field) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                    modifier = Modifier.weight(1f).semantics { contentDescription = field },
-                )
+            FieldRow(
+                field,
+                field = {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = onTitle,
+                        placeholder = { FieldHint(field) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { add() }),
+                        modifier = Modifier.semantics { contentDescription = field },
+                    )
+                },
+            ) {
                 TextButton(onClick = ::add, enabled = title.isNotBlank()) { Text(label(R.string.day__editorSubtaskAdd), fontWeight = FontWeight.Bold) }
             }
             RefusalLine(refusal)

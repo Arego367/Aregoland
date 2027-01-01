@@ -51,6 +51,7 @@ import eu.aregoland.app.house.HouseTaskComment
 import eu.aregoland.app.house.HouseTaskItem
 import eu.aregoland.app.house.HouseTasksView
 import eu.aregoland.app.ui.FieldHint
+import eu.aregoland.app.ui.FieldRow
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.day.AddRow
@@ -304,16 +305,21 @@ private fun CommentField(above: List<String>, onSend: suspend (String) -> Boolea
     }
     val name = label(R.string.spaces__roomTasks__commentPlaceholder)
     val send = label(R.string.spaces__roomTasks__commentSend)
-    Row(Modifier.fillMaxWidth().keepInView(above), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            placeholder = { FieldHint(name) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            modifier = Modifier.weight(1f).semantics { contentDescription = name },
-        )
+    FieldRow(
+        name,
+        Modifier.fillMaxWidth().keepInView(above),
+        field = {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = { FieldHint(name) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submit() }),
+                modifier = Modifier.semantics { contentDescription = name },
+            )
+        },
+    ) {
         Button(onClick = { submit() }, enabled = draft.isNotBlank(), modifier = Modifier.semantics { contentDescription = send }, contentPadding = BUTTON) { ButtonText(R.string.spaces__roomTasks__commentSend) }
     }
 }
