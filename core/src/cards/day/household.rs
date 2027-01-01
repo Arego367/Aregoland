@@ -507,6 +507,60 @@ impl<'a> Session<'a> {
         Ok(true)
     }
 
+    /// An own device's entry of the person's main list, for the native apps
+    /// (4476hv; the web's `registerJsonArrayPot` writes the roster and the
+    /// pantry itself): an item merged per field, the others newer wins. A
+    /// write the store refused is told, unlike the `shop…` actions' own.
+    pub fn household_take(&mut self, kind: &str, entry: Option<&Jv>) -> R<bool> {
+        let id = get(entry, kind_id(kind))?.cloned();
+        if !truthy(entry) || !truthy(id.as_ref()) {
+            return Ok(false);
+        }
+        self.kind_take(kind, &Jv::Null, id.as_ref(), or_undef(entry.cloned()))
+    }
+
+    /// The entry an own device removed from the main list.
+    pub fn household_drop(&mut self, kind: &str, id: Option<&Jv>) -> R<bool> {
+        self.kind_drop(kind, &Jv::Null, id)
+    }
+
+    fn kind_take(&mut self, kind: &str, scope: &Jv, id: Option<&Jv>, entry: Jv) -> R<bool> {
+        let mut all = self.kind_load(kind, scope);
+        match find_by(&all, kind_id(kind), id)? {
+            None => all.push(entry),
+            Some(i) => {
+                let merged = if kind == "item" {
+                    merge_item(Some(&all[i]), Some(&entry))?
+                } else if newer(get(Some(&entry), "updatedAt")?, get(Some(&all[i]), "updatedAt")?) {
+                    entry
+                } else {
+                    all[i].clone()
+                };
+                if json(&merged) == json(&all[i]) {
+                    return Ok(false);
+                }
+                all[i] = merged;
+            }
+        }
+        self.kind_save(kind, &all, scope)?;
+        Ok(true)
+    }
+
+    fn kind_drop(&mut self, kind: &str, scope: &Jv, id: Option<&Jv>) -> R<bool> {
+        let all = self.kind_load(kind, scope);
+        let mut next = Vec::new();
+        for x in &all {
+            if !same(get(Some(x), kind_id(kind))?, id) {
+                next.push(x.clone());
+            }
+        }
+        if next.len() == all.len() {
+            return Ok(false);
+        }
+        self.kind_save(kind, &next, scope)?;
+        Ok(true)
+    }
+
     fn kind_load(&self, kind: &str, scope: &Jv) -> Vec<Jv> {
         let sc = Some(scope);
         match kind {
@@ -542,25 +596,7 @@ impl<'a> Session<'a> {
         if !truthy(id.as_ref()) || !same(get(w, "key")?, Some(&Jv::Str(key))) {
             return Ok(false);
         }
-        let mut all = self.kind_load(kind, &ident);
-        match find_by(&all, kind_id(kind), id.as_ref())? {
-            None => all.push(entry),
-            Some(i) => {
-                let merged = if kind == "item" {
-                    merge_item(Some(&all[i]), Some(&entry))?
-                } else if newer(get(Some(&entry), "updatedAt")?, get(Some(&all[i]), "updatedAt")?) {
-                    entry
-                } else {
-                    all[i].clone()
-                };
-                if json(&merged) == json(&all[i]) {
-                    return Ok(false);
-                }
-                all[i] = merged;
-            }
-        }
-        self.kind_save(kind, &all, &ident)?;
-        Ok(true)
+        self.kind_take(kind, &ident, id.as_ref(), entry)
     }
 
     /// `applyIdentityShoppingRemove(kind, key)`.
@@ -569,18 +605,7 @@ impl<'a> Session<'a> {
         let Some(sep) = key.iter().position(|c| *c == b'|' as u16).filter(|p| *p > 0) else { return Ok(false) };
         let scope = Jv::Str(key[..sep].to_vec());
         let id = Jv::Str(key[sep + 1..].to_vec());
-        let all = self.kind_load(kind, &scope);
-        let mut next = Vec::new();
-        for x in &all {
-            if !same(get(Some(x), kind_id(kind))?, Some(&id)) {
-                next.push(x.clone());
-            }
-        }
-        if next.len() == all.len() {
-            return Ok(false);
-        }
-        self.kind_save(kind, &next, &scope)?;
-        Ok(true)
+        self.kind_drop(kind, &scope, Some(&id))
     }
 }
 

@@ -268,6 +268,7 @@ fn read_record_action(v: Value) -> Result<RecordAction, String> {
         "save" => RecordAction::Save { list: m.string("list")? },
         "add" => RecordAction::Add { entries: entries(&mut m)?, id: m.string("id")? },
         "update" => RecordAction::Update { id: opt_jv(&mut m, "id")?, entries: entries(&mut m)? },
+        "take" => RecordAction::Take { record: m.string("record")? },
         "remove" => RecordAction::Remove { id: opt_jv(&mut m, "id")? },
         other => return Err(format!("cooking record action: unknown variant `{other}`")),
     };

@@ -6,6 +6,8 @@ import eu.aregoland.app.account.GuardianAnchors
 import eu.aregoland.app.cloud.cloudPots
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.day.alltagPots
+import eu.aregoland.app.day.calendarPots
 import eu.aregoland.app.people.ContactBlock
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.PersonPurge
@@ -21,11 +23,11 @@ import org.json.JSONObject
  * The pot table: every kind of data that travels between the person's own
  * devices, one row each (the web's `registerSyncPot` calls). A kind the native
  * app keeps a store for gets its row here; what is still missing stands in
- * card 2 (4476bz).
+ * card 2 (4476hw).
  */
 internal object SyncPots {
     fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
-        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core)) + cloudPots(core)
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core)) + cloudPots(core) + calendarPots(core) + alltagPots(core)
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {

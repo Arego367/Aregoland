@@ -144,7 +144,7 @@ class DayHouses internal constructor(private val core: AppCore, private val guar
         return out
     }
 
-    private companion object {
+    internal companion object {
         const val SPACES = "aregoland_spaces"
         const val LAYERS = "aregoland_calendar_layers"
     }

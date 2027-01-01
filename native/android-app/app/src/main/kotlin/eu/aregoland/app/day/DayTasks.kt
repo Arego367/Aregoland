@@ -272,7 +272,7 @@ class DayTasks internal constructor(
     val signs = TaskSigns(core, answers, send)
 
     /** The tasks' pictures on this device. */
-    val photos = TaskPhotos(core, this)
+    val photos = TaskPhotos(core, store)
 
     /** The card of [date]; [today] and [now] (`YYYY-MM-DDTHH:MM`) are this device's clock. */
     fun card(date: String, today: String = DayView.today(), now: String = localNow()): DayTaskCard {

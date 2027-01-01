@@ -247,7 +247,7 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
         internal const val POT = "cal_block"
 
         /** The types' pot; a removed one travels as a change (`deleted`). */
-        private const val POT_TYPE = "cal_block_type"
+        internal const val POT_TYPE = "cal_block_type"
 
         /** A whole list in `allowedContacts`. */
         private const val LIST = "list:"

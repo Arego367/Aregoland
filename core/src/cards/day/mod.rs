@@ -550,6 +550,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::WeekPlan, "handle") => Some(week_plan::handle(cx, g("day"), g("today"))?),
         (Part::Layout, "birthdays") => Some(layout::birthdays_set(cx, g("set").unwrap_or(&Jv::Null))),
         (Part::Layout, "atOnce") => Some(places::set_at_once(cx, g("n"))),
+        (Part::Layout, "placesTake") => Some(places::take(cx, g("value"))),
         (Part::Layout, "houseStage") => Some(places::set_house_stage(cx, g("house"), g("stage"))),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
         (Part::Layout, "placeCard") => Some(layout::place_card(cx, g("key"), g("to"), js::truthy(g("children")))),

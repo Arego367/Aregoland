@@ -36,7 +36,7 @@ data class TaskPhoto(val id: String, val mime: String)
  * and what a page closed by the system left behind after the 14 days of the
  * core's orphan run (card 11 `attachments` `orphans`).
  */
-class TaskPhotos internal constructor(private val core: AppCore, private val tasks: DayTasks) {
+class TaskPhotos internal constructor(private val core: AppCore, private val tasks: TaskStore) {
     private val media = LineMedia(core)
 
     /** The picture's bytes; null when it is not on this device. */

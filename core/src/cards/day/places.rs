@@ -49,7 +49,10 @@ pub fn set_at_once(cx: &Context, n: Option<&Jv>) -> Jv {
 
 /// The value with every member it needs.
 fn whole(cx: &Context) -> JsObject<Jv> {
-    let mut o = stored(cx).unwrap_or_default();
+    with_members(stored(cx).unwrap_or_default())
+}
+
+fn with_members(mut o: JsObject<Jv>) -> JsObject<Jv> {
     for k in ["groups", "houses", "eventGroups"] {
         if !matches!(o.get(k), Some(Jv::Obj(_))) {
             o.set(k, Jv::Obj(JsObject::new()));
@@ -62,6 +65,16 @@ fn write(cx: &Context, o: JsObject<Jv>) -> Jv {
     let next = Jv::Obj(o);
     let text = store::stringify(&next).unwrap_or_default();
     if store::write(cx, &keys::AREGOLAND_TASK_PLACES, &text) { next } else { Jv::Null }
+}
+
+/// The value an own device sent, for the native apps (4476hv): it stands as
+/// it came, with every member it needs; no record = nothing chosen. Each
+/// reader takes only what it knows.
+pub fn take(cx: &Context, value: Option<&Jv>) -> Jv {
+    write(cx, with_members(match def(value) {
+        Some(Jv::Obj(o)) => o.clone(),
+        _ => JsObject::new(),
+    }))
 }
 
 const STAGES: [&str; 3] = ["none", "mine", "all"];

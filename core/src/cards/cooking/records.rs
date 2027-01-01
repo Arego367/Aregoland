@@ -62,6 +62,10 @@ pub enum RecordAction {
     /// `updateRecipe(id, patch)` / `updateMeal(id, patch)`:
     /// `{...record, ...patch, updatedAt}` in its place.
     Update { id: Option<Jv>, entries: Vec<(String, Option<Jv>)> },
+    /// A record of an own device as JSON text, for the native apps (4476hv;
+    /// the web's distributor writes it itself): newer `updatedAt` wins, a tie
+    /// keeps what lies here.
+    Take { record: String },
     /// `removeRecipe(id)` / `removeMeal(id)`.
     Remove { id: Option<Jv> },
 }
@@ -164,6 +168,20 @@ pub fn act(cx: &Context, book: Book, a: RecordAction) -> Result<Value, CoreError
             all[idx] = record.clone();
             let ok = save(cx, book, all);
             Ok(done(true, ok, Some(&record)))
+        }
+        RecordAction::Take { record } => {
+            let rec = jsx::parse(&record)?;
+            let text = |r: &Jv, k: &str| jsx::as_str(jsx::prop(Some(r), k).ok().flatten()).map(String::from_utf16_lossy).filter(|t| !t.is_empty());
+            let (Jv::Obj(_), Some(id)) = (&rec, text(&rec, "id")) else { return Ok(done(false, false, None)) };
+            let mut all = load(cx, book);
+            match all.iter().position(|r| text(r, "id").as_ref() == Some(&id)) {
+                // ISO times of one form: their text sorts like the instants.
+                Some(i) if text(&all[i], "updatedAt") >= text(&rec, "updatedAt") => return Ok(done(false, false, None)),
+                Some(i) => all[i] = rec,
+                None => all.push(rec),
+            }
+            let ok = save(cx, book, all);
+            Ok(done(true, ok, None))
         }
         RecordAction::Remove { id } => {
             let before = load(cx, book);

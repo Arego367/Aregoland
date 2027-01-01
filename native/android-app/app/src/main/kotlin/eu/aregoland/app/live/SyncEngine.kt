@@ -34,6 +34,13 @@ internal abstract class SyncPot(val name: String) {
     /** Takes a sibling's entry, newer wins; no word of it goes out again. True when it lies here now. */
     abstract fun take(item: JSONObject): Boolean
 
+    /**
+     * This row came to the app after its store: what already lay here is
+     * entered in the history once, so a sibling's next „what is new since …"
+     * brings it (`syncBackfillOnce`).
+     */
+    open val late: Boolean get() = false
+
     /** What lies here counts as sent, once before the first change (`wireValueSpec`). */
     open fun wire() = Unit
 
@@ -71,6 +78,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         line.listen { event, from -> run { taken(event, from) } }
         engine = this
         for (p in table) run { p.wire() }
+        for (p in table) if (p.late) run { backfill(p) }
     }
 
     // ── from outside, any thread ───────────────────────────────────────────
@@ -112,6 +120,31 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
                     .put("updatedAt", s.optString("updatedAt")).put("origin", core.ownDeviceName()).put("ts", s.optString("ts")),
             )
         }
+    }
+
+    /**
+     * `syncBackfillOnce`: noted only, not sent one by one — no line stands yet
+     * at the start, and hundreds of entries would fill the outbox. The
+     * siblings fetch them when the line opens. Marker and amount are the
+     * core's (card 2 `sync`).
+     */
+    private fun backfill(spec: SyncPot) {
+        if (act(JSONObject().put("op", "backfillStart").put("pot", spec.name)) != true) return
+        val all = spec.read()
+        val n = (ask(JSONObject().put("q", "backfillTake").put("len", all.size).put("cap", "Infinity")) as? Number)?.toInt() ?: return
+        val origin = core.ownDeviceName()
+        var noted = 0
+        for (item in all.take(n)) {
+            val id = spec.idOf(item)?.ifEmpty { null } ?: continue
+            act(
+                JSONObject().put("op", "upsert").put("pot", spec.name).put("id", id).put("stamp", spec.stampOf(item))
+                    .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
+            )
+            noted++
+        }
+        if (noted > 0) flushHistory()
+        act(JSONObject().put("op", "backfillDone").put("pot", spec.name))
+        if (noted > 0) Log.i(TAG, "backfill ${spec.name}: $noted")
     }
 
     // ── asking ─────────────────────────────────────────────────────────────

@@ -154,7 +154,7 @@ class DayPaint(private val core: AppCore) {
         JSONTokener(core.query(CARD_APP, question.toString())).nextValue()
     }.getOrNull()
 
-    private companion object {
+    internal companion object {
         const val MAX_CACHED = 1024
         const val FALLBACK_TONE = "blue"
         /** `COLOR_ROW_KEY` (event-colors.ts): the person's own colour row. */

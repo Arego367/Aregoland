@@ -118,7 +118,7 @@ internal class TaskStore(
     }
 
     /** `syncValueChanged(pot)`: a setting that is one value of the account — its stamp when [value] is new, then the note for the own devices. */
-    internal fun valueChanged(pot: String, value: JSONObject) = core.noteValue(pot, value.toString())
+    internal fun valueChanged(pot: String, value: JSONObject) = core.noteValue(pot, value.onWire().toString())
 
     /** One [call], asked again with what it needs (`tasksCall`); null when it never stops asking. */
     private fun answered(args: JSONObject, rounds: Int, proven: (String) -> Boolean = NOBODY, call: (JSONObject) -> Any?): JSONObject? {
@@ -136,8 +136,8 @@ internal class TaskStore(
         /** `POT_TASK_LIST`. */
         const val POT_LIST = "task_list"
         /** The reward's setting (`task-rewards.ts`). */
-        private const val POT_REWARD = "reward_config"
-        private const val POT_LAYOUT = "setting_day_layout"
+        const val POT_REWARD = "reward_config"
+        const val POT_LAYOUT = "setting_day_layout"
         private const val MAX_ROUNDS = 10
         /** A list comes with all its entries, each with questions of its own. */
         private const val RECEIVED_ROUNDS = 40

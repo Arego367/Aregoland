@@ -2142,6 +2142,8 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "keepRevokedList" => (Ok(s.keep_revoked_list(g("listId")).map(|_| None)?), false),
         "deleteRevokedList" => (Ok(s.delete_revoked_list(g("listId")).map(|_| None)?), false),
         "setListMembers" => (Ok(s.set_list_members(g("listId"), g("members"), g("me"), &super::members::own_of(g("own")))?), false),
+        "householdTake" => (Ok(Some(Jv::Bool(s.household_take(&String::from_utf16_lossy(&to_str(g("kind"))), g("entry"))?))), false),
+        "householdDrop" => (Ok(Some(Jv::Bool(s.household_drop(&String::from_utf16_lossy(&to_str(g("kind"))), g("id"))?))), false),
         other if other.starts_with("shop") => match super::shopping::act(&mut s, other, &|n| g(n).cloned())? {
             Some(w) => {
                 if !s.clock.need.is_empty() {

@@ -108,7 +108,7 @@ class DayMeals internal constructor(private val core: AppCore, private val day: 
     /** One member of a record as it crosses: `null` = not set. */
     private fun entry(name: String, value: String?): JSONArray = JSONArray().put(name).put(value?.let(JSONObject::quote) ?: JSONObject.NULL)
 
-    private companion object {
+    internal companion object {
         /** `POT_MEAL_PLAN` (`meal-plan.ts`). */
         const val POT = "meal_plan"
     }

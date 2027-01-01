@@ -68,7 +68,7 @@ class DayMonthSettings internal constructor(private val core: AppCore, private v
 
     private fun set(change: JSONObject) = day.tasks.answers.store.layoutAct("birthdays", JSONObject().put("set", change))
 
-    private companion object {
+    internal companion object {
         const val POT_BIRTHDAY = "cal_birthday"
     }
 }

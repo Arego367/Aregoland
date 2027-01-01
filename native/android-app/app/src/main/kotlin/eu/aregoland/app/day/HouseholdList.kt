@@ -145,7 +145,7 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
         /** `ShareKind` and the object of the consent gate. */
         const val KIND = "shopping_list"
         const val OBJECT = "shopping"
-        private const val POT_ITEM = "shopping_item"
-        private const val POT_MEMBER = "shopping_member"
+        const val POT_ITEM = "shopping_item"
+        const val POT_MEMBER = "shopping_member"
     }
 }

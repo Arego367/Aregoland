@@ -43,7 +43,7 @@ class DayTaskSettings internal constructor(private val core: AppCore, private va
     }
 
     internal companion object {
-        private const val POT_PLACES = "setting_task_places"
+        const val POT_PLACES = "setting_task_places"
 
         fun atOnce(core: AppCore): NumberChoice? = (core.askDay("layout", "atOnce") as? JSONObject)?.let { NumberChoice.of(it, "value", "choices") }
     }
