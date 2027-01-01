@@ -109,7 +109,7 @@ export default scenarioOf({
         if (!anchored.ok) throw new Error(`our server took no founder anchor (${anchored.reason})`);
         anchoredHere = true;
         markPendingAnchored(sp.id);
-        const c = await claimSpaceNode({ token: info.token, space_id: sp.id, claimed_by: identity.deviceId, signingKey: getSigningKey(identity), scoped_rooms: [], label: 'Testlauf' });
+        const c = await claimSpaceNode({ token: info.token, space_id: sp.id, claimed_by: identity.deviceId, signingKey: getSigningKey(identity), label: 'Testlauf' });
         if (!c.ok) throw new Error(`the proposal was refused (${c.error ?? 'no reason'})`);
         const list = await readSpaceNodes(sp.id, identity.deviceId, getSigningKey(identity), identity.publicKeyJwk);
         if (list?.some((n) => n.status === 'active')) throw new Error('a node stands in the house before it confirmed');

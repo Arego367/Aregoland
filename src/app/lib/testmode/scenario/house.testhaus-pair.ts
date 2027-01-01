@@ -61,7 +61,7 @@ export default scenarioOf({
     await ctx.step('claim', async () => {
       const r = await claimSpaceNode({
         token: target.token, space_id: house.id, claimed_by: identity.deviceId,
-        signingKey: getSigningKey(identity), scoped_rooms: [], label: 'Testknoten',
+        signingKey: getSigningKey(identity), label: 'Testknoten',
       });
       if (!r.ok) throw new Error(`der Server nahm den Vorschlag nicht an (${r.error ?? 'ohne Grund'})`);
     });

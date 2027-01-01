@@ -78,6 +78,12 @@ export default scenarioOf({
       }
       const count = nodeNoticeCount([well, sick, quiet], t);
       if (count !== 4) throw new Error(`the header counts ${count}, not 4 (the information is not counted)`);
+      // 5530kp: a node an older app connected for some rooms says that alone, as a warning, and counts.
+      const some = row({ scoped_rooms: ['pruef-raum'], health: health({ line: { drops_24h: 4 } }) });
+      const said = nodeNotices(some, t);
+      if (said.length !== 1 || said[0].tone !== 'warning' || said[0].text !== t('spaces.nodesRoomsOnly')) throw new Error(`a node for some rooms shows ${JSON.stringify(said)}`);
+      whole(said[0].text, 'the notice of a node for some rooms');
+      if (nodeNoticeCount([well, some], t) !== 1) throw new Error(`the header counts ${nodeNoticeCount([well, some], t)} for one node for some rooms`);
     });
     await outer.step('tally', async () => {
       if (lineTroubleFrame(null) !== null || lineTroubleFrame({ unreached: 0, login_failed: 0, dropped: 0, first_at: now, last_at: now }) !== null) {

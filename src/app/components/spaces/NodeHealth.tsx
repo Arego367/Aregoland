@@ -7,6 +7,7 @@
  * (`nodeFindings`, 5528d); this file only picks the ones the screen says and
  * words them.
  *
+ *  - connected for some rooms only (5530kp): only that, as a warning;
  *  - offline: only the offline notice (the rest is not known then);
  *  - no health from the node yet: nothing — the app does not claim what it
  *    does not know;
@@ -112,14 +113,25 @@ function rank(key: string): number {
 /** 5528r: the reach check's state is information (rule 198), not a task — not counted. */
 const isInfo = (key: string) => key === "reach_unknown" || key === "reach_old";
 
+/**
+ * 5530kp: an older app could connect a node for some rooms only. A house runs
+ * over a server that carries all of it (5530ac), so such a node passes nothing
+ * on. It is never widened by itself: it was given only some rooms, and a node
+ * for the whole house can read everything in it.
+ */
+export const isRoomsOnlyNode = (node: Pick<SpaceNode, "status" | "scoped_rooms">): boolean =>
+  node.status === "active" && node.scoped_rooms.length > 0;
+
 export interface NodeNotice {
   text: string;
-  tone: "accent" | "info";
+  tone: "warning" | "accent" | "info";
 }
 
 /** The notices of one node in the screen's order. */
 export function nodeNotices(node: SpaceNode, t: T): NodeNotice[] {
   if (node.status !== "active") return [];
+  // 5530kp: it does nothing any more, and the way out. What else ails it reaches no member.
+  if (isRoomsOnlyNode(node)) return [{ text: t("spaces.nodesRoomsOnly"), tone: "warning" }];
   const { findings } = nodeFindings(node);
   return [...findings]
     .sort((a, b) => rank(a.key) - rank(b.key))
@@ -129,9 +141,9 @@ export function nodeNotices(node: SpaceNode, t: T): NodeNotice[] {
     });
 }
 
-/** How many notices (kind „Hinweis") all nodes carry together — the header hint. */
+/** How many notices but the plain informations all nodes carry together — the header hint. */
 export function nodeNoticeCount(nodes: readonly SpaceNode[], t: T): number {
-  return nodes.reduce((n, node) => n + nodeNotices(node, t).filter((x) => x.tone === "accent").length, 0);
+  return nodes.reduce((n, node) => n + nodeNotices(node, t).filter((x) => x.tone !== "info").length, 0);
 }
 
 export function NodeHealth({ node }: { node: SpaceNode }) {

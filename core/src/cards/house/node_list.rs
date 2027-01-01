@@ -280,7 +280,6 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
                 ("token", g("token")?),
                 ("space_id", g("space_id")?),
                 ("claimed_by", g("claimed_by")?),
-                ("scoped_rooms", g("scoped_rooms")?),
                 ("label", g("label")?),
                 ("signature", sig),
                 ("timestamp", ts),

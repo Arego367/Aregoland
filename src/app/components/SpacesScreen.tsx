@@ -259,7 +259,7 @@ import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
 import { NodeRenameButton, NodeWishesSwitch } from "./spaces/NodeRowControls";
-import { NodeHealth, nodeNoticeCount } from "./spaces/NodeHealth";
+import { isRoomsOnlyNode, NodeHealth, nodeNoticeCount } from "./spaces/NodeHealth";
 import HouseDeleteDialog from "./spaces/HouseDeleteDialog";
 import { NodeKind, NodeLoad } from "./spaces/NodeLoad";
 import { actsForFounder, isFounderDevice } from "@/app/lib/founder-acting";
@@ -1866,8 +1866,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Counts up on every close/reset, so a wait that belongs to an earlier try stops.
   const addNodeRun = useRef(0);
   const [addNodeLabel, setAddNodeLabel] = useState("");
-  const [addNodeScopeMode, setAddNodeScopeMode] = useState<"all" | "rooms">("all");
-  const [addNodeRoomIds, setAddNodeRoomIds] = useState<Set<string>>(new Set());
   const [addNodeSubmitting, setAddNodeSubmitting] = useState(false);
   const [addNodeError, setAddNodeError] = useState<string | null>(null);
   const [revokeNodeId, setRevokeNodeId] = useState<string | null>(null);
@@ -15958,7 +15956,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             n.label.toLowerCase().includes(filter) ||
                             n.id.toLowerCase().includes(filter)
                           );
-                      const roomNameById = new Map((selectedSpace.rooms ?? []).map(r => [r.id, r.name]));
                       return (
                         <div className="bg-surface rounded-xl border border-line p-4 space-y-3">
                           <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesDesc')}</p>
@@ -15982,8 +15979,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 setAddNodeTarget(null);
                                 setAddNodeCodeA("");
                                 setAddNodeLabel("");
-                                setAddNodeScopeMode("all");
-                                setAddNodeRoomIds(new Set());
                                 setAddNodeError(null);
                                 setShowAddNodeDialog(true);
                               }}
@@ -16004,11 +15999,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <ul className="space-y-2" role="list">
                               {filtered.map(node => {
                                 const online = isNodeOnline(node);
-                                const scope = node.scoped_rooms.length === 0
-                                  ? t('spaces.nodesScopeAll')
-                                  : node.scoped_rooms
-                                      .map(rid => roomNameById.get(rid) ?? rid)
-                                      .join(", ");
                                 const labelText = node.label || t('spaces.nodesUnnamed');
                                 return (
                                   <li
@@ -16024,9 +16014,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <div className="flex-1 min-w-0 space-y-0.5">
                                       <p className="text-sm font-medium text-fg truncate">{labelText}</p>
                                       <p className="text-[10px] text-fg-muted truncate font-mono">{node.id}</p>
-                                      <p className="text-[11px] text-fg-muted truncate">
-                                        <span className="text-fg-muted">{t('spaces.nodesScopeLabel')}:</span> {scope}
-                                      </p>
                                       {/* 3510aj: main node or traffic node. */}
                                       <NodeKind node={node} />
                                       {/* 3510am: whether the node holds the house grant (main house-wide nodes). */}
@@ -16040,7 +16027,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       {/* 2702x: the founder's switch „Wünsche moderieren“ (house-wide nodes, Wünsche on). */}
                                       <NodeWishesSwitch space={selectedSpace} node={node} isFounder={myRole === "founder"} />
                                       {/* 5527g (Aras Q1787): a main node's house storage, set from here. */}
-                                      {node.kind !== "traffic" && (
+                                      {node.kind !== "traffic" && !isRoomsOnlyNode(node) && (
                                         <Button
                                           variant="secondary"
                                           size="sm"
@@ -19178,13 +19165,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             const run = ++addNodeRun.current;
             setAddNodeSubmitting(true);
             setAddNodeError(null);
-            const scopedRooms = addNodeScopeMode === "rooms" ? Array.from(addNodeRoomIds) : [];
             const result = await claimSpaceNode({
               token: target.token,
               space_id: selectedSpace.id,
               claimed_by: identity.deviceId,
               signingKey,
-              scoped_rooms: scopedRooms,
               label: addNodeLabel.trim() || undefined,
             });
             if (!result.ok) {
@@ -19310,47 +19295,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     size="sm"
                   />
 
-                  {/* Genau EINE Möglichkeit aus wenigen, je mit Erklärzeile → die
-                      Auswahl-Karten (0.1.16) statt roher Radio-Knöpfe. */}
-                  <div className="space-y-1.5">
-                    <p className="text-xs text-fg-muted">{t('spaces.nodesScopeQuestion')}</p>
-                    <RadioCardGroup<"all" | "rooms">
-                      value={addNodeScopeMode}
-                      onChange={setAddNodeScopeMode}
-                      ariaLabel={t('spaces.nodesScopeQuestion')}
-                      options={[
-                        { value: "all", label: t('spaces.nodesScopeAllLabel'), description: t('spaces.nodesScopeAllHint') },
-                        { value: "rooms", label: t('spaces.nodesScopeRoomsLabel'), description: t('spaces.nodesScopeRoomsHint') },
-                      ]}
-                    />
-                  </div>
-
-                  {addNodeScopeMode === "rooms" && (
-                    <div className="space-y-1.5">
-                      <p className="text-xs text-fg-muted">{t('spaces.nodesPickRooms')}</p>
-                      {(selectedSpace.rooms ?? []).length === 0 ? (
-                        <p className="text-xs text-fg-muted italic">{t('spaces.nodesNoRooms')}</p>
-                      ) : (
-                        <div className="max-h-48 overflow-y-auto bg-surface border border-line rounded-xl p-2">
-                          <MultiSelect
-                            form="list"
-                            options={(selectedSpace.rooms ?? []).map(room => ({ value: room.id, label: room.name }))}
-                            value={[...addNodeRoomIds]}
-                            onChange={ids => setAddNodeRoomIds(new Set(ids))}
-                            ariaLabel={t('spaces.nodesPickRooms')}
-                            summary={t('spaces.nodesRoomsChosen', { count: addNodeRoomIds.size, total: (selectedSpace.rooms ?? []).length })}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   <div className="flex gap-2 pt-2 border-t border-line">
                     <Button variant="secondary" onClick={closeAddNode} disabled={addNodeSubmitting} className="flex-1 text-fg-muted">
                       {t('common.cancel')}
                     </Button>
                     <Button
-                      disabled={addNodeSubmitting || !identity || (addNodeScopeMode === "rooms" && addNodeRoomIds.size === 0)}
+                      disabled={addNodeSubmitting || !identity}
                       className="flex-1"
                       onClick={() => void connect()}
                     >

@@ -115,7 +115,6 @@ export default function HouseServerFlow({ pending, identity, signingKey, header,
       space_id: space.id,
       claimed_by: identity.deviceId,
       signingKey,
-      scoped_rooms: [],
       label: label.trim() || undefined,
     });
     if (run.current !== mine) return;

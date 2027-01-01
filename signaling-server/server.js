@@ -22426,7 +22426,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
 
   // POST /space-node/claim — the app PROPOSES a house
   // for a waiting node (3510al; the node confirms it, /space-node/confirm).
-  // Body: { token, space_id, scoped_rooms?, label?, claimed_by, signature,
+  // Body: { token, space_id, label?, claimed_by, signature,
   // timestamp, propose? }. Answer: { ok, awaiting_confirm: true, expires_at }.
   // Every claim proposes (3530): `propose` is no longer read.
   //
@@ -22521,14 +22521,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       // 3510al: the claim no longer creates the node. It writes the founder's
-      // PROPOSAL (house, rooms, label, who) on the node's pending row; the node
+      // PROPOSAL (house, label, who) on the node's pending row; the node
       // takes it only after its owner typed Code A at the node — the code the
       // app showed and sent sealed to the node's key — and confirms it signed
       // (`/space-node/confirm`). Before 3510al a pasted token bound the node to
       // whatever house the paster named, and the node never knew which.
       // A later proposal replaces an earlier one; the node confirms only the
       // house its Code A came with.
-      const rooms = parseScopedRooms(scoped_rooms);
+      // 5530kp: a node is for the whole house. A claim for some rooms (an older
+      // app) is refused, never widened: the founder chose only those rooms.
+      if (parseScopedRooms(scoped_rooms).length) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'whole_house_only' }));
+        return;
+      }
       const nowIso = new Date().toISOString();
       const rows = db.exec(
         `SELECT expires_at, claimed_at FROM space_node_pending_claims WHERE token = ?`,
@@ -22555,7 +22561,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             SET proposed_space_id = ?, proposed_rooms = ?, proposed_at = ?, claimed_by = ?,
                 proposed_label = CASE WHEN ? = '' THEN proposed_label ELSE ? END
           WHERE token = ? AND claimed_at IS NULL`,
-        [String(space_id), JSON.stringify(rooms), nowIso, String(claimed_by),
+        [String(space_id), '[]', nowIso, String(claimed_by),
           String(label ?? ''), String(label ?? '').slice(0, 120), String(token)]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -22631,15 +22637,15 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           conflict = { status: 409, error: 'no_matching_proposal' };
         } else if (!idDarfHausServer(String(claimedBy), spaceIdStr)) {
           conflict = { status: 403, error: 'not_space_admin' };
+        } else if (String(proposedRooms ?? '[]') !== '[]') {
+          conflict = { status: 409, error: 'whole_house_only' }; // 5530kp: proposed before, for some rooms
         } else {
-          let rooms = [];
-          try { rooms = parseScopedRooms(JSON.parse(String(proposedRooms ?? '[]'))); } catch { rooms = []; }
           const nodeId = generateNodeId();
           const effectiveLabel = String(proposedLabel ?? '');
           db.run(
             `INSERT INTO space_nodes (id, space_id, public_key, label, scoped_rooms, status, registered_at, last_seen_at, claimed_by, kind)
              VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
-            [nodeId, spaceIdStr, String(publicKeyJson), effectiveLabel, JSON.stringify(rooms), nowIso, nowIso, String(claimedBy), confirmKind]
+            [nodeId, spaceIdStr, String(publicKeyJson), effectiveLabel, '[]', nowIso, nowIso, String(claimedBy), confirmKind]
           );
           db.run(
             `UPDATE space_node_pending_claims SET claimed_at = ?, claimed_node_id = ? WHERE token = ?`,
@@ -22651,7 +22657,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
             space_id: spaceIdStr,
             public_key: String(publicKeyJson),
             label: effectiveLabel,
-            scoped_rooms: rooms,
+            scoped_rooms: [],
             status: 'active',
             registered_at: nowIso,
             last_seen_at: nowIso,

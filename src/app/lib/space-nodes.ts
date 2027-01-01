@@ -117,7 +117,6 @@ export interface ClaimSpaceNodeInput {
   space_id: string;
   claimed_by: string;
   signingKey: SigningKey;
-  scoped_rooms?: string[];
   label?: string;
 }
 
