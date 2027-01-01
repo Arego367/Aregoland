@@ -7348,7 +7348,6 @@
     "sendLineDownRecording": "Voice message not sent: this device isn't connected to the channel right now. The recording was not saved. The connection will come back by itself — record it again after that.",
     "recordingNotKept": "The recording was not saved — record it again.",
     "mlsLeafPendingWarning": "This device can't read the messages here yet. The founder adds it as soon as they've received word that it belongs to you — that happens by itself as soon as you're both online.",
-    "mlsLineFull": "This device isn't getting new keys for this Space right now — the connection for them is full. So it may not be able to read new messages here. That's on us, not you; the device keeps trying by itself.",
     "chatHistoryGapNotice": "Older posts are still missing here. They'll arrive as soon as a member who can pass them on is in the channel.",
     "chatSend": "Send message",
     "perm_moderateBlocks": "Block and ban",

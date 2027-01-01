@@ -1,64 +1,23 @@
-// 1216: MLS-Commit-Broadcast über den WS-Raum `space-mls:<spaceId>`.
+// 1216: the house's MLS group traffic in its room `space-mls:<spaceId>`.
 //
-// Commits (RFC 9420 §12.4) sind die Schreib-Operationen, die den Group-State
-// fortschreiben (Add/Remove/Update). Alle Mitglieder müssen jeden Commit in
-// derselben Reihenfolge anwenden, sonst divergieren ihre Group-States. Der
-// Signaling-Server relayt das WS-Room-Pattern bereits seit 1175a (siehe
-// `space-chat:`, `space-meta:`) — wir hängen `space-mls:` an. Reihenfolge
-// wird vom Server-WS-Relay sequenziell ausgeliefert (Multi-Writer-Konflikte
-// löst MLS selbst über die Epoch-Counter — wer „zu früh" commitet sieht
-// auf der nächsten Epoch-Boundary, dass sein Commit zurückgewiesen wurde).
+// Commits (RFC 9420 §12.4) move the group state on (add, remove, update). Every
+// member applies each commit in the same order, or their states part; the node
+// hands them on in the order they came, and two writers at once are settled by
+// MLS itself over the epoch counter.
 //
-// Application-Messages laufen ebenfalls über diesen Raum — Wire-Format
-// unterscheidet sie über `kind`.
-//
-// ── 1521 Schritt D: Diese Leitung meldet sich an, bevor sie beitritt ────────
-//
-// Sie tat es nicht — sie machte auf und trat sofort bei. Genau der Befund, den
-// 1273 an `space-chat:`/`space-meta:` geschlossen hat, nur an dem Raum, den
-// jene Messung nicht kannte: der Server kannte das Präfix `space-mls:`
-// überhaupt nicht, es lief als beliebiger Raum durch. Gemessen (Tester, 1521b):
-// hier kam JEDER hinein — eine nie angemeldete Leitung, ein dauerhaft
-// Gebannter, ein Knoten eines fremden Hauses.
-//
-// Der Inhalt bleibt verschlüsselt, aber der Rahmen ist es nicht: `senderDeviceId`
-// steht im Klartext darin (siehe unten). Ein Fremder erfuhr also nicht „jemand
-// hat die Gruppe geändert", sondern WER — dazu Zeitpunkt, Haus und wer gerade
-// da ist (`joined`/`peer_joined`/`peer_left` samt Anwesenheitszahl).
-//
-// Verlangt wird der NACHGEWIESENE Zutritt, nicht die Zugehörigkeit. Ein
-// angemeldeter Fremder, der die Haus-Kennung kennt, kommt weiterhin herein —
-// dieselbe Lage wie an `space-meta:`, und dieselbe eine Frage steht dafür auf
-// einem eigenen Deckblatt (1535). Zwei Deckblätter, die dieselbe Frage getrennt
-// beantworten, geben zwei verschiedene Antworten.
-//
-// DIE FALLEN beim Anhängen stehen in `space-socket-auth.ts` und gelten hier
-// wörtlich: `auth` vor `join`, `join` erst nach `auth_ok` — und `auth_ok` heißt
-// NICHT „Nachweis angenommen" (das Feld `proven` entscheidet). Wer das
-// übersieht, tritt bei, wird mit 4001 zugemacht und wundert sich über eine
-// stille Gruppe.
-//
-// WARUM DIE IDENTITÄT HIER GEHOLT WIRD statt durchgereicht: `publishMlsBroadcast`
-// wird aus `auto-switch.ts` gerufen, das keine `UserIdentity` führt, sondern nur
-// `myDeviceId`/`registrationId`/`signingKey`. Ein zusätzlicher Parameter wäre an
-// jeder dieser Stellen nachzureichen — und die eine, die ihn vergisst, bricht die
-// Schlüssel-Verteilung still. `loadIdentity()` ist dieselbe eine Identität des
-// Geräts und in `src/app/lib/` der übliche Weg; der Eigentums-Nachweis wird
-// ohnehin modulweit gemerkt, kostet also keine zweite Unterschrift.
-// 3301 (H1): seit es Haus-Identitäten gibt, ist es `hausIdentity(spaceId)` —
-// die Identität, unter der DIESES Haus mich kennt (ohne Bindung dieselbe).
+// 5530ac: the room is on the line to the house's own node alone
+// (`house-rooms.ts`, daemon/house-rooms.js); our server sees none of it. The
+// line has proven who this device is in THIS house (3301) before any room is
+// joined, and the node lets members in only. The content is sealed for the
+// group; `senderDeviceId` stands in the clear for the node and the members.
 
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { bytesToBase64 } from './group-store';
-import { signalingWsUrl } from '@/app/lib/server-base';
-import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
-import { sendToHouseRoom, tapHouseRoom, wakeWithHouseLine } from '@/app/lib/house-rooms';
+import { openHouseRoom, publishToHouseRoom, wakeWithHouseLine } from '@/app/lib/house-rooms';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { shortId } from '@/app/lib/diagnostics';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
-import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
-import { mlsPublishAnswer, mlsPublishAnswerMs } from './small-rules';
+import { mlsPublishAnswerMs } from './small-rules';
 // 4018a: the broadcast's wire form, which frame is one and the receiver's route are the core's
 // (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11); the sockets stay here.
 
@@ -133,34 +92,23 @@ export interface MlsBroadcastSubscribeOptions {
   onMessage(msg: MlsBroadcastMessage): void;
   onError?(err: unknown): void;
   onOpen?(): void;
-  /** 2107b: the server refused the join because the house room is full. It
-   *  says so only to a proven member of the house; the close follows. */
-  onRoomFull?(): void;
-  /** 2107b: the server confirmed the join (`joined`) — the room took us.
-   *  6832: with the newest commit epoch it relayed there, `null` when it knows none. */
+  /** The node confirmed the join (`joined`) — the room took us. 6832: with the
+   *  newest commit epoch it knows there, `null` when it knows none. */
   onJoined?(newestEpoch: number | null): void;
-  /** 5530bh: the newest epoch the house's NODE knows, named when the house line
-   *  joins. It may know less than the server (fresh or updated node), so it can
-   *  only tell of a gap: it is neither the server's join nor proof of being level. */
-  onNodeEpoch?(newestEpoch: number): void;
-  /** 6832: this device's own epoch, named with the join — from it the server
-   *  knows the newest one again after its restart, without keeping any. */
+  /** 6832: this device's own epoch, named with the join — the node learns
+   *  from it, should it know less. */
   ownEpoch?(): Promise<number | null>;
 }
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
-  const ws = new WebSocket(signalingWsUrl());
-  // Beigetreten wird erst nach `auth_ok` MIT `proven` — `attachSpaceSocketAuth`
-  // ruft `onReady` genau dann. Kommt kein Nachweis zustande, schließt es die
-  // Leitung und `onReady` fällt aus; der Aufrufer hängt seinen Neuversuch an das
-  // `close`-Ereignis (`use-mls-commit-receiver.ts`), die Gruppe bleibt also nicht
-  // still stehen.
-  // 3301 (H1): the MLS line of a Haus logs in as the identity that Haus knows me as.
-  const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(opts.spaceId), () => {
+  // 5530ac: on the line to the house's node alone; the line has proven who this
+  // device is in the house (3301), so the join goes out as soon as it is open.
+  const ws = openHouseRoom(opts.spaceId, roomId(opts.spaceId));
+  ws.onopen = () => {
     const join = (epoch: number | null) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       try {
-        ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId), ...(epoch !== null ? { mls_epoch: epoch } : {}) }));
+        ws.send(JSON.stringify({ type: 'join', ...(epoch !== null ? { mls_epoch: epoch } : {}) }));
       } catch (err) {
         opts.onError?.(err);
       }
@@ -168,20 +116,13 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
     };
     if (opts.ownEpoch) void opts.ownEpoch().then(join, () => join(null));
     else join(null);
-  });
+  };
   ws.onmessage = (event) => {
     try {
       const data = JSON.parse(String(event.data));
-      // Erst der Anmelde-Prüfer: `auth_ok`/`auth_error` gehören ihm, und er
-      // entscheidet daran, ob überhaupt beigetreten wird.
-      if (authPruefer(data)) return;
-      if (data?.type === 'join_rejected' && data.reason === 'full'
-          && (data.room === undefined || data.room === roomId(opts.spaceId))) {
-        opts.onRoomFull?.();
-        return;
-      }
-      if (data?.type === 'joined'
-          && (data.room === undefined || data.room === roomId(opts.spaceId))) {
+      // Refused: the line ends here, and the rebuild knocks again (ever more seldom).
+      if (data?.type === 'join_rejected') { ws.close(); return; }
+      if (data?.type === 'joined') {
         opts.onJoined?.(Number.isSafeInteger(data.mls_epoch) ? data.mls_epoch : null);
         return;
       }
@@ -193,11 +134,6 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
     }
   };
   ws.onerror = (err) => opts.onError?.(err);
-  // 5642a: the MLS room also over the house's node line (card 6.73).
-  // 5530bh: the node names the newest epoch too — a commit missed while the
-  // house line was away is asked for; a node that knows none says nothing.
-  tapHouseRoom(ws, opts.spaceId, roomId(opts.spaceId),
-    (newest) => { if (newest !== null) opts.onNodeEpoch?.(newest); }, opts.ownEpoch);
   return {
     ws,
     spaceId: opts.spaceId,
@@ -275,20 +211,7 @@ export function subscribeMlsBroadcastPersistent(
       onError: opts.onError,
       onOpen: opts.onOpen,
       ownEpoch: opts.ownEpoch,
-      onNodeEpoch: opts.onNodeEpoch,
-      // 2107b: kept HERE, not in the caller — this is the one place that knows
-      // both the house and the line, and a caller that forgot to pass it on
-      // would be the silent refusal again (`line-refusal.ts`).
-      onRoomFull: () => {
-        markMlsLineFull(opts.spaceId);
-        opts.onRoomFull?.();
-      },
-      // The refusal ends where the server takes the line: `joined` for this
-      // room. Not the socket opening — a refused line opens too.
-      onJoined: (newestEpoch) => {
-        clearMlsLineFull(opts.spaceId);
-        opts.onJoined?.(newestEpoch);
-      },
+      onJoined: opts.onJoined,
     }),
     name: `space-mls ${shortId(opts.spaceId)}`,
     socketOf: (s) => s.ws,
@@ -304,105 +227,27 @@ export function subscribeMlsBroadcastPersistent(
 
   return {
     aktuelle: () => leitung.current(),
-    close: () => {
-      leitung.close();
-      // Torn down for good (house left, MLS state gone): nothing is refused.
-      clearMlsLineFull(opts.spaceId);
-    },
+    close: () => leitung.close(),
   };
 }
 
-/** 2107b: the house room refused the line because it is full. */
-export class MlsRoomFullError extends Error {
-  constructor(readonly spaceId: string) {
-    super('mls-broadcast: house room full');
-    this.name = 'MlsRoomFullError';
-  }
-}
-
-/** 2298: the relay could not take the frame — it is at what the server can
- *  hold, and nothing of it went out. Nobody in the house got it. */
-export class MlsRelayBusyError extends Error {
-  constructor(readonly spaceId: string) {
-    super('mls-broadcast: relay at its limit, frame not sent');
-    this.name = 'MlsRelayBusyError';
-  }
-}
-
-/** 2298: how long a sent frame waits for the server's answer. Nobody looks at
- *  a commit going out — it runs in the background (P20) — and a server that
+/** 2298: how long a sent frame waits for the node's answer. Nobody looks at
+ *  a commit going out — it runs in the background (P20) — and a node that
  *  takes it answers within one round trip. No answer is a no (S10). The
  *  core's value (5986h, `mls/small-rules.ts`; no web copy). */
 export { mlsPublishAnswerMs };
 
-/** Sends a commit or an application message to every member of the room.
- *  The line is transient: opened, sent, closed. It resolves only once the
- *  server has taken the frame (`relay_accepted`, 2298) — every copy sent or
- *  waiting its turn. It rejects when the room is full (`MlsRoomFullError`),
- *  when the relay is at its limit (`MlsRelayBusyError`), and when no answer
- *  comes (S10). Before 2298 it resolved 50 ms after sending, whatever the
- *  server did with the frame (P16). */
+/** Sends a commit or an application message to every member of the room, over
+ *  the line to the house's node (5530ac). It resolves only once the node has
+ *  taken the frame (`relay_accepted`, 2298). It rejects when the line is not
+ *  there, ends first, or no answer comes (S10). */
 export async function publishMlsBroadcast(args: {
   spaceId: string;
   message: MlsBroadcastMessage;
   /** Only for tests: the answer deadline (`mlsPublishAnswerMs()`). */
   answerMs?: number;
 }): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(signalingWsUrl());
-    // Genau EIN Ausgang, und er kommt genau einmal. Ohne diese Klammer bliebe
-    // das Versprechen hängen, sobald der Nachweis scheitert: `onReady` fällt dann
-    // aus, und alle Aufrufer stehen im `await` (**S10** — keine Antwort ist ein
-    // Nein, nicht ein Warten ohne Ende).
-    let fertig = false;
-    let frist: ReturnType<typeof setTimeout> | null = null;
-    const ack = crypto.randomUUID();
-    const beenden = (err?: unknown) => {
-      if (fertig) return;
-      fertig = true;
-      if (frist) clearTimeout(frist);
-      try { ws.close(); } catch { /* */ }
-      if (err) reject(err); else resolve();
-    };
-    // 3301 (H1): as the identity that Haus knows me as.
-    const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(args.spaceId), () => {
-      try {
-        ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));
-        const text = JSON.stringify({ ...args.message, ack });
-        ws.send(text);
-        // 5642a: … and over the house's node line, where it stands (card 6.73).
-        // The answer that counts is still the server's.
-        sendToHouseRoom(args.spaceId, roomId(args.spaceId), text);
-        frist = setTimeout(
-          () => beenden(new Error('mls-broadcast: no answer from the server — not sent')),
-          args.answerMs ?? mlsPublishAnswerMs(),
-        );
-      } catch (err) {
-        beenden(err);
-      }
-    });
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(String(event.data));
-        if (authPruefer(data)) return;
-        // 2107b: the room is full — this commit did not go out, and a promise
-        // that resolved after 50 ms would say it had (P16). 2298: the
-        // server's answer to exactly this frame. (5986h: the core reads it.)
-        const answer = mlsPublishAnswer(data, ack);
-        if (answer === 'full') {
-          markMlsLineFull(args.spaceId);
-          beenden(new MlsRoomFullError(args.spaceId));
-          return;
-        }
-        if (answer === 'accepted') { beenden(); return; }
-        if (answer === 'refused') { beenden(new MlsRelayBusyError(args.spaceId)); return; }
-      } catch { /* nicht jede Nachricht ist JSON */ }
-    };
-    ws.onerror = (err) => beenden(err);
-    // Schließt der Nachweis-Weg die Leitung, ist das hier der einzige Ort, an
-    // dem der Aufrufer davon erfährt.
-    ws.onclose = () => beenden(new Error('mls-broadcast: Leitung ohne anerkannten Nachweis geschlossen'));
-  });
+  await publishToHouseRoom(args.spaceId, roomId(args.spaceId), args.message, args.answerMs ?? mlsPublishAnswerMs());
 }
 
 /** Hilfe für Sender: encodet eine MLSMessage (Commit/ApplicationMessage)

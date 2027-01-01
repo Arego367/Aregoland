@@ -8,13 +8,13 @@
 // member. The node's house line (5523a, house-line-server.js) now carries it
 // member → node → member: a member's app joins a room on its line, and every
 // frame a member sends for that room the node hands to the other lines joined
-// to it. The server's room stays beside it until the cut; the app drops what
-// reaches it twice (src/app/lib/house-rooms.ts).
+// to it. 5530ac: the app joins them here alone (src/app/lib/house-rooms.ts).
 //
 // THE FRAMES on the line:
 //   {type:'room_join', room}  → {type:'joined', room} | {type:'join_rejected', room, reason}
 //     (5530bh: in the MLS room both may carry `mls_epoch` — the joiner's own, the newest known, house-mls-epoch.js)
 //     (5530ac: in a channel room `joined` carries `peers`, the lines sitting there, the own one counted)
+//     (5530ac: `join_rejected` also comes unasked, to a line whose member may no longer sit in the room)
 //   {type:'room_leave', room}
 //   {type:'peer_joined'|'peer_left', room, peers} ← to the others of a channel room when that number changes
 //     (5530ac, as at the server: an open channel asks again once somebody is there who can answer;
@@ -205,7 +205,7 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     // 5686a: the posting block, after the silent gates (as at the server).
     const block = blocked(deviceId, msg);
     if (block) {
-      send(line, { type: 'soft_block_blocked', scope: block.scope, scope_target: block.scope_target, expires_at: block.expires_at, reason: '', reason_sealed: block.reason_sealed ?? null });
+      send(line, { type: 'soft_block_blocked', room, scope: block.scope, scope_target: block.scope_target, expires_at: block.expires_at, reason: '', reason_sealed: block.reason_sealed ?? null });
       return 0;
     }
     if (parsed.kind === 'mls') mlsEpoch?.learnFrom(msg);
@@ -257,7 +257,11 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
       readers = restrictedReaders(state, computeRestrictedChannelAcls);
       for (const [room, set] of [...rooms]) {
         const parsed = parseHouseRoom(room, spaceId);
-        for (const line of [...set]) if (!mayEnter(line._houseDevice, parsed)) leave(line, room);
+        for (const line of [...set]) {
+          if (mayEnter(line._houseDevice, parsed)) continue;
+          leave(line, room);
+          send(line, { type: 'join_rejected', room, reason: 'not_allowed' }); // 5530ac: the app asks again, should the right come back
+        }
       }
     },
     /**

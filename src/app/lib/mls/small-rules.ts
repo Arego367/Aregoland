@@ -1,6 +1,6 @@
 // 5986h: the small group-key rules that `mls/commit-broadcast.ts` and
 // `mls/group-manager.ts` still decided themselves — the answer deadline of a
-// sent broadcast and how the server's answer reads, which ids a remove commit
+// sent broadcast, which ids a remove commit
 // names, which wire form each group operation takes, and what a processed
 // commit, a resync and an application message lead to. The sockets, the MLS
 // module's calls and the stored records stay in those files; the rules are
@@ -8,23 +8,9 @@
 
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
 
-/** What the server's answer to a sent broadcast says. */
-export type MlsPublishAnswer = 'full' | 'accepted' | 'refused' | 'none';
-
-/** How long a sent broadcast waits for the server's answer (2298, S10). */
+/** How long a sent broadcast waits for the node's answer (2298, S10). */
 export function mlsPublishAnswerMs(): number {
   return houseRoles<number>('mlsPublishAnswerMs', {});
-}
-
-/**
- * One frame on the publishing line: the house room is full (`full`), the
- * server took exactly this frame (`accepted`) or refused it (`refused`), or
- * the frame is not the answer (`none`).
- */
-export function mlsPublishAnswer(data: unknown, ack: string): MlsPublishAnswer {
-  // Only the three members the rule reads cross: the line also carries the house's broadcasts.
-  const d = data !== null && typeof data === 'object' ? (data as { type?: unknown; reason?: unknown; ack?: unknown }) : null;
-  return houseRoles<MlsPublishAnswer>('mlsPublishAnswer', { data: T(d && { type: d.type, reason: d.reason, ack: d.ack }), ack: T(ack) });
 }
 
 /** The device ids a remove commit names: each once, none empty. */

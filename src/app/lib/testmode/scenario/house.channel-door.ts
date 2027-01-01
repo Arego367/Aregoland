@@ -1,26 +1,28 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { loadIdentity, type UserIdentity } from '@/app/auth/identity';
 import { houseClosed, layHouseClosed } from '@/app/lib/house-closed';
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { sendOnHouseLine } from '@/app/lib/house-line';
+import { houseRoomsHeld } from '@/app/lib/house-rooms';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { partners } from '@/app/lib/testmode/peer';
 import { TESTHAUS_FOUNDER_ROLE } from '@/app/lib/testmode/roles-api';
-import { standingTesthaus, testhausHas } from '@/app/lib/testmode/scenario-shared';
+import { houseLineAnswer, standingTesthaus, testhausHas, testhausLine } from '@/app/lib/testmode/scenario-shared';
 import { memberHasDevice, memberRoleList } from '@/app/lib/spaces-domain';
 
 /**
- * 7197ai (card 6 6.123): every room of a house hangs on membership, asked at
- * the server's own door with a line of its own that has proven who it is.
+ * 7197ai (card 6 6.123): every room of a house hangs on membership. A stranger
+ * is asked at our server's own door, with a line that has proven who it is; a
+ * member at the house's node, where the rooms are (5530ac).
  *  - `stranger`: a house nobody has is refused at its chat, its meta and its
  *    MLS room with the close `4001`, before any other word — the same answer a
  *    real house gives a stranger, so it says nothing about the house;
  *  - `bans`: the question whom a house has banned (`/space-ban/closed`) is not
  *    answered to somebody outside it;
  *  - `member`: a member of the standing Testhaus is let into a channel it may
- *    read (`joined`), over the same kind of line: the refusal above is no line
- *    that failed for another reason.
+ *    read (`joined`) on the line to the house's node, and a room of
+ *    another house is refused there as `unknown_room`.
  */
 const ANSWER_MS = 15_000;
 
@@ -94,8 +96,18 @@ export default scenarioOf({
       const roles = mine ? memberRoleList(mine) : [];
       const channel = (house.channels ?? []).find((c) => c.public === true || c.readRoles.some((r) => roles.includes(r)));
       if (!channel) throw new Error('im Testhaus steht kein Kanal, den dieses Gerät lesen darf');
-      const said = await knock(`space-chat:${house.id}:${channel.id}`, hausIdentity(house.id), ctx.signal);
-      if (said !== 'joined') throw new Error(`der Server ließ dieses Mitglied nicht in „${channel.name}" (${said})`);
+      await testhausLine(house.id, ctx.signal);
+      const ask = async (room: string) => {
+        const held = houseRoomsHeld().includes(room);
+        const answer = await houseLineAnswer(house.id, (f) => f.room === room && (f.type === 'joined' || f.type === 'join_rejected'),
+          () => sendOnHouseLine(house.id, { type: 'room_join', room }), ANSWER_MS, ctx.signal, 'die Antwort auf den Raumeintritt');
+        if (!held && answer.type === 'joined') sendOnHouseLine(house.id, { type: 'room_leave', room });
+        return answer.type === 'joined' ? 'joined' : String(answer.reason);
+      };
+      const said = await ask(`space-chat:${house.id}:${channel.id}`);
+      if (said !== 'joined') throw new Error(`der Knoten ließ dieses Mitglied nicht in „${channel.name}" (${said})`);
+      const other = await ask(`space-chat:${nowhere}:ch-testlauf`);
+      if (other !== 'unknown_room') throw new Error(`der Knoten sagte zum Raum eines fremden Hauses „${other}" statt „unknown_room"`);
       const closed = await houseClosed(house.id, null);
       if (closed !== false) throw new Error(closed === null ? 'der Server sagte dem Mitglied nicht, wer gesperrt ist' : 'der Server hält dieses Gerät für gesperrt');
     });

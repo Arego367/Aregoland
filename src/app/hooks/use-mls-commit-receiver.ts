@@ -138,7 +138,7 @@ interface SpaceMlsEntry {
    *  jeder Anfrager seine Antwort, statt dass eine Entry-weite Drossel alle bis
    *  auf einen aussperrt. Alte Einträge werden beim Zugriff gepruned. */
   respondedAt: Map<string, number>;
-  /** 6832: the line the server confirmed the join on, once this device's epoch was compared. */
+  /** 6832: the line the node confirmed the join on, once this device's epoch was compared. */
   comparedOn: WebSocket | null;
   /** 6832: since when a commit is known to be missing (null = none known). */
   behindSince: number | null;
@@ -248,16 +248,10 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       if (localEpoch === null) return;
       if (newest !== null) {
         if (localEpoch < newest) await askBehind(entry, localEpoch, newest);
-        // 5530bh: the node may have named a higher one; a lower answer never clears that.
+        // A commit frame may have named a higher one; a lower answer never clears that.
         else if (localEpoch >= entry.behindOf) markLevel(entry, localEpoch);
       }
       entry.comparedOn = line;
-    };
-
-    // 5530bh — the house's node named its newest epoch: it can only tell of a gap.
-    const compareWithNode = async (entry: SpaceMlsEntry, newest: number) => {
-      const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
-      if (localEpoch !== null && localEpoch < newest) await askBehind(entry, localEpoch, newest);
     };
 
     const standOf = (entry: SpaceMlsEntry): MlsGroupStand => {
@@ -406,9 +400,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       // Application-Messages laufen über den space-chat-Pfad (msg.mls), nicht
       // hier — der space-mls-Raum trägt Commits und 596b-Resync-Verkehr.
       // Echo-Filter: eigene veröffentlichte Nachrichten nicht auf sich selbst
-      // anwenden. publishMlsBroadcast öffnet eine eigene WS-Verbindung; der Relay
-      // spiegelt sie an alle Raum-Sockets inkl. dieses Dauer-Subscribers zurück,
-      // darum ist der Filter zwingend. Alle Pfade laufen durch entry.queue, damit
+      // anwenden (ein zweites Fenster desselben Geräts bekommt sie vom Knoten). Alle Pfade laufen durch entry.queue, damit
       // Group-State-Mutationen eines Raums streng nacheinander passieren.
       const route = mlsBroadcastRoute(msg, entry.myDeviceId);
       if (route === "commit") {
@@ -448,12 +440,6 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             if (entry.closed) return;
             await compareOnJoin(entry, line, newestEpoch);
           }).catch((err) => console.warn("[mls/6832] epoch not compared", entry.spaceId, err));
-        },
-        onNodeEpoch: (newestEpoch) => {
-          entry.queue = entry.queue.then(async () => {
-            if (entry.closed) return;
-            await compareWithNode(entry, newestEpoch);
-          }).catch((err) => console.warn("[mls/5530] node epoch not compared", entry.spaceId, err));
         },
         onError: () => {
           // Der Wiederaufbau hängt am `close`, nicht am Fehler — sonst zählte

@@ -79,6 +79,12 @@ export const HOUSE_LINE_CLOSED_ASK_MS = 2 * 60_000;
 /** 5530y: after this many failed dials in a row the node list is asked for a newer node. */
 export const HOUSE_LINE_MOVED_AFTER = 4;
 
+/**
+ * 5530ac: what a node takes in one frame when it does not say so itself
+ * (`max_frame` in `auth_ok`): one before 5530ac ends the line on anything larger.
+ */
+export const HOUSE_LINE_FRAME_MAX = 4 * 1024 * 1024;
+
 /** The wait after the `refusals`-th `not_member` in a row (1 = the first). */
 export function houseLineRefusedWait(refusals: number): number {
   return Math.min(HOUSE_LINE_REFUSED_FIRST_MS * 2 ** Math.max(0, refusals - 1), HOUSE_LINE_REFUSED_WAIT_MS);
@@ -124,6 +130,8 @@ interface Line {
   ping: (() => void) | null;
   pongTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
+  /** 5530ac: the largest frame this node takes ({@link HOUSE_LINE_FRAME_MAX}). */
+  maxFrame: number;
   /** 5528c: what went wrong since the line was last open, told to the node at the next open. */
   trouble: LineTrouble | null;
 }
@@ -173,6 +181,7 @@ const openHandlers = new Map<(spaceId: string) => void, { guests: boolean }>();
 const guestDoors = new Map<string, { nodeId: string; url: string; guestAs: string }>();
 /** What a guest line may bring: the call, and its relay. */
 const GUEST_FRAMES = /^(space_call_[a-z_]+|house_relay)$/;
+const closeHandlers = new Set<(spaceId: string) => void>();
 const leftHandlers = new Set<LeftLineHandler>();
 /** When a house last asked the node list, and which nodes read it then: other nodes since, and it asks at once (5530iz). */
 const asked = new Map<string, { at: number; readers: string }>();
@@ -187,6 +196,13 @@ function clearTimers(line: Line): void {
   line.timer = null;
   line.ping = null;
   line.pongTimer = null;
+}
+
+/** 5530ac: the line is open no more — also when it is dialled again at once. */
+function tellClosed(spaceId: string): void {
+  for (const h of closeHandlers) {
+    try { h(spaceId); } catch (err) { console.warn('[house-line] close handler failed', err); }
+  }
 }
 
 function tellLeft(spaceId: string, event: 'open' | 'refused'): void {
@@ -224,6 +240,7 @@ export function houseLineDetail(spaceId: string, nodeId: string, why?: string): 
 function setState(line: Line, state: HouseLineState, why?: string): void {
   const was = line.state;
   line.state = state;
+  if (was === 'open' && state !== 'open') tellClosed(line.spaceId);
   if (was !== state || why) logDiag('connection', `house-line:${state}`, houseLineDetail(line.spaceId, line.nodeId, why));
 }
 
@@ -311,6 +328,7 @@ function connect(line: Line, identity: UserIdentity): void {
         line.attempts = 0;
         line.refusals = 0;
         line.banned = false;
+        line.maxFrame = Number.isSafeInteger(msg.max_frame) ? msg.max_frame as number : HOUSE_LINE_FRAME_MAX;
         if (!line.leftAs && !line.guestAs) askedMoved.delete(line.spaceId);
         if (line.guestAs) line.levels = Array.isArray(msg.levels) ? msg.levels.filter((l): l is number => Number.isInteger(l)).slice(0, 5) : [];
         setState(line, 'open');
@@ -392,6 +410,7 @@ function endLine(spaceId: string): void {
   drop(line.ws);
   line.ws = null;
   lines.delete(spaceId);
+  if (line.state === 'open') tellClosed(spaceId);
 }
 
 /**
@@ -495,7 +514,7 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
       if (refusedToo && line.state === 'refused' && doorKey(held.find((s) => s.id === spaceId)) !== line.door) { line.attempts = 0; line.refusals = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, banned: false, door: '', timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, leftAs: want.deviceId ?? null, guestAs: want.guestAs ?? null, levels: [], ws: null, state: 'waiting', attempts: 0, refusals: 0, banned: false, door: '', timer: null, ping: null, pongTimer: null, ended: false, maxFrame: HOUSE_LINE_FRAME_MAX, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }
@@ -594,6 +613,23 @@ export function onHouseLineOpen(handler: (spaceId: string) => void, opts: { gues
   return () => { openHandlers.delete(handler); };
 }
 
+/** 5530ac: hears the house's line end, whichever way. Returns the unsubscribe. */
+export function onHouseLineClose(handler: (spaceId: string) => void): () => void {
+  closeHandlers.add(handler);
+  return () => { closeHandlers.delete(handler); };
+}
+
+/** 5530ac: the line a member of the house speaks on is open (not a guest's, not one of a cleared house). */
+export function memberLineOpen(spaceId: string): boolean {
+  const line = lines.get(spaceId);
+  return line?.state === 'open' && !line.leftAs && !line.guestAs;
+}
+
+/** 5530ac: what the house's line has not written out yet. */
+export function houseLineBuffered(spaceId: string): number {
+  return lines.get(spaceId)?.ws?.bufferedAmount ?? 0;
+}
+
 /** 5530w: hears the line of a house this device has cleared. Returns the unsubscribe. */
 export function onLeftHouseLine(handler: LeftLineHandler): () => void {
   leftHandlers.add(handler);
@@ -614,6 +650,10 @@ export function sendOnHouseLine(spaceId: string, frame: HouseLineFrame): boolean
 export function sendTextOnHouseLine(spaceId: string, text: string): boolean {
   const line = lines.get(spaceId);
   if (!line || line.state !== 'open' || !line.ws || line.ws.readyState !== WebSocket.OPEN) return false;
+  if (text.length > line.maxFrame) { // sent all the same it would end the line, and everything else on it
+    logDiag('connection', 'house-line:frame-too-large', houseLineDetail(line.spaceId, line.nodeId, `${text.length} > ${line.maxFrame}`));
+    return false;
+  }
   try { line.ws.send(text); return true; } catch { return false; }
 }
 

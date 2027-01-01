@@ -56,7 +56,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { createSecureContext } from 'node:tls';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { WebSocketServer, OPEN } from './websocket-server.js';
+import { ReceiveBudget, WebSocketServer, OPEN } from './websocket-server.js';
 import { isKeySelfCertifying, verifyAnyIdentitySignature } from './member-bundle.js';
 import { verifyData } from './house-keys.js';
 import { findSpaceMember } from './house-view.js';
@@ -67,8 +67,17 @@ export const SESSION_CERT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const SESSION_CERT_MAX_AHEAD_MS = 5 * 60 * 1000;
 /** A line that has not proven itself by then is closed. */
 export const LOGIN_WINDOW_MS = 30_000;
-/** One message on the line; the house kinds of 5524 set their own caps below it. */
-export const MAX_PAYLOAD = 4 * 1024 * 1024;
+/**
+ * One message on the line; the house kinds of 5524 set their own caps below it.
+ * 5530ac: as large as at our server (`WS_FRAME_MAX`): a file below 8 MiB
+ * (`CHUNKED_MIN_BYTES`, the app's space-chat-files.ts) travels sealed inside
+ * its post, base64 twice. At 4 MiB such a post ended the sender's line.
+ * Whoever raises `CHUNKED_MIN_BYTES` raises this line with it. A member hears
+ * the number in `auth_ok` (`max_frame`) and sends nothing larger.
+ */
+export const MAX_PAYLOAD = Math.ceil(8 * 1024 * 1024 * 16 / 9) + 256 * 1024;
+/** 5530ac: what all lines together may hold of frames still arriving — four of the largest, the last one's room kept for small frames (2320). */
+export const RECEIVING_MAX = 4 * MAX_PAYLOAD;
 /** Lines of one device at once (tabs, a reconnect still closing). */
 export const LINES_PER_DEVICE = 8;
 /** All lines of the node; MAX_MEMBERS (5000) × a few devices, and a bound. */
@@ -196,7 +205,10 @@ export function startHouseLineServer({
     ? createHttpsServer({ SNICallback: (_name, cb) => cb(null, current) }, handle)
     : createHttpServer(handle);
   server.on('tlsClientError', () => {}); // a scanner's broken handshake — nothing to say
-  const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD });
+  const wss = new WebSocketServer({
+    server, maxPayload: MAX_PAYLOAD,
+    receiveBudget: new ReceiveBudget({ max: RECEIVING_MAX, reserve: MAX_PAYLOAD }),
+  });
 
   const report = () => { try { onLines({ devices: lines.size, lines: lineCount }); } catch { /* a counter only */ } };
 
@@ -351,7 +363,7 @@ export function startHouseLineServer({
         ws._checking = false;
         ws._houseDevice = deviceId;
         keep(deviceId, ws);
-        send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId });
+        send({ type: 'auth_ok', proven: true, space_id: spaceId, node_id: nodeId, max_frame: MAX_PAYLOAD });
         void handOver(deviceId, true);
         return;
       }

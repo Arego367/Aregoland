@@ -20,25 +20,17 @@
  * up to {@link JOIN_RETRY_MAX_MS}, for as long as the line stands — and the
  * join that is let in brings the history on its own (the digest after `joined`).
  *
- * Platform only: a timer at one socket. Who may read the room is the server's
- * rule (`memberMayReadChannel`), never decided here.
+ * 5530ac: the room is on the line to the house's node now, which says
+ * `join_rejected` (`not_allowed`) by the same rule; asked again the same way.
+ *
+ * Platform only: a timer at one socket. Who may read the room is the node's
+ * rule (daemon/house-rooms.js), never decided here.
  */
 
 /** First ask again after this long. */
 export const JOIN_RETRY_FIRST_MS = 2_000;
 /** Longest gap between two asks — the most a reader waits after the list caught up. */
 export const JOIN_RETRY_MAX_MS = 30_000;
-
-/** Does this frame refuse THIS line's join for the reading right? */
-export function isChannelAccessDenied(frame: unknown, spaceId: string, channelId: string): boolean {
-  if (!frame || typeof frame !== 'object') return false;
-  const f = frame as { type?: unknown; space_id?: unknown; channel_id?: unknown };
-  if (f.type !== 'channel_access_denied') return false;
-  // The server names the room it refused; an older one may name nothing.
-  if (f.space_id !== undefined && f.space_id !== spaceId) return false;
-  if (f.channel_id !== undefined && f.channel_id !== channelId) return false;
-  return true;
-}
 
 /**
  * The re-join of one line. `refused()` on every refusal books the next ask;
@@ -59,7 +51,7 @@ export class ChannelJoinRetry {
     } = { set: (fn, ms) => setTimeout(fn, ms), clear: (t) => clearTimeout(t) },
   ) {}
 
-  /** The server refused the join. Returns the wait until the next ask. */
+  /** The node refused the join. Returns the wait until the next ask. */
   refused(): number {
     this.gap = this.gap === 0 ? JOIN_RETRY_FIRST_MS : Math.min(this.gap * 2, JOIN_RETRY_MAX_MS);
     if (this.timer) this.timers.clear(this.timer);

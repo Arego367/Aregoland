@@ -11,7 +11,6 @@ import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name"
 import { ownNameTo, ownNameToHaus } from "@/app/lib/own-name-gate";
 import { memberListMayCarryMyName } from "@/app/lib/shared-contact-profiles";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from "react";
-import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -286,7 +285,7 @@ import {
   rotateAndDistributeOwnSenderKey,
 } from "@/app/lib/sender-key-distribution";
 import { askForMissingSenderKeys, forgetSenderKeyAsk } from "@/app/lib/sender-key-ask";
-import { ChannelJoinRetry, isChannelAccessDenied } from "@/app/lib/channel-join-retry";
+import { ChannelJoinRetry } from "@/app/lib/channel-join-retry";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import {
   runMlsBootstrapForSpace,
@@ -423,8 +422,7 @@ import { isSpaceDead, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, hideClosingS
 import { ClosingSpaceRow } from "./ClosingSpaceRow";
 import { flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
-import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
-import { tapHouseRoom, wakeWithHouseLine } from "@/app/lib/house-rooms";
+import { openHouseRoom, wakeWithHouseLine } from "@/app/lib/house-rooms";
 import { onHouseLineOpen } from "@/app/lib/house-line";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
@@ -437,7 +435,7 @@ import { noteListDeleted } from "@/app/lib/space-list-deleted";
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
-import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
+import { apiUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
@@ -952,6 +950,8 @@ const AWAITING_FOUNDER_ASK_MS = 20_000;
  * hour instead of twelve hundred.
  */
 const CHANNEL_RECONNECT_CAP_MS = 60_000;
+/** 5530av: when this page last asked in a channel for what it misses — kept over a line that is rebuilt. */
+const lastDigestAt = new Map<string, number>();
 /** 3382bl: the „Für mich selbst" card in the guardian's absence picker — never a device id. */
 const ABSENCE_FOR_MYSELF = "__self__";
 
@@ -1542,14 +1542,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     ? selectedSpace.id
     : null;
   const [mlsLeafPending, setMlsLeafPending] = useState(false);
-  // 2107b (**P14**, **P16**): the house room refused this device's MLS line
-  // because it is full — it gets no commits, and may no longer be able to read
-  // what comes next. Kept in `line-refusal.ts` until the server takes a line.
-  const mlsLineFull = useSyncExternalStore(
-    subscribeMlsLineFull,
-    () => isMlsLineFull(selectedSpace?.id),
-    () => false,
-  );
   // 1646bg: Weiß dieses Gerät, dass ihm im offenen Kanal Beiträge fehlen?
   //
   // Gemessen war der Gegenteil-Fall (1641u): der Ungelesen-Punkt ging in genau
@@ -6380,8 +6372,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // `CHANNEL_RECONNECT_CAP_MS`.
       plan: erzeugeWiederverbindePlan({ deckelMs: CHANNEL_RECONNECT_CAP_MS }),
       wakeOn: wakeWithHouseLine(channel.spaceId), // 5530av
-      // Builds ONE line and wires it up. May throw — `signalingWsUrl()` reads
-      // `window.location`; the bracket around it is part of the build form.
+      // Builds ONE line and wires it up. May throw — the
+      // bracket around it is part of the build form.
       open: () => {
         // 870: The chunk traffic belongs to the connection — running transfers
         // end with it, a mere rebuild included. What is already stored stays and
@@ -6401,7 +6393,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const gossipForwardGate = new GossipForwardGate();
 
         const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
-        const ws = new WebSocket(signalingWsUrl());
+        const ws = openHouseRoom(channel.spaceId, roomId); // 5530ac: over the house's node alone
         // 5923: a join refused for the reading right is asked again — the
         // founder's reader list may still be catching up with a role change.
         const joinRetry = new ChannelJoinRetry(() => {
@@ -6943,7 +6935,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // jede Entwarnung daneben.
         let roundGapKnown: boolean | null = null;
 
-        let lastDigestAt = 0; // 5530av
+        let joinAskTimer: ReturnType<typeof setTimeout> | null = null;
         // 5724: `back` marks an ask back (gossip.ts `AskBackGate`) — never asked back on.
         const sendDigest = (opts?: { back?: boolean }) => {
           if (!identity || ws.readyState !== WebSocket.OPEN) return;
@@ -6968,7 +6960,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
           // braucht auch niemand nachzufragen.
           digestTrigger.noteAsked(Date.now());
-          lastDigestAt = Date.now();
+          lastDigestAt.set(channel.id, Date.now());
         };
 
         /**
@@ -7028,18 +7020,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }, wait);
         };
 
-        // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
-        // sofort dem Raum bei. Der Server hängt aber beide Riegel dieses Raums hinter
-        // die Sitzung (Haus-Bann 1208, Kanal-Erlaubnisliste 182k); ohne Sitzung lief
-        // die Verbindung an beiden vorbei, konnte live mitlesen und selbst senden.
-        // Jetzt dieselbe Bauart wie der Haus-Anruf (202g): erst `auth` mit
-        // Eigentums-Nachweis, dann `join` — und zwar erst nach `auth_ok`.
-        const channelAuth = attachSpaceSocketAuth(ws, identity, () => {
-          ws.send(JSON.stringify({ type: "join", roomId }));
+        // 5530ac: the house's line has proven who this device is — the join goes
+        // out as soon as it is open.
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: "join" }));
           void retryPendingDecrypt();
-          // Offline catch-up: the digest goes out when the server CONFIRMS the
+          // Offline catch-up: the digest goes out when the node CONFIRMS the
           // join (`joined`, below) — 5923h: it went 300 ms after the join frame,
-          // and the server drops a room frame from a line not (yet) in the room.
+          // and nobody answers a line not (yet) in the room.
           // A join refused at first and let in by the re-join then never asked
           // for what was posted meanwhile: the first post of a fresh chat stayed
           // missing until the chat was left and opened again.
@@ -7055,18 +7043,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           for (const m of loadSpaceChatMessages(channel.id)) {
             if (shouldAutoRequest(channel.id, m)) void fileTransport.request(m);
           }
-        });
+        };
 
         ws.onmessage = (ev) => {
           try {
             const data = JSON.parse(ev.data);
-            // 1273 Schritt A: `auth_ok`/`auth_error` gehören der Anmeldung; sie löst
-            // den Beitritt aus bzw. legt die Leitung still.
-            if (channelAuth(data)) return;
             // 1686: Ab der Beitritts-Bestätigung darf der Sende-Weg über diese
             // Leitung schicken (`channelLineReady`) — und eine stehengebliebene
             // Absage „nicht verbunden" hat ihren Grund verloren.
-            if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
+            if (data.type === "joined") {
               channelJoinedRef.current = ws;
               joinRetry.joined();
               setSendLineDown(false);
@@ -7075,23 +7060,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               digestTrigger.noteRoomBaseline(data.peers);
               // 5923h: now the line sits in the room — ask for the history
               // here, on every confirmed join (the first one and a re-join after
-              // a refusal), never before it.
-              sendDigest();
+              // a refusal), never before it. 5530av: past the answerers'
+              // cooldown, else they drop the ask of a line that is back at once.
+              if (!joinAskTimer) {
+                joinAskTimer = setTimeout(() => { joinAskTimer = null; sendDigest(); },
+                  Math.max(0, (lastDigestAt.get(channel.id) ?? 0) + gossipLimits().digestFollowupMs - Date.now()));
+              }
               return;
             }
             // 1646bf: Hier wurde `peer_joined` bisher verworfen, bevor irgendetwas
             // anderes geschah — und genau das war der Befund: kommt spaeter jemand
             // dazu, der antworten koennte, loeste das nichts aus.
             if (data.type === "peer_joined" || data.type === "peer_left") {
-              if (data.room === undefined || data.room === roomId) notePeerChange(data.peers);
+              notePeerChange(data.peers);
               return;
             }
-            if (data.type === "joined") return;
-            // 5923: the server refused the join — this member is not (yet) on
+            // 5923: the node refused the join — this member is not (yet) on
             // the chat's reader list there. Before, this frame was not read:
             // the line stayed open outside the room and every post went past
             // it until the chat was left and opened again. Ask again instead.
-            if (isChannelAccessDenied(data, channel.spaceId, channel.id)) {
+            // 5530ac: also unasked, when the right was taken away while the line stood.
+            if (data.type === "join_rejected") {
+              if (channelJoinedRef.current === ws) channelJoinedRef.current = null;
               const wait = joinRetry.refused();
               logDiag("connection", "channel join refused — asking again", `space=${shortId(channel.spaceId)} ch=${shortId(channel.id)} n=${joinRetry.attempts} in=${wait}ms`);
               return;
@@ -7345,6 +7335,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
           if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
           if (keyAskTimer) { clearTimeout(keyAskTimer); keyAskTimer = null; }
+          if (joinAskTimer) { clearTimeout(joinAskTimer); joinAskTimer = null; }
           joinRetry.stop();
           // 1684: Only the CURRENT line stands in the refs. When it falls they
           // no longer point at a dead line — the readers do ask `readyState`
@@ -7352,16 +7343,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (wsRef.current === ws) wsRef.current = null;
           if (channelJoinedRef.current === ws) channelJoinedRef.current = null;
         };
-        // 5642a: the channel also over the house's node line (card 6.73) —
-        // every post goes both ways, each arrives once.
-        // 5530av: back on the node after a gap, the channel asks for what it
-        // missed — past the answerers' cooldown, else they drop the ask.
-        let houseAskTimer: ReturnType<typeof setTimeout> | null = null;
-        tapHouseRoom(ws, channel.spaceId, roomId, () => {
-          if (houseAskTimer) return;
-          houseAskTimer = setTimeout(() => { houseAskTimer = null; sendDigest(); },
-            Math.max(0, lastDigestAt + gossipLimits().digestFollowupMs - Date.now()));
-        });
         wsRef.current = ws;
         return ws;
       },
@@ -7602,10 +7583,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // steht im Kopf von `reconnect-plan.ts` und wird hier nicht wiederholt.
     metaLineRef.current = keepSocketOpen<WebSocket>({
       wakeOn: wakeWithHouseLine(spaceId), // 5530av
-      // Baut EINE Leitung samt ihren Handlern. Darf werfen — `signalingWsUrl()`
-      // liest `window.location`; die Klammer darum steht in der Bauform.
+      // Baut EINE Leitung samt ihren Handlern. Darf werfen — die Klammer darum steht in der Bauform.
       open: () => {
-        const ws = new WebSocket(signalingWsUrl());
+        const ws = openHouseRoom(spaceId, roomId); // 5530ac: over the house's node alone
         // 2945: Throttle for answering `space-version-sync-request` (see there).
         const syncRequestThrottle = new BackfillThrottle();
         // 4015bc: a request the throttle refuses is answered once after the
@@ -7614,11 +7594,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // 2957dd: Throttle for showing our own state to a newer prober.
         const ownStateThrottle = new BackfillThrottle();
 
-        // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
-        // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
-        // eigenen Absender NENNEN (`space-version-probe`/-`sync-request`); der Server
-        // lässt sie seit 1273 nur durch, wenn der genannte Name der nachgewiesenen
-        // Sitzung gehört. Ohne Anmeldung käme also nicht einmal die Versions-Probe an.
+        // Some frames here NAME their sender (`space-version-probe`/-`sync-request`);
+        // the node lets them through only when the name is the line's own (1273).
         // 1291: Say our own pre-key bundle into the meta room. `reply` answers
         // somebody else's announcement — an answer is never answered again
         // (`space-bundle-exchange.ts`). With no bundle of our own (fingerprint
@@ -7641,8 +7618,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           try { ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId })); } catch { /* line gone */ }
         };
 
-        const metaAuth = attachSpaceSocketAuth(ws, identity, () => {
-          ws.send(JSON.stringify({ type: "join", roomId }));
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: "join" }));
           // Version-Probe senden
           if (identity) {
             const meta = SpaceVersionStore.get(spaceId);
@@ -7655,13 +7632,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
             }, 200);
           }
-        });
+        };
 
         ws.onmessage = (ev) => {
           try {
             const data = JSON.parse(ev.data);
-            if (metaAuth(data)) return;
-            if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
+            if (data.type === "joined") return;
+            if (data.type === "join_rejected") { ws.close(); return; } // the rebuild knocks again, ever more seldom
 
             // 1176: Soft-Block — gilt auch für Meta-Sync. Stille Aktion auf Meta-
             // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
@@ -7817,8 +7794,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // `readyState`, aber ein Ref, der auf Müll zeigt, ist die nächste
         // Fehlersuche.
         ws.addEventListener("close", () => { laterAnswer.stop(); if (metaWsRef.current === ws) metaWsRef.current = null; });
-        // 5642a: the meta room also over the house's node line (card 6.73).
-        tapHouseRoom(ws, spaceId, roomId);
         metaWsRef.current = ws;
         return ws;
       },
@@ -11162,13 +11137,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {t('spaces.metaSyncDown')}
                 </NoticeBox>
               )}
-              {/* 2107b: in an open channel the channel box says it — one box
-                  per screen, the rule at the meta box above. */}
-              {mlsLineFull && !chOpen && !refusal && (
-                <NoticeBox tone="warning">
-                  {t('spaces.mlsLineFull')}
-                </NoticeBox>
-              )}
             </LiveRegion>
 
 
@@ -12340,11 +12308,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {channelLineDown && (
                         <NoticeBox tone="warning">
                           <p>{t('spaces.channelLineDown')}</p>
-                        </NoticeBox>
-                      )}
-                      {mlsLineFull && (
-                        <NoticeBox tone="warning">
-                          <p>{t('spaces.mlsLineFull')}</p>
                         </NoticeBox>
                       )}
                       {mlsLeafPending && (
