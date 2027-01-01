@@ -168,7 +168,7 @@ fun HouseHost(list: HouseList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, 
         return
     }
     opened?.takeUnless { waits == null || it in waits }?.let { what ->
-        HousePageHost(list.page, list.tasks, what, { tick }, onTasks = direct && onTasks, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
+        HousePageHost(list.page, list.tasks, list.points, what, { tick }, onTasks = direct && onTasks, onBack = { if (direct) onBack() else opened = null }, onMenu = onMenu, onSearch = {
             direct = false
             opened = null
             searching = true

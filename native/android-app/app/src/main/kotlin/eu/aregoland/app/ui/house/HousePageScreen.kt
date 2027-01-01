@@ -33,6 +33,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,11 +70,16 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.house.HouseMember
 import eu.aregoland.app.day.HouseTaskState
 import eu.aregoland.app.house.HousePage
+import eu.aregoland.app.house.HousePoints
+import eu.aregoland.app.house.HousePointsPage
+import eu.aregoland.app.house.HousePointsView
 import eu.aregoland.app.house.HouseTaskPage
 import eu.aregoland.app.house.HouseTasksView
 import eu.aregoland.app.house.HouseView
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.HeadPaint
 import eu.aregoland.app.ui.KeptPage
+import eu.aregoland.app.ui.LocalHeadPaint
 import eu.aregoland.app.ui.NoticeBox
 import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageTop
@@ -105,24 +111,26 @@ import java.util.Locale
 /*
  * The page of one house (card 6, cover 4478aq), the web's detail view: the
  * header in the house's colour, the states above it all, „Übersicht" with the
- * house's lines and its tiles, „Aufgaben" ([HouseTasks]), and „Mitglieder",
- * read only. A tile stands only for a page that is native; the others come
- * with their parts.
+ * house's lines and its tiles, „Aufgaben" ([HouseTasks]), „Punkte"
+ * ([HousePointsScreen]), and „Mitglieder", read only. A tile stands only for
+ * a page that is native; the others come with their parts.
  */
 
-private enum class HousePart { OVERVIEW, TASKS, MEMBERS }
+private enum class HousePart { OVERVIEW, TASKS, POINTS, MEMBERS }
 
 /** A new task has no id yet; the editor is not native. */
 private const val NEW_TASK = ""
 
 /** [id] = the house; [onTasks] = it opens on its tasks, and back from there leaves (6050q); [onSearch] = back to the list with its search open. [tick] says that a card changed. */
 @Composable
-internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, tick: () -> Int, onTasks: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
+internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HousePoints, id: String, tick: () -> Int, onTasks: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
     var view by remember(id) { mutableStateOf<HouseView?>(null) }
     var gone by remember(id) { mutableStateOf(false) }
+    var collected by remember(id) { mutableStateOf<HousePointsView?>(null) }
     Reread(page, id, tick = tick) {
         val read = withContext(Dispatchers.Default) { page.read(id) }
         if (read == null) gone = true else view = read
+        collected = if (read == null || read.dead) null else withContext(Dispatchers.Default) { runCatching { points.read(id, page.namesIn(id)) }.getOrNull() }
     }
     // Cleared here (a removal arrived, or taken off my list): back to the list.
     LaunchedEffect(gone) { if (gone) onBack() }
@@ -174,9 +182,16 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
                 scope.launch { act { tasks.putOff(id, task.orEmpty(), due, to) } }
             }, onBack = { later = null }, onMenu)
         }
+        // A page of its own, as on the web: „Punkte · <house>".
+        part == HousePart.POINTS -> {
+            val head = view?.let { HeadPaint(houseGround(it.paint), if (it.lightInk) Color.White else Color.Black) }
+            CompositionLocalProvider(LocalHeadPaint provides head) {
+                HousePointsScreen(points, { page.namesIn(id) }, tasks.day, id, view?.name.orEmpty(), onBack = { chosen = HousePart.OVERVIEW }, onMenu)
+            }
+        }
         else -> kept.KeptPage(part.name) {
             HousePageScreen(
-                view, part, back, onMenu, onSearch,
+                view, collected, part, back, onMenu, onSearch,
                 onPart = { chosen = it },
                 onRemove = { scope.launch { withContext(Dispatchers.Default) { runCatching { page.remove(id) } } } },
                 onLeave = { page.leave(id, refused = true) },
@@ -224,6 +239,7 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, id: String, ti
 @Composable
 private fun HousePageScreen(
     view: HouseView?,
+    points: HousePointsView?,
     part: HousePart,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
@@ -260,7 +276,7 @@ private fun HousePageScreen(
                     view.refused != null -> RefusedHouse(view.name, view.refused, onLeave)
                     part == HousePart.TASKS -> tasks()
                     part == HousePart.MEMBERS -> Members(view.members)
-                    else -> Overview(view, onPart)
+                    else -> Overview(view, points, onPart)
                 }
             }
         }
@@ -319,7 +335,7 @@ private fun Closed(onRemove: () -> Unit) {
 }
 
 @Composable
-private fun Overview(view: HouseView, onPart: (HousePart) -> Unit) {
+private fun Overview(view: HouseView, points: HousePointsView?, onPart: (HousePart) -> Unit) {
     val c = Aregoland.colors
     Column(Modifier.fillMaxWidth().background(c.surface, CARD).border(1.dp, c.line, CARD).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (view.description.isNotEmpty()) Text(view.description, style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
@@ -342,10 +358,22 @@ private fun Overview(view: HouseView, onPart: (HousePart) -> Unit) {
             if (total > 0) label(R.string.spaces__roomTasks__tileActivity, open.toString(), total.toString()) else label(R.string.spaces__roomTasks__tileDesc),
         ) { onPart(HousePart.TASKS) }
     }
+    points?.let { p ->
+        Tile(R.drawable.ic_award, c.solid(AccentTone.AMBER), label(R.string.kreis__areaPoints), pointsLine(p.page)) { onPart(HousePart.POINTS) }
+    }
     Tile(
         R.drawable.ic_users, c.solid(AccentTone.GREEN), label(R.string.spaces__tab_members),
         pluralStringResource(R.plurals.spaces__tileMembersDesc, view.members.size, view.members.size),
     ) { onPart(HousePart.MEMBERS) }
+}
+
+/** What the tile „Punkte" says: what I have, and how many redemptions wait for my yes. */
+@Composable
+private fun pointsLine(page: HousePointsPage?): String {
+    if (page == null) return label(R.string.points__notSetUp)
+    val mine = page.mine.points.let { pluralStringResource(R.plurals.points__have, it, it.toString()) }
+    val waiting = page.requests.size
+    return if (waiting == 0) mine else "$mine · ${pluralStringResource(R.plurals.points__waitingYou, waiting, waiting.toString())}"
 }
 
 @Composable
@@ -414,6 +442,15 @@ private fun Members(members: List<HouseMember>) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { others.forEach { MemberRow(it) } }
 }
 
+/** A member's sign: the first letter of the name. */
+@Composable
+internal fun MemberSign(name: String) {
+    Box(Modifier.size(36.dp).background(Aregoland.colors.solid(AccentTone.BLUE), CircleShape), contentAlignment = Alignment.Center) {
+        val first = if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
+        Text(first, Modifier.clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    }
+}
+
 /** One member; a tap shows since when it is here. */
 @Composable
 private fun MemberRow(m: HouseMember) {
@@ -425,10 +462,7 @@ private fun MemberRow(m: HouseMember) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(36.dp).background(c.solid(AccentTone.BLUE), CircleShape), contentAlignment = Alignment.Center) {
-                val first = if (m.name.isEmpty()) "?" else m.name.substring(0, m.name.offsetByCodePoints(0, 1)).uppercase()
-                Text(first, Modifier.clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            }
+            MemberSign(m.name)
             FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
                 Text(named(m), Modifier.weight(1f, fill = true).widthIn(min = 96.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = c.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 RoleSign(m.role)

@@ -112,6 +112,12 @@ class LineOutbox(
     /** Whether [room]'s line takes content that waits for the proven line. */
     internal fun lineProven(room: String): Boolean = links.isProven(room)
 
+    /** Whether the line to [device] is open (another own device beside this one, 6791bd). */
+    internal fun openTo(device: String): Boolean {
+        val me = self.me() ?: return false
+        return (ask(JSONObject().put("q", "roomOfTarget").put("me", me).put("target", device)) as? String)?.let(links::isOpen) == true
+    }
+
     /** Runs [work] on the outbox's thread, where the queues are written. */
     internal fun onThread(room: String, work: () -> Unit) = timer.execute {
         runCatching(work).onFailure { log(room, "queue work failed: ${it::class.simpleName}") }

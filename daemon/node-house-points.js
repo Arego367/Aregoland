@@ -29,10 +29,13 @@ const PER_MESSAGE = 100;
 const MAX_ENTRIES = 20_000;
 const MAX_ENTRY = 4 * 1024;
 const MAX_SYSTEM = 256 * 1024;
+const MAX_ENDED = 50;
 const FUTURE_MS = 5 * 60 * 1000;
 
 const isId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 300;
 const ms = (v) => (typeof v === 'string' && v.length <= 64 ? Date.parse(v) : NaN);
+/** The systems that ended before this one. */
+const endedOf = (s) => (Array.isArray(s?.ended) ? s.ended.filter(isId).slice(-MAX_ENDED) : []);
 const small = (v, max) => !!v && typeof v === 'object' && !Array.isArray(v) && JSON.stringify(v).length <= max;
 
 /** `canToggleFeature` (core `sync/roles.rs`). */
@@ -94,10 +97,14 @@ export async function createNodeHousePoints({ db, identity, nodeId, spaceId, hou
       if (me.deviceId !== old.manager && !follows) return false;
     } else {
       if (s.manager !== me.deviceId || !mayToggle(state, me)) return false;
-      if (old?.deleted ? !(made > ms(old.updatedAt)) : old && !(made < ms(old.createdAt) || (made === ms(old.createdAt) && s.id < old.id))) return false;
+      // One that ended here never comes back (6791bd).
+      if (endedOf(old).includes(s.id)) return false;
+      const ends = old && me.deviceId === old.manager && endedOf(s).includes(old.id);
+      if (old?.deleted ? !(made > ms(old.updatedAt)) : old && !ends && !(made < ms(old.createdAt) || (made === ms(old.createdAt) && s.id < old.id))) return false;
     }
     if (!old || old.id !== s.id || s.deleted) dropEntries.run();
-    await write('system', scope, { item: s, by: me.deviceId });
+    const ended = [...new Set([...endedOf(old), ...(old?.deleted ? [old.id] : []), ...endedOf(s)])].filter((id) => id !== s.id).slice(-MAX_ENDED);
+    await write('system', scope, { item: ended.length ? { ...s, ended } : s, by: me.deviceId });
     return true;
   }
 

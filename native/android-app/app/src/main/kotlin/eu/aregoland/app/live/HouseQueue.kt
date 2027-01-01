@@ -12,7 +12,8 @@ import org.json.JSONObject
  * `circle-receipts.ts`): the list of a pair room with its marks, how it is
  * laid back, and what a receipt, a resend and the end of the trying do to it —
  * the core's rules (card 11 `receipts`, card 0 `delivery`). [rowOf] names an
- * entry's row of the delivery table, [keep] picks the entries that count.
+ * entry's row of the delivery table, [keep] picks the entries that count, [wire]
+ * makes the packet of one (its `msg`, unless its queue lays it down otherwise).
  * Every call runs on the outbox's thread.
  */
 internal class HouseQueue(
@@ -20,6 +21,7 @@ internal class HouseQueue(
     private val outbox: LineOutbox,
     private val queue: String,
     private val rowOf: (JSONObject) -> String,
+    private val wire: (JSONObject) -> JSONObject? = { it.optJSONObject("msg") },
     private val keep: (JSONArray) -> JSONArray,
 ) {
     /** One entry as it goes: what is sent, the receipt id it is cleared by (null: by its own send) and the one it lies under. */
@@ -67,7 +69,7 @@ internal class HouseQueue(
     fun entry(item: JSONObject, waits: Boolean): Entry? {
         val e = receipts(JSONObject().put("q", "flushEntry").put("waits", waits).put("item", item.toString()).put("now", now())) as? JSONObject ?: return null
         if (!e.optBoolean("go")) return null
-        val msg = JSONObject(e.getString("wire")).optJSONObject("msg") ?: return null
+        val msg = wire(JSONObject(e.getString("wire"))) ?: return null
         val marks = JSONObject(e.getString("marks"))
         return Entry(msg, e.member("ob") as? String, marks.member("ackId") as? String, (marks.member("attempts") as? Number)?.toInt() ?: 0)
     }

@@ -794,6 +794,20 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_node_send(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_do(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_finished(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_from_node(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_look(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_page(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_person(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_house_points_taken(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_report_again(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_report_open(
@@ -1164,6 +1178,20 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_node_opened(`ptr`: Lo
 external fun uniffi_aregoland_core_fn_method_appcore_house_node_send(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_state_to_nodes(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`present`: RustBuffer.ByValue,`waited`: RustBuffer.ByValue,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_do(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`press`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_finished(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`task`: RustBuffer.ByValue,`day`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_from_node(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`node`: RustBuffer.ByValue,`message`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`acts`: Byte,`session`: Long,`lines`: RustBuffer.ByValue,`olm`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_look(`ptr`: Long,`me`: RustBuffer.ByValue,`acts`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_page(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_person(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`member`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_appcore_house_points_taken(`ptr`: Long,`packet`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`acts`: Byte,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_report_again(`ptr`: Long,`id`: RustBuffer.ByValue,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1772,6 +1800,27 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes() != 17257.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_do() != 24535.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_finished() != 46876.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_from_node() != 1051.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_look() != 40814.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_page() != 5690.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_person() != 19132.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_points_taken() != 41708.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1820,7 +1869,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_photo_senders() != 13693.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41213.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 40453.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809.toShort()) {
@@ -2962,6 +3011,52 @@ public interface AppCoreInterface {
     fun `houseStateToNodes`(`spaceId`: kotlin.String, `me`: kotlin.String, `present`: List<kotlin.String>, `waited`: kotlin.Double?, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
     
     /**
+     * One press: `{do, …}` — `create`, `settings` (`settings`), `reward` (`id?`,
+     * `name`, `price`), `removeReward` (`id`), `give` (`member`, `points`,
+     * `note`), `decide` (`id`, `yes`), `redeem` (`reward`), `end`, `seen`. The
+     * answer: `{ok, why, waits, out}`; `waits` = a redemption waits for the manager.
+     */
+    fun `housePointsDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * I finished the occurrence `day` of a series: my points, and word to the
+     * others who have the task. The answer is `out`.
+     */
+    fun `housePointsFinished`(`spaceId`: kotlin.String, `task`: kotlin.String, `day`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The message `house_points` of the house's `node`: its records taken in,
+     * or what it lacks handed over and what I lack asked for. The answer is
+     * `out`. Blocking: off the main thread.
+     */
+    fun `housePointsFromNode`(`spaceId`: kotlin.String, `node`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `acts`: kotlin.Boolean, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A look at every house after a change of it, its tasks or its points; the answer is `out`.
+     */
+    fun `housePointsLook`(`me`: kotlin.String, `acts`: kotlin.Boolean, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The points of a house as I may see them: `{me, shown, page, start}`,
+     * null without the house. `me` = the member I am (null: none, or a guest),
+     * `shown` = there is something here for me, `page` = card 11's page (null =
+     * not set up), `start` = what setting up begins with, for who may.
+     */
+    fun `housePointsPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * The manager's page of `member`: `{collected, lines}`; null for anybody else.
+     */
+    fun `housePointsPerson`(`spaceId`: kotlin.String, `member`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
+    
+    /**
+     * A member's packet, `sender` the device its line proves: `{filed, why,
+     * out}`, `filed` = `yes`, `never` or `not-yet`. `acts`: this device answers
+     * for my own ones.
+     */
+    fun `housePointsTaken`(`packet`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `acts`: kotlin.Boolean, `side`: HouseSide): kotlin.String
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -3075,9 +3170,11 @@ public interface AppCoreInterface {
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
-     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * letGo, finished}`; `task` is the changed task's id, null when nothing changed.
      * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
-     * = the ids of the photos no longer on the task.
+     * = the ids of the photos no longer on the task; `finished`: `{task, day}`
+     * of the series whose occurrence this finished, else null (its points:
+     * [`AppCore::house_points_finished`]).
      */
     fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String
     
@@ -3924,6 +4021,136 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
 
     
     /**
+     * One press: `{do, …}` — `create`, `settings` (`settings`), `reward` (`id?`,
+     * `name`, `price`), `removeReward` (`id`), `give` (`member`, `points`,
+     * `note`), `decide` (`id`, `yes`), `redeem` (`reward`), `end`, `seen`. The
+     * answer: `{ok, why, waits, out}`; `waits` = a redemption waits for the manager.
+     */
+    @Throws(CoreFault::class)override fun `housePointsDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_do(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`press`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * I finished the occurrence `day` of a series: my points, and word to the
+     * others who have the task. The answer is `out`.
+     */
+    @Throws(CoreFault::class)override fun `housePointsFinished`(`spaceId`: kotlin.String, `task`: kotlin.String, `day`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_finished(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`task`),FfiConverterString.lower(`day`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The message `house_points` of the house's `node`: its records taken in,
+     * or what it lacks handed over and what I lack asked for. The answer is
+     * `out`. Blocking: off the main thread.
+     */
+    @Throws(CoreFault::class)override fun `housePointsFromNode`(`spaceId`: kotlin.String, `node`: kotlin.String, `message`: kotlin.String, `me`: kotlin.String, `acts`: kotlin.Boolean, `session`: ServerSession, `lines`: HouseNodeLines?, `olm`: PeerOlm?, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_from_node(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`node`),FfiConverterString.lower(`message`),FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`acts`),FfiConverterTypeServerSession.lower(`session`),FfiConverterOptionalTypeHouseNodeLines.lower(`lines`),FfiConverterOptionalTypePeerOlm.lower(`olm`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A look at every house after a change of it, its tasks or its points; the answer is `out`.
+     */
+    @Throws(CoreFault::class)override fun `housePointsLook`(`me`: kotlin.String, `acts`: kotlin.Boolean, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_look(
+        it,
+        FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`acts`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The points of a house as I may see them: `{me, shown, page, start}`,
+     * null without the house. `me` = the member I am (null: none, or a guest),
+     * `shown` = there is something here for me, `page` = card 11's page (null =
+     * not set up), `start` = what setting up begins with, for who may.
+     */
+    @Throws(CoreFault::class)override fun `housePointsPage`(`spaceId`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_page(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The manager's page of `member`: `{collected, lines}`; null for anybody else.
+     */
+    @Throws(CoreFault::class)override fun `housePointsPerson`(`spaceId`: kotlin.String, `member`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_person(
+        it,
+        FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`member`),FfiConverterString.lower(`me`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * A member's packet, `sender` the device its line proves: `{filed, why,
+     * out}`, `filed` = `yes`, `never` or `not-yet`. `acts`: this device answers
+     * for my own ones.
+     */
+    @Throws(CoreFault::class)override fun `housePointsTaken`(`packet`: kotlin.String, `sender`: kotlin.String, `me`: kotlin.String, `acts`: kotlin.Boolean, `side`: HouseSide): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_points_taken(
+        it,
+        FfiConverterString.lower(`packet`),FfiConverterString.lower(`sender`),FfiConverterString.lower(`me`),FfiConverterBoolean.lower(`acts`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -4227,9 +4454,11 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
-     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * letGo, finished}`; `task` is the changed task's id, null when nothing changed.
      * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
-     * = the ids of the photos no longer on the task.
+     * = the ids of the photos no longer on the task; `finished`: `{task, day}`
+     * of the series whose occurrence this finished, else null (its points:
+     * [`AppCore::house_points_finished`]).
      */
     @Throws(CoreFault::class)override fun `houseTaskDo`(`spaceId`: kotlin.String, `press`: kotlin.String, `me`: kotlin.String, `side`: HouseSide): kotlin.String {
             return FfiConverterString.lift(

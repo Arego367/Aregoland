@@ -79,6 +79,9 @@ struct Out {
     photos: Option<Jv>,
     /// Photos the press took off a task.
     let_go: Vec<Jv>,
+    /// The occurrence of a series that was finished: the task keeps no trace
+    /// of the day behind it, its points are booked by it (6.142).
+    finished: Option<(Jv, Jv)>,
 }
 
 /// Who acts: the id the house knows me by, and every device of mine.
@@ -263,7 +266,11 @@ impl Host<'_> {
             }
             // 1172b: a series moves on to its next day.
             "done" => {
+                let day = self.task(space, &id)?.and_then(|t| t.get("dueDate").cloned()).filter(Jv::truthy);
                 let done = self.task_act(space, "completeRoomTaskOccurrence", &[("taskId", json!(id.text()))])?;
+                if done.as_ref().and_then(|d| d.get("advanced")).is_some_and(Jv::truthy) {
+                    out.finished = day.map(|d| (id.clone(), d));
+                }
                 if let Some(task) = done.as_ref().and_then(|d| d.get("task")).filter(|t| t.truthy()).cloned() {
                     self.task_changed(space, &me, &task, &mut out)?;
                     kept = part(task.get("id"));
@@ -650,15 +657,18 @@ impl AppCore {
     /// `template-save` (`template?`, `form`), `template-remove` and
     /// `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
     /// The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
-    /// letGo}`; `task` is the changed task's id, null when nothing changed.
+    /// letGo, finished}`; `task` is the changed task's id, null when nothing changed.
     /// `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
-    /// = the ids of the photos no longer on the task.
+    /// = the ids of the photos no longer on the task; `finished`: `{task, day}`
+    /// of the series whose occurrence this finished, else null (its points:
+    /// [`AppCore::house_points_finished`]).
     pub fn house_task_do(&self, space_id: String, press: String, me: String, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let press = object(&press, "the press")?;
         let (task, out) = host(self, None, side.as_ref()).task_do(&space_id, &me, &press)?;
         // The answer keeps the messages' members in their order.
         let task = task.as_str().and_then(Jv::parse).unwrap_or(Jv::Null);
-        Ok(obj(vec![("task", task), ("sends", Jv::Arr(out.sends)), ("nodes", Jv::Arr(out.nodes)), ("photos", out.photos.unwrap_or(Jv::Null)), ("letGo", Jv::Arr(out.let_go))]).text())
+        let finished = out.finished.map_or(Jv::Null, |(task, day)| obj(vec![("task", task), ("day", day)]));
+        Ok(obj(vec![("task", task), ("sends", Jv::Arr(out.sends)), ("nodes", Jv::Arr(out.nodes)), ("photos", out.photos.unwrap_or(Jv::Null)), ("letGo", Jv::Arr(out.let_go)), ("finished", finished)]).text())
     }
 
     /// The ids of all photos the tasks of the houses here name: none of them is left over.

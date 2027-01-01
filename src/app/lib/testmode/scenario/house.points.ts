@@ -20,7 +20,9 @@ import { pointsPeople } from '@/app/lib/testmode/points-people';
  * and whoever finishes it knows whom to tell; `redeem` — the request reaches
  * the manager alone, the ranking stays; `give` — only the manager gives and
  * takes; `join` — a new member gets everything from the manager alone, without
- * a redemption. A made-up house and made-up people; nothing leaves the device.
+ * a redemption; `again` — points that were deleted and set up anew by another
+ * member stay the new ones when a late copy of the old ones arrives (6791bd).
+ * A made-up house and made-up people; nothing leaves the device.
  */
 const HOUSE = 'testlauf-haus-punkte';
 const TASKS = `aregoland_room_tasks_${HOUSE}` as const;
@@ -36,6 +38,7 @@ export default scenarioOf({
       redeem: 'Einlösen erfährt nur der Verwalter, die Rangliste bleibt gleich',
       give: 'Nur der Verwalter gibt und nimmt Punkte',
       join: 'Ein neues Mitglied bekommt alles vom Verwalter',
+      again: 'Gelöschte Punkte kommen nicht zurück, wenn neue eingerichtet sind',
     },
   },
   timeoutMs: 15_000,
@@ -46,7 +49,7 @@ export default scenarioOf({
     const [founder, cem, nur] = ['g', 'c', 'n'].map((x) => `testlauf-haus-punkte-${x}`);
     const today = toDateStr(new Date());
     const now = new Date().toISOString();
-    const { page, formFor, act, refused, join, pointsOf, holdsRedemption } = pointsPeople(`house:${HOUSE}`, [founder, me, cem, nur], today);
+    const { page, formFor, act, refused, join, take, pointsOf, holdsRedemption } = pointsPeople(`house:${HOUSE}`, [founder, me, cem, nur], today);
     /** In the made-up house, in one go: it is gone before anything else runs. */
     const inHouse = <R>(role: string, tasks: object[], f: () => R): R => {
       dropMadeUpHouse(HOUSE);
@@ -117,6 +120,16 @@ export default scenarioOf({
       if (holdsRedemption(nur)) throw new Error('das neue Mitglied bekam eine Einlösung');
       const forNode = circleAsk<unknown[]>('points', { q: 'outgoing', kind: 'redemption', id: 'testlauf', to: [''] });
       if (forNode.some((x) => x !== null)) throw new Error('eine Einlösung hätte eine Form für alle');
+    });
+    await ctx.step('again', async () => {
+      const late = formFor(founder, 'system', `house:${HOUSE}`, me);
+      act(founder, { op: 'end' }, [me, cem]);
+      act(me, { op: 'create', settings, today }, [founder, cem]);
+      for (const reader of [founder, me, cem]) {
+        const took = take(reader, 'system', late, founder);
+        if (took.ok) throw new Error('die gelöschten Punkte wurden wieder angenommen');
+        if (page(reader).manager !== me) throw new Error('die neuen Punkte sind weg');
+      }
     });
   },
 });

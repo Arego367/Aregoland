@@ -527,7 +527,15 @@ impl ViewModel for Circle {
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::GroupBudget(a) => group_budget::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
-            CircleAction::Points(a) => points::act(cx, a)?,
+            CircleAction::Points(a) => {
+                let looks = points::only_looks(&a);
+                let done = points::act(cx, a)?;
+                // Nothing changed: who looks again after every change would never come to rest.
+                if looks && points::left_alone(&done) {
+                    return Ok(done);
+                }
+                done
+            }
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             CircleAction::PocketMoney(a) => pocket_money::act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]

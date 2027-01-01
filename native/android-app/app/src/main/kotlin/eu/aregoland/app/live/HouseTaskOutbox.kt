@@ -30,6 +30,9 @@ class HouseTaskOutbox(
         rule("roomTasksAsLoaded", JSONObject().put("queue", items.toString())) as? JSONArray ?: JSONArray()
     }
 
+    /** 6791bd: an occurrence of a series was finished — house, task, its day; its points are booked by it. */
+    var finished: ((String, String, String) -> Unit)? = null
+
     init {
         outbox.add(this)
     }
@@ -40,6 +43,7 @@ class HouseTaskOutbox(
         val done = JSONObject(core.houseTaskDo(house, press.toString(), me, line.side))
         done.optJSONArray("sends")?.let { all -> for (i in 0 until all.length()) all.optJSONObject(i)?.let { deliver(it.getJSONObject("item"), it.getJSONArray("to")) } }
         line.toNodes(house, done.optJSONArray("nodes"))
+        done.optJSONObject("finished")?.let { finished?.invoke(house, it.getString("task"), it.getString("day")) }
         // After the task itself, so their device knows it by then.
         done.optJSONObject("photos")?.let { photos(it.getString("container"), texts(it.optJSONArray("ids")), texts(it.optJSONArray("to"))) }
         texts(done.optJSONArray("letGo")).let { if (it.isNotEmpty()) letGo(it) }

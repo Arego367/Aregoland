@@ -222,10 +222,11 @@ export function sharedPoints<P extends PointsPacket>(place: PointsPlace<P>) {
     }
   }
 
-  /** Another system stands here: nothing of the old one still goes out. */
+  /** Another system stands here: nothing of the old one still goes out but the word of its end. */
   function forgetSystem(id: string, system: string): void {
     const of = (kind: string, item: unknown): boolean => {
-      const x = item as { id?: string } & Partial<PointsEntry & PointsRedemption>;
+      const x = item as { id?: string; deleted?: boolean } & Partial<PointsEntry & PointsRedemption>;
+      if (kind === "system" && x?.deleted === true) return false;
       return (kind === "system" ? x?.id : x?.system) === system;
     };
     rewritePending((p) => {

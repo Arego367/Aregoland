@@ -471,6 +471,41 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_node_send(uint64_t ptr,
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_state_to_nodes(uint64_t ptr, RustBuffer space_id, RustBuffer me, RustBuffer present, RustBuffer waited, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_DO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_DO
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_do(uint64_t ptr, RustBuffer space_id, RustBuffer press, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_FINISHED
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_finished(uint64_t ptr, RustBuffer space_id, RustBuffer task, RustBuffer day, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_FROM_NODE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_FROM_NODE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_from_node(uint64_t ptr, RustBuffer space_id, RustBuffer node, RustBuffer message, RustBuffer me, int8_t acts, uint64_t session, RustBuffer lines, RustBuffer olm, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_LOOK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_LOOK
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_look(uint64_t ptr, RustBuffer me, int8_t acts, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_PAGE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_page(uint64_t ptr, RustBuffer space_id, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_PERSON
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_PERSON
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_person(uint64_t ptr, RustBuffer space_id, RustBuffer member, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_TAKEN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_taken(uint64_t ptr, RustBuffer packet, RustBuffer sender, RustBuffer me, int8_t acts, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_AGAIN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_AGAIN
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_report_again(uint64_t ptr, RustBuffer id, uint64_t side, RustCallStatus *_Nonnull out_status
@@ -1883,6 +1918,48 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_node_send(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_STATE_TO_NODES
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_STATE_TO_NODES
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_DO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_DO
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_do(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_FINISHED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_FINISHED
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_finished(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_FROM_NODE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_FROM_NODE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_from_node(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_LOOK
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_LOOK
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_look(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_PAGE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_page(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_PERSON
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_PERSON
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_person(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_TAKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_TAKEN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_taken(void
     
 );
 #endif

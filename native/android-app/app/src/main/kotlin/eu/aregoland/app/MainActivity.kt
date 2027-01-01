@@ -73,6 +73,8 @@ import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.CalendarInbox
 import eu.aregoland.app.live.FamilyRoundInbox
+import eu.aregoland.app.live.HousePointsInbox
+import eu.aregoland.app.live.HousePointsOutbox
 import eu.aregoland.app.live.HouseTaskInbox
 import eu.aregoland.app.live.HouseTaskOutbox
 import eu.aregoland.app.live.ShoppingInbox
@@ -314,11 +316,15 @@ class MainActivity : ComponentActivity() {
             val houseLine = remember(core) { eu.aregoland.app.house.HouseLine(core, lineSelf, session, context.getString(R.string.spaces__unnamedHouse)) }
             // 4478cz: this device's own lines to its houses' nodes, beside the server for the same frames.
             val houseNodes = remember(core) { eu.aregoland.app.house.HouseNodes(core, keys, session, houseLine).also { houseLine.nodes = it } }
-            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine, houseNodes).also { houseNodes.look() }.also { serverFrames.listen(it::onFrame) } }
+            // 6791bd: a house's points to its members, a queue family of the same outbox; they follow my finished tasks.
+            val housePoints = remember(core) {
+                eu.aregoland.app.house.HousePoints(core, houseLine, HousePointsOutbox(core, lineOutbox), lineSelf::me, lineOutbox::openTo)
+            }
+            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine, houseNodes).also { it.points = housePoints }.also { houseNodes.look() }.also { serverFrames.listen(it::onFrame) } }
             // 4477ha: Alltag's read model; its tasks' photos and the children's names serve a house's page too.
             val dayView = remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) }
             // 4478au: a house's tasks to its members and its node, a queue family of the same outbox.
-            val houseTaskOutbox = remember(core) { HouseTaskOutbox(core, lineSelf, lineOutbox, houseLine, taskOutbox::photos) }
+            val houseTaskOutbox = remember(core) { HouseTaskOutbox(core, lineSelf, lineOutbox, houseLine, taskOutbox::photos).also { it.finished = housePoints::finished } }
             // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
             val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
             // 4477ew: the one reader for what the camera reads.
@@ -352,7 +358,7 @@ class MainActivity : ComponentActivity() {
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
             val shareConsent = remember(core) { ShareConsent(core, calendarOutbox, shoppingOutbox) }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() }, HouseTaskInbox(core, houseLine) { lineSelf.me() }, FamilyRoundInbox(core, pairRooms::refreshSoon))) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() }, HouseTaskInbox(core, houseLine) { lineSelf.me() }, HousePointsInbox(housePoints), FamilyRoundInbox(core, pairRooms::refreshSoon))) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
@@ -385,6 +391,7 @@ class MainActivity : ComponentActivity() {
                     serverFrames.stop()
                     houseJoin.stop()
                     houseNodes.stop()
+                    housePoints.stop()
                     houseLine.stop()
                     pairing.stop()
                     session.shut()
@@ -563,7 +570,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) {
                     val paint = DayPaint(core)
                     val page = eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel))
-                    HouseList(core, paint, page, houseJoin, scan, eu.aregoland.app.house.HouseTaskPage(core, page, houseLine, houseTaskOutbox, dayView))
+                    HouseList(core, paint, page, houseJoin, scan, eu.aregoland.app.house.HouseTaskPage(core, page, houseLine, houseTaskOutbox, dayView), housePoints)
                 },
                 childLink,
                 addDevice,

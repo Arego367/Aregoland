@@ -13,13 +13,17 @@ import java.security.SecureRandom
 /** One line of the history; [kind] = `task`, `week`, `older`, `redeemed` or `expired`, [day] = YYYY-MM-DD. */
 data class PointsLine(val day: String, val points: Int, val kind: String, val note: String?, val count: Int)
 
-/** A reward and its price; [missing] = how many points are still wanting for it. */
-data class PointsReward(val id: String, val name: String, val price: Int, val missing: Int)
+/**
+ * A reward and its price; [missing] = how many points are still wanting for it.
+ * Where somebody else confirms it, [state] = my redemption waits (`asked`) or
+ * was `declined` on [declinedOn].
+ */
+data class PointsReward(val id: String, val name: String, val price: Int, val missing: Int, val state: String? = null, val declinedOn: String? = null)
 
 /** How points are counted; [expire] = `never`, `month` or `year`. */
 data class PointsRules(val task: NumberChoice, val goal: NumberChoice, val bonus: NumberChoice, val expire: String)
 
-/** The page „Punkte · Privat"; [points] = not redeemed yet, [expiresOn] = the day they go, null = never. */
+/** My points in one system; [points] = not redeemed yet, [setAside] of them for what waits, [expiresOn] = the day they go, null = never. */
 data class PointsPage(
     val points: Int,
     val activeDays: Int,
@@ -27,6 +31,7 @@ data class PointsPage(
     val lines: List<PointsLine>,
     val rewards: List<PointsReward>,
     val rules: PointsRules,
+    val setAside: Int = 0,
 )
 
 /**
@@ -63,13 +68,17 @@ class OwnPoints internal constructor(private val core: AppCore, private val stor
         )
     }
 
-    fun perTask(points: Int) = counting("task", points)
+    /** [how] on the rules as they stand now; what it changed is written. */
+    fun rules(how: (PointsRules) -> PointsRules) {
+        val now = read()?.rules ?: throw IllegalStateException("points: nobody is signed in")
+        val new = how(now)
+        if (new.task != now.task) counting("task", new.task.value)
+        if (new.goal != now.goal) counting("goal", new.goal.value)
+        if (new.bonus != now.bonus) counting("bonus", new.bonus.value)
+        if (new.expire != now.expire) expire(new.expire)
+    }
 
-    fun goal(days: Int) = counting("goal", days)
-
-    fun bonus(points: Int) = counting("bonus", points)
-
-    fun expire(how: String) {
+    private fun expire(how: String) {
         val now = page()?.optJSONObject("settings") ?: throw IllegalStateException("points: nobody is signed in")
         act(JSONObject().put("op", "settings").put("settings", now.put("expire", how)).put("today", DayView.today()))
     }

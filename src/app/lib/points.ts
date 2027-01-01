@@ -56,6 +56,8 @@ export interface PointsSystem {
   /** Who managed it before, and until when. */
   past?: { manager: string; until: string }[];
   deleted?: boolean;
+  /** The systems that ended here before this one; none of them comes back. */
+  ended?: string[];
   relayed?: boolean;
   /** When it came in here from somebody else; stays on my devices. */
   here?: string;

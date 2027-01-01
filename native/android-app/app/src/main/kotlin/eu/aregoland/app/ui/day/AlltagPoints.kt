@@ -61,6 +61,7 @@ import eu.aregoland.app.day.OwnPoints
 import eu.aregoland.app.day.PointsLine
 import eu.aregoland.app.day.PointsPage
 import eu.aregoland.app.day.PointsReward
+import eu.aregoland.app.day.PointsRules
 import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.FieldHint
@@ -83,11 +84,12 @@ import kotlinx.coroutines.withContext
  * their price, how points are counted. „Einlösen" asks in the bar at the
  * bottom and holds at once: nobody confirms it. A tap on a reward opens its
  * page. It opens from the reward card of „Tag" and from „Punkte einstellen"
- * in the settings of the day view.
+ * in the settings of the day view. The points of a house are built from the
+ * same parts (`ui/house/HousePointsScreen.kt`).
  */
 
 /** Where a new reward's page starts: no stored one has an empty id. */
-private const val NEW_REWARD = ""
+internal const val NEW_REWARD = ""
 
 /** How many lines of the history stand before „Alle … zeigen". */
 private const val LINES_AT_FIRST = 4
@@ -108,7 +110,7 @@ internal fun AlltagPoints(day: DayView, onBack: () -> Unit, onMenu: (MenuEntry) 
     if (open != null) {
         val reward = page?.rewards?.firstOrNull { it.id == open }
         if (open == NEW_REWARD || reward != null) {
-            key(open) { RewardForm(day, reward, onDone = { editing = null }, onMenu = onMenu) }
+            key(open) { RewardForm(day, reward, day.points::saveReward, day.points::removeReward, onDone = { editing = null }, onMenu = onMenu) }
             return
         }
         // Not read yet, or deleted on another device meanwhile.
@@ -131,7 +133,7 @@ internal fun AlltagPoints(day: DayView, onBack: () -> Unit, onMenu: (MenuEntry) 
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (page != null) {
-                    MyPointsPart(page)
+                    MyPointsPart(R.string.points__mineOwn, page)
                     RewardsPart(
                         page, refusal,
                         onAsk = {
@@ -146,7 +148,7 @@ internal fun AlltagPoints(day: DayView, onBack: () -> Unit, onMenu: (MenuEntry) 
                             editing = it
                         },
                     )
-                    RulesPart(day, stored, page)
+                    RulesPart(day, page.rules) { at, how -> stored.write(at) { day.points.rules(how) } }
                 }
                 Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.clearAndSetSemantics { if (said.isNotEmpty()) contentDescription = said }) {}
             }
@@ -156,7 +158,7 @@ internal fun AlltagPoints(day: DayView, onBack: () -> Unit, onMenu: (MenuEntry) 
 
 /** A part of the page: its sign and name in the card's head. */
 @Composable
-private fun PointsPart(@StringRes title: Int, glyph: Int, content: @Composable () -> Unit) {
+internal fun PointsPart(@StringRes title: Int, glyph: Int, content: @Composable () -> Unit) {
     val style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
     MenuCard {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -169,19 +171,24 @@ private fun PointsPart(@StringRes title: Int, glyph: Int, content: @Composable (
 }
 
 @Composable
-private fun PartLine() = HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Aregoland.colors.line)
+internal fun PartLine() = HorizontalDivider(Modifier.padding(vertical = 12.dp), color = Aregoland.colors.line)
 
 @Composable
-private fun pointsText(n: Int): String = pluralStringResource(R.plurals.reward__points, n, n.toString())
+internal fun pointsText(n: Int): String = pluralStringResource(R.plurals.reward__points, n, n.toString())
 
 /** What I have and how it came about. */
 @Composable
-private fun MyPointsPart(page: PointsPage) {
+internal fun MyPointsPart(@StringRes title: Int, page: PointsPage) {
     val colors = Aregoland.colors
     val small = MaterialTheme.typography.bodySmall
-    PointsPart(R.string.points__mineOwn, R.drawable.ic_award) {
+    PointsPart(title, R.drawable.ic_award) {
         Text(pointsText(page.points), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.text)
         Small(label(R.string.reward__weekProgress, page.activeDays.toString(), page.rules.goal.value.toString()))
+        if (page.setAside > 0) {
+            SignLine(R.drawable.ic_clock, 14.sp, small, colors.textMuted, 6.dp, Modifier.padding(top = 4.dp)) {
+                Small(pluralStringResource(R.plurals.points__setAside, page.setAside, page.setAside.toString()), Modifier.weight(1f))
+            }
+        }
         val until = page.expiresOn
         if (until != null && page.points > 0) {
             SignLine(R.drawable.ic_clock, 14.sp, small, colors.textMuted, 6.dp, Modifier.padding(top = 4.dp)) {
@@ -197,7 +204,7 @@ private fun MyPointsPart(page: PointsPage) {
 
 /** What gave or took points, how many, when. */
 @Composable
-private fun History(lines: List<PointsLine>) {
+internal fun History(lines: List<PointsLine>) {
     val colors = Aregoland.colors
     val style = MaterialTheme.typography.bodySmall
     // At a large font the words would be cut to nothing: there a line may wrap.
@@ -238,35 +245,44 @@ private fun lineText(l: PointsLine): String = when (l.kind) {
     "older" -> pluralStringResource(R.plurals.points__older, l.count, l.count.toString())
     "redeemed" -> label(R.string.points__redeemed, l.note.orEmpty())
     "expired" -> label(R.string.points__expired)
+    "given", "taken" -> l.note?.takeIf { it.isNotEmpty() } ?: label(R.string.points__byManager)
     else -> l.note?.takeIf { it.isNotEmpty() } ?: label(R.string.points__task)
 }
 
-/** The rewards; „Einlösen" only asks ([onAsk]), [onOpen] gets a reward's id or [NEW_REWARD]. */
+/**
+ * The rewards; „Einlösen" only asks ([onAsk]), [onOpen] gets a reward's id or
+ * [NEW_REWARD], null = they are not mine to change. [manager] = who confirms a
+ * redemption, null = nobody has to.
+ */
 @Composable
-private fun RewardsPart(page: PointsPage, refusal: Refusal, onAsk: (PointsReward) -> Unit, onOpen: (String) -> Unit) {
+internal fun RewardsPart(page: PointsPage, refusal: Refusal, onAsk: (PointsReward) -> Unit, onOpen: ((String) -> Unit)?, manager: String? = null) {
     PointsPart(R.string.points__rewards, R.drawable.ic_gift) {
         if (page.rewards.isEmpty()) Small(label(R.string.points__noRewards))
         page.rewards.forEachIndexed { i, r ->
             key(r.id) {
                 if (i > 0) HorizontalDivider(color = Aregoland.colors.line)
-                RewardRow(r, { onAsk(r) }, { onOpen(r.id) })
+                RewardRow(r, manager, { onAsk(r) }, onOpen?.let { open -> { open(r.id) } })
             }
         }
         RefusalLine(refusal)
-        Box(Modifier.padding(top = 8.dp)) { AddRow(label(R.string.points__reward), spoken = label(R.string.points__newReward)) { onOpen(NEW_REWARD) } }
+        if (onOpen != null) Box(Modifier.padding(top = 8.dp)) { AddRow(label(R.string.points__reward), spoken = label(R.string.points__newReward)) { onOpen(NEW_REWARD) } }
     }
 }
 
 @Composable
-private fun RewardRow(r: PointsReward, onAsk: () -> Unit, onOpen: () -> Unit) {
+private fun RewardRow(r: PointsReward, manager: String?, onAsk: () -> Unit, onOpen: (() -> Unit)?) {
     val colors = Aregoland.colors
     val change = label(R.string.points__editAria, r.name)
     val redeem = label(R.string.points__redeemAria, r.name)
+    val waits = r.state == "asked"
     val about: @Composable (Modifier) -> Unit = { at ->
-        Column(at.heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = change, onClick = onOpen), verticalArrangement = Arrangement.Center) {
+        val open = if (onOpen == null) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(role = Role.Button, onClickLabel = change, onClick = onOpen)
+        Column(at.heightIn(min = 48.dp).then(open), verticalArrangement = Arrangement.Center) {
             Text(r.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.text)
             Small(pointsText(r.price))
-            if (r.missing > 0) {
+            if (waits && manager != null) StateLine(R.drawable.ic_clock, label(R.string.points__waitingFor, manager))
+            if (r.state == "declined" && r.declinedOn != null) StateLine(R.drawable.ic_x, label(R.string.points__declinedOn, dateText(r.declinedOn, "dMMMM", appFormatLocale())))
+            if (!waits && r.missing > 0) {
                 Text(pluralStringResource(R.plurals.points__missing, r.missing, r.missing.toString()), style = MaterialTheme.typography.bodySmall, color = colors.warning)
             }
         }
@@ -276,8 +292,10 @@ private fun RewardRow(r: PointsReward, onAsk: () -> Unit, onOpen: () -> Unit) {
             ButtonLabel(label(R.string.points__redeem))
         }
     }
-    // At a large font each takes the whole width.
-    if (LocalDensity.current.fontScale > LARGE_FONT) {
+    // At a large font each takes the whole width; what waits is not redeemed twice.
+    if (waits) {
+        about(Modifier.fillMaxWidth().padding(vertical = 8.dp))
+    } else if (LocalDensity.current.fontScale > LARGE_FONT) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             about(Modifier.fillMaxWidth())
             button(Modifier.fillMaxWidth())
@@ -290,39 +308,63 @@ private fun RewardRow(r: PointsReward, onAsk: () -> Unit, onOpen: () -> Unit) {
     }
 }
 
-private val EXPIRES = listOf("never" to R.string.calendar__recurEndNever, "month" to R.string.calendar__recurMonthly, "year" to R.string.calendar__recurYearly)
-
-/** How points are counted; every press holds at once. */
+/** What became of my redemption. */
 @Composable
-private fun RulesPart(day: DayView, stored: StoredSettings<PointsPage>, page: PointsPage) {
-    val rules = page.rules
+private fun StateLine(glyph: Int, text: String) =
+    SignLine(glyph, 14.sp, MaterialTheme.typography.bodySmall, Aregoland.colors.textMuted, 6.dp, Modifier.padding(top = 2.dp)) { Small(text, Modifier.weight(1f)) }
+
+internal val EXPIRES = listOf("never" to R.string.calendar__recurEndNever, "month" to R.string.calendar__recurMonthly, "year" to R.string.calendar__recurYearly)
+
+/**
+ * How points are counted; every press holds at once: [onChange] gets the line
+ * for its refusal and the change. [above], [below] = who manages the points and
+ * deleting them, where they are shared.
+ */
+@Composable
+internal fun RulesPart(
+    day: DayView,
+    rules: PointsRules,
+    above: (@Composable () -> Unit)? = null,
+    below: (@Composable () -> Unit)? = null,
+    onChange: (Refusal, (PointsRules) -> PointsRules) -> Unit,
+) {
     PointsPart(R.string.common__settings, R.drawable.ic_settings) {
-        NumberRule(day, stored, R.string.points__perTask, rules.task, { "$it" }) { day.points.perTask(it) }
+        if (above != null) {
+            above()
+            PartLine()
+        }
+        NumberRule(day, R.string.points__perTask, rules.task, { "$it" }) { at, n -> onChange(at) { it.copy(task = it.task.copy(value = n)) } }
         PartLine()
-        NumberRule(day, stored, R.string.calendarSettings__rewardGoalLabel, rules.goal, { pluralStringResource(R.plurals.calendarSettings__rewardGoalDays, it, it.toString()) }) { day.points.goal(it) }
+        NumberRule(day, R.string.calendarSettings__rewardGoalLabel, rules.goal, { pluralStringResource(R.plurals.calendarSettings__rewardGoalDays, it, it.toString()) }) { at, n ->
+            onChange(at) { it.copy(goal = it.goal.copy(value = n)) }
+        }
         PartLine()
-        NumberRule(day, stored, R.string.calendarSettings__rewardBonusLabel, rules.bonus, { "$it" }) { day.points.bonus(it) }
+        NumberRule(day, R.string.calendarSettings__rewardBonusLabel, rules.bonus, { "$it" }) { at, n -> onChange(at) { it.copy(bonus = it.bonus.copy(value = n)) } }
         PartLine()
         val refusal = rememberRefusal(day)
         BlockField(label(R.string.points__expire)) {
             Segments(EXPIRES.map { label(it.second) }, EXPIRES.indexOfFirst { it.first == rules.expire }, least = 48.dp) { i ->
-                EXPIRES[i].first.let { how -> if (how != rules.expire) stored.write(refusal) { day.points.expire(how) } }
+                EXPIRES[i].first.let { how -> if (how != rules.expire) onChange(refusal) { it.copy(expire = how) } }
             }
         }
         RefusalLine(refusal)
+        if (below != null) {
+            PartLine()
+            below()
+        }
     }
 }
 
 @Composable
-private fun NumberRule(day: DayView, stored: StoredSettings<PointsPage>, @StringRes name: Int, of: NumberChoice, word: @Composable (Int) -> String, set: (Int) -> Unit) {
+private fun NumberRule(day: DayView, @StringRes name: Int, of: NumberChoice, word: @Composable (Int) -> String, onPick: (Refusal, Int) -> Unit) {
     val refusal = rememberRefusal(day)
-    BlockField(label(name)) { NumberSegments(of, word) { n -> stored.write(refusal) { set(n) } } }
+    BlockField(label(name)) { NumberSegments(of, word) { n -> onPick(refusal, n) } }
     RefusalLine(refusal)
 }
 
 /** The bar that asks before a reward is redeemed; it answers a press further up, so the focus goes to it. */
 @Composable
-private fun RedeemQuestion(reward: PointsReward, onCancel: () -> Unit, onRedeem: () -> Unit) {
+internal fun RedeemQuestion(reward: PointsReward, onCancel: () -> Unit, onRedeem: () -> Unit) {
     val colors = Aregoland.colors
     val safe = remember { FocusRequester() }
     val full = Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -343,9 +385,9 @@ private fun RedeemQuestion(reward: PointsReward, onCancel: () -> Unit, onRedeem:
     LaunchedEffect(reward.id) { runCatching { safe.requestFocus() } }
 }
 
-/** A new reward ([reward] null) or one that stands: its name, its price, „Löschen". */
+/** A new reward ([reward] null) or one that stands: its name, its price, „Löschen". [save] and [remove] throw when refused. */
 @Composable
-private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun RewardForm(day: DayView, reward: PointsReward?, save: (String?, String, Int) -> Unit, remove: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
     val refusal = rememberRefusal(day)
@@ -370,9 +412,9 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
             refusal.tell(day)
         }
     }
-    fun save() {
+    fun keep() {
         val said = name.trim()
-        if (said.isNotEmpty() && cost != null) write { day.points.saveReward(reward?.id, said, cost) }
+        if (said.isNotEmpty() && cost != null) write { save(reward?.id, said, cost) }
     }
     val leave = { if (deleting) ask(false) else onDone() }
     BackHandler(onBack = leave)
@@ -389,7 +431,7 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
                                 final = label(R.string.common__confirmSureBody),
                                 refusal = refusal,
                                 onCancel = { ask(false) },
-                                onConfirm = { write { day.points.removeReward(reward.id) } },
+                                onConfirm = { write { remove(reward.id) } },
                             )
                         }
                     } else {
@@ -404,7 +446,7 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
                                     ButtonLabel(label(R.string.common__delete), afterGlyph = 4.dp)
                                 }
                             }
-                            Button(onClick = ::save, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Button(onClick = ::keep, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) {
                                 ButtonLabel(label(R.string.common__save), fontWeight = FontWeight.Bold)
                             }
                         }
@@ -435,7 +477,7 @@ private fun RewardForm(day: DayView, reward: PointsReward?, onDone: () -> Unit, 
                         suffix = { Text(label(R.string.spaces__roomTasks__fieldRewardSuffix)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { save() }),
+                        keyboardActions = KeyboardActions(onDone = { keep() }),
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     )
                 }

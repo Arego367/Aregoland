@@ -33,8 +33,9 @@ import java.util.concurrent.Executors
  * `node_olm_from` is opened by the core only for a node the house's grant
  * names. A state it sends (`house_sync`) goes the way of a member's, with the
  * node as its proven sender; the tasks it kept (`room_tasks`) are the core's to
- * judge ([AppCore.houseTasksFromNode], 4478au), and so are the channel keys it
- * hands on (`sender_key_from_node`).
+ * judge ([AppCore.houseTasksFromNode], 4478au), and so are the points
+ * (`house_points`, [HousePoints]) and the channel keys it hands on
+ * (`sender_key_from_node`).
  *
  * A member's channel key (`space_sender_key_share`, 4478ax) comes there too; the
  * core opens and keeps it ([AppCore.houseKeyTaken]).
@@ -48,6 +49,9 @@ class HouseInbox(
     /** 4478cz: the houses' own lines — the one way in. */
     private val nodes: HouseNodes,
 ) {
+    /** 6791bd: the points of the houses, for what a node keeps of them. */
+    var points: HousePoints? = null
+
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "house-inbox").apply { isDaemon = true } }
 
     init {
@@ -138,6 +142,11 @@ class HouseInbox(
         if (kind == "room_tasks") {
             val done = JSONObject(core.houseTasksFromNode(house, came.getString("message"), me, line.side))
             return log(house, "node ${node.takeLast(8)}: house tasks, taken ${done.opt("taken")}, waiting ${done.opt("waiting")}")
+        }
+        if (kind == "house_points") {
+            log(house, "node ${node.takeLast(8)}: house points")
+            points?.fromNode(house, node, came.getString("message"))
+            return
         }
         if (kind == "sender_key_from_node") return keyCame(house, JSONObject(core.houseKeyFromNode(house, node, came.getString("message"), me, line.side)))
         if (kind != "house_sync") return log(house, "node ${node.takeLast(8)}: $kind, nobody takes it here yet")

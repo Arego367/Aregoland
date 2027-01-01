@@ -694,6 +694,7 @@ impl Host<'_> {
                 }
                 queue(self, json!({ "op": "qFlush" }))?;
                 self.tell(Card::Circle, "points", json!({ "op": "dropScope", "scope": format!("house:{space}") }))?;
+                self.forget_points_of(space)?;
             }
             // The native app has no such store yet: the history it could not read, the MLS records and
             // epoch secrets, the cloud's folder keys, delegations and vault. Each comes with its own step.

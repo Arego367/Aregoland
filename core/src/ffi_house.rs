@@ -179,6 +179,11 @@ impl Host<'_> {
             "dead" => json!(self.dead(&at(0))?),
             // The native app binds no profile to a house: this device's own id everywhere.
             "myDeviceId" | "hausDeviceId" | "hausDevice" => self.me()?,
+            // The next day of a series (card 5's rule); without it „done" ends the whole series.
+            "nextOccurrence" => {
+                let q = json!({ "startDate": untext(at(0)), "rrule": untext(at(1)), "afterDate": untext(at(2)) });
+                untext(self.ask(Card::Day, "rrule", json!({ "q": "next", "args": q.to_string() }))?)["v"].as_str().map_or(Value::Null, |day| json!(day))
+            }
             // A template's day (6.34g), and the id of each task it makes.
             "dueDate" => {
                 let days = Map::from_iter([("anchor".to_string(), at(0)), ("days".to_string(), at(1)), ("clock".to_string(), json!("0"))]);

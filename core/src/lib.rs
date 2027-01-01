@@ -101,6 +101,9 @@ pub mod ffi_house_shut;
 // A change of a house is heard at once (4478gy).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_version;
+// Points between the members of a house: what goes out, what comes in, the page (6791bd).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_points;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).

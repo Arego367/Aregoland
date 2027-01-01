@@ -41,6 +41,10 @@
 //! a back-dated system can never push out one that runs. Whose system gave way
 //! is told on the page until they have read it (`gave_way`).
 //!
+//! AN ENDED SYSTEM STAYS ENDED: one set up after it names it (`ended`), so a
+//! copy of the old one that was still on its way never counts as the earlier
+//! one (6791bd).
+//!
 //! EXPIRY: on the last day of the month or of the year everything not redeemed
 //! and not set aside goes. Which setting held on that day is read from the
 //! versions, so a changed setting never reaches back.
@@ -77,6 +81,7 @@ const ID_MAX: usize = 200;
 /// An entry's id is built of a system, a task and a member id.
 const ENTRY_ID_MAX: usize = 3 * ID_MAX + 40;
 const MAX_PAST: usize = 100;
+const MAX_ENDED: usize = 50;
 const CONTEST_DAYS: f64 = 14.0;
 /// So long a changed setting may still be replaced by the next tap.
 const SETTLING_MS: f64 = 60_000.0;
@@ -133,6 +138,9 @@ pub struct System {
     pub past: Vec<Past>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub deleted: bool,
+    /// The systems that ended here before this one; none of them comes back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ended: Vec<String>,
     /// Heard from somebody other than the manager. Local, never sent.
     #[serde(default, skip_serializing_if = "is_false")]
     pub relayed: bool,
@@ -251,6 +259,18 @@ impl System {
             self.past.remove(0);
         }
         self.past.push(Past { manager: std::mem::replace(&mut self.manager, manager.into()), until: at });
+    }
+
+    /// This one takes the place of `old` (or is its newer state): what ended stays named.
+    fn follow(&mut self, old: &System) {
+        let last = (old.deleted).then_some(&old.id);
+        for id in old.ended.iter().chain(last) {
+            if *id != self.id && !self.ended.contains(id) {
+                self.ended.push(id.clone());
+            }
+        }
+        let over = self.ended.len().saturating_sub(MAX_ENDED);
+        self.ended.drain(..over);
     }
 }
 
@@ -508,6 +528,8 @@ fn system_ok(s: &System, now: f64) -> bool {
         && (s.deleted || !s.versions.is_empty())
         && s.versions.iter().all(|v| version_ok(v) && stamp_ok(&v.from, now))
         && s.rewards.iter().all(reward_ok)
+        && s.ended.len() <= MAX_ENDED
+        && s.ended.iter().all(|x| id_ok(x))
         && s.past.len() <= MAX_PAST
         && s.past.iter().all(|p| id_ok(&p.manager) && stamp_ok(&p.until, now))
 }
@@ -572,7 +594,7 @@ fn create(cx: &Context, ask: &mut Ask, scope: &str, me: &str, set: &Settings, to
     if !version_ok(&v) || !id_ok(scope) || !id_ok(me) {
         return Ok(no("shape"));
     }
-    let s = System {
+    let mut s = System {
         scope: scope.into(),
         id: fresh(ask, "pts-")?,
         manager: me.into(),
@@ -583,12 +605,16 @@ fn create(cx: &Context, ask: &mut Ask, scope: &str, me: &str, set: &Settings, to
         rewards: Vec::new(),
         past: Vec::new(),
         deleted: false,
+        ended: Vec::new(),
         relayed: false,
         here: None,
         gave_way: None,
     };
     match old {
-        Some(i) => all.all[i] = s.clone(),
+        Some(i) => {
+            s.follow(&all.all[i]);
+            all.all[i] = s.clone();
+        }
         None => all.all.push(s.clone()),
     }
     if !all.save(cx, ask)? {
@@ -612,6 +638,7 @@ fn own_default(me: &str, now: f64) -> System {
         rewards: Vec::new(),
         past: Vec::new(),
         deleted: false,
+        ended: Vec::new(),
         relayed: false,
         here: None,
         gave_way: None,
@@ -1141,6 +1168,9 @@ fn receive(cx: &Context, ask: &mut Ask, i: &Incoming, now: f64) -> Run<Value> {
 
 /// Which of two systems of one scope stands: `true` = the incoming one.
 fn wins(new: &System, old: &System, now: f64) -> Result<bool, &'static str> {
+    if old.ended.contains(&new.id) {
+        return Err("known");
+    }
     if old.deleted {
         // Set up again after the end; an older one stays ended.
         return if ms_of(&new.created_at) > ms_of(&old.updated_at) { Ok(true) } else { Err("known") };
@@ -1205,8 +1235,12 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
             if !i.may_create {
                 return Ok(no("manager"));
             }
-            if let Err(why) = wins(&s, &old, now) {
-                return Ok(no(why));
+            // Its manager ended the one that stands here and set up this one; the word of the end was overtaken.
+            let ends = !i.relay && s.ended.contains(&old.id) && same(ask, &i.sender, &old.manager);
+            if !ends {
+                if let Err(why) = wins(&s, &old, now) {
+                    return Ok(no(why));
+                }
             }
             if !old.deleted && same(ask, &i.me, &old.manager) && !same(ask, &i.me, &s.manager) {
                 s.gave_way = Some(true);
@@ -1218,9 +1252,12 @@ fn receive_system(cx: &Context, ask: &mut Ask, mut s: System, i: &Incoming, now:
 }
 
 /// Store a system, and drop what belonged to another one of its scope.
-fn lay_system(cx: &Context, ask: &mut Ask, mut all: Store<System>, at: Option<usize>, s: System) -> Run<Value> {
+fn lay_system(cx: &Context, ask: &mut Ask, mut all: Store<System>, at: Option<usize>, mut s: System) -> Run<Value> {
     match at {
-        Some(k) => all.all[k] = s.clone(),
+        Some(k) => {
+            s.follow(&all.all[k]);
+            all.all[k] = s.clone();
+        }
         None => all.all.push(s.clone()),
     }
     if !all.save(cx, ask)? {
@@ -1473,7 +1510,7 @@ fn synced(cx: &Context, ask: &mut Ask, kind: &str, v: &Value, now: f64) -> Run<V
                 let takes = if old.id == s.id {
                     !old.deleted && if old.relayed == s.relayed { ms_of(&s.updated_at) > ms_of(&old.updated_at) } else { old.relayed }
                 } else {
-                    wins(&s, old, now).is_ok()
+                    s.ended.contains(&old.id) || wins(&s, old, now).is_ok()
                 };
                 if old.id == s.id {
                     if !takes && read == old.gave_way {
@@ -1934,6 +1971,17 @@ pub fn query(cx: &Context, q: PointsQuery) -> Result<Value, CoreError> {
         }
         PointsQuery::Waiting { scope, me } => value(&redemptions(cx).all.into_iter().filter(|r| r.scope == scope && r.member == me && r.status == "asked").collect::<Vec<_>>()),
     }
+}
+
+/// What runs after every change and mostly finds nothing to do.
+pub fn only_looks(a: &PointsAction) -> bool {
+    matches!(a, PointsAction::Settle { .. } | PointsAction::Tidy { .. })
+}
+
+/// The answer of an action that wrote nothing: it still asks, or names no record.
+pub fn left_alone(done: &Value) -> bool {
+    let none = |k: &str| done[k].as_array().is_none_or(Vec::is_empty);
+    !done["need"].is_null() || (none("items") && none("gone"))
 }
 
 pub fn act(cx: &Context, a: PointsAction) -> Result<Value, CoreError> {

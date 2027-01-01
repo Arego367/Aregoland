@@ -9,12 +9,18 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import eu.aregoland.app.ui.theme.Aregoland
+
+/** The head of the pages below wears [ground] with the lettering [ink]: a house's colour (6.142). */
+internal class HeadPaint(val ground: Color, val ink: Color)
+
+internal val LocalHeadPaint = compositionLocalOf<HeadPaint?> { null }
 
 /**
  * The top bar of EVERY page (0 App Module.md 0.1.1, Vision rule 173; the web's
@@ -31,8 +37,8 @@ internal fun PageTop(
     title: @Composable () -> Unit,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
-    ground: Color? = null,
-    ink: Color = Color.Unspecified,
+    ground: Color? = LocalHeadPaint.current?.ground,
+    ink: Color = LocalHeadPaint.current?.ink ?: Color.Unspecified,
     under: @Composable () -> Unit = {},
 ) {
     val c = Aregoland.colors

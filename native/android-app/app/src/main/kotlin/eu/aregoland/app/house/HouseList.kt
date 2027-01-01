@@ -3,6 +3,7 @@ package eu.aregoland.app.house
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
@@ -78,6 +79,8 @@ class HouseList(
     internal val scan: ScanClassify,
     /** 4478au: the tasks of one of them. */
     internal val tasks: HouseTaskPage,
+    /** 6791bd: the points of one of them. */
+    internal val points: HousePoints,
 ) {
     private val own = OwnFacts(core)
 
@@ -109,12 +112,12 @@ class HouseList(
         core.act(CARD_HOUSE, JSONObject().put("store", JSONObject().put("op", "saveOrder").put("ids", JSONArray(ids).toString())).toString())
     }
 
-    /** Calls [onChange] whenever a card this list reads changed; the answer stops it. */
+    /** Calls [onChange] whenever a card this list or a house's page reads changed (the points are card 11's); the answer stops it. */
     fun subscribe(onChange: () -> Unit): () -> Unit {
         val id = core.subscribe(object : ChangeListener {
             override fun changed(card: UByte) {
                 // Nothing may leave a callback the core calls: a Throwable crossing back into Rust aborts the process (4477ay).
-                if (card == CARD_HOUSE || card == CARD_APP) runCatching { onChange() }
+                if (card == CARD_HOUSE || card == CARD_APP || card == CARD_CIRCLE) runCatching { onChange() }
             }
         })
         return { core.unsubscribe(id) }

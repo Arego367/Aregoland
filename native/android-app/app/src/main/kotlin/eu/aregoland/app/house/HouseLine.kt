@@ -277,6 +277,13 @@ class HouseLine(
         return JSONObject(core.houseNodeOpened(frame.toString(), line, self.olm, side))
     }
 
+    /** What a house's node says of its points (6791bd): the core's answer, null when nobody is signed in. Waits as [nodeMessage]. */
+    internal fun pointsFromNode(house: String, node: String, message: String, acts: Boolean, points: HouseSide): JSONObject? {
+        val me = self.me() ?: return null
+        val line = session.ensure() ?: return null
+        return JSONObject(core.housePointsFromNode(house, node, message, me, acts, line, nodes?.current(), self.olm, points))
+    }
+
     /** Its page closed. */
     fun closed(house: String) {
         if (open == house) open = null

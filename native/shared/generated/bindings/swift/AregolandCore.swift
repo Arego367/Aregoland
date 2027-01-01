@@ -856,6 +856,52 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseStateToNodes(spaceId: String, me: String, present: [String], waited: Double?, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
     
     /**
+     * One press: `{do, …}` — `create`, `settings` (`settings`), `reward` (`id?`,
+     * `name`, `price`), `removeReward` (`id`), `give` (`member`, `points`,
+     * `note`), `decide` (`id`, `yes`), `redeem` (`reward`), `end`, `seen`. The
+     * answer: `{ok, why, waits, out}`; `waits` = a redemption waits for the manager.
+     */
+    func housePointsDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * I finished the occurrence `day` of a series: my points, and word to the
+     * others who have the task. The answer is `out`.
+     */
+    func housePointsFinished(spaceId: String, task: String, day: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * The message `house_points` of the house's `node`: its records taken in,
+     * or what it lacks handed over and what I lack asked for. The answer is
+     * `out`. Blocking: off the main thread.
+     */
+    func housePointsFromNode(spaceId: String, node: String, message: String, me: String, acts: Bool, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide) throws  -> String
+    
+    /**
+     * A look at every house after a change of it, its tasks or its points; the answer is `out`.
+     */
+    func housePointsLook(me: String, acts: Bool, side: HouseSide) throws  -> String
+    
+    /**
+     * The points of a house as I may see them: `{me, shown, page, start}`,
+     * null without the house. `me` = the member I am (null: none, or a guest),
+     * `shown` = there is something here for me, `page` = card 11's page (null =
+     * not set up), `start` = what setting up begins with, for who may.
+     */
+    func housePointsPage(spaceId: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * The manager's page of `member`: `{collected, lines}`; null for anybody else.
+     */
+    func housePointsPerson(spaceId: String, member: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * A member's packet, `sender` the device its line proves: `{filed, why,
+     * out}`, `filed` = `yes`, `never` or `not-yet`. `acts`: this device answers
+     * for my own ones.
+     */
+    func housePointsTaken(packet: String, sender: String, me: String, acts: Bool, side: HouseSide) throws  -> String
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -969,9 +1015,11 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
-     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * letGo, finished}`; `task` is the changed task's id, null when nothing changed.
      * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
-     * = the ids of the photos no longer on the task.
+     * = the ids of the photos no longer on the task; `finished`: `{task, day}`
+     * of the series whose occurrence this finished, else null (its points:
+     * [`AppCore::house_points_finished`]).
      */
     func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
     
@@ -1720,6 +1768,127 @@ open func houseStateToNodes(spaceId: String, me: String, present: [String], wait
 }
     
     /**
+     * One press: `{do, …}` — `create`, `settings` (`settings`), `reward` (`id?`,
+     * `name`, `price`), `removeReward` (`id`), `give` (`member`, `points`,
+     * `note`), `decide` (`id`, `yes`), `redeem` (`reward`), `end`, `seen`. The
+     * answer: `{ok, why, waits, out}`; `waits` = a redemption waits for the manager.
+     */
+open func housePointsDo(spaceId: String, press: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_do(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(press),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * I finished the occurrence `day` of a series: my points, and word to the
+     * others who have the task. The answer is `out`.
+     */
+open func housePointsFinished(spaceId: String, task: String, day: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_finished(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(task),
+        FfiConverterString.lower(day),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The message `house_points` of the house's `node`: its records taken in,
+     * or what it lacks handed over and what I lack asked for. The answer is
+     * `out`. Blocking: off the main thread.
+     */
+open func housePointsFromNode(spaceId: String, node: String, message: String, me: String, acts: Bool, session: ServerSession, lines: HouseNodeLines?, olm: PeerOlm?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_from_node(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(node),
+        FfiConverterString.lower(message),
+        FfiConverterString.lower(me),
+        FfiConverterBool.lower(acts),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterOptionTypeHouseNodeLines.lower(lines),
+        FfiConverterOptionTypePeerOlm.lower(olm),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A look at every house after a change of it, its tasks or its points; the answer is `out`.
+     */
+open func housePointsLook(me: String, acts: Bool, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_look(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(me),
+        FfiConverterBool.lower(acts),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The points of a house as I may see them: `{me, shown, page, start}`,
+     * null without the house. `me` = the member I am (null: none, or a guest),
+     * `shown` = there is something here for me, `page` = card 11's page (null =
+     * not set up), `start` = what setting up begins with, for who may.
+     */
+open func housePointsPage(spaceId: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The manager's page of `member`: `{collected, lines}`; null for anybody else.
+     */
+open func housePointsPerson(spaceId: String, member: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_person(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(member),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A member's packet, `sender` the device its line proves: `{filed, why,
+     * out}`, `filed` = `yes`, `never` or `not-yet`. `acts`: this device answers
+     * for my own ones.
+     */
+open func housePointsTaken(packet: String, sender: String, me: String, acts: Bool, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_points_taken(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(packet),
+        FfiConverterString.lower(sender),
+        FfiConverterString.lower(me),
+        FfiConverterBool.lower(acts),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -1963,9 +2132,11 @@ open func housePhotoSenders(container: String, side: HouseSide)throws  -> String
      * `template-save` (`template?`, `form`), `template-remove` and
      * `template-apply` (`anchor`, `people`: `[[id…]…]`). `me` is this device.
      * The answer: `{task, sends: [{item, to}…], nodes: [message…], photos,
-     * letGo}`; `task` is the changed task's id, null when nothing changed.
+     * letGo, finished}`; `task` is the changed task's id, null when nothing changed.
      * `photos` (`{container, ids, to}` or null) go out after `sends`; `letGo`
-     * = the ids of the photos no longer on the task.
+     * = the ids of the photos no longer on the task; `finished`: `{task, day}`
+     * of the series whose occurrence this finished, else null (its points:
+     * [`AppCore::house_points_finished`]).
      */
 open func houseTaskDo(spaceId: String, press: String, me: String, side: HouseSide)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
@@ -9317,6 +9488,27 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_state_to_nodes() != 17257) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_do() != 24535) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_finished() != 46876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_from_node() != 1051) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_look() != 40814) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_page() != 5690) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_person() != 19132) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_points_taken() != 41708) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9365,7 +9557,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_photo_senders() != 13693) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 41213) {
+    if (uniffi_aregoland_core_checksum_method_appcore_house_task_do() != 40453) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_task_editing() != 18809) {
