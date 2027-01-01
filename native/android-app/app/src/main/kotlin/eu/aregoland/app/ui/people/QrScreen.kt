@@ -43,8 +43,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +83,7 @@ import eu.aregoland.app.qr.QrEncode
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.PageTop
+import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -145,14 +148,20 @@ internal class OwnCodeUi(
 /**
  * My own code with its data, for the QR screen and the page „Kontakt
  * hinzufügen" (4477eb, the web's `useOwnContactCode` + OwnQrCodeCard): the
- * code registers off the main thread when the card first stands.
+ * code registers off the main thread when the card first stands; my name and
+ * AL-ID follow a change while the page is open (4476gs).
  */
 @Composable
 internal fun rememberOwnCode(my: MyCode): OwnCodeUi {
     var state by remember { mutableStateOf<CodeState>(CodeState.Loading) }
     var round by remember { mutableStateOf(0) }
     var facts by remember { mutableStateOf<Triple<String, String?, Boolean>?>(null) }
-    LaunchedEffect(Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(my) {
+        val stop = my.subscribe { tick++ }
+        onDispose { stop() }
+    }
+    Reread(my, tick = { tick }) {
         facts = withContext(Dispatchers.IO) { runCatching { Triple(my.name(), my.alId(), my.mayPassOn()) }.getOrNull() }
     }
     LaunchedEffect(round) {

@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
             }
             // 4476ff: that list to my contacts.
             val ownRoster = remember(core) { eu.aregoland.app.live.OwnRoster(core, lineSelf, peerLinks, lineOutbox, accountDevices.first, accountDevices.second) }
-            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + eu.aregoland.app.house.HouseLeftPot(core, houseLine.side)) }
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + SyncPots.ofChildren(core, pairRooms::refreshSoon) + eu.aregoland.app.house.HouseLeftPot(core, houseLine.side)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->

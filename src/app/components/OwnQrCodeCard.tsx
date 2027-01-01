@@ -164,13 +164,22 @@ export function useOwnContactCode(active: boolean) {
   // Der ECHTE Name dieses Menschen — leer, wenn er keinen gesetzt hat. 961: die
   // Geräte-Kennung kommt hier nie mehr rein; `isDeviceId` fängt zusätzlich einen
   // Bestands-Wert ab, der noch nicht durch die Heilung in `loadIdentity` lief.
+  // Read again when it changes while the page is open, also by an own device (4476gs).
+  const [profileTick, setProfileTick] = useState(0);
+  useEffect(() => {
+    const onProfile = () => setProfileTick((n) => n + 1);
+    window.addEventListener("aregoland-profile-updated", onProfile);
+    return () => window.removeEventListener("aregoland-profile-updated", onProfile);
+  }, []);
   const displayName = useMemo(() => {
+    const stored = loadIdentity()?.displayName;
     const own = (raw?: string) => (raw && !isDeviceId(raw) ? raw : "");
     try {
       const p = JSON.parse(readLocal("aregoland_profile") ?? "{}");
-      return [p.firstName, p.lastName].filter(Boolean).join(" ") || own(identity?.displayName);
-    } catch { return own(identity?.displayName); }
-  }, [identity]);
+      return [p.firstName, p.lastName].filter(Boolean).join(" ") || own(stored);
+    } catch { return own(stored); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileTick]);
 
   const handleShare = async () => {
     if (!identity) return;

@@ -7,6 +7,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.ChangeListener
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -45,6 +46,17 @@ class MyCode(private val core: AppCore, val code: OwnContactCode) {
 
     fun alId(): String? = code.alId()
 
+    /** Calls [onChange] whenever a card that [name], [alId] or a gate reads changed, like a name an own device brought (4476gs); returns the unsubscribe. */
+    fun subscribe(onChange: () -> Unit): () -> Unit {
+        val id = core.subscribe(object : ChangeListener {
+            // Nothing may leave a callback the core calls (4477ay).
+            override fun changed(card: UByte) {
+                if (card in WATCHED) runCatching { onChange() }
+            }
+        })
+        return { core.unsubscribe(id) }
+    }
+
     private fun has(feature: String): Boolean =
         runCatching { core.ask(CARD_APP, "fsk", JSONObject().put("q", "has").put("feature", feature)).orNull() == true }.getOrDefault(false)
 
@@ -52,5 +64,6 @@ class MyCode(private val core: AppCore, val code: OwnContactCode) {
 
     internal companion object {
         const val PROFILE_KEY = "aregoland_profile"
+        private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE)
     }
 }

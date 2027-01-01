@@ -117,4 +117,43 @@ internal object SyncPots {
 
         override fun drop(id: String) = false
     }
+
+    /** What a guardian's devices tell each other about a child (4476bs). [roundTaken]: the other guardian's pair room may be wanted now. */
+    fun ofChildren(core: AppCore, roundTaken: () -> Unit): List<SyncPot> = listOf(familyRounds(core, roundTaken), childAliasMemory(core))
+
+    /** `family_round` (`lib/family-round.ts`, 11.15): who guards my child, as the child said it to one of my devices. */
+    private fun familyRounds(core: AppCore, roundTaken: () -> Unit) = object : SyncPot(eu.aregoland.app.account.FamilyRounds.POT) {
+        private val rounds = eu.aregoland.app.account.FamilyRounds(core)
+
+        override fun idOf(item: JSONObject) = item.opt("childId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
+
+        override fun read() = rounds.list()
+
+        override fun take(item: JSONObject): Boolean {
+            if (!rounds.fromOwnDevice(item)) return false
+            // The core says „taken" also when the store refused it: then it has to come again.
+            if (!rounds.holds(item)) throw NotYet()
+            roundTaken()
+            return true
+        }
+
+        override fun drop(id: String) = false
+    }
+
+    /** `child_alias_memory` (1403): under which device ids a child of mine was known; each device tidies by the server's list itself. */
+    private fun childAliasMemory(core: AppCore) = object : SyncPot(eu.aregoland.app.account.LinkedChildren.POT_ALIASES) {
+        private val children = eu.aregoland.app.account.LinkedChildren(core)
+
+        override fun idOf(item: JSONObject) = item.opt("childId") as? String
+
+        override fun stampOf(item: JSONObject) = item.opt("changedAt") as? String ?: ""
+
+        override fun read() = children.memory()
+
+        override fun take(item: JSONObject) = children.takeMemory(item)
+
+        override fun drop(id: String) = false
+    }
 }

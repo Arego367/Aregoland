@@ -6,6 +6,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.myDeviceId
+import eu.aregoland.app.live.NotYet
 import eu.aregoland.app.live.syncChanged
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -68,10 +69,31 @@ internal class LinkedChildren(private val core: AppCore) {
         )
     }
 
+    /** The memory of the children's devices, one entry per child device (`readChildAliasMemory`). */
+    fun memory(): List<JSONObject> {
+        val all = JSONArray(aliases(JSONObject().put("q", "memory")) as String)
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+    }
+
+    /**
+     * An own device's entry (pot [POT_ALIASES], 4476bs): folded in, never
+     * replaced, the core's rule (`mergeChildAliasMemory`). A new way may open
+     * a name filed under the child's old device (`reapplyChildProfilesToCache`).
+     */
+    fun takeMemory(item: JSONObject): Boolean {
+        val done = act(CARD_ACCOUNT, "childAliases", JSONObject().put("op", "merge").put("item", item.toString())) as? JSONObject
+        if (done?.optBoolean("merged") != true) return false
+        if (!done.optBoolean("stored")) throw NotYet()
+        val rows = JSONArray(core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")) as String)
+        act(
+            CARD_PEOPLE, "family",
+            JSONObject().put("op", "reapplyProfiles").put("aliases", aliases(JSONObject().put("q", "aliasMap").put("rows", rows).put("plain", false)) as String),
+        )
+        return true
+    }
+
     private fun noteLearned(ids: Set<String>) {
-        val memory = JSONArray(aliases(JSONObject().put("q", "memory")) as String)
-        for (i in 0 until memory.length()) {
-            val item = memory.optJSONObject(i) ?: continue
+        for (item in memory()) {
             val id = item.optString("childId")
             if (id in ids) core.noteForOwnDevices(POT_ALIASES, id, item.optString("changedAt"))
         }
@@ -82,8 +104,8 @@ internal class LinkedChildren(private val core: AppCore) {
     private fun act(card: UByte, part: String, action: JSONObject): Any? =
         JSONTokener(core.act(card, JSONObject().put(part, action).toString())).nextValue().orNull()
 
-    private companion object {
-        const val TAG = "LinkedChildren"
+    companion object {
+        private const val TAG = "LinkedChildren"
 
         /** The pot of the children's device memory (`child-alias-memory-sync.ts`). */
         const val POT_ALIASES = "child_alias_memory"
