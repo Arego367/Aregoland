@@ -12,7 +12,8 @@ import { shouldDropFromUnknown } from '@/app/lib/menschen-unknown';
  * — with „Nachrichten von Unbekannten" off such a person is let in as a call
  * peer, before and after the call he is a stranger (skipped where strangers
  * may write: nothing is dropped there); `key` — of a call peer the call key
- * passes and a message does not. Made-up ids; the call state is set and
+ * passes and a message does not; `late` (7197) — the key is not given up while
+ * the line cannot take it, and ends with the call or a rotated key. Made-up ids; the call state is set and
  * cleared in one go, and left alone while a real house call runs here.
  */
 export default scenarioOf({
@@ -23,9 +24,10 @@ export default scenarioOf({
       peers: 'Nur wer im laufenden Anruf ist, zählt',
       sender: 'Das Tor für Unbekannte erkennt ihn',
       key: 'Der Anruf-Schlüssel kommt durch, sonst nichts',
+      late: 'Der Schlüssel geht auch nach langer Funkstille noch hinaus',
     },
   },
-  timeoutMs: 15_000,
+  timeoutMs: 45_000,
   async run(ctx) {
     const guestLine = await import('@/app/lib/house-call-guest');
     const { senderFrameFate, senderVerdict } = await import('@/app/lib/p2p-manager');
@@ -74,6 +76,25 @@ export default scenarioOf({
         senderFrameFate('callPeer', 'msg', 'Hallo'), senderFrameFate('stranger', 'group_call_key', key),
       ].join();
       if (got !== 'pass,ackRing,ack,ack') throw new Error(`Schlüssel, Klingeln, Nachricht, Schlüssel eines Fremden: ${got}`);
+    });
+    await ctx.step('late', async () => {
+      const { sendCallKeyUntilThere } = await import('@/app/lib/call-key-send');
+      /** A line that takes nothing for `deaf` tries, in a call that ends as told; what was tried and what got out. */
+      const run = async (expected: number, deaf: number, end: { callAt?: number; rotatedAt?: number } = {}) => {
+        let tries = 0, out = 0, waiting = 0;
+        sendCallKeyUntilThere({
+          stillActive: () => tries !== end.callAt, stale: () => tries === end.rotatedAt, connected: () => out > 0,
+          send: async () => { tries += 1; if (tries <= deaf) return false; out += 1; return true; },
+          repeating: true, onWaiting: () => { waiting += 1; }, pauses: { quick: 5, calm: 5, repeat: 5 },
+        });
+        // A hidden window runs one timer a second.
+        const until = Date.now() + 25_000;
+        while (tries < expected && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => setTimeout(r, 1_500));
+        return `${tries}/${out}/${waiting}`;
+      };
+      const got = (await Promise.all([run(15, 14), run(13, 99, { callAt: 13 }), run(12, 99, { rotatedAt: 12 })])).join();
+      if (got !== '15/1/1,13/0/1,12/0/1') throw new Error(`Versuche/hinaus/gemeldet bei später Leitung, beendetem Anruf, neuem Schlüssel: ${got}`);
     });
   },
 });

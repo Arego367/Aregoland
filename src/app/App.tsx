@@ -278,6 +278,8 @@ import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
   registerHouseCallGuestInviter, subscribeHouseCallRoster, setGuestCallRoster, type GuestInvite,
 } from "@/app/lib/house-call-guest";
+import { sendCallKeyUntilThere } from "@/app/lib/call-key-send";
+import { askGuestMayEnter } from "@/app/lib/call-guest-ticket";
 import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-tap";
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
@@ -3391,9 +3393,10 @@ export default function App() {
     return (ws: WebSocket) => getLineProof(ws, me, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>;
   }, [identity]);
 
-  // E2EE-Schlüssel P2P an einen Teilnehmer — mit Verbindungsaufbau und kurzem
-  // Wiederholen (die 1:1-Leitung zu einem Mit-Gerufenen steht oft erst, wenn
-  // er annimmt; fail-closed überbrückt der Frame-Worker mit Verwerfen).
+  // E2EE-Schlüssel P2P an einen Teilnehmer — mit Verbindungsaufbau und
+  // Wiederholen, bis er da ist (`call-key-send.ts`): die 1:1-Leitung zu einem
+  // Mit-Gerufenen steht oft erst, wenn er annimmt; fail-closed überbrückt der
+  // Frame-Worker mit Verwerfen.
   //
   // 2956: the same path carries a house member's key to a guest in his house
   // call (`sendCallKeyToGuest`) — `stillActive` says whose call it is.
@@ -3403,44 +3406,18 @@ export default function App() {
     const me = (ownCall ? groupCallSelfRef.current : null) ?? identity ?? loadIdentity();
     if (!me) return;
     const rid = deriveRoomId(me.deviceId, peerDeviceId);
-    let attempts = 0;
-    let repeats = 0;
-    // 5019: a key that went out is not a key that arrived. The 1:1 line takes
-    // it and may drop it in the next second (18.11: the lines flapped right as
-    // the call began) — with no key the other side cannot open my offer, my
-    // candidates or my frames: everyone stood in the call and nobody heard
-    // anybody. In my own group call it goes again until the line to that
-    // participant stands (both sides then opened each other's sealed
-    // candidates), at most for about a minute; a received key is filed again
-    // under the same record, so a repeat changes nothing there.
+    // 5019: in my own group call it goes again until the line to that participant
+    // stands (both sides then opened each other's sealed candidates).
     // 6760: a house member's key to a guest repeats the same way (`lineStands`).
-    const repeating = ownCall || !!lineStands;
-    const peerConnected = () => lineStands?.() ?? (ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false));
-    // 5530fx: a line that stands already says nothing about THIS key: it is the
-    // new one after somebody left. Asked before the first send, the key never
-    // went out, and picture and sound froze between those who stayed. Now it
-    // goes three times, then the standing line ends the repeats as before.
-    const enough = peerConnected() ? 3 : 1;
-    // A rotated key (someone left) has its own sender; the old one must not
-    // overwrite it over there.
-    const stale = () => attempts + repeats > 0 && loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64;
-    const tryOnce = () => {
-      if (!stillActive()) return; // Call vorbei
-      if ((repeats >= enough && peerConnected()) || stale()) return;
-      manager.connect(rid);
-      void manager.sendGroupCallKey(rid, msg).then((sent) => {
-        if (sent) {
-          if (repeats === 0) logCallDiag('Gruppen-Anruf Schlüssel gesendet', `an=${shortId(peerDeviceId)} versuch=${attempts + 1}`);
-          repeats += 1;
-          if (repeating && repeats < 15) setTimeout(tryOnce, 4000);
-          return;
-        }
-        attempts += 1;
-        if (attempts < 10) setTimeout(tryOnce, 2500);
-        else logCallDiag('Gruppen-Anruf Schlüssel nicht gesendet', `an=${shortId(peerDeviceId)} leitung=${manager.getCallChannelSecurity(rid) ?? 'keine'}`);
-      });
-    };
-    tryOnce();
+    sendCallKeyUntilThere({
+      stillActive,
+      stale: () => loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64,
+      connected: () => lineStands?.() ?? (ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false)),
+      send: () => { manager.connect(rid); return manager.sendGroupCallKey(rid, msg); },
+      repeating: ownCall || !!lineStands,
+      onSent: (tries) => logCallDiag('Gruppen-Anruf Schlüssel gesendet', `an=${shortId(peerDeviceId)} versuch=${tries}`),
+      onWaiting: () => logCallDiag('Gruppen-Anruf Schlüssel nicht gesendet', `an=${shortId(peerDeviceId)} leitung=${manager.getCallChannelSecurity(rid) ?? 'keine'}, versucht es weiter`),
+    });
   }, [identity, manager]);
   const sendGroupCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage) => {
     sendCallKeyWithRetry(peerDeviceId, msg, () => {
@@ -3831,6 +3808,12 @@ export default function App() {
     if (!me) return i18n.t("spaceCall.errorGeneric");
     const fanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: [invite.anchorDeviceId] });
     if (fanout.targets.length === 0) { fanout.close(); return i18n.t("spaceCall.error_fsk_zu_niedrig"); }
+    // 7197: the house's node must not learn an age, so it seats anybody; our
+    // server says „not possible" here, before a seat is taken and a phone rings.
+    if (await askGuestMayEnter(me.deviceId, invite.anchorDeviceId, invite.levels) === "no") {
+      fanout.close();
+      return i18n.t("spaceCall.error_fsk_zu_niedrig");
+    }
     const answer = await invite.admit(fanout.targets.map((t) => t.deviceId));
     if ("refused" in answer) {
       fanout.close();

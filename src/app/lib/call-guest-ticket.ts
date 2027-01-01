@@ -50,3 +50,32 @@ export async function askCallGuestTicket(deviceId: string, levels: readonly numb
     return ticket?.device_id === deviceId ? ticket : null;
   } catch { return null; }
 }
+
+/** No longer than this: the ring waits for the answer. */
+const MAY_ENTER_WAIT_MS = 4_000;
+
+/**
+ * 7197: the inviter's question before he rings: may this person enter a house
+ * of these levels (`POST /call-guest-ask`)? The node cannot say it, and the
+ * guest's own ticket comes only when he accepts: a phone rang for a call its
+ * owner may not join. `unknown` (no answer, asked too often) rings as before;
+ * the join stays closed without the ticket. Never throws.
+ *
+ * What leaves the device: the session token, the guest's device id, the
+ * levels. The call push names the same pair right after. No house, no call.
+ * What comes back is yes or no, never a level.
+ */
+export async function askGuestMayEnter(ownDeviceId: string, guestDeviceId: string, levels: readonly number[]): Promise<'yes' | 'no' | 'unknown'> {
+  const token = sessionTokenOfOwnDevice(ownDeviceId);
+  if (!token || !levels.length) return 'unknown';
+  try {
+    const res = await fetch(`${BASE}/call-guest-ask`, {
+      method: 'POST',
+      headers: { 'x-session-token': token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ device_id: guestDeviceId, levels }),
+      signal: AbortSignal.timeout(MAY_ENTER_WAIT_MS),
+    });
+    if (res.ok) return 'yes';
+    return res.status === 403 && (await res.json() as { error?: unknown }).error === 'not_possible' ? 'no' : 'unknown';
+  } catch { return 'unknown'; }
+}

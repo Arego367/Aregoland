@@ -9978,6 +9978,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               spaceName: callHouse.name,
               anchorDeviceId: contact.deviceId,
               mediaType: spaceCallMediaType,
+              levels: callHouse.fskGrant?.levels ?? [18],
               admit: (deviceIds) => mgr.admitGuest(deviceIds),
             }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
           }}

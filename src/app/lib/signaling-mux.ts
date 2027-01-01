@@ -256,7 +256,13 @@ export class SignalingMux {
     if (!muxResume({ suspended: !!this.suspended, why: 'pageshow', persisted: (e as PageTransitionEvent).persisted })) return;
     this.resumeAfterPageHide('nach pageshow');
   };
-  private readonly onOnline = () => this.onOccasion('Netz zurück');
+  private readonly onOnline = () => {
+    // 7197: an attempt begun without a network hangs on into the new one, and
+    // the wake leaves a connecting line alone: it waited for its timeout and
+    // then for the backoff, 26 s after the network was back.
+    if (this.ws?.readyState === WebSocket.CONNECTING) this.killAndReconnect();
+    this.onOccasion('Netz zurück');
+  };
   /**
    * „Jetzt ausweisen" aus dem stehenden Hinweis (1247) — die Leitung neu aufbauen
    * (1378).

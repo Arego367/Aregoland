@@ -15,6 +15,8 @@ import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partners, sendText, testT
  * off (WebKit closed a line without its close event, 6674); it must be
  * replaced and the pair room joined on the new one. The heartbeat (15 s) does
  * that, or a wake that comes first (a send, the 30-s heal tick) — both count.
+ * `network` (7197): the network comes back while an attempt begun before still
+ * connects: a fresh one goes out at once, not after its timeout and the backoff.
  */
 const LINE_REBUILD_MS = 90_000;
 
@@ -29,9 +31,10 @@ export default scenarioOf({
       rebuild: 'Getrennte Verbindung kommt von selbst wieder',
       text: 'Partner antwortet danach auf eine Nachricht',
       line: 'Still geschlossene gemeinsame Leitung wird ersetzt',
+      network: 'Netz zurück: sofort ein frischer Verbindungsversuch',
     },
   },
-  timeoutMs: 60_000 + LINE_REBUILD_MS + 90_000 + LINE_REPLACE_MS + 20_000,
+  timeoutMs: 60_000 + LINE_REBUILD_MS + 90_000 + LINE_REPLACE_MS * 2 + 20_000,
   async run(ctx) {
     const { manager, identity } = getTestBridge();
     const mux = getSignalingMux();
@@ -78,6 +81,19 @@ export default scenarioOf({
         const now = mux.lineSocket();
         throw new Error(`die ohne Schließ-Ereignis geschlossene gemeinsame Leitung kam nicht wieder (${LINE_REPLACE_MS / 1000} s gewartet; ${now === old ? 'noch die alte' : 'neue'} Leitung, Zustand ${now?.readyState ?? 'keine'}, Raum ${mux.joinState(room)})`);
       }
+    });
+    await ctx.step('network', async () => {
+      const old = mux.lineSocket();
+      if (!old) throw new Error('die gemeinsame Leitung fiel vorher weg');
+      const closed = new Promise<void>((resolve) => { old.onclose = () => resolve(); });
+      old.close();
+      await Promise.race([closed, new Promise((r) => setTimeout(r, 5_000))]);
+      mux.wake();
+      const hanging = mux.lineSocket();
+      if (!hanging || hanging === old || hanging.readyState !== WebSocket.CONNECTING) throw new Error(`es gibt keinen laufenden Verbindungsversuch (Zustand ${hanging?.readyState ?? 'keine'})`);
+      window.dispatchEvent(new Event('online'));
+      if (mux.lineSocket() === hanging) throw new Error('der alte Verbindungsversuch blieb stehen');
+      await waitFor(() => mux.isRoomJoined(room), [], LINE_REPLACE_MS, ctx.signal, 'nach „Netz zurück“ steht die gemeinsame Leitung nicht');
     });
   },
 });
