@@ -67,6 +67,8 @@ import eu.aregoland.app.day.WeekPlanTask
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.FieldHint
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.Reread
@@ -178,9 +180,9 @@ internal fun AlltagWeekPlanPage(
                 if (step == 0) {
                     Said(label(R.string.day__weekPlanIntro))
                     if (p.blocks.isEmpty()) {
-                        Note(colors.accentSoft) { Said(label(R.string.day__weekPlanBlocksNone), colors.text) }
+                        NoticeBox(NoticeKind.HINT, label(R.string.day__weekPlanBlocksNone))
                     } else {
-                        Note(colors.accentSoft) {
+                        Note {
                             Text(
                                 pluralStringResource(R.plurals.day__weekPlanBlocksHave, p.blocks.size, p.blocks.size.toString()),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -189,8 +191,7 @@ internal fun AlltagWeekPlanPage(
                             Said(label(R.string.day__weekPlanBlocksHaveDesc))
                         }
                     }
-                    Note(colors.surface2) {
-                        Said(label(R.string.day__weekPlanMealsInCooking), colors.text)
+                    NoticeBox(NoticeKind.INFO, label(R.string.day__weekPlanMealsInCooking)) {
                         if (!p.cooking) TextButton(onClick = onCooking, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.day__weekPlanCookingOn)) }
                     }
                 } else {
@@ -245,7 +246,7 @@ internal fun AlltagWeekPlanPage(
                             made.forEach { MadeRow(it, paint) }
                         }
                     }
-                    Note(colors.surface2) { Said(label(R.string.day__weekPlanSoftNote), colors.text) }
+                    NoticeBox(NoticeKind.INFO, label(R.string.day__weekPlanSoftNote))
                 }
             }
         }
@@ -277,8 +278,8 @@ private fun Said(text: String, color: Color = Aregoland.colors.textMuted) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
 
 @Composable
-private fun Note(ground: Color, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+private fun Note(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 
 @Composable

@@ -19,8 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.RequestAnswer
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -149,16 +151,7 @@ fun RequestDialog(
             ) {
                 // The answer's area stands before there is one (0.1.64), so the result is announced when it comes.
                 Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                    if (result != null) {
-                        Row(
-                            Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(12.dp)).border(1.dp, c.accent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                .padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Glyph(R.drawable.ic_user_check, contentDescription = null, tint = c.accent, size = 16.dp)
-                            Text(result, style = MaterialTheme.typography.bodyMedium, color = c.accent)
-                        }
-                    }
+                    if (result != null) NoticeBox(NoticeKind.SAFE, result)
                 }
                 if (result != null) {
                     Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(label(R.string.common__done)) }

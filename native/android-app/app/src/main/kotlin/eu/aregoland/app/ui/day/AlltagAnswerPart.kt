@@ -1,16 +1,12 @@
 package eu.aregoland.app.ui.day
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -21,13 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.Sending
 import eu.aregoland.app.day.Withdrawn
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -88,37 +85,25 @@ private class Choice(val text: String, val spoken: String, val act: () -> Unit)
 @Composable
 private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: Choice, refusal: Refusal? = null) {
     val colors = Aregoland.colors
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(colors.surface2, RoundedCornerShape(12.dp))
-            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LineGlyph(R.drawable.ic_info, 16.sp, MaterialTheme.typography.bodyMedium, colors.textMuted, label(R.string.common__noticeKindInfo))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.text)
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
-            FlowRow(
-                Modifier.padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (keep != null) {
-                    OutlinedButton(onClick = keep.act, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = keep.spoken }) {
-                        Text(keep.text, modifier = Modifier.clearAndSetSemantics {})
-                    }
+    NoticeBox(NoticeKind.INFO, body, title = title) {
+        FlowRow(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (keep != null) {
+                OutlinedButton(onClick = keep.act, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = keep.spoken }) {
+                    Text(keep.text, modifier = Modifier.clearAndSetSemantics {})
                 }
-                Button(
-                    onClick = delete.act,
-                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = delete.spoken },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
-                ) { Text(delete.text, modifier = Modifier.clearAndSetSemantics {}) }
             }
-            // In the tab itself the card above the bar says it, no line there.
-            if (refusal != null) RefusalLine(refusal)
+            Button(
+                onClick = delete.act,
+                modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = delete.spoken },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
+            ) { Text(delete.text, modifier = Modifier.clearAndSetSemantics {}) }
         }
+        // In the tab itself the card above the bar says it, no line there.
+        if (refusal != null) RefusalLine(refusal)
     }
 }
 

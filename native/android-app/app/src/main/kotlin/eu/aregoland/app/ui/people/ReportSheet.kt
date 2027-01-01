@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.refusalInView
@@ -208,20 +210,12 @@ private fun Form(
 /** Said at once where „Drohung oder Gefahr" is among the [reasons]. */
 @Composable
 internal fun DangerNotice(reasons: Set<String>) {
-    val c = Aregoland.colors
     Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
         if (THREAT in reasons) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = 6.dp).background(c.warningSoft, RoundedCornerShape(12.dp))
-                    .border(1.dp, c.warning.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Glyph(R.drawable.ic_triangle_alert, contentDescription = null, tint = c.warning, size = 16.dp)
-                Column {
-                    Text(label(R.string.chat__report__dangerTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                    Text(label(R.string.chat__report__dangerBody), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+            NoticeBox(
+                NoticeKind.DANGER, label(R.string.chat__report__dangerBody), Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.bodyMedium, title = label(R.string.chat__report__dangerTitle),
+            )
         }
     }
 }

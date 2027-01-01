@@ -60,6 +60,8 @@ import eu.aregoland.app.day.DayTaskCard
 import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.ButtonLabel
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.MenuCard
@@ -143,12 +145,8 @@ internal fun DayTab(
         if (read.weekPlan) WeekPlanCard(onWeekPlan)
         read.reward?.let { RewardCard(it, onPoints) }
         if (read.layout.shown.isEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(16.dp)).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(label(R.string.day__allCardsOff), style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.text)
-                OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.day__allCardsOffOpen)) }
+            NoticeBox(NoticeKind.INFO, label(R.string.day__allCardsOff)) {
+                OutlinedButton(onClick = onSettings, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { ButtonLabel(label(R.string.day__allCardsOffOpen)) }
             }
         }
         read.layout.shown.forEach { card ->

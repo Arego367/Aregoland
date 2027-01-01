@@ -2,6 +2,8 @@ package eu.aregoland.app.ui.help
 
 import android.content.Intent
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.refusalInView
 import java.text.DateFormat
 import androidx.compose.runtime.rememberCoroutineScope
@@ -106,7 +108,8 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
     val (on, total) = remember(tick) { diag.summary() }
     HelpPageFrame(label(R.string.help__diagnostics), onBack, onMenu) {
         Text(label(R.string.settings__diagnostics__intro), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
-        DiagNotice(
+        NoticeBox(
+            NoticeKind.INFO,
             label(if (Diagnostics.DEVELOPMENT_PHASE) R.string.settings__diagnostics__areaHintDevPhaseDaily else R.string.settings__diagnostics__areaHint),
         )
         if (Diagnostics.DEVELOPMENT_PHASE) AutoSendCard(diag)
@@ -166,23 +169,6 @@ fun DiagnosticsScreen(diag: Diagnostics, onBack: () -> Unit, onMenu: (MenuEntry)
     }
 }
 
-/** The tinted box (0.1.12): tone info, or tone warning with [warning]. */
-@Composable
-private fun DiagNotice(text: String, warning: Boolean = false) {
-    val c = Aregoland.colors
-    Surface(color = if (warning) c.warningSoft else c.accentSoft, contentColor = c.text, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Glyph(
-                if (warning) R.drawable.ic_triangle_alert else R.drawable.ic_info,
-                contentDescription = null,
-                tint = if (warning) c.warning else c.accent,
-                size = 18.dp,
-            )
-            Text(text, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
 /**
  * „Automatisch senden" (2166, development phase only): the switch with the
  * time of the last send, and the honest notice under it (DiagnosticsTab.tsx).
@@ -211,7 +197,7 @@ private fun AutoSendCard(diag: Diagnostics) {
         diag.setAuto(!on)
         on = !on
     }
-    DiagNotice(label(R.string.settings__diagnostics__devPhaseNoticeDaily), warning = true)
+    NoticeBox(NoticeKind.WARNING, label(R.string.settings__diagnostics__devPhaseNoticeDaily))
 }
 
 /**
@@ -328,7 +314,8 @@ private fun ProbeCard(
     FoldCard(title = title, glyph = glyph, tone = accent, open = open, onToggle = onToggle) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-            DiagNotice(
+            NoticeBox(
+                NoticeKind.INFO,
                 label(
                     when {
                         call && Diagnostics.DEVELOPMENT_PHASE -> R.string.settings__callDiagnostics__privacyHintDevPhaseDaily
@@ -367,7 +354,7 @@ private fun ProbeCard(
                 }
                 Switch(checked = enabled, onCheckedChange = null)
             }
-            if (!enabled) DiagNotice(label(if (call) R.string.settings__callDiagnostics__offNotice else R.string.settings__diagnostics__common__offNotice))
+            if (!enabled) NoticeBox(NoticeKind.INFO, label(if (call) R.string.settings__callDiagnostics__offNotice else R.string.settings__diagnostics__common__offNotice))
             // The readout (0.1.46): selectable, monospace so the columns stay under each other, copy in the corner.
             val logLabel = label(if (call) R.string.settings__callDiagnostics__logLabel else R.string.settings__diagnostics__common__logLabel)
             Surface(color = c.surface2, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth().semantics { contentDescription = logLabel }) {

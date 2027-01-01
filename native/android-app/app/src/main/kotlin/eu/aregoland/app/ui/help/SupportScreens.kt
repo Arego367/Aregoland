@@ -3,7 +3,6 @@ package eu.aregoland.app.ui.help
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,6 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,13 +66,14 @@ import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.help.SupportTickets.Status
 import eu.aregoland.app.help.SupportTickets.Ticket
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
-import eu.aregoland.tokens.AregolandShape
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -262,7 +261,7 @@ internal fun ThreadScreen(
 
     HelpPageFrame(model.title(t) ?: label(R.string.help__supportWindowAskedElsewhere), onBack, onMenu, scroll) {
         // Right after its own send: the arrival sentence in place (a toast is never the answer to one's own action, 0.1.20).
-        if (justSent) Notice(c.accent, c.accentSoft, R.drawable.ic_check, label(R.string.help__requestArrived))
+        if (justSent) NoticeBox(NoticeKind.SAFE, label(R.string.help__requestArrived))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val (ink, ground, word) = when (status) {
                 Status.WAITING -> Triple(c.warning, c.warningSoft, R.string.help__requestBadgeWaiting)
@@ -285,7 +284,7 @@ internal fun ThreadScreen(
         if (t.text != null) EndNote(label(R.string.help__requestArrivedAt, whenText(t.sentAt)))
 
         if (t.filesMissing > 0) {
-            Notice(c.warning, c.warningSoft, R.drawable.ic_info, pluralStringResource(R.plurals.help__supportWindowFilesMissing, t.filesMissing, t.filesMissing))
+            NoticeBox(NoticeKind.WARNING, pluralStringResource(R.plurals.help__supportWindowFilesMissing, t.filesMissing, t.filesMissing))
         }
 
         t.answer?.let { a -> AnswerCard(a) { file, heading -> manualAt = file to heading } }
@@ -326,18 +325,11 @@ internal fun ThreadScreen(
                 }
                 }
             }
-            Status.DONE -> Card(colors = CardDefaults.cardColors(containerColor = c.accentSoft), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Glyph(R.drawable.ic_info, contentDescription = null, tint = c.accent, size = 16.dp)
-                        Spacer(Modifier.size(8.dp))
-                        Text(label(R.string.help__requestDoneNotice, whenText(t.doneAt ?: 0)), style = MaterialTheme.typography.bodyMedium)
-                    }
-                    OutlinedButton(onClick = onNewRequest, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
-                        Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
-                        Spacer(Modifier.size(8.dp))
-                        Text(label(R.string.help__newRequest))
-                    }
+            Status.DONE -> NoticeBox(NoticeKind.INFO, label(R.string.help__requestDoneNotice, whenText(t.doneAt ?: 0))) {
+                OutlinedButton(onClick = onNewRequest, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
+                    Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
+                    Spacer(Modifier.size(8.dp))
+                    Text(label(R.string.help__newRequest))
                 }
             }
             Status.WAITING -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -460,16 +452,6 @@ private fun AnswerCard(answer: SupportTickets.Answer, onManual: (file: String, h
             Spacer(Modifier.size(40.dp))
         }
         Text(whenText(answer.answeredAt), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
-    }
-}
-
-/** A 0.1.12 notice in its role colours. */
-@Composable
-private fun Notice(ink: Color, ground: Color, glyph: Int, text: String) {
-    Row(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.Top) {
-        Glyph(glyph, contentDescription = null, tint = ink, size = 16.dp)
-        Spacer(Modifier.size(8.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -650,31 +632,19 @@ internal fun NewRequestScreen(
 @Composable
 private fun ManualHints(hints: List<Manual.Chapter>, onOpen: (String) -> Unit) {
     val c = Aregoland.colors
-    Surface(
-        color = c.surface2,
-        contentColor = c.textMuted,
-        shape = RoundedCornerShape(AregolandShape.radiusLg),
-        border = BorderStroke(1.dp, c.line),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Glyph(R.drawable.ic_info, contentDescription = null, size = 16.dp)
-            Column {
-                Text(label(R.string.help__newRequestHints), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                for (h in hints) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(h.file) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Glyph(R.drawable.ic_book_open, contentDescription = null, tint = c.accent, size = 14.dp)
-                        Spacer(Modifier.size(6.dp))
-                        Text(
-                            h.title,
-                            color = c.accent,
-                            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
-                        )
-                    }
-                }
+    NoticeBox(NoticeKind.INFO, label(R.string.help__newRequestHints)) {
+        for (h in hints) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(h.file) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph(R.drawable.ic_book_open, contentDescription = null, tint = c.accent, size = 14.dp)
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    h.title,
+                    color = c.accent,
+                    style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+                )
             }
         }
     }

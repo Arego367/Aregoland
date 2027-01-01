@@ -57,6 +57,8 @@ import eu.aregoland.app.R
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -173,17 +175,12 @@ private fun ChildLockedCard() {
 /** 1056n: the accent notice at the level-0 wall — the line and the number to name. */
 @Composable
 private fun VerifyWallNotice(id: String?) {
-    val c = Aregoland.colors
-    Column(
-        Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(12.dp))
-            .border(1.dp, c.accent.copy(alpha = 0.3f), RoundedCornerShape(12.dp)).padding(12.dp),
-    ) {
-        Text(label(R.string.verifyWall__socialBlocked), style = MaterialTheme.typography.bodyMedium, color = c.text)
+    NoticeBox(NoticeKind.HINT, label(R.string.verifyWall__socialBlocked)) {
         if (id != null) {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(label(R.string.verifyWall__yourId), style = MaterialTheme.typography.bodyMedium, color = c.text)
+                Text(label(R.string.verifyWall__yourId), style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.size(4.dp))
-                Text(id, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.text)
+                Text(id, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
             }
         }
     }

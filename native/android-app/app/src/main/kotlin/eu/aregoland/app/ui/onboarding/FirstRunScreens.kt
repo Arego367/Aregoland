@@ -41,14 +41,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -137,26 +136,7 @@ internal fun ConsentGate(
 ) {
     val c = Aregoland.colors
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // 0.1.12 NoticeBox, tone info (surface-2, line, muted text).
-        Surface(
-            color = c.surface2,
-            contentColor = c.textMuted,
-            shape = RoundedCornerShape(AregolandShape.radiusLg),
-            border = BorderStroke(1.dp, c.line),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Glyph(R.drawable.ic_info, contentDescription = null, size = glyphSize(16.sp))
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(label(R.string.onboarding__devPhaseTitle)) }
-                        append(" ")
-                        append(label(R.string.onboarding__devPhaseDataHint))
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        NoticeBox(NoticeKind.INFO, label(R.string.onboarding__devPhaseDataHint), title = label(R.string.onboarding__devPhaseTitle))
         RowCard(name = label(R.string.onboarding__consentReadLink), onClick = onReadPrivacy) {
             Glyph(R.drawable.ic_scroll_text, contentDescription = null, tint = c.accent, size = glyphSize(20.sp))
             Text(label(R.string.onboarding__consentReadLink), Modifier.weight(1f), fontWeight = FontWeight.Medium, color = c.text)

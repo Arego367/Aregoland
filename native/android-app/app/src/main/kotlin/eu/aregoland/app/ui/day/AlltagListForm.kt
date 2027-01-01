@@ -51,6 +51,8 @@ import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.FieldHint
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.PageBar
 import eu.aregoland.app.ui.PageTop
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -214,7 +216,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                                 refusal = refusal,
                                 onCancel = { ask(false) },
                                 onConfirm = ::remove,
-                            ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
+                            ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) NoticeBox(NoticeKind.INFO, label(R.string.day__editorListDeleteSharedHint)) }
                         } else {
                             if (id != null) {
                                 OutlinedButton(

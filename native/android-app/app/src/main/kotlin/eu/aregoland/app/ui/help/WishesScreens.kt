@@ -304,25 +304,24 @@ private fun Loading(failed: Boolean, onAgain: () -> Unit) {
 /** Writing needs EUDI: without it this stands where writing would be. A child held by a guardian reads who releases its device. */
 @Composable
 private fun EudiGate(model: PublicWishes, onConfirmed: () -> Unit) {
-    val c = Aregoland.colors
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf<Any?>(null) }
     // Null until it is known, so no button stands there for a child that may not press it.
     val asked by produceState<Pair<List<String>?, Unit>?>(null, model) { value = withContext(Dispatchers.IO) { runCatching { model.device.heldBy() }.getOrNull() } to Unit }
     val held = asked?.first
-    Column(Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label(R.string.publicWishes__eudiNeeded), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-        if (asked == null) return@Column
+    NoticeBox(NoticeKind.HINT, label(R.string.publicWishes__eudiNeeded), style = MaterialTheme.typography.bodyMedium) {
+        if (asked == null) return@NoticeBox
         if (held != null) {
             val who = if (held.size > 1) label(R.string.deviceTrust__guardianEither, held[0], held[1]) else held.firstOrNull()
             Text(
                 if (who != null) label(R.string.deviceTrust__actionLockedHintGuardian, who) else label(R.string.deviceTrust__actionLockedHintGuardianNoName),
-                style = MaterialTheme.typography.bodyMedium,
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
             )
-            return@Column
+            return@NoticeBox
         }
-        Box(Modifier.refusalInView(refused).semantics { liveRegion = LiveRegionMode.Assertive }) { if (refused != null) ErrorLine(label(R.string.deviceTrust__errGeneric)) }
+        Box(Modifier.padding(top = 4.dp).refusalInView(refused).semantics { liveRegion = LiveRegionMode.Assertive }) { if (refused != null) ErrorLine(label(R.string.deviceTrust__errGeneric)) }
         Button(
             onClick = {
                 busy = true
@@ -334,7 +333,7 @@ private fun EudiGate(model: PublicWishes, onConfirmed: () -> Unit) {
                 }
             },
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            modifier = Modifier.padding(top = 4.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Glyph(R.drawable.ic_shield_check, contentDescription = null, size = 16.dp)
             ButtonLabel(label(R.string.publicWishes__eudiConfirm), afterGlyph = 8.dp)

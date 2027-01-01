@@ -505,7 +505,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                 refusal = refusal,
                                 onCancel = { ask(false) },
                                 onConfirm = { write { if (house != null) check(house.page.remove(house.id, task.optString("id"), picked)) else day.tasks.remove(task.optString("id"), picked) } },
-                            ) { if (house != null) NoticeBox(NoticeKind.DANGER, label(R.string.day__editorHouseTaskDeleteHint)) else if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
+                            ) { if (house != null) NoticeBox(NoticeKind.DANGER, label(R.string.day__editorHouseTaskDeleteHint)) else if (!locked && r.of.people.isNotEmpty()) NoticeBox(NoticeKind.INFO, label(R.string.day__editorTaskDeleteSharedHint)) }
                         } else {
                             if (editing) {
                                 ActionRow {

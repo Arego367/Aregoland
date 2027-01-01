@@ -362,7 +362,7 @@ internal fun DeviceHoldNotice(join: JoinAccount, modifier: Modifier = Modifier) 
         if (w != null) {
             val name = if (w.names.size > 1) label(R.string.deviceTrust__guardianEither, w.names[0], w.names[1]) else w.names.firstOrNull()
             NoticeBox(
-                NoticeKind.INFO,
+                if (w.approved) NoticeKind.HINT else NoticeKind.INFO,
                 when {
                     w.approved && name != null -> label(R.string.deviceHold__waitingApproved, name)
                     w.approved -> label(R.string.deviceHold__waitingApprovedNoName)

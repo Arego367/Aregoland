@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.CardSettings
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.MenuGroup
@@ -92,12 +93,7 @@ internal fun CardsGroup(day: DayView, settings: StoredSettings<CardSettings>, sc
             }
         }
         if (s.cards.all { it.state == "off" }) {
-            Text(
-                label(R.string.daySettings__layoutAllOff),
-                Modifier.padding(12.dp).fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(12.dp)).padding(12.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Aregoland.colors.text,
-            )
+            NoticeBox(NoticeKind.HINT, label(R.string.daySettings__layoutAllOff), Modifier.padding(12.dp))
         }
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = if (refusal.reason != null) 12.dp else 0.dp)) { RefusalLine(refusal) }
     }

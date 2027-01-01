@@ -57,6 +57,8 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ExportRange
 import eu.aregoland.app.day.FileEvent
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -192,7 +194,7 @@ internal fun CalendarImportPage(day: DayView, onBack: () -> Unit, onMenu: (MenuE
         bottom = {
             Column(Modifier.fillMaxWidth().background(Aregoland.colors.background).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (file.blocked || blocked) {
-                    WarnBox(label(R.string.calendar__icsImportStoreUnreadable))
+                    NoticeBox(NoticeKind.WARNING, label(R.string.calendar__icsImportStoreUnreadable))
                 } else {
                     Button(
                         onClick = {
@@ -226,7 +228,7 @@ internal fun CalendarImportPage(day: DayView, onBack: () -> Unit, onMenu: (MenuE
                         TextButton(onClick = { start = "all"; picks = emptyList() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.calendar__icsImportSelectAll)) }
                         TextButton(onClick = { start = "none"; picks = emptyList() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(R.string.calendar__icsImportDeselectAll)) }
                     }
-                    if (file.cut) WarnBox(label(R.string.calendar__icsImportTruncated, "${DayCalendarFiles.MAX_EVENTS}"))
+                    if (file.cut) NoticeBox(NoticeKind.WARNING, label(R.string.calendar__icsImportTruncated, "${DayCalendarFiles.MAX_EVENTS}"))
                 }
             }
             items(file.events, key = { it.id }) { ev ->
@@ -264,12 +266,6 @@ private fun FileEventRow(ev: FileEvent, on: Boolean, onToggle: () -> Unit) {
 private fun Tick(on: Boolean) {
     val c = Aregoland.colors
     Checkbox(checked = on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = c.accent, checkmarkColor = c.accentFg, uncheckedColor = c.lineStrong))
-}
-
-@Composable
-private fun WarnBox(words: String) {
-    val c = Aregoland.colors
-    Text(words, Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp)).padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = c.text)
 }
 
 private val RANGES = listOf(

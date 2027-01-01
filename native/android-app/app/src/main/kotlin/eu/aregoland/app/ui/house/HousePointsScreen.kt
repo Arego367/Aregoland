@@ -308,8 +308,9 @@ internal fun HousePointsScreen(
 @Composable
 private fun GaveWay(who: PointsMember, manages: Boolean, refusal: Refusal, onRead: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        NoticeBox(NoticeKind.INFO, label(if (manages) R.string.points__gaveWay else R.string.points__gaveWayOnly, who.name))
-        OutlinedButton(onClick = onRead, modifier = Modifier.heightIn(min = 48.dp)) { ButtonLabel(label(R.string.points__gaveWayOk)) }
+        NoticeBox(NoticeKind.HINT, label(if (manages) R.string.points__gaveWay else R.string.points__gaveWayOnly, who.name)) {
+            OutlinedButton(onClick = onRead, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { ButtonLabel(label(R.string.points__gaveWayOk)) }
+        }
         RefusalLine(refusal)
     }
 }

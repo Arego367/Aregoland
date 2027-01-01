@@ -5,15 +5,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -37,14 +30,14 @@ import eu.aregoland.app.R
 import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingLock
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.SelectField
 import eu.aregoland.app.ui.SelectOption
 import eu.aregoland.app.ui.dashboard.MenuEntry
-import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.help.HelpPageFrame
 import eu.aregoland.app.ui.help.MenuGroup
-import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,18 +155,10 @@ internal fun LockNotice(kategorie: String, lock: SettingLock.State) {
 /** The box itself: [first] = what holds, then the update sentence. */
 @Composable
 internal fun LockBox(first: String?, updateWaits: Boolean) {
-    val c = Aregoland.colors
     val waiting = if (updateWaits) label(R.string.settings__guardianLock__waitingForUpdate) else null
-    Row(
-        Modifier.fillMaxWidth().background(c.warningSoft, RoundedCornerShape(12.dp)).padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.Top,
-    ) {
-        Glyph(R.drawable.ic_lock, contentDescription = null, tint = c.warning, size = 16.dp)
-        Spacer(Modifier.size(8.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            first?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            waiting?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-        }
+    val said = first ?: waiting ?: return
+    NoticeBox(NoticeKind.WARNING, said, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        if (first != null && waiting != null) Text(waiting, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
     }
 }
 

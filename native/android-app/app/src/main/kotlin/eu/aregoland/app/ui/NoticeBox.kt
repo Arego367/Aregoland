@@ -38,10 +38,10 @@ internal enum class NoticeKind(@DrawableRes val sign: Int, @StringRes val word: 
  * The notice box (card 0, 0.1.12; the web's `NoticeBoxCore`): the sign of its
  * kind, the kind word in bold („Danger:"), the text. The word stands there to
  * be read, so the kind never rests on colour or on the sign alone (7240j).
- * [below] = its buttons.
+ * [title] = a bold sentence before the text, [below] = its buttons and further lines.
  */
 @Composable
-internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodySmall, below: (@Composable () -> Unit)? = null) {
+internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodySmall, title: String? = null, below: (@Composable () -> Unit)? = null) {
     val c = Aregoland.colors
     val (ground, ink) = when (kind) {
         NoticeKind.INFO -> c.surface2 to c.textMuted
@@ -58,6 +58,10 @@ internal fun NoticeBox(kind: NoticeKind, text: String, modifier: Modifier = Modi
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = ink)) { append(word) }
                     append(" ")
+                    if (title != null) {
+                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(title) }
+                        append(" ")
+                    }
                     append(text)
                 },
                 style = style,

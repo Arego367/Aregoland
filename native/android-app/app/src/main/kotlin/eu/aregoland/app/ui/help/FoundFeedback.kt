@@ -1,17 +1,14 @@
 package eu.aregoland.app.ui.help
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -21,9 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.ErrorLine
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.refusalInView
@@ -72,11 +69,8 @@ internal fun FoundFeedback(tickets: SupportTickets, chapter: String?, query: Str
     }
     Column(Modifier.fillMaxWidth().padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         when (state) {
-            Found.YES -> FoundNotice(c.safe, c.safeSoft, R.drawable.ic_check) {
-                Text(label(R.string.help__foundThanksYes), style = MaterialTheme.typography.bodyMedium)
-            }
-            Found.NO -> FoundNotice(c.accent, c.accentSoft, R.drawable.ic_info) {
-                Text(label(R.string.help__foundThanksNo), style = MaterialTheme.typography.bodyMedium)
+            Found.YES -> NoticeBox(NoticeKind.SAFE, label(R.string.help__foundThanksYes))
+            Found.NO -> NoticeBox(NoticeKind.INFO, label(R.string.help__foundThanksNo)) {
                 if (onNewRequest != null) {
                     OutlinedButton(onClick = onNewRequest, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) {
                         Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
@@ -113,15 +107,5 @@ private fun FoundButton(glyph: Int, text: Int, enabled: Boolean, onClick: () -> 
         Glyph(glyph, contentDescription = null, size = 16.dp)
         Spacer(Modifier.size(8.dp))
         Text(label(text))
-    }
-}
-
-/** A 0.1.12 notice in its role colours, the answer to one's own tap. */
-@Composable
-private fun FoundNotice(ink: Color, ground: Color, glyph: Int, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(ground, RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.Top) {
-        Glyph(glyph, contentDescription = null, tint = ink, size = 16.dp)
-        Spacer(Modifier.size(8.dp))
-        Column { content() }
     }
 }

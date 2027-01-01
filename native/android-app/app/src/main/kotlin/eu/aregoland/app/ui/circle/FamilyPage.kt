@@ -307,11 +307,10 @@ private fun AddChild(family: ChildLink, open: Boolean, confirmed: Boolean, waiti
                 Text(label(R.string.settings__addChild), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = c.text)
                 IconButton(onClick = { onOpen(false) }) { Glyph(R.drawable.ic_x, label(R.string.common__close), tint = c.textMuted, size = 20.dp) }
             }
-            Accent { Text(label(R.string.settings__addChildScanInstruction), style = MaterialTheme.typography.bodyMedium, color = c.text) }
+            NoticeBox(NoticeKind.HINT, label(R.string.settings__addChildScanInstruction))
             // The areas stand before the sentence comes (0.1.64): the request arrives while the person waits here.
             Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-                if (waiting > 0) Accent {
-                    Text(pluralStringResource(R.plurals.settings__addChildRequestArrived, waiting, "$waiting"), style = MaterialTheme.typography.bodyMedium, color = c.text)
+                if (waiting > 0) NoticeBox(NoticeKind.HINT, pluralStringResource(R.plurals.settings__addChildRequestArrived, waiting, "$waiting")) {
                     SheetButton(R.drawable.ic_inbox, label(R.string.settings__addChildRequestOpen)) { onOpen(false) }
                 }
             }
@@ -364,18 +363,6 @@ private fun SheetButton(glyph: Int, word: String, onClick: () -> Unit) {
         Glyph(glyph, contentDescription = null, size = 14.dp)
         ButtonLabel(word, afterGlyph = 6.dp)
     }
-}
-
-/** NoticeBox in the accent tone (0.1.12): a guide, not a warning, so it carries no kind word. */
-@Composable
-private fun Accent(content: @Composable ColumnScope.() -> Unit) {
-    val c = Aregoland.colors
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.fillMaxWidth().background(c.accentSoft, shape).border(1.dp, c.accent.copy(alpha = 0.3f), shape).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
 }
 
 @Composable

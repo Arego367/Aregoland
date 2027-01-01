@@ -3,10 +3,8 @@ package eu.aregoland.app.ui.onboarding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,14 +40,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.ui.ErrorLine
-import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.NoticeBox
+import eu.aregoland.app.ui.NoticeKind
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.legal.LegalPages
-import eu.aregoland.app.ui.legal.glyphSize
 import eu.aregoland.app.ui.refusalInView
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.tokens.AregolandShape
@@ -119,19 +116,7 @@ internal fun LevelChoice(
             )
             Text(label(R.string.settings__fskChoiceIntro), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
         }
-        // 0.1.12 NoticeBox, tone info.
-        Surface(
-            color = c.surface2,
-            contentColor = c.textMuted,
-            shape = RoundedCornerShape(AregolandShape.radiusLg),
-            border = BorderStroke(1.dp, c.line),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Glyph(R.drawable.ic_info, contentDescription = null, size = glyphSize(20.sp))
-                Text(label(R.string.settings__fskPhaseNotice), style = MaterialTheme.typography.bodySmall)
-            }
-        }
+        NoticeBox(NoticeKind.INFO, label(R.string.settings__fskPhaseNotice))
         // RadioCardGroup: one group named „Alters-Sicht wählen", a row per level, the row is the radio.
         val groupName = label(R.string.settings__fskChoiceAria)
         Surface(
