@@ -431,7 +431,7 @@ import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { ownFskLevel, storedSpaceFailsOwnFsk, purgeSpacesAboveOwnFsk } from "@/app/lib/space-fsk-load";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeChannelData } from "@/app/lib/space-purge";
-import { chatEndUntold, chatHiddenText, noteOwnHouseChange, openHouseChat, roomOfHouseChat, seesHouseChat, setOpenHouseChat } from "@/app/lib/open-house-chat";
+import { chatEndUntold, chatHiddenText, nearestRoomAbove, noteOwnHouseChange, openHouseChat, openHouseRoomPage, roomEndUntold, roomHiddenText, roomOfHouseChat, roomsAbove, seesHouseChat, seesHouseRoom, setOpenHouseChat, setOpenHouseRoomPage } from "@/app/lib/open-house-chat";
 import { noteListDeleted } from "@/app/lib/space-list-deleted";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
@@ -8176,18 +8176,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   /**
-   * 5530lk: the focus into the list a chat or its report sheet left behind —
-   * only when it stands on nothing (the element that held it went with them).
+   * 5530lk: the focus into the list a chat, a room page or the report sheet
+   * left behind — only when it stands on nothing (the element that held it went
+   * with them). `besideChat`: also while a chat stands open beside the list.
    */
-  const focusChatListSoon = () => {
+  const focusChatListSoon = (besideChat = false) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const at = document.activeElement;
-      if ((at && at !== document.body) || openChannelIdRef.current) return;
+      if ((at && at !== document.body) || (openChannelIdRef.current && !besideChat)) return;
       const last = (sel: string, pick: (els: HTMLElement[]) => HTMLElement | undefined) =>
         pick([...document.querySelectorAll<HTMLElement>(sel)].filter(el => el.getClientRects().length > 0));
       const target = last('[data-chat-row="room"]', els => els[0])
+        ?? last('[data-room-row="room"]', els => els[0])
         ?? last('[data-chat-row="house"]', els => els[0])
-        ?? last("header [data-device-back]", els => els[els.length - 1]);
+        ?? last('[data-room-row="house"]', els => els[0])
+        ?? last("[data-device-back]", els => els[els.length - 1]);
       target?.focus({ preventScroll: true });
     }));
   };
@@ -8222,11 +8225,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       forgetChannelRead([channel.id]);
     }
     if (was?.roomId) {
-      if (!room || !canAccessRoom(space.rooms ?? [], room, was.me, space.members)) setOpenRoom(null);
-      else if (!houseWide && openRoom?.id !== room.id) { setRoomSubTab("chats"); setOpenRoom(room); }
+      if (!room || !seesHouseRoom(space, room.id, was.me)) {
+        // 5530lr: the room went with the chat — the way up, as its back arrow.
+        if (!houseWide || openRoom?.id === was.roomId) setOpenRoom(nearestRoomAbove(space, was.above, was.me));
+      } else if (!houseWide && openRoom?.id !== room.id) { setRoomSubTab("chats"); setOpenRoom(room); }
     }
     if (untold) showAppToast({ text: chatHiddenText(was?.name ?? channel.name), type: "info" });
     focusChatListSoon();
+  };
+
+  /**
+   * 5530lr: the open room page is one this person may not see any more, or the
+   * house no longer holds the room. It closes as its own back arrow does, and
+   * what stands above it and belongs to it goes too. An upload or download that
+   * runs is not ended by it.
+   */
+  const closeLostRoom = (space: Space, room: Room) => {
+    const was = openHouseRoomPage();
+    const shown = was?.roomId === room.id ? was : null;
+    const untold = roomEndUntold(room.id);
+    setOpenRoom(shown ? nearestRoomAbove(space, shown.above, shown.me) : null);
+    if (deleteRoomId === room.id) setDeleteRoomId(null);
+    if (membersRoomId === room.id) setMembersRoomId(null);
+    if (pendingParentRoomId === room.id) { setShowCreateRoom(false); setPendingParentRoomId(null); }
+    if (untold) showAppToast({ text: roomHiddenText(shown?.name ?? room.name), type: "info" });
+    if (shown) focusChatListSoon(true);
   };
 
   // 2134: A CHANNEL STANDS ONLY WHILE ITS OWN HOUSE IS ON THE SCREEN.
@@ -8275,11 +8298,36 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } else if (channelSeen) {
       setOpenHouseChat({
         spaceId: selectedSpace.id, channelId: openChannel.id, name: openChannel.name,
-        roomId: roomOfHouseChat(selectedSpace, openChannel.id)?.id ?? null, me: identity?.deviceId ?? "",
+        roomId: roomOfHouseChat(selectedSpace, openChannel.id)?.id ?? null,
+        above: roomsAbove(selectedSpace, roomOfHouseChat(selectedSpace, openChannel.id)?.id ?? ""),
+        me: identity?.deviceId ?? "",
       });
     } else closeLostChannel(selectedSpace, openChannel);
   }, [openChannel?.id, channelInHouse, channelSeen, selectedSpace]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => setOpenHouseChat(null), []);
+
+  // 5530lr: the same for the open room page, on whichever of its tabs. After the
+  // chat's effect: a chat that goes with its room speaks for both.
+  const roomSeen = useMemo(
+    () => !!openRoom && !!selectedSpace && openRoom.spaceId === selectedSpace.id
+      && seesHouseRoom(selectedSpace, openRoom.id, identity?.deviceId ?? ""),
+    [openRoom?.id, openRoom?.spaceId, selectedSpace, identity?.deviceId], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  // On the phone the room keeps its place while another page of the house is up.
+  const roomPageUp = !!openRoom && !!selectedSpace && view === "detail"
+    && (houseWide || activeTab === "chats") && !spaceContentBlockedFor(selectedSpace);
+  useLayoutEffect(() => {
+    if (!openRoom || !selectedSpace) { setOpenHouseRoomPage(null); return; }
+    if (roomSeen && roomPageUp) {
+      setOpenHouseRoomPage({
+        spaceId: selectedSpace.id, roomId: openRoom.id, name: openRoom.name,
+        above: roomsAbove(selectedSpace, openRoom.id), me: identity?.deviceId ?? "",
+      });
+      return;
+    }
+    if (!roomPageUp) setOpenHouseRoomPage(null);
+    if (!roomSeen) closeLostRoom(selectedSpace, openRoom);
+  }, [openRoom?.id, roomSeen, roomPageUp, selectedSpace]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { setOpenHouseChat(null); setOpenHouseRoomPage(null); }, []);
 
   /**
    * 1686: Steht die Kanal-Leitung so, dass eine Sendung wirklich hinausgeht?
@@ -13063,6 +13111,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {visibleChildRooms.map(sr => (
                           <button
                             key={sr.id}
+                            data-room-row="room"
                             onClick={() => houseReplace.guard(openRoom && openRoom.id !== sr.id ? ["room", "channel"] : [], () => { if (openChannel) handleCloseChannel(); setOpenRoom(sr); })}
                             aria-current={openRoom?.id === sr.id ? "true" : undefined}
                             className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-icon-violet/30 transition-all text-start ${openRoom?.id === sr.id ? "bg-surface-2 border-accent" : "bg-surface border-icon-violet/30"}`}
@@ -13245,6 +13294,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {visibleRootRooms.map(sr => (
                           <button
                             key={sr.id}
+                            data-room-row="house"
                             onClick={() => houseReplace.guard(openRoom && openRoom.id !== sr.id ? ["room", "channel"] : [], () => { if (openChannel) handleCloseChannel(); setOpenRoom(sr); })}
                             aria-current={openRoom?.id === sr.id ? "true" : undefined}
                             className={`w-full flex items-center gap-3 p-3 rounded-xl border hover:border-icon-violet/30 transition-all text-start ${openRoom?.id === sr.id ? "bg-surface-2 border-accent" : "bg-surface border-icon-violet/30"}`}

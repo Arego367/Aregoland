@@ -159,7 +159,7 @@ import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custo
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices, accessNoticeHeadline } from "@/app/lib/space-access-notify";
-import { openChatEndedBy } from "@/app/lib/open-house-chat";
+import { openPlaceEndedBy } from "@/app/lib/open-house-chat";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, mergeRoleDelegations, appendFounderTransferChain } from "@/app/lib/space-role-signature";
@@ -4617,17 +4617,17 @@ export function useInboxListener(args: InboxListenerArgs) {
             try {
               if (identity?.deviceId) {
                 const notices = computeAccessChangeNotices(existing[idx], mergedSpace, identity.deviceId);
-                // 5530lk: this sync also ends the chat open on the screen — said
+                // 5530lk, 5530lr: this sync also ends the chat or room open on the screen — said
                 // first and in the same toast, in a muted house too (it is what
                 // just happened in front of the person). No system notification.
-                const chatEnded = openChatEndedBy(mergedSpace);
                 // 873i: Zugangs-/Rollen-Änderung betrifft mich direkt → „important".
                 const accessD = spaceDecision(mergedSpace.id);
-                if (chatEnded) setToast({ text: accessNoticeHeadline([chatEnded, ...(accessD.show ? notices : [])]), type: 'info' });
+                const ended = openPlaceEndedBy(mergedSpace, accessD.show ? notices : []);
+                if (ended) setToast({ text: ended, type: 'info' });
                 if (notices.length > 0 && accessD.show) {
                   const spaceName = mergedSpace.name || 'Aregoland';
                   const head = accessNoticeHeadline(notices);
-                  if (!chatEnded) setToast({
+                  if (!ended) setToast({
                     text: `${spaceName}: ${head}`,
                     type: 'info',
                     onClick: () => {

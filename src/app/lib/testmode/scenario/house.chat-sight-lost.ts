@@ -6,7 +6,7 @@ import { newNonce } from '@/app/lib/testmode/peer';
 import { openDialogs } from '@/app/lib/testmode/scenario-shared';
 import { hideAppToast, subscribeAppToast } from '@/app/lib/app-toast';
 import { readDraft } from '@/app/lib/drafts';
-import { chatHiddenText, noteOwnHouseChange } from '@/app/lib/open-house-chat';
+import { chatHiddenText, noteOwnHouseChange, roomHiddenText } from '@/app/lib/open-house-chat';
 import { purgeChannelData } from '@/app/lib/space-purge';
 import { saveSpaceChatMessage, type SpaceChatMessage } from '@/app/lib/space-chats';
 import { loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
@@ -24,6 +24,9 @@ import i18n from '@/i18n/i18n';
  *    the room is closed to the person too;
  *  - `deleted`: a deleted chat closes with the same sentence, its text is gone;
  *  - `own`: what this device changed itself closes it without a word;
+ *  - `page`, `above`, `own-room` (5530lr): the same for an open room page — from
+ *    Chats, Dateien and Downloads, up to the nearest room that may be seen, one
+ *    toast, none when this device did it; a room that comes back stays closed;
  *  - `report`: a report being filled in about a message of it stays open.
  */
 const LOOK_MS = 15_000;
@@ -32,7 +35,7 @@ const HOUSE_CHAT = 'Testlauf Chat';
 export default scenarioOf({
   id: 'house.chat-sight-lost',
   texts: {
-    title: 'Ein offener Haus-Chat schließt sich, wenn man ihn nicht mehr sehen darf',
+    title: 'Ein offener Haus-Chat oder Raum schließt sich, wenn man ihn nicht mehr sehen darf',
     steps: {
       free: 'Kein Anruf läuft',
       house: 'Das Leserecht geht: der Chat schließt zur Liste, ein Hinweis sagt es, angefangener Text bleibt',
@@ -41,6 +44,9 @@ export default scenarioOf({
       report: 'Eine angefangene Meldung über eine Nachricht bleibt offen',
       deleted: 'Ein gelöschter Chat schließt mit demselben Hinweis, sein angefangener Text ist weg',
       room: 'Ein Chat in einem Raum schließt zum Raum, und ohne den Raum zu den Chats des Hauses',
+      page: 'Eine offene Raum-Seite schließt auf jedem ihrer Reiter zu den Chats des Hauses, ein Hinweis sagt es',
+      above: 'Ein Unterraum schließt zum Raum darüber, und gehen beide, zum Haus; mit offenem Chat kommt nur ein Hinweis',
+      'own-room': 'Einen Raum, den dieses Gerät selbst gelöscht hat, schließt es ohne Hinweis',
     },
   },
   timeoutMs: NO_CALL_WAIT_MS + 180_000,
@@ -104,6 +110,8 @@ export default scenarioOf({
       Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(f, text);
       f.dispatchEvent(new Event('input', { bubbles: true }));
     };
+    /** The made-up house's room, to lay it again. */
+    let rooms: NonNullable<Space['rooms']> = [];
     const all = ['founder', 'admin', 'guest'];
     const without = ['founder', 'admin'];
     try {
@@ -116,6 +124,7 @@ export default scenarioOf({
             channels: [...s.channels, { ...s.channels[0], id: `${chat}-2`, name: 'Testlauf Zweiter' }],
             rooms: (s.rooms ?? []).map((r) => ({ ...r, channels: [{ ...s.channels[0], id: roomChat, name: 'Testlauf Raum-Chat' }] })),
           }));
+          rooms = house().rooms ?? [];
           way.link(id, 'chats');
           await until(() => way.house()?.tab === 'chats' && way.house()?.spaceId === id, () => 'die Chats des Prüf-Hauses gingen nicht auf');
         });
@@ -194,6 +203,81 @@ export default scenarioOf({
           change((s) => ({ ...s, rooms: [] }));
           await closed('Testlauf Raum-Chat', 1);
           if (way!.house()?.roomId) throw new Error('der Raum, den es nicht mehr gibt, steht noch offen');
+        });
+        const ROOM = 'Testlauf Raum';
+        const SUB = 'Testlauf Unterraum';
+        const sub = `unterraum-${id}`;
+        const roomRow = (name: string) => [...root().querySelectorAll<HTMLButtonElement>('[data-room-row]')].find((b) => shown(b) && b.innerText.includes(name));
+        const roomNow = () => way!.house()?.roomId ?? null;
+        /** Both rooms as they were, this person in them. */
+        const layRooms = () => change((s) => ({
+          ...s, listDeletedIds: undefined,
+          rooms: [
+            { ...rooms[0], id: room, name: ROOM, channels: [] },
+            { ...rooms[0], id: sub, name: SUB, parentRoomId: room, channels: [{ ...rooms[0].channels[0], id: roomChat, name: 'Testlauf Raum-Chat', readRoles: all }] },
+          ],
+        }));
+        const openRoomPage = async (name: string, roomId: string) => {
+          await until(() => !!roomRow(name), () => `der Raum „${name}“ steht nicht in der Liste`);
+          roomRow(name)!.click();
+          await until(() => roomNow() === roomId, () => `der Raum „${name}“ ging nicht auf`);
+          await rest();
+          hideAppToast();
+          said.length = 0;
+        };
+        const roomClosed = async (from: string, name: string, to: string | null, words: string[]) => {
+          await until(() => roomNow() !== from, () => `der Raum „${name}“ steht noch offen`);
+          await rest();
+          if (roomNow() !== to) throw new Error(`„${name}“ schloss nicht ${to ? 'zum Raum darüber' : 'zu den Chats des Hauses'}`);
+          if (said.join(' | ') !== words.join(' | ')) throw new Error(`Hinweise beim Schließen von „${name}“: ${said.join(' | ') || 'keiner'}`);
+          const at = document.activeElement;
+          if (words.length && (!at || at === document.body)) throw new Error('der Fokus steht nach dem Schließen auf nichts');
+        };
+        await ctx.step('page', async () => {
+          for (const tab of ['roomSubTabChats', 'roomSubTabFiles', 'roomSubTabDownloads'] as const) {
+            layRooms();
+            await openRoomPage(ROOM, room);
+            await until(() => !!button(i18n.t(`spaces.${tab}`)), () => `kein Reiter „${i18n.t(`spaces.${tab}`)}“ im Raum`);
+            button(i18n.t(`spaces.${tab}`))!.click();
+            await rest();
+            change((s) => ({ ...s, rooms: [] }));
+            await roomClosed(room, ROOM, null, [roomHiddenText(ROOM)]);
+          }
+          said.length = 0;
+          layRooms();
+          await rest();
+          if (roomNow() || said.length) throw new Error('der Raum ging mit dem Recht von selbst wieder auf oder ein Hinweis kam');
+          await openRoomPage(ROOM, room);
+          button(i18n.t('spaces.roomSubTabChats'))!.click();
+          await rest();
+        });
+        await ctx.step('above', async () => {
+          await openRoomPage(SUB, sub);
+          change((s) => ({ ...s, rooms: (s.rooms ?? []).map((r) => (r.id === sub ? { ...r, memberIds: [], creatorId: 'testlauf-kollege', moderatorId: undefined, visibleRoles: undefined } : r)) }));
+          await roomClosed(sub, SUB, room, [roomHiddenText(SUB)]);
+          layRooms();
+          await openRoomPage(SUB, sub);
+          change((s) => ({ ...s, rooms: (s.rooms ?? []).filter((r) => r.id !== sub) }));
+          await roomClosed(sub, SUB, room, [roomHiddenText(SUB)]);
+          layRooms();
+          await openRoomPage(SUB, sub);
+          change((s) => ({ ...s, rooms: [] }));
+          await roomClosed(sub, SUB, null, [roomHiddenText(SUB)]);
+          layRooms();
+          await openRoomPage(ROOM, room);
+          await openRoomPage(SUB, sub);
+          await open('room', 'Testlauf Raum-Chat', roomChat);
+          change((s) => ({ ...s, rooms: (s.rooms ?? []).filter((r) => r.id !== sub) }));
+          await roomClosed(sub, SUB, room, [chatHiddenText('Testlauf Raum-Chat')]);
+          if (openNow()) throw new Error('der Chat des Raums steht noch offen');
+        });
+        await ctx.step('own-room', async () => {
+          hideAppToast();
+          said.length = 0;
+          const next = { ...house(), rooms: [] };
+          noteOwnHouseChange(next);
+          change(() => next);
+          await roomClosed(room, ROOM, null, []);
         });
       });
     } finally {

@@ -29,6 +29,7 @@
  * `aria-hidden`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { seesHouseRoom } from '@/app/lib/open-house-chat';
 import { useTranslation } from "@/i18n/react";
 import {
   CenteredDialog, DialogTitle, DialogDescription, DialogClose,
@@ -47,7 +48,7 @@ import TextField from '@/app/components/TextField';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import AddEntryButton from '@/app/components/AddEntryButton';
-import { memberDisplayName, memberHasDevice, type SpaceMember } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberDisplayName, memberHasDevice, type SpaceMember } from '@/app/lib/spaces-domain';
 import {
   visibleSpaceDownloads, getSpaceDownload,
   mayPublishDownload, mayRemoveDownload, mayListPublicly, maySealDownloads,
@@ -387,6 +388,10 @@ export default function SpaceDownloadsTab({
         createProof: existing?.createProof,
       });
       try {
+        // 5530lr: the upload takes its time. Gone meanwhile, the room (or the right in it) takes no
+        // entry: nobody would see it, and its bytes would stay in the house's storage.
+        const house = loadSpaces().find((h) => h.id === spaceId);
+        if (!house || !seesHouseRoom(house, roomId, actorDeviceId) || !mayPublishDownload(spaceId, roomId, actorDeviceId)) throw new Error('space_download_room_closed');
         const seal = await sealSpaceDownload(draft);
         saveSpaceDownload(seal ? { ...draft, seal } : draft, existing ? 'update' : 'add');
       } catch (err) {

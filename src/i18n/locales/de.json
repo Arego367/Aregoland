@@ -7001,9 +7001,9 @@
     "role_member": "Mitglied",
     "role_guest": "Gast",
     "accessNotice": {
-      "roomVisibleViaRole": "Du siehst jetzt den Raum „{{room}}\" (über Rolle {{role}}).",
-      "roomVisible": "Du siehst jetzt den Raum „{{room}}\".",
-      "roomHidden": "Du siehst den Raum „{{room}}\" nicht mehr.",
+      "roomVisibleViaRole": "Du siehst jetzt den Raum „{{room}}“ (über Rolle {{role}}).",
+      "roomVisible": "Du siehst jetzt den Raum „{{room}}“.",
+      "roomHidden": "Du siehst den Raum „{{room}}“ nicht mehr.",
       "chatHidden": "Du siehst den Chat „{{chat}}“ nicht mehr.",
       "roleGained": "Du hast jetzt die Rolle {{role}}.",
       "roleLost": "Du trägst die Rolle {{role}} nicht mehr.",
