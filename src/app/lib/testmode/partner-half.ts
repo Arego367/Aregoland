@@ -17,8 +17,6 @@
  *     answers the announcement with `<nonce>b` instead (3483, `callBusy`).
  *   * the house scenario's invitation, `house.leave`, and the clearing of a
  *     closed test house (3511) → house-partner.ts.
- *   * `house.call-join` (3964): join the partner's test house call on the
- *     house screen and hold it for the tester → house-partner.ts.
  *   * `[Testlauf-Kind] <nonce> <code>` (3964i, family.child-setup): ask to be
  *     the partner's child with its code → child-link-partner.ts.
  *   * a Nest invitation from a partner device (5737, connection.nest-invite)
@@ -50,7 +48,7 @@ import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat
 import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, chatAwayFounder, chatAwayWatcher } from '@/app/lib/testmode/chat-away-partner';
-import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
+import { clearClosedTestHouses, houseNote, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
 import { GUARDIAN_RELAY_SCENARIO, relayToGuardian } from '@/app/lib/testmode/guardian-relay-partner';
@@ -58,7 +56,7 @@ import { CHILD_CODE_SCENARIO, childCodeShown } from '@/app/lib/testmode/child-co
 import { CHILD_REQUEST_SCENARIO, childRequestAsked } from '@/app/lib/testmode/child-request-partner';
 import { ABSENCE_ARRIVES_SCENARIO, absenceArrived } from '@/app/lib/testmode/absence-partner';
 import { PICTURE_GONE_SCENARIO, pictureGone } from '@/app/lib/testmode/media-gone-partner';
-import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
+import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
@@ -562,9 +560,8 @@ export function groupWatchText(now = Date.now(), peer?: string, w: GroupWatch | 
   // the call — whether this side's server line for the call closed meanwhile.
   const drops = w.since === undefined ? 0 : callDiagCount(w.since, CALL_LINE_CLOSED);
   // 6093: with the caller still seen in the call — whether a leave reached this
-  // side at all, and whether it went as the other way's copy (kind2 saw
-  // grosseltern in its call 60 s after it hung up, its server line open).
-  const leaves = !w.there || w.since === undefined ? '' : `, Abgänge ${callDiagCount(w.since, LEFT_TAKEN)} angekommen/${callDiagCount(w.since, LEFT_COPY_DROPPED)} als Kopie verworfen`;
+  // side at all (kind2 saw grosseltern in its call 60 s after it hung up).
+  const leaves = !w.there || w.since === undefined ? '' : `, Abgänge ${callDiagCount(w.since, LEFT_TAKEN)} angekommen`;
   return `Wache: ${w.state}, ${who}${leaves}${w.there ? lineSeenText(w.line, now) : ''}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
 }
 
@@ -1201,15 +1198,6 @@ async function answerTexts(): Promise<void> {
         void nodeCallLeave(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
-      // 3964: the held call scenario asks this device into its test house's call.
-      if (t.scenario === 'house.call-join') {
-        await joinTestHouseCall(peer, t.nonce, sentMoment(m)).catch(async (err: unknown) => {
-          const why = `Anruf-Beitritt brach ab (${err instanceof Error ? err.message : String(err)})`.slice(0, 300);
-          houseNote(`${t.nonce}: ${why}`);
-          await sendText(peer, trailText(t.nonce, why)).catch(() => answered.delete(t.nonce));
-        });
-        continue;
-      }
       if (call) {
         const myId = getTestBridge().identity.deviceId;
         if (callBusy({ own: ownCall, target: ownTarget, myId, from: peer, armed: expectedCalls, now: Date.now(), hidden: pageHidden(), serving: serving || houseCallHeld(), waiting: waitingCallers, ownSince, paused: pausedByPerson })) {
@@ -1387,7 +1375,7 @@ export function startPartnerHalf(): () => void {
   const onInvitations = () => { void answerInvitations(); };
   const onNestInvites = () => { void answerNestInvites().catch(() => {}); };
   // 3511: a joined test house arrived, or a partner's test house was closed.
-  const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); checkHouseCallHold(); };
+  const onSpaces = () => { void reportArrivals(); void partnerIds().then(clearClosedTestHouses); };
   const onCall = (e: Event) => {
     const d = (e as CustomEvent<{ chatId?: string; roomId?: string }>).detail;
     if (d?.chatId) { try { answerCall(d.chatId, d.roomId); } catch { noteCall(`Anruf von ${short(d.chatId)}: App nicht bereit`, Date.now(), d.chatId); } }

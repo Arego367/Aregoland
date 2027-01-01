@@ -16,7 +16,6 @@ import { TESTHAUS_FOUNDER_ROLE, TESTHAUS_NAME, type Partner, type TestRoleName }
 import { getChildPublicKey, isLinkedChildSelfDetermined, isMyChild, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
-import { getSessionToken } from '@/app/auth/session-token';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
 import { nativeCallSourceHeld, getShellInfo } from '@/app/lib/native/bridge';
 import { deriveDeviceIdFromJwk, signData } from '@/app/auth/crypto';
@@ -1121,39 +1120,8 @@ export const CHAT_DELETE_ROLE: TestRoleName = 'grosseltern';
 export const openDialogs = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('[role="alertdialog"],[role="dialog"]'))
   .filter((d) => d.getAttribute('data-state') !== 'closed');
 
-/**
- * 3278k (card 6.25): the house call on the device's own engine, against the
- * real server. This device founds a test house, joins its call the way the
- * house screen does (`SpaceCallManager`, the line proof as call auth, its own
- * microphone), and the server seats it: the joined frame names it, the call
- * starts as mesh (a test house has no node, so no SFU), and the house's call
- * info counts one. Then it hangs up — the seat is free again — and closes the
- * house.
- *
- * Alone in the call: no second device joins, so no media flows and no key is
- * handed on (that is the 1:1 call scenarios' and the rig's part). What it
- * measures is what only a device can: the house call's join through this
- * device's WebView — microphone, socket, proof — and its clean hang-up.
- *
- * Runs on the founding device of the house scenarios (elternteil, level 18)
- * once an hour, like `house.family` (each run anchors a house). While the
- * microphone belongs to a partner's 1:1 call, it waits; during its own call
- * the partner half answers announcements „busy" (`setOwnCall`).
- */
+/** How long a house call scenario waits for the microphone. */
 export const HOUSE_CALL_WAIT_MS = 300_000;
-
-export async function houseCallInfo(spaceId: string): Promise<number | null> {
-  const token = getSessionToken();
-  if (!token) return null;
-  try {
-    const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(spaceId)}/info`), { headers: { 'x-session-token': token } });
-    if (!res.ok) return null;
-    const j = await res.json();
-    return typeof j?.participantCount === 'number' ? j.participantCount : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The guardian's own view of its children (signed /whoami, as FamilyTab loads it); the cache follows it. */
 export async function linkedChildRows(identity: UserIdentity): Promise<Array<{ child_id: string; group_id?: string | null; fsk_stufe?: number }>> {

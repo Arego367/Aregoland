@@ -41,7 +41,7 @@ import { pollFor, partnerSaid, linkedChildRows } from '@/app/lib/testmode/scenar
  * to be set up anew · `linked` — `isMyChild` and not
  * `isLinkedChildSelfDetermined`, and (5735) the child a contact here — the
  * family cards both sides hand over at the link (`handFamilyCardAtLink`),
- * which house.call-questions needs. A child linked below 12 already passes
+ * which the scenarios with this child need. A child linked below 12 already passes
  * every step: nothing is issued, sent or set again.
  */
 const CHILD_CONTACT_WAIT_MS = 2 * 60_000;

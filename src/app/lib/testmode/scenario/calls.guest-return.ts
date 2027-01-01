@@ -12,7 +12,7 @@ import { askGuestCall, forgetGuestCall, guestCallReturn, keptGuestCall, noteGues
  * 5530hp (card 6.25 „The way back"): a guest whose app started anew finds back
  * into a house call that still runs.
  *  - `no-seat`: a made-up house call is kept as after a start of the app and
- *    asked for at our server for real: no seat there, so the answer is „over",
+ *    asked for: no address of a house server came with it, so the answer is „over",
  *    nothing is shown, and forgetting it leaves nothing on the device.
  *  - `card`: the real card — two named buttons in a video call, one in a voice
  *    call; over: the buttons are off and carry the sentence that says so.

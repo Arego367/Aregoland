@@ -6,8 +6,11 @@ import { issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-
 import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
 import { initSpaceSubscription } from '@/app/lib/spaces-api';
 import { isSpaceDead } from '@/app/lib/space-death';
+import { loadOwnSenderKey } from '@/app/lib/sender-keys';
+import { houseCallChannelId } from '@/app/lib/house-call-guest';
+import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { CHAT_EVENTS, hasReceipt, isContact, newNonce, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
-import { serverFsk, VIRTUAL_SERVER, virtualWorld, partnerSaid, approveWhenAsked, houseNotSaved, closeTestHouseTidy } from '@/app/lib/testmode/scenario-shared';
+import { serverFsk, VIRTUAL_SERVER, virtualWorld, partnerSaid, approveWhenAsked, houseNotSaved, closeTestHouseTidy, pollFor } from '@/app/lib/testmode/scenario-shared';
 
 /**
  * 3511 (Aras): one of our devices at 18 founds a house, a parent comes in and
@@ -136,11 +139,16 @@ export default scenarioOf({
         if (said !== null) throw new Error(`${adult.role}: ${said}`);
       });
       await ctx.step('close', async () => {
+        // 6897: a house call's key goes with the house (the clearing runs beside the close).
+        houseCallE2EE(founded.id, identity.deviceId);
+        if (!loadOwnSenderKey(houseCallChannelId(founded.id))) throw new Error('der Schlüssel für einen Haus-Anruf ließ sich nicht anlegen');
         const r = await closeTestHouseTidy(identity, founded);
         if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
         space = null;
         if (!isSpaceDead(h.spaceId)) throw new Error('das Haus steht nach dem Schließen nicht als geschlossen da');
         await checkCodeDead(VIRTUAL_SERVER, w, h, 60_000);
+        const keyGone = await pollFor(async () => loadOwnSenderKey(houseCallChannelId(founded.id)) === null, 10_000, ctx.signal);
+        if (!keyGone) throw new Error('der Schlüssel des Haus-Anrufs liegt nach dem Schließen noch da');
       });
     } finally {
       const open: Space | null = space;

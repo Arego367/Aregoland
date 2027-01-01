@@ -20,10 +20,10 @@
  *   `[Testlauf] house.node-call-third <nonce>` (6784) → the call already
  *   holds two and this device joins it as the third person WITHOUT a call cap
  *   ticket. The node refuses it on the house line (`call_full`, cap 2: it
- *   stays fail-closed), our server seats it: the receipt says both, and that
- *   the line to the founder stands. The founder then sends the ordinary
+ *   stays fail-closed), and since 5530ac nobody else seats it: the call ends
+ *   here with that word. The founder then sends the ordinary
  *   `house.node-call-join`: this device joins anew, fetches its ticket on the
- *   way, and now the node seats it as the third too.
+ *   way, and now the node seats it as the third.
  *   `[Testlauf] house.node-call-sfu <nonce>` (5661d) → the same join, but this
  *   call moves to the node's SFU above one participant: the receipt says this
  *   device is on the SFU and the founder's sound arrives here over it; its own
@@ -90,7 +90,7 @@ let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; lo
 /**
  * `house.node-call-join` from `peer`: join its Testhaus' call over the node and
  * read its signals (`sfu`: its sound over the node's SFU; `third`: without a
- * ticket, refused by the node and seated by our server).
+ * ticket, refused by the node).
  */
 export async function nodeCallJoin(peer: string, nonce: string, how: 'signals' | 'sfu' | 'third' = 'signals'): Promise<void> {
   const sfu = how === 'sfu';
@@ -163,11 +163,16 @@ export async function nodeCallJoin(peer: string, nonce: string, how: 'signals' |
     void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
       (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
     const until = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
-    while (!((third ? refused : seated) && mgr.getState() === 'active') && !errors.length && Date.now() < until) await pause(500);
+    while (!(third ? refused && mgr.getState() === 'idle' : seated && mgr.getState() === 'active') && (third || !errors.length) && Date.now() < until) await pause(500);
+    if (third) {
+      if (seated) throw new Error('der Knoten setzte die dritte Person ohne Deckel-Schein in den Anruf');
+      if (!refused) throw new Error('der Knoten sagte zur dritten Person ohne Deckel-Schein nichts');
+      if (refused !== 'call_full 2') throw new Error(`der Knoten lehnte die dritte Person ab mit „${refused}“`);
+      if (mgr.getState() !== 'idle' || errors.join() !== 'call_full') throw new Error(`nach dem Nein des Knotens steht der Anruf hier auf „${mgr.getState()}“ (gemeldet: ${errors.join(', ') || 'nichts'})`);
+      await end();
+      return sendText(peer, receiptText(nonce)).then(() => {});
+    }
     if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
-    if (third && seated) throw new Error('der Knoten setzte die dritte Person ohne Deckel-Schein in den Anruf');
-    if (third && !refused) throw new Error('der Knoten sagte zur dritten Person ohne Deckel-Schein nichts');
-    if (third && refused !== 'call_full 2') throw new Error(`der Knoten lehnte die dritte Person ab mit „${refused}“`);
     if (!third && !seated) throw new Error(`der Knoten setzte dieses Gerät nicht in den Anruf (kein space_call_joined auf der Hausleitung, Zustand ${mgr.getState()})`);
     if (mgr.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${mgr.getState()})`);
     const signalsUntil = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
@@ -186,11 +191,6 @@ export async function nodeCallJoin(peer: string, nonce: string, how: 'signals' |
       while (mgr.sfuMicMuted() === null && !ended && Date.now() < signalsUntil) await pause(100);
       if (offBefore && (mgr.isMicEnabled() || mgr.sfuMicMuted() !== true)) throw new Error(`das Mikrofon war stumm und ist nach dem Wechsel auf den Video-Server hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, dort ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
       if (!mgr.isMicEnabled()) mgr.toggleMic();
-    }
-    if (third) {
-      while (!mgr.isPeerConnected(peer) && !errors.length && !ended && Date.now() < signalsUntil) await pause(500);
-      if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
-      if (!mgr.isPeerConnected(peer)) throw new Error(`die Leitung zum Gründer steht nicht (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
     }
     while (how === 'signals' && (sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
     if (how === 'signals' && (sdp === 0 || ice === 0)) throw new Error(`über den Knoten kamen vom Gründer ${sdp} SDP und ${ice} ICE (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);

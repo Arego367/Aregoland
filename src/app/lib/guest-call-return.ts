@@ -9,11 +9,10 @@
  * hangs up, is removed, or the call is over.
  *
  * With that kept, the app asks: does the call run and does my seat stand? The
- * house's node answers over the guest line, our server over `/space-call/
- * <house>/info` (until the cut); both only to a device that holds a seat. Only
- * a yes shows the card in the chat with the inviter and the line in Menschen,
- * and it is asked again all the while, so both go with the call. No answer
- * shows nothing. The app never joins by itself.
+ * house's node answers over the guest line, and only to a device that holds a
+ * seat. Only a yes shows the card in the chat with the inviter and the line in
+ * Menschen, and it is asked again all the while, so both go with the call. No
+ * answer shows nothing. The app never joins by itself.
  */
 import { useSyncExternalStore } from "react";
 import { deliveryFanOut } from "@/app/lib/delivery-targets";
@@ -21,10 +20,9 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { loadPersistedChats } from "@/app/lib/chats";
 import { guestSeatAtNode } from "@/app/lib/house-call-line";
 import { closeGuestLine, guestLineRefused, openGuestLine, readHouseDoor, type HouseDoor } from "@/app/lib/house-line";
-import { ownIdentityForDevice, sessionTokenOfOwnDevice } from "@/app/lib/identities/haus-identity";
+import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { dropLocal, localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
-import { apiUrl } from "@/app/lib/server-base";
 import type { CallMediaType } from "@/app/lib/space-call-manager";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 
@@ -62,7 +60,6 @@ const ASK_EVERY_MS = 15_000;
 /** At the start the lines come up one after the other: asked sooner. */
 const ASK_AGAIN_SOON_MS = 3_000;
 const SOON_TRIES = 6;
-const FETCH_WAIT_MS = 4_000;
 /** Nobody answered for this long: whatever ran then is over. */
 const KEEP_MS = 12 * 60 * 60_000;
 
@@ -137,34 +134,14 @@ export function inviterChat(inviter: string) {
 
 type Said = "runs" | "here" | "over" | "unknown";
 
-async function askServer(c: GuestCall): Promise<Said> {
-  const token = sessionTokenOfOwnDevice(c.me);
-  if (!token) return "unknown";
-  const stop = new AbortController();
-  const limit = setTimeout(() => stop.abort(), FETCH_WAIT_MS);
-  try {
-    const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(c.callId)}/info`), { headers: { "x-session-token": token }, signal: stop.signal });
-    if (res.status === 404) return "over";
-    if (!res.ok) return "unknown";
-    return (await res.json() as { inCall?: boolean }).inCall ? "here" : "runs";
-  } catch { return "unknown"; } finally { clearTimeout(limit); }
-}
-
-async function askNode(c: GuestCall): Promise<Said> {
+/** „over": the node says so. „here": another page of this device sits in it. */
+export async function askGuestCall(c: GuestCall): Promise<Said> {
   if (!c.door) return "over";
   openGuestLine(c.callId, c.me, c.door);
   if (guestLineRefused(c.callId)) return "over";
   const said = await guestSeatAtNode(c.callId);
   if (said) return said.inCall ? "here" : "runs";
   return guestLineRefused(c.callId) ? "over" : "unknown";
-}
-
-/** Either yes counts; „over" only when both say so. „here": another page of this device sits in it. */
-export async function askGuestCall(c: GuestCall): Promise<Said> {
-  const said = await Promise.all([askServer(c), askNode(c)]);
-  if (said.includes("here")) return "here";
-  if (said.includes("runs")) return "runs";
-  return said.every((s) => s === "over") ? "over" : "unknown";
 }
 
 function stop(): void {

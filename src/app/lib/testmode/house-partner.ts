@@ -14,14 +14,6 @@
  *   * A test house of a partner that its founder closed is cleared here — a
  *     member keeps a dead house until it clears it itself (6.87), and a test
  *     device would otherwise gather one per run.
- *   * `[Testlauf] house.call-join <nonce>` from a partner (3964,
- *     `house.call-questions`) → this device opens that founder's test house
- *     on the house screen and joins its call there, as the call button does,
- *     so a person sees and works the call (P152); then the receipt `<nonce>`.
- *     It holds the call — no scenario of its own, no partner's call, no
- *     reload (`holdForHouseCall`) — until `house.leave`, the house closing or
- *     `CALL_HOLD_MS`. The checks P152 needs are named, never set here: a child
- *     account below 12 whose confirmed guardian is the founder, calls allowed.
  * Only houses named as test houses (`isTestHouseName`) are ever touched, and a
  * closed former „Testhaus" (6816m).
  */
@@ -38,13 +30,9 @@ import { purgeSpaceData } from '@/app/lib/space-purge';
 import { ownShareableNameAs } from '@/app/lib/app-helpers';
 import { spaceJoinGate, spaceJoinGateAboveLevel } from '@/app/lib/space-join-guardian';
 import { joinGoesStraightToGuardian } from '@/app/lib/space-join-own-guardian';
-import { isMyGuardianDevice } from '@/app/lib/share-consent';
-import { isChildAccount, isChildSelfDetermined, loadFskLevel } from '@/app/lib/child-lock';
-import { hasConfirmedVerwalter } from '@/app/auth/identity';
-import { holdForHouseCall, houseCallHeld, isRoundBusy } from '@/app/lib/testmode/partner-half';
 
 /**
- * 3964q: what this half does with a house invitation or a call join — a run
+ * 3964q: what this half does with a house invitation — a run
  * went red at the founder („kam nicht an") with no word from the child, and
  * nothing told whether the text never came, or the join hung or threw.
  * 3964t: in a list on the page (`__aregolandHouseNotes`, memory only, the
@@ -163,7 +151,6 @@ export async function leaveTestHouses(peer: string, nonce: string): Promise<void
   }
   markLeaveBegun(nonce);
   for (const sp of houses) {
-    if (held?.spaceId === sp.id) await releaseHouseCall();
     // No fingerprint dialog out of a background run: a touch account says so instead.
     const r = await startSpaceLeave(sp.id, { allowTouch: false });
     if (r !== 'parked') return say(peer, nonce, `Haus verlassen ging nicht (${r})`);
@@ -181,93 +168,6 @@ export async function clearClosedTestHouses(partnerIds: ReadonlySet<string>): Pr
   for (const sp of loadSpaces()) {
     if (!isSpaceDead(sp.id)) continue;
     if (sp.name !== TESTHAUS_NAME && !(isTestHouseName(sp.name) && partnerIds.has(sp.founderId))) continue;
-    if (held?.spaceId === sp.id) await releaseHouseCall();
     await purgeSpaceData(sp.id).catch(() => {});
   }
-}
-
-/**
- * 3964: how long this device holds a partner's test house call at most — a
- * little longer than the founder holds it (`house.call-questions`), so a
- * founder that never came back does not keep this device out of its round.
- */
-export const CALL_HOLD_MS = 70 * 60_000;
-/** How long the join waits for this device's own scenario to end (the longest runs 9 min). */
-const ROUND_FREE_WAIT_MS = 10 * 60_000;
-/** How long the house screen's call may take to stand. */
-const CALL_UP_WAIT_MS = 45_000;
-/** A call join older than this was given up by its founder. */
-const CALL_JOIN_FRESH_MS = 10 * 60_000;
-
-/** The house call held here for the tester. */
-let held: { peer: string; spaceId: string } | null = null;
-
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** What keeps this device from P152's part, or null — named, never set here. */
-export function childCallBlocker(founderId: string): string | null {
-  if (!isChildAccount()) return 'dieses Gerät ist kein Kinderkonto';
-  if (isChildSelfDetermined()) return `dieses Kind steht auf Stufe ${loadFskLevel()} — die Verwalter-Schalter wirken erst unter 12; sein Verwalter stellt die Stufe darunter`;
-  if (!isMyGuardianDevice(founderId)) return 'der Gründer ist nicht als Verwalter dieses Kindes verknüpft';
-  if (!hasConfirmedVerwalter()) return 'der Verwalter dieses Kindes ist nicht bestätigt';
-  return null;
-}
-
-/** `house.call-join` from `peer`: join its test house's call on the house screen and hold it. */
-export async function joinTestHouseCall(peer: string, nonce: string, sentAt?: number): Promise<void> {
-  if (sentAt !== undefined && Date.now() - sentAt > CALL_JOIN_FRESH_MS) return;
-  houseNote(`${nonce}: Anruf-Beitritt verlangt`);
-  const sp = loadSpaces().find((s) => s.founderId === peer && isTestHouseName(s.name) && !isSpaceDead(s.id));
-  if (!sp || !sp.members.some((m) => memberHasDevice(m, getTestBridge().identity.deviceId))) {
-    return say(peer, nonce, 'kein offenes Testhaus dieses Gründers mit diesem Gerät in der Mitgliederliste');
-  }
-  const blocker = childCallBlocker(peer);
-  if (blocker) return say(peer, nonce, blocker);
-  const { calls, houseCall } = getTestBridge();
-  if (!houseCall) return say(peer, nonce, 'diese App bietet den Haus-Anruf des Haus-Bildschirms nicht an');
-  if (held && held.spaceId !== sp.id) await releaseHouseCall();
-  held = { peer, spaceId: sp.id };
-  holdForHouseCall(Date.now() + CALL_HOLD_MS);
-  const giveUp = Date.now() + ROUND_FREE_WAIT_MS;
-  while (isRoundBusy() || calls.inCall()) {
-    if (Date.now() > giveUp) {
-      await releaseHouseCall();
-      return say(peer, nonce, `das Gerät wurde nicht frei (${Math.round(ROUND_FREE_WAIT_MS / 60_000)} min gewartet: ${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
-    }
-    await pause(2_000);
-  }
-  houseCall.open(sp.id);
-  const opened = Date.now();
-  const end = opened + CALL_UP_WAIT_MS;
-  let now = houseCall.now();
-  // An error line counts once the join had its moment — one of before the open may still stand.
-  while (!(now?.spaceId === sp.id && now.state === 'active') && !(now?.error && Date.now() - opened > 3_000) && Date.now() < end) {
-    await pause(1_000);
-    now = houseCall.now();
-  }
-  if (now?.spaceId !== sp.id || now.state !== 'active') {
-    await releaseHouseCall();
-    return say(peer, nonce, `der Haus-Anruf kam auf dem Haus-Bildschirm nicht zustande (${now ? `Zustand ${now.state}${now.error ? `: ${now.error}` : ''}` : 'kein Anruf'}, ${Math.round(CALL_UP_WAIT_MS / 1000)} s gewartet)`);
-  }
-  houseNote(`${nonce}: im Haus-Anruf, gehalten`);
-  await sendText(peer, receiptText(nonce));
-}
-
-/** Ends the hold: hangs the house screen's call up when it is the held one. */
-async function releaseHouseCall(): Promise<void> {
-  const h = held;
-  held = null;
-  holdForHouseCall(null);
-  if (!h) return;
-  try {
-    const { houseCall } = getTestBridge();
-    if (houseCall?.now()?.spaceId === h.spaceId) houseCall.leave();
-  } catch { /* no bridge: nothing runs */ }
-}
-
-/** On the partner half's tick: a hold whose time ran out or whose house is gone ends. */
-export function checkHouseCallHold(): void {
-  if (!held) return;
-  const sp = loadSpaces().find((s) => s.id === held?.spaceId);
-  if (!houseCallHeld() || !sp || isSpaceDead(sp.id)) void releaseHouseCall();
 }

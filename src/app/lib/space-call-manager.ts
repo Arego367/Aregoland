@@ -14,17 +14,18 @@
  *   Sender-Key. Knoten/Helfer und Aregoland selbst sehen nur Ciphertext.
  *   Bei Teilnehmer-Austritt rotiert jedes Geraet seinen eigenen Sender-Key
  *   und verteilt neu — der Ausgetretene kann ab dann keine Frames mehr lesen.
- * Moderator-Aktionen: mute-remote, kick (ueber Signaling-Server).
+ * Moderator-Aktionen: mute-remote, kick (ueber die Leitung des Anrufs).
  *
  * Signaling-Protokoll:
- *   Join:  WS join room "space-call:{spaceId}"
+ *   A house call runs over the house's line to its node alone (5530ac,
+ *   `house-call-line.ts`; the join there is `space_call_join`), an ad-hoc
+ *   group call (11.12, no house) over a line of its own to our server
+ *   (join: WS room "space-call:{spaceId}"). The frames are the same:
  *   Server→Client: space_call_joined, space_call_participant_joined,
  *                  space_call_participant_left,
  *                  space_call_kicked, space_call_muted_by_moderator, space_call_error
  *   Client→Server: space_call_sdp, space_call_ice, space_call_leave,
  *                  space_call_mute_remote, space_call_kick
- *   5657a/5658a: the same over the house's node line too (house-call-line.ts),
- *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
 import { LinuxPictures, linuxVoice, offerOnlyVp8, picturesSent, sameRemoteSession } from '@/app/lib/linux-line';
@@ -36,7 +37,7 @@ import { CallMic, type MicLoss } from '@/app/lib/call-mic';
 import type { ScreenProblem } from '@/app/lib/screen-problem';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
-import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_COPY_DROPPED, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
+import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
 import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
 import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, selectedRoute } from '@/app/lib/call-path';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
@@ -83,8 +84,8 @@ import {
 // N2 (3851k): the call's states, modes and roster constants are the machine's.
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { admitGuestOnHouseLine, askSfuTokenOnHouseLine, HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
-import { closeGuestLine, houseLineDoor, houseLineOpen, onHouseLineOpen, openGuestLine, sendOnHouseLine, type HouseDoor } from '@/app/lib/house-line';
+import { houseRelayFor, leaveHouseCall, openHouseCallLine, type HouseRelay } from '@/app/lib/house-call-line';
+import { closeGuestLine, houseLineDoor, onHouseLineOpen, openGuestLine, type HouseDoor } from '@/app/lib/house-line';
 import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { closeLine, lineSignal, promptClearing } from '@/app/lib/close-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
@@ -100,8 +101,6 @@ export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
  */
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
-/** 5530aa: not seated by our server for this long — the house's node is asked for the token. */
-const SFU_TOKEN_NODE_AFTER_MS = 3_000;
 /** 7089: the pauses before another try to reach the SFU, and how long after the first one a new try may still start. */
 const SFU_RETRY_PAUSES_MS = [1_000, 3_000];
 const SFU_RETRY_WITHIN_MS = 20_000;
@@ -492,13 +491,6 @@ const MESH_DIRECT_ANSWER_MS = 8_000;
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
 const UNANNOUNCED_TRACK_LOOK_MS = 1_000;
-/** 5661v: the question frames replayed to our server once it seats this line (see `preSeatQa`). */
-const PRE_SEAT_QA = new Set([
-  'space_call_qa_key', 'space_call_qa_key_have', 'space_call_qa_ask', 'space_call_qa_vote',
-  'space_call_qa_moderate', 'space_call_qa_settings',
-]);
-const PRE_SEAT_QA_MAX = 32;
-
 /** 6764: the mids of an SDP's audio and video sections. */
 export function mediaMids(sdp: string): string[] {
   return String(sdp || '').split(/\r?\nm=/).slice(1)
@@ -553,7 +545,7 @@ export class SpaceCallManager {
   /** Im SFU-Modus: pro Teilnehmer der Kamera/Mic-Stream (deviceId→stream). */
   private sfuRemoteStreams = new Map<string, MediaStream>();
   /** Offene SFU-Token-Anfragen (requestId → Promise-Resolver). */
-  private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void; nodeNoWaits: boolean }>();
+  private sfuTokenWaiters = new Map<string, { resolve: (v: { url: string; token: string }) => void; reject: (e: Error) => void }>();
 
   // Signaling-Reconnect (Server-Neustart überleben); the backoff is the machine's.
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -563,52 +555,17 @@ export class SpaceCallManager {
   // E2EE: synth. Channel call:<spaceId> ueber distributeOwnSenderKey
   private e2ee: SpaceCallE2EE | null = null;
   private e2eeUnsubscribe: (() => void) | null = null;
-  /** 5657a: the call's frames from the house's node line, and which copy of a frame is taken. */
-  private houseCallOff: (() => void) | null = null;
-  /** 5659a: the node's question frames (house-call-line.ts). */
-  private houseQaOff: (() => void) | null = null;
-  /** 5659a: the questions read the node's view (our server's line was down) since its last snapshot. */
-  private questionsFromHouse = false;
   /**
-   * 6540: our server seated THIS line in the call (its own `space_call_joined`
-   * came on it). An open line alone is not a seat: the server drops every
-   * question frame of a line that holds no seat (`holdsCallSeat`), so until it
-   * seats us the call's questions are the node's.
-   */
-  private serverSeated = false;
-  /** 6540: question frames our server sent on the call's line since the join (diagnostics). */
-  private serverQaFrames = 0;
-  /**
-   * 5661v: the question frames that change the call's questions (a key claim,
-   * a question, a vote, …) sent while our server had not seated this line —
-   * it dropped them, only the node took them. A node that answers before our
-   * server (NestHaus behind the app server, faster than the laptop tunnel)
-   * hands its key over first and the question is asked on it alone; once the
-   * server seats us its view stands and knew neither. Replayed to the server,
-   * in order, when it seats this line (the same sealed text, so the same id).
-   */
-  private preSeatQa: Record<string, unknown>[] = [];
-  /**
-   * 5661ad: SFU token requests made before our server seated this line. The
-   * house's node may answer the join first, and the call moves to the SFU at
-   * once; our server drops the request of a device it has not seated without
-   * a word, so it goes with the server's `space_call_joined`.
-   */
-  private preSeatSfu: { requestId: string; [k: string]: unknown }[] = [];
-  private houseDedupe: HouseCallDedupe | null = null;
-  /**
-   * 6087: why the server (or the house line) said a participant left — its
-   * `reason` (disconnected, kicked, call_ended; none = it hung up) and the way
-   * the frame came. The „Teilnehmer gegangen" entry names it: safari-mac read
+   * 6087: why the call's line said a participant left — its
+   * `reason` (disconnected, kicked, call_ended; none = it hung up). The „Teilnehmer gegangen" entry names it: safari-mac read
    * kind gone while kind's own watch still saw the call running.
    */
   private leftWhy = new Map<string, string>();
-  private noteLeft(frame: any, via: 'server' | 'house', taken = true): void {
+  private noteLeft(frame: any): void {
     if (frame?.type !== 'space_call_participant_left' || typeof frame.deviceId !== 'string') return;
-    const why = `grund=${typeof frame.reason === 'string' && frame.reason ? frame.reason : 'aufgelegt'} über=${via === 'server' ? 'Server' : 'Haus-Leitung'}`;
-    // 6093: every leave that reaches this device, taken or dropped as the other way's copy.
-    logCallDiag(taken ? LEFT_TAKEN : LEFT_COPY_DROPPED, `von=${frame.deviceId.slice(0, 12)}… ${why}`);
-    if (taken) this.leftWhy.set(frame.deviceId, why);
+    const why = `grund=${typeof frame.reason === 'string' && frame.reason ? frame.reason : 'aufgelegt'}`;
+    logCallDiag(LEFT_TAKEN, `von=${frame.deviceId.slice(0, 12)}… ${why}`); // 6093
+    this.leftWhy.set(frame.deviceId, why);
   }
   /**
    * 7007: participants the server took out only because their server line
@@ -642,6 +599,7 @@ export class SpaceCallManager {
       const missing = participantIds.filter((id) => id !== myDeviceId && !there.includes(id));
       for (const id of missing) this.holdLeave(id, 'grund=nicht mehr im Raum beim Wiederbeitritt');
       const held = missing.filter((id) => this.heldLeaves.has(id));
+      this.seatGuestsAgain(held);
       return this.withHeldGuests(held.length ? { ...frame, participants: [...there, ...held] } : frame);
     }
     const id = frame.deviceId;
@@ -650,6 +608,22 @@ export class SpaceCallManager {
     else if (frame.reason === 'disconnected' && this.holdLeave(id, this.leftWhy.get(id) ?? 'grund=disconnected')) return null;
     else this.dropHeldLeave(id);
     return this.withHeldGuests(frame);
+  }
+
+  /**
+   * 5530ac: a guest's seat lives in the memory of the house's server. Started
+   * anew it knows none and would refuse him while we still hear him — so who
+   * sits in the call as a member asks for it again, as at the invitation. One
+   * ask each: a person's first device to join takes the seat of the others.
+   */
+  private seatGuestsAgain(held: string[]): void {
+    const { guestIds, myDeviceId, spaceId } = this.machine.read();
+    if (!this.overHouseLine() || !myDeviceId || guestIds.includes(myDeviceId)) return;
+    for (const id of held) {
+      if (!guestIds.includes(id)) continue;
+      logCallDiag('Haus-Anruf Gast-Platz neu erbeten', `für=${id.slice(0, 12)}…`);
+      this.wsSend({ type: 'space_call_admit_guest', spaceId, requestId: crypto.randomUUID(), deviceIds: [id] });
+    }
   }
 
   /** Whether this participant's leave waits (from now on, or already). */
@@ -712,36 +686,13 @@ export class SpaceCallManager {
     return kept.length ? { ...frame, guestIds: [...frame.guestIds, ...kept] } : frame;
   }
 
-  /** 5658a: the house line coming (back) open re-joins the call there. */
+  /** 5530ac: the house's line coming back open ends the wait for the next try. */
   private houseOpenOff: (() => void) | null = null;
-  /** 5658a: the call this device joined over the house line (the machine forgets it before the teardown runs). */
+  /** 5658a: the house call this device sits in (the machine forgets it before the teardown runs). */
   private houseSeat: { spaceId: string; deviceId: string } | null = null;
-  /** 6784: the node's no to the running join, kept until our server's line has answered or failed. */
-  private nodeNo: Record<string, unknown> | null = null;
   /** 6784: counts the joins, so a late failure of an ended one touches no later one. */
   private joinRun = 0;
 
-  /**
-   * 5658a/6784: does the node's no count now? Our server's word on a join
-   * stands, and the node answers before our line is even open: it refused the
-   * third person of a call our server would seat (a device without a call cap
-   * ticket is taken as cap 2 there). So while the join runs its no only waits;
-   * it becomes the reason when our server's line fails (`join`). A running
-   * call is not ended by the node having no seat left, only by a block while
-   * our server is away. `already_joined` only says the node seats us already.
-   */
-  private takeNodeNo(frame: Record<string, unknown>): boolean {
-    if (frame.error === 'already_joined') return false;
-    logCallDiag('Haus-Anruf Nein des Knotens', `${String(frame.error ?? '?')}${typeof frame.cap === 'number' ? ` cap=${frame.cap}` : ''} (${this.state})`);
-    if (this.state === 'joining') {
-      this.nodeNo = frame;
-      return false;
-    }
-    return frame.error !== 'call_full' && this.ws?.readyState !== WebSocket.OPEN;
-  }
-
-  /** 5658a: the pending join's resolve — the node's `space_call_joined` settles it too. */
-  private settleJoin: (() => void) | null = null;
   /** 556: the questions of this call, while it runs (only with `onQuestionsChange`). */
   private questions: CallQuestions | null = null;
 
@@ -779,8 +730,8 @@ export class SpaceCallManager {
   private screenSharing = false;
   private remoteScreenStreams = new Map<string, MediaStream>();
 
-  /** `openWire`: a stand-in for the server's line (scenario `calls.mid-call-media`, two calls in one page). */
-  constructor(callbacks: SpaceCallCallbacks, private readonly openWire: () => WebSocket = () => new WebSocket(signalingWsUrl())) {
+  /** `openWire`: a stand-in for the call's line (scenario `calls.mid-call-media`, two calls in one page). */
+  constructor(callbacks: SpaceCallCallbacks, private readonly openWire: (() => WebSocket) | null = null) {
     this.callbacks = callbacks;
   }
 
@@ -848,10 +799,6 @@ export class SpaceCallManager {
   isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
   getQuestions(): CallQuestions | null { return this.questions; }
-  /** 6540: whose questions the call reads — our server's seat on this line, its question frames, the node's view. */
-  questionsWay(): { serverSeated: boolean; serverQaFrames: number; fromHouse: boolean } {
-    return { serverSeated: this.serverSeated, serverQaFrames: this.serverQaFrames, fromHouse: this.questionsFromHouse };
-  }
   /** 6760f: who the server names in the call — also those no mesh line stands to yet ({@link getParticipants} lacks them). */
   getRoster(): Pick<SpaceCallView, 'participantIds' | 'myDeviceId'> { return this.machine.read(); }
   getGuestIds(): string[] { return this.machine.read().guestIds; }
@@ -1289,9 +1236,6 @@ export class SpaceCallManager {
         case 'sdp': this.queueSdp(cmd.frame); break;
         case 'ice': void this.handleIce(cmd.frame); break;
         case 'questions':
-          // 5659a: the server's questions again — the node's view is left.
-          this.questionsFromHouse = false;
-          this.serverQaFrames++;
           this.questions?.handleFrame(cmd.frame as any);
           break;
         case 'kicked':
@@ -1365,26 +1309,7 @@ export class SpaceCallManager {
     const run = ++this.joinRun;
     this.sfuTries = 0;
     this.sfuFailed = 0;
-    this.nodeNo = null;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
-
-    // 5657a: the node's copies of the call frames over the house line (house-call-line.ts);
-    // whichever way brings a frame first is taken, the other copy dropped.
-    this.houseDedupe = new HouseCallDedupe();
-    this.houseCallOff?.();
-    this.houseCallOff = onHouseCallFrame(spaceId, deviceId, (frame) => {
-      if (this.state === 'idle') return;
-      if (frame.type === 'space_call_error' && !this.takeNodeNo(frame)) return;
-      // 5530du: until the cut our server says itself when only guests are left in a call it holds.
-      if (frame.type === 'space_call_ended' && this.serverSeated && this.ws?.readyState === WebSocket.OPEN) return;
-      if (frame.type === 'space_call_joined') this.nodeNo = null;
-      // 5530aa: asked beside our server, the node's no leaves the answer to it.
-      if (frame.type === 'space_call_sfu_token' && frame.error && this.sfuTokenWaiters.get(String(frame.requestId))?.nodeNoWaits) return;
-      if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
-      this.noteLeft(frame, 'house');
-      this.takeFrame(frame);
-      if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
-    });
 
     if (this.e2ee) {
       const myChannel = this.callChannelId();
@@ -1406,37 +1331,11 @@ export class SpaceCallManager {
     if (onQuestionsChange && this.e2ee) {
       this.questions = new CallQuestions({
         spaceId,
-        // 5659a: every question frame both ways — the node keeps the call's questions too.
-        send: (frame) => {
-          if (!this.serverSeated && PRE_SEAT_QA.has(String((frame as { type?: unknown }).type)) && this.preSeatQa.length < PRE_SEAT_QA_MAX) {
-            this.preSeatQa.push(frame as Record<string, unknown>);
-          }
-          const viaServer = this.wsTrySend(frame);
-          const viaHouse = copyCallFrameToHouseLine(spaceId, deviceId, frame as { type?: unknown });
-          return viaServer || viaHouse;
-        },
-        lineOpen: () => this.ws?.readyState === WebSocket.OPEN || houseLineOpen(spaceId),
+        send: (frame) => this.wsTrySend(frame),
+        lineOpen: () => this.ws?.readyState === WebSocket.OPEN,
         e2ee: this.e2ee,
         onChange: onQuestionsChange,
       }, deviceId);
-      // 5659a: the node's questions — read while our server's line is down (house-call-line.ts).
-      this.questionsFromHouse = false;
-      this.serverSeated = false;
-      this.serverQaFrames = 0;
-      this.preSeatQa = [];
-      this.houseQaOff?.();
-      this.houseQaOff = onHouseQuestionFrame(spaceId, (frame) => {
-        if (this.state === 'idle' || !this.questions) return;
-        // 6540: the server's questions stand only once it seated this line.
-        const serverOpen = this.ws?.readyState === WebSocket.OPEN && this.serverSeated;
-        if (!takeHouseQuestionFrame(frame.type, serverOpen)) return;
-        // The first of the node's views since the server's: its whole state, then the changes.
-        if (!serverOpen && !this.questionsFromHouse && frame.type !== 'space_call_qa_snapshot') {
-          this.questionsFromHouse = true;
-          sendOnHouseLine(spaceId, { type: 'space_call_qa_sync', spaceId });
-        }
-        this.questions.handleFrame(frame);
-      });
     }
 
     try {
@@ -1447,18 +1346,20 @@ export class SpaceCallManager {
       this.callbacks.onLocalStream(this.media.getStream());
       this.mic.start(this.media.getStream()?.getAudioTracks()[0]);
 
-      // 5658a: the call on the house's node too — now and whenever its line comes back.
-      const stillIn = () => run === this.joinRun && (this.state === 'joining' || this.state === 'active');
-      this.houseOpenOff?.();
-      this.houseOpenOff = onHouseLineOpen((lineSpace) => {
-        if (lineSpace === spaceId && this.state !== 'idle') joinCallOverHouseLine(spaceId, deviceId, stillIn);
-      }, { guests: true });
-      this.houseSeat = { spaceId, deviceId };
-      // 5530du: a guest: the line to the house's node, its door came with the ring.
-      if (opts?.guestDoor) openGuestLine(spaceId, deviceId, opts.guestDoor);
-      joinCallOverHouseLine(spaceId, deviceId, stillIn);
+      if (this.overHouseLine()) {
+        this.houseOpenOff?.();
+        this.houseOpenOff = onHouseLineOpen((lineSpace) => {
+          if (lineSpace !== spaceId || !this.reconnectTimer) return;
+          clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = null;
+          this.act({ e: 'reconnectTimer' });
+        }, { guests: true });
+        this.houseSeat = { spaceId, deviceId };
+        // 5530du: a guest: the line to the house's node, its door came with the ring.
+        if (opts?.guestDoor) openGuestLine(spaceId, deviceId, opts.guestDoor);
+      }
 
-      // 2. WebSocket zum Signaling-Server oeffnen
+      // 2. Die Leitung des Anrufs oeffnen
       await this.connectSignaling(spaceId);
     } catch (err) {
       // 2943 — left while the permission prompt was open: acquire() already
@@ -1469,18 +1370,28 @@ export class SpaceCallManager {
       if (run !== this.joinRun || this.state === 'idle') return;
       console.error('[SpaceCallManager] join FEHLER:', err);
       logCallDiag('Haus-Anruf beitreten gescheitert', err instanceof Error ? err.message : String(err));
-      // 6784: our server is out of reach, so the node's no stands and names the reason.
-      const no = this.state === 'joining' ? this.nodeNo : null;
-      this.nodeNo = null;
-      this.act(no ? { e: 'frame', frame: no } : { e: 'joinFailed' });
+      this.act({ e: 'joinFailed' });
     }
   }
 
   // ── WebSocket Signaling ───────────────────────────────────────────────
 
+  /**
+   * 5530ac: a house call runs over the line to the house's own server and
+   * nowhere else (house-call-line.ts). A group call (11.12) belongs to no house
+   * and keeps its line to our server.
+   */
+  private overHouseLine(): boolean {
+    return !this.openWire && !this.allowedDeviceIds;
+  }
+
+  private callLine(spaceId: string): WebSocket {
+    if (this.openWire) return this.openWire();
+    return this.overHouseLine() ? openHouseCallLine(spaceId, this.myDeviceId ?? '') : new WebSocket(signalingWsUrl());
+  }
+
   private connectSignaling(spaceId: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.settleJoin = resolve;
       this.openSocket(spaceId, resolve, reject);
     });
   }
@@ -1525,10 +1436,8 @@ export class SpaceCallManager {
     rejectJoin?: (err: Error) => void,
     secondLine = false,
   ) {
-    const ws = this.openWire();
+    const ws = this.callLine(spaceId);
     this.ws = ws;
-    // 6540: a new line holds no seat until the server's joined comes on it.
-    this.serverSeated = false;
 
     // 3799: a line that neither opens nor fails is dropped after the limit.
     const openTimer = setTimeout(() => {
@@ -1580,10 +1489,11 @@ export class SpaceCallManager {
       // akzeptiert. Schlägt das Signieren fehl, melden wir uns unsigniert an.
       logCallDiag('Haus-Anruf Leitung offen');
       let proof: CallAuthProof | null = null;
-      try { proof = this.authProvider ? await this.authProvider(ws) : null; } catch { proof = null; }
+      // 5530ac: the house's line has proven already who this is.
+      try { proof = this.authProvider && !this.overHouseLine() ? await this.authProvider(ws) : null; } catch { proof = null; }
       if (ws.readyState !== ws.OPEN) return;
       ws.send(JSON.stringify({ type: 'auth', deviceId: this.myDeviceId, ...(proof ?? {}) }));
-      logCallDiag('Haus-Anruf Anmeldung gesendet', proof ? 'mit Nachweis' : 'ohne Nachweis');
+      logCallDiag('Haus-Anruf Anmeldung gesendet', proof ? 'mit Nachweis' : this.overHouseLine() ? 'Haus-Leitung' : 'ohne Nachweis');
     };
 
     ws.onmessage = (ev) => {
@@ -1622,36 +1532,7 @@ export class SpaceCallManager {
         return;
       }
       if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
-      // 5658a: the server seated us — the join is settled even when the node's joined came first.
-      if (msg?.type === 'space_call_joined') {
-        this.settleJoin = null;
-        // 6540: the server's questions from here on.
-        if (this.ws === ws && !this.serverSeated) {
-          this.serverSeated = true;
-          // 5661v: what the server dropped before the seat, now on its own line.
-          const replay = this.preSeatQa;
-          this.preSeatQa = [];
-          for (const f of replay) this.wsTrySend(f);
-          const tokens = this.preSeatSfu;
-          this.preSeatSfu = [];
-          for (const f of tokens) if (this.sfuTokenWaiters.has(f.requestId)) this.wsTrySend(f);
-        }
-      }
-      // 5657a: the house line brought this one first.
-      if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) {
-        this.noteLeft(msg, 'server', false);
-        if (msg.type === 'space_call_joined') {
-          resolveJoin?.();
-          // 6540: the node's joined came first — the call's question sync went
-          // while our server had not seated this line yet (dropped there), and
-          // this joined is no news to the call. Ask the server for its questions
-          // now, on its own line only.
-          if (this.questions && this.ws === ws) this.wsTrySend({ type: 'space_call_qa_sync', spaceId });
-        }
-        return;
-      }
-
-      this.noteLeft(msg, 'server');
+      this.noteLeft(msg);
       this.takeFrame(msg);
       if (msg?.type === 'space_call_joined') resolveJoin?.();
     };
@@ -1955,26 +1836,15 @@ export class SpaceCallManager {
   }
 
   /**
-   * SFU-Token beim eigenen Knoten anfragen (ueber den Signaling-Server, der die
-   * Anfrage an die Haus-Knoten relayt und die `identity` server-seitig stempelt).
+   * SFU-Token beim eigenen Knoten anfragen (er stempelt die `identity` der Leitung).
    * Loest mit `{url, token}` oder verwirft bei Absage/Timeout.
-   * 5530aa: our server first, it knows which of several servers carries the
-   * call; when it says no or does not seat us, the house's node is asked on its
-   * own line and answers for its own SFU.
+   * 5530aa: in a house call the house's own node answers, on its line.
    */
   private async requestSfuToken(): Promise<{ url: string; token: string }> {
     // 3299: the node wants our admission ticket (signed after the ban check,
     // checked offline by the node). Without one the request still goes — the
     // node refuses it, and we stay in the mesh.
     const admission = this.spaceId ? await spaceAdmissionTicket(this.spaceId) : null;
-    if (!this.serverSeated) return this.askSfuToken(admission, 'both');
-    try { return await this.askSfuToken(admission, 'server'); } catch (no) {
-      if (this.state !== 'active' || !this.spaceId || !houseLineOpen(this.spaceId)) throw no;
-      return this.askSfuToken(admission, 'node');
-    }
-  }
-
-  private askSfuToken(admission: Awaited<ReturnType<typeof spaceAdmissionTicket>>, way: 'server' | 'node' | 'both'): Promise<{ url: string; token: string }> {
     return new Promise((resolve, reject) => {
       const requestId = `sfu-${this.myDeviceId ?? 'x'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const timer = setTimeout(() => {
@@ -1984,21 +1854,8 @@ export class SpaceCallManager {
       this.sfuTokenWaiters.set(requestId, {
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
-        nodeNoWaits: way === 'both',
       });
-      const frame = { type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) };
-      // 5661ad: only our server hands it to the node, and only for a device it has seated.
-      const { spaceId } = this;
-      const askNode = () => !!spaceId && askSfuTokenOnHouseLine(spaceId, this.myDeviceId, frame);
-      if (way === 'node') {
-        if (askNode()) return;
-        this.sfuTokenWaiters.get(requestId)?.reject(new Error('SFU-Token: no house line'));
-        this.sfuTokenWaiters.delete(requestId);
-      } else if (this.serverSeated) this.wsSend(frame);
-      else {
-        this.preSeatSfu.push(frame);
-        setTimeout(() => { if (this.sfuTokenWaiters.has(requestId) && !this.serverSeated) askNode(); }, SFU_TOKEN_NODE_AFTER_MS);
-      }
+      this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) });
     });
   }
 
@@ -2340,10 +2197,9 @@ export class SpaceCallManager {
    * running in the call are never touched.
    */
   private async meshConfig(peerId: string): Promise<{ config: RTCConfiguration; relay: boolean; nest: boolean }> {
-    // 5764a: a house with a node line takes the node's relay (or none, direct
-    // only) — never ours; a house without one keeps our relay until the cut.
-    // 5586: without a node line, the own Nest's relay when its probe was green.
-    const node = await houseRelayFor(this.spaceId);
+    // 5764a: a house call takes its node's relay (or none, direct only) — never ours.
+    // 5586: a group call the own Nest's relay when its probe was green, else ours.
+    const node = await this.houseRelay();
     const own = node ? null : await callIceServers();
     if (own?.nest && this.nestCarriesNot.has(peerId)) {
       const all = await nestFallbackServers(own.servers);
@@ -2356,6 +2212,11 @@ export class SpaceCallManager {
     const start = callStart(iceServers, false, loadRelayStart());
     logCallDiag('Haus-Anruf Leitungsweg beim Start', `an=${peerId.slice(0, 12)}… relay=${via} ${start.why}`);
     return { config: { iceServers, iceTransportPolicy: start.policy }, relay: start.policy === 'relay', nest: !!own?.nest };
+  }
+
+  /** The relay of a house call, null in a call of no house. */
+  private houseRelay(): Promise<HouseRelay | null> {
+    return this.spaceId && this.overHouseLine() ? houseRelayFor(this.spaceId) : Promise.resolve(null);
   }
 
   /**
@@ -2416,14 +2277,14 @@ export class SpaceCallManager {
   }
 
   /**
-   * 5764a: the SFU connection's ICE servers. A house with a node line: the
+   * 5764a: the SFU connection's ICE servers. In a house call: the
    * node's relay (its coturn reaches the SFU's public address; LiveKit's own
    * TURN is off), or none at all (`[]`: the SFU's public address directly) —
-   * never ours and never what the SFU's answer names. Without a node line:
+   * never ours and never what the SFU's answer names. In a call of no house:
    * undefined, LiveKit as before.
    */
   private async sfuRtcConfig(): Promise<RTCConfiguration | undefined> {
-    const node = await houseRelayFor(this.spaceId);
+    const node = await this.houseRelay();
     if (!node) return undefined;
     logCallDiag('Haus-Anruf SFU-Leitungsweg', `relay=${node.via}`);
     return { iceServers: node.iceServers };
@@ -3103,7 +2964,7 @@ export class SpaceCallManager {
   }
 
   /**
-   * 2956: Ask the server for a call-only seat for one person (all his
+   * 2956: Ask the house's node for a call-only seat for one person (all his
    * devices) in THIS running house call. Never writes the roster — the seat
    * lives on the call and dies with it. Resolves with the devices that got a
    * seat, or the reason why none did.
@@ -3112,27 +2973,17 @@ export class SpaceCallManager {
     const { spaceId } = this;
     if (this.state !== 'active' || !spaceId) return { refused: 'no_answer' };
     const requestId = crypto.randomUUID();
-    // 5530du: the house's node seats them too; its door goes out with the ring.
+    // 5530du: the node's door goes out with the ring.
     const door = houseLineDoor(spaceId);
-    const onNode = admitGuestOnHouseLine(spaceId, { requestId, deviceIds });
-    const server = await this.admitOnServer(spaceId, requestId, deviceIds);
-    // Until the cut our server's word stands: its no is a no, the node alone counts only when it does not answer.
-    if ('refused' in server && server.refused !== 'no_answer') return server;
-    const seats = await onNode;
-    if ('refused' in server) {
-      if (seats === null) return server;
-      return seats.length && door ? { admitted: seats, node: { door, deviceIds: seats } } : { refused: 'not_possible' };
-    }
-    return seats?.length && door ? { ...server, node: { door, deviceIds: seats } } : server;
-  }
-
-  private admitOnServer(spaceId: string, requestId: string, deviceIds: string[]): Promise<GuestAdmission> {
-    if (this.ws?.readyState !== WebSocket.OPEN) return Promise.resolve({ refused: 'no_answer' });
+    if (!door || this.ws?.readyState !== WebSocket.OPEN) return { refused: 'no_answer' };
     return new Promise((resolveAdmission) => {
       const timer = setTimeout(() => {
         if (this.pendingAdmissions.delete(requestId)) resolveAdmission({ refused: 'no_answer' });
       }, GUEST_ADMISSION_TIMEOUT_MS);
-      this.pendingAdmissions.set(requestId, (a) => { clearTimeout(timer); resolveAdmission(a); });
+      this.pendingAdmissions.set(requestId, (a) => {
+        clearTimeout(timer);
+        resolveAdmission('admitted' in a ? { admitted: a.admitted, node: { door, deviceIds: a.admitted } } : a);
+      });
       this.wsSend({ type: 'space_call_admit_guest', spaceId, requestId, deviceIds });
     });
   }
@@ -3726,10 +3577,6 @@ export class SpaceCallManager {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(msg));
     }
-    // 5657a: SDP/ICE, leave, mute and kick also over the house's node line —
-    // also when the server's line is down (house-call-line.ts).
-    const frame = msg as { type?: unknown; spaceId?: unknown };
-    if (typeof frame.spaceId === 'string') copyCallFrameToHouseLine(frame.spaceId, this.myDeviceId, frame);
   }
 
   /** Like `wsSend`, and says whether the frame went out (556). */
@@ -3778,7 +3625,6 @@ export class SpaceCallManager {
       try { waiter.reject(new Error('Call beendet')); } catch { /* ok */ }
     }
     this.sfuTokenWaiters.clear();
-    this.preSeatSfu = [];
 
     // 556: the questions end with the call.
     if (this.questions) {
@@ -3787,33 +3633,19 @@ export class SpaceCallManager {
       this.callbacks.onQuestionsChange?.(EMPTY_CALL_QUESTIONS);
     }
 
-    // 5658a: a call that ends without its leave (the server refused the join,
-    // a kick, an error) gives back the node's seat too — the house line stays
-    // open, so the node would keep a seat nobody sits in. A second leave after
-    // the ordinary one finds no seat there and does nothing.
+    // 5658a: a call that ends without its leave (a kick, an error) gives its
+    // seat back too. After the ordinary one this does nothing.
     if (this.houseSeat) {
       const { spaceId, deviceId } = this.houseSeat;
       this.houseSeat = null;
-      copyCallFrameToHouseLine(spaceId, deviceId, { type: 'space_call_leave', spaceId });
+      leaveHouseCall(spaceId, deviceId);
       closeGuestLine(spaceId); // 5530du
     }
 
-    // 5657a: the house line's call frames end with the call.
-    if (this.houseQaOff) {
-      try { this.houseQaOff(); } catch { /* ok */ }
-      this.houseQaOff = null;
-    }
-    if (this.houseCallOff) {
-      try { this.houseCallOff(); } catch { /* ok */ }
-      this.houseCallOff = null;
-    }
-    this.houseDedupe = null;
     if (this.houseOpenOff) {
       try { this.houseOpenOff(); } catch { /* ok */ }
       this.houseOpenOff = null;
     }
-    this.settleJoin = null;
-    this.nodeNo = null;
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

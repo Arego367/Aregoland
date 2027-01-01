@@ -4,12 +4,11 @@
 // another (`space_call_sdp`, `space_call_ice`, sealed under the call's sender
 // key — nobody between them reads an address), say they leave
 // (`space_call_leave`), and a moderator mutes or removes one
-// (`space_call_mute_remote`, `space_call_kick`). All five went member → our
-// server → member only. The node's house line (5523a, house-line-server.js)
-// now carries them too: the app sends each a second time on its line, the
-// node hands it on to the lines of the participant it is for. The server's
-// way stays beside it until the cut; the app takes what reaches it twice once
-// (`src/app/lib/house-call-line.ts`).
+// (`space_call_mute_remote`, `space_call_kick`). The node's house line (5523a,
+// house-line-server.js) carries them: the node hands each on to the lines of
+// the participant it is for. Since 5530ac it is the web app's ONLY way
+// (`src/app/lib/house-call-line.ts`); an app version before that sends the
+// same frames to our server too and takes what reaches it twice once.
 //
 // THE FRAMES on the line — in as the app writes them for our server, out as
 // our server writes them, so the app reads both ways alike:
@@ -26,7 +25,8 @@
 //   out: {type:'space_call_kicked', spaceId, targetId, moderatorId}              — to target
 //        + the participant_left with reason 'kicked'                            — to the others
 // `fromId` / `moderatorId` / the leaver are ALWAYS the sending line's device;
-// a frame cannot name another. The node answers nothing to the sender.
+// a frame cannot name another. The node answers nothing to the sender, but
+// for a kick: the participant_left goes to the moderator as well.
 //
 // THE GATES — the server's (2912v, 3887, 202k), asked of the node's call
 // roster: the copy of the call the server hands every node of the house
@@ -100,16 +100,14 @@
 //   * a guest hears the call and nothing else (house-line-server.js `guestLinesOf`).
 // 5686c: a member under the house's call block (`space-call`, card 6.65; the
 // node learns the blocks from our server, house-blocks.js) gets no seat and
-// hears `space_call_error` `soft_blocked` with the block, as from the server. The app takes a node's
-// `space_call_error` only while its server line is down: until the cut the
-// server's word on a join stands.
+// hears `space_call_error` `soft_blocked` with the block, as from the server.
 //
 // A seat ends with its device's leave, a kick, or when its line closes; a
 // device the server still seats is not said to have left by the node then.
 //
 // 5659a — THE CALL'S QUESTIONS ON THE NODE (piece 3c, card 6.25 „Fragen im
-// Anruf"). Every `space_call_qa_*` frame the app writes for our server it
-// writes on the line too; the node keeps the questions of the call with the
+// Anruf"). Every `space_call_qa_*` frame of the
+// app comes on the line; the node keeps the questions of the call with the
 // server's own rules (`call-questions.js`, a byte-equal copy of the server's)
 // and answers as the server answers:
 //   in:  space_call_qa_sync            out: qa_meta + qa_snapshot           — to the asking line
@@ -129,8 +127,7 @@
 // the node's name it alike and a vote or a pin sent both ways lands on the
 // same question. Anonymous stays anonymous: no asker id in any view. The
 // gates: the sender sits in the call, at most QA_PER_MIN frames a minute per
-// device. The app reads the node's questions only while its server line is
-// down; until the cut the server's stand.
+// device.
 //
 // 5530aa — THE CALL'S VIDEO SERVER AND ITS SIZE. Two questions a member had to
 // ask our server:
@@ -540,7 +537,7 @@ export function createHouseCallLine({
     const kickedSeat = seatKey(target);
     if (kickedSeat !== null) seats.delete(kickedSeat);
     dropGuestSeats([idHex(target)]); // 5530du: no walking back in on the ring
-    n += leftToOthers(roster, target, line, 'kicked');
+    n += leftToOthers(roster, target, null, 'kicked'); // 5530ac: the moderator hears it too, no one else tells them
     noteSafely({ type: 'space_call_sfu_kick', spaceId, identity: target });
     servers?.moderate({ type: 'space_call_sfu_kick', spaceId, identity: target });
     return n;

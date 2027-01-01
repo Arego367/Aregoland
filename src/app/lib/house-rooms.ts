@@ -31,30 +31,12 @@ import {
 } from '@/app/lib/house-line';
 import { defaultWakeOn } from '@/app/lib/persistent-socket';
 
-/** How long a frame's fingerprint waits for the copy over the other way. */
-export const HOUSE_ROOM_SEEN_MS = 2 * 60_000;
-/** Fingerprints kept per room and way, at most. */
-export const HOUSE_ROOM_SEEN_MAX = 2048;
 /** A frame this short is read to know whether it is the line's own; a longer one never is. */
 const OWN_FRAME_MAX = 16 * 1024;
 /** The socket's own frames — they never go into a room. */
 const LINE_OWN_TYPES = new Set(['auth', 'auth_challenge_request', 'join', 'leave', 'ping', 'pong']);
 /** A room asked for while the house's line is away ends after this long (below the reconnect plan's stable time: it has not worked). */
 export const HOUSE_ROOM_LINE_WAIT_MS = 6_000;
-
-type Way = 'server' | 'house';
-
-/** Two 32-bit FNV-1a sums over the whole text, and its length. */
-export function frameFingerprint(text: string): string {
-  let a = 0x811c9dc5;
-  let b = 0x01000193 ^ 0x5bd1e995;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
-  }
-  return `${text.length}:${(a >>> 0).toString(36)}:${(b >>> 0).toString(36)}`;
-}
 
 /** The text with the room named at its end, as the node relays it. */
 export function withRoom(text: string, room: string): string | null {
@@ -76,49 +58,6 @@ function ownFrame(text: string): { type?: unknown; mls_epoch?: unknown } | null 
     const f = JSON.parse(text) as { type?: unknown } | null;
     return !f || typeof f !== 'object' || (typeof f.type === 'string' && LINE_OWN_TYPES.has(f.type)) ? f ?? {} : null;
   } catch { return {}; }
-}
-
-/**
- * For the house kinds that still go both ways (sync, node frames, calls; they follow in 5530ac).
- * Which copy of a frame passes: the first over either way, and a repeat over
- * the same way; the copy over the other way within {@link HOUSE_ROOM_SEEN_MS}
- * is dropped (and its fingerprint used up).
- */
-export class TwoWayDedupe {
-  private readonly seen: Record<Way, Map<string, number>> = { server: new Map(), house: new Map() };
-
-  constructor(private readonly now: () => number = Date.now) {}
-
-  /** True when the frame passes. */
-  pass(way: Way, text: string): boolean {
-    const t = this.now();
-    const other = this.seen[way === 'server' ? 'house' : 'server'];
-    const key = frameFingerprint(text);
-    const at = other.get(key);
-    if (at !== undefined && t - at <= HOUSE_ROOM_SEEN_MS) {
-      other.delete(key);
-      return false;
-    }
-    const mine = this.seen[way];
-    mine.delete(key);
-    mine.set(key, t);
-    for (const m of [mine, other]) {
-      for (const [k, v] of m) {
-        if (m.size <= HOUSE_ROOM_SEEN_MAX && t - v <= HOUSE_ROOM_SEEN_MS) break;
-        m.delete(k);
-      }
-    }
-    return true;
-  }
-
-  /**
-   * 6093: forgets what came over `way` with this text — its next copy over the
-   * other way passes as news. A leave of a participant who came back in since
-   * is a new leave, not the copy of an old one that never came the other way.
-   */
-  forget(way: Way, text: string): void {
-    this.seen[way].delete(frameFingerprint(text));
-  }
 }
 
 /** room → the sockets open in it on this device. */

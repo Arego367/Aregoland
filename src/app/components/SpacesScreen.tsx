@@ -3435,28 +3435,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const mgr = spaceCallManagerRef.current;
     if (!mgr || mgr.getState() !== "idle") return;
     // Kinderschutz-Gate: max-Teilnehmer client-seitig pruefen, damit der Join
-    // gar nicht erst aufgemacht wird. Server gated zusaetzlich. Bei Nicht-Kind
+    // gar nicht erst aufgemacht wird. Der Knoten gated zusaetzlich. Bei Nicht-Kind
     // ist maxCallParticipants Infinity und der Fetch entfaellt.
     const maxCallParticipants = readMaxCallParticipants();
     if (Number.isFinite(maxCallParticipants)) {
-      // 5530aa: the house's node knows it too, also without our server.
-      const atNode = houseCallCount(selectedSpace.id);
-      let there: number | null = null;
-      try {
-        // 1273 Schritt D: Der Weg verlangt jetzt den Sitzungs-Nachweis und
-        // antwortet nur, wer zum Haus gehört. Ohne diese Kopfzeile bekäme dieser
-        // Aufruf IMMER ein 404 — die Kinderschutz-Vorschau wäre damit still tot,
-        // und der Riegel am Beitritt müsste allein tragen (was er auch täte,
-        // aber erst NACH dem Aufbau, also ohne den Hinweis am Bildschirm).
-        const callInfoToken = hausSessionToken(selectedSpace.id); // 3301 (H1)
-        const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(selectedSpace.id)}/info`),
-          callInfoToken ? { headers: { 'x-session-token': callInfoToken } } : undefined);
-        if (res.ok) {
-          const info = await res.json() as { participantCount?: number };
-          if (typeof info.participantCount === 'number') there = info.participantCount;
-        }
-      } catch { /* Netz-Fehler: Server-Gate faengt es */ }
-      if (Math.max(there ?? 0, await atNode ?? 0) >= maxCallParticipants) {
+      // 5530ac: the house's node says it; without an answer its own gate at the join carries alone.
+      if ((await houseCallCount(selectedSpace.id) ?? 0) >= maxCallParticipants) {
         setSpaceCallError(t("spaceCall.maxParticipantsReached"));
         return;
       }

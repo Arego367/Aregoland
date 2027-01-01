@@ -1,63 +1,48 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { callDiagnosticsTrail, trailTail } from '@/app/lib/call-diagnostics';
-import { isTestHouseName, testHouseName } from '@/app/lib/testmode/test-text';
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
+import { TESTHAUS_FOUNDER_ROLE } from '@/app/lib/testmode/roles-api';
 import { pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { houseCallCount } from '@/app/lib/house-call-line';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
-import { loadOwnSenderKey } from '@/app/lib/sender-keys';
-import { houseCallChannelId } from '@/app/lib/house-call-guest';
 import { getLineProof } from '@/app/auth/ownership-proof';
-import { VIRTUAL_HOST_ROLE } from '@/app/lib/testmode/virtual-accounts';
-import { newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { getTemplate, loadSpaces, saveSpaces, type Space } from '@/app/lib/spaces-domain';
-import { initSpaceSubscription } from '@/app/lib/spaces-api';
-import { isSpaceDead } from '@/app/lib/space-death';
-import { newNonce } from '@/app/lib/testmode/peer';
-import { CAMERA_BUSY_WAIT_MS, cameraRefusal, hasCamera, pollFor, serverFsk, houseNotSaved, closeTestHouseTidy, HOUSE_CALL_WAIT_MS, houseCallInfo } from '@/app/lib/testmode/scenario-shared';
+import { CAMERA_BUSY_WAIT_MS, cameraRefusal, hasCamera, pollFor, standingTesthaus, HOUSE_CALL_WAIT_MS } from '@/app/lib/testmode/scenario-shared';
 
+/**
+ * 3278k, 4893 (card 6.25): the house call on the device's own engine, alone in
+ * it: joined as the house screen does, seated by the house's server, the own
+ * camera on and off while it runs, hung up, the seat free again.
+ *
+ * 5530ac: a house call runs over the house's own server alone, so it is held
+ * in the standing Testhaus (6.73) by its founder's device; before, in a
+ * throwaway house without a server. It runs after `house.node-call` on the same
+ * device, never beside it. While the microphone belongs to a partner's 1:1
+ * call it waits; during its own call the partner half answers „busy".
+ */
 export default scenarioOf({
   id: 'house.call',
   texts: {
     title: 'Haus-Anruf',
     steps: {
-      found: 'Dieses Gerät gründet ein Haus',
       free: 'Warten, bis das Mikrofon frei ist',
       join: 'Dem Haus-Anruf beitreten',
-      seated: 'Server führt das Gerät im Anruf, direkt verbunden',
+      seated: 'Der Server des Hauses führt das Gerät im Anruf, direkt verbunden',
       leave: 'Auflegen, der Platz wird frei',
-      close: 'Gründer schließt das Haus',
     },
   },
   timeoutMs: 480_000,
   async run(ctx) {
-    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    if (ctx.role !== TESTHAUS_FOUNDER_ROLE) return;
     const { identity, calls } = getTestBridge();
-    let space: Space | null = null;
+    const house = standingTesthaus(identity.deviceId);
+    if (!house) {
+      for (const step of ['free', 'join', 'seated', 'camera-on', 'camera-off', 'leave']) ctx.skip(step, 'no Testhaus on this device yet — house.testhaus founds it');
+      return;
+    }
     let mgr: SpaceCallManager | null = null;
     try {
-      // A run cut off before (time up, app restarted) left its house open.
-      for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
-        await closeTestHouseTidy(identity, old).catch(() => {});
-      }
-      const founded = await ctx.step('found', async () => {
-        const fsk = await serverFsk(identity);
-        if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Haus gründet ein Gerät der Stufe 18`);
-        const auth = tryOwnerAuth(identity);
-        if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
-        const tmpl = getTemplate('community');
-        const sp = await newHouseRecord({
-          founderId: identity.deviceId, name: testHouseName(newNonce()), description: '', template: 'community',
-          color: tmpl.gradient, tags: [],
-          features: { ...tmpl.defaultFeatures, publicVisibility: false },
-        });
-        if (!saveSpaces([...loadSpaces(), sp])) throw houseNotSaved();
-        space = sp;
-        const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
-        if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
-        return sp;
-      });
       await ctx.step('free', async () => {
         const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
         while (servingPartnerCall() || calls.inCall() || pageHidden()) {
@@ -77,6 +62,8 @@ export default scenarioOf({
         onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
       });
       const m = mgr;
+      /** Who still holds a seat from a run before (a member's device lets go by itself). */
+      const before = await houseCallCount(house.id) ?? 0;
       await ctx.step('join', async () => {
         // 3687: a join that hangs names how far it got (microphone, line,
         // proof, seat) — the house call's steps from call-diagnostics.ts.
@@ -85,18 +72,18 @@ export default scenarioOf({
           const steps = callDiagnosticsTrail(since) || 'keine Anruf-Schritte aufgezeichnet';
           return `${failed} — ${trailTail(steps, ERROR_MAX - failed.length - 3)}`;
         };
-        void m.join(founded.id, identity.deviceId, 'audio', houseCallE2EE(founded.id, identity.deviceId),
+        void m.join(house.id, identity.deviceId, 'audio', houseCallE2EE(house.id, identity.deviceId),
           (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
         const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0 || m.getState() === 'idle', 30_000, ctx.signal);
-        if (errors.length) throw new Error(trail(`der Server ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`));
+        if (errors.length) throw new Error(trail(`der Server des Hauses ließ dieses Gerät nicht in den Haus-Anruf (${errors.join(', ')})`));
         if (!up || m.getState() !== 'active') throw new Error(trail(`der Haus-Anruf kam nicht zustande (Zustand ${m.getState()}, 30 s gewartet)`));
         if (!m.getLocalStream()?.getAudioTracks().length) throw new Error('im Anruf steht kein Mikrofon');
       });
       await ctx.step('seated', async () => {
-        if (!joinedFrame) throw new Error('die Antwort des Servers nannte keine Moderatoren');
-        if (m.getMode() !== 'mesh') throw new Error(`ein Haus ohne Knoten telefoniert über „${m.getMode()}" statt direkt`);
-        const ok = await pollFor(async () => (await houseCallInfo(founded.id)) === 1, 10_000, ctx.signal);
-        if (!ok) throw new Error(`der Server zählt im Anruf ${await houseCallInfo(founded.id) ?? 'keine Angabe'} statt 1`);
+        if (!joinedFrame) throw new Error('die Antwort des Haus-Servers nannte keine Moderatoren');
+        if (m.getMode() !== 'mesh') throw new Error(`allein im Anruf telefoniert das Haus über „${m.getMode()}" statt direkt`);
+        const ok = await pollFor(async () => (await houseCallCount(house.id) ?? 0) > before, 10_000, ctx.signal);
+        if (!ok) throw new Error(`der Server des Hauses zählt im Anruf ${await houseCallCount(house.id) ?? 'keine Angabe'}, vorher ${before}`);
       });
       // 4893: the own camera on and off in the running house voice call — the
       // call goes on, the microphone stays, the camera is free again after.
@@ -129,23 +116,13 @@ export default scenarioOf({
         await m.leave();
         if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
-        const free = await pollFor(async () => (await houseCallInfo(founded.id)) === 0, 15_000, ctx.signal);
-        if (!free) throw new Error(`nach dem Auflegen zählt der Server ${await houseCallInfo(founded.id) ?? 'keine Angabe'} im Anruf`);
-      });
-      await ctx.step('close', async () => {
-        const r = await closeTestHouseTidy(identity, founded);
-        if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
-        // 6897: the call's key goes with the house (the clearing runs beside the close).
-        const keyGone = await pollFor(async () => loadOwnSenderKey(houseCallChannelId(founded.id)) === null, 10_000, ctx.signal);
-        if (!keyGone) throw new Error('der Schlüssel des Haus-Anrufs liegt nach dem Schließen noch da');
-        space = null;
+        const free = await pollFor(async () => (await houseCallCount(house.id) ?? before + 1) <= before, 15_000, ctx.signal);
+        if (!free) throw new Error(`nach dem Auflegen zählt der Server des Hauses ${await houseCallCount(house.id) ?? 'keine Angabe'} im Anruf, vorher ${before}`);
       });
     } finally {
       if (mgr && mgr.getState() !== 'idle') await mgr.leave().catch(() => {});
       mgr?.destroy();
       setOwnCall(null);
-      const open: Space | null = space;
-      if (open) await closeTestHouseTidy(identity, open).catch(() => {});
     }
   },
 });

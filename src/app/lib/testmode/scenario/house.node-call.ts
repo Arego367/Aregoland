@@ -1,3 +1,4 @@
+import { apiUrl } from '@/app/lib/server-base';
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { TESTHAUS_FOUNDER_ROLE } from '@/app/lib/testmode/roles-api';
@@ -5,23 +6,23 @@ import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-que
 import { pageHidden, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
-import { onHouseLineFrame } from '@/app/lib/house-line';
-import { admitGuestOnHouseLine, askSfuTokenOnHouseLine, houseCallCount, houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { onHouseLineFrame, sendOnHouseLine } from '@/app/lib/house-line';
+import { houseCallCount, houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS, NODE_CALL_THIRD_SCENARIO } from '@/app/lib/testmode/node-call-partner';
 import { chosenEnds, countPictures, countSound, notOnNode, PICTURES_ENOUGH, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { getLineProof } from '@/app/auth/ownership-proof';
-import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { hausIdentity, hausSessionToken } from '@/app/lib/identities/haus-identity';
 import { type Space } from '@/app/lib/spaces-domain';
 import { CHAT_EVENTS, hasReceipt, newNonce, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
-import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, testhausLine, houseLineAnswer, HOUSE_CALL_WAIT_MS, houseCallInfo } from '@/app/lib/testmode/scenario-shared';
+import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, testhausLine, houseLineAnswer, HOUSE_CALL_WAIT_MS } from '@/app/lib/testmode/scenario-shared';
 
 /**
  * 5661 (card 6.25/6.73 „A house call over the house's node", P242): the
  * founder of the standing Testhaus (5794, edge-laptop) holds a house call
  * in it and reads, ON THE HOUSE LINE to the real test node (5793), that the
- * node carries the call — not the server's way beside it:
+ * node carries the call — since 5530ac it has no other way:
  *  - `line`: the line to the node stands open (as `house.testhaus` `line`);
  *  - `free`: the microphone is free (as `house.call`);
  *  - `join` (5658a): the call is joined as on the house screen
@@ -29,8 +30,7 @@ import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, test
  *    `space_call_joined` for this house — the node seats the device;
  *  - `relay` (5660a/5764a): the call's relay is the house's own — the node's
  *    TURN (`node`) or none at all (`none`, the node has no relay) — and never
- *    ours: `houseRelayFor` answers for a house with a node line, so our
- *    server's relay is not asked (`buildIceServers` is not reached);
+ *    ours;
  *  - `turn` (5661d): this device's microphone goes from one line to another,
  *    both allowed only the node's relay — it arrives, and both ends of the
  *    chosen pair are relay addresses on the node's own machine;
@@ -42,11 +42,13 @@ import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, test
  *    `nodeCallMembers`) is asked in by text and joins on its own call engine
  *    (node-call-partner.ts); its receipt says the node seated it and handed
  *    it this device's sdp and ice;
+ *  - `own-only` (5530ac): while the node counts both, our server holds no call
+ *    of this house — nobody asked it for one;
  *  - `signals` (5657a): the node hands this device the member's
  *    `space_call_sdp` and `space_call_ice` on the house line;
  *  - `third` (6784): a second adult member joins as the third person without
- *    a call cap ticket — the node refuses it (cap 2, fail-closed) and our
- *    server seats it, so it stands in the call here;
+ *    a call cap ticket — the node refuses it (cap 2, fail-closed), and the
+ *    call here goes on with two;
  *  - `third-ticket` (6784): the same member joins anew, now with its ticket,
  *    and the node seats it as the third;
  *  - `member-left`: the member hangs up on the founder's text and the node
@@ -110,7 +112,8 @@ export default scenarioOf({
       question: 'Eine Frage steht beim Knoten unter der Nummer des Fragenden',
       member: 'Ein zweites Mitglied kommt über den Knoten in den Anruf',
       signals: 'Der Knoten reicht die Verbindungsdaten des Mitglieds weiter',
-      third: 'Eine dritte Person ohne Deckel-Schein kommt über unseren Server in den Anruf',
+      'own-only': 'Unser Server weiß von diesem Anruf nichts',
+      third: 'Eine dritte Person ohne Deckel-Schein lässt der Knoten nicht in den Anruf',
       'third-ticket': 'Mit Deckel-Schein setzt der Knoten sie als dritte Person in den Anruf',
       'member-left': 'Der Knoten meldet, dass das Mitglied aufgelegt hat',
       leave: 'Nach dem Auflegen ist das Mikrofon frei',
@@ -124,7 +127,7 @@ export default scenarioOf({
   },
   timeoutMs: 2_400_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-node', 'guest-node', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'own-only', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-node', 'guest-node', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -185,7 +188,6 @@ export default scenarioOf({
       });
       await ctx.step('relay', async () => {
         const relay = await houseRelayFor(sp.id);
-        if (!relay) throw new Error('das Testhaus nimmt für den Anruf das Relais unseres Servers — es hat hier keine Hausleitung');
         relayVia = relay.via;
         nodeRelay = relay.iceServers;
         testhausDiag(`node-call-relay-${relay.via}`, sp.id);
@@ -217,15 +219,11 @@ export default scenarioOf({
           const q = f.question as { id?: unknown } | undefined;
           if (typeof q?.id === 'string') nodeIds.push(q.id);
         });
-        // 5661j: a red names where the question stopped — our server's seat
-        // (it answers question frames only from a seated line, and while its line
-        // is open the app reads the node's questions not), the node's answer to
+        // 5661j: a red names where the question stopped — the node's answer to
         // the key claim, the node's echo, the own view.
         const where = async (): Promise<string> => {
           const own = view.questions.filter((q) => q.mine);
-          // 6540: whose questions the call read — the server's seat on THIS line, its question frames, the node's view.
-          const way = m.questionsWay();
-          return `Server zählt ${await houseCallInfo(sp.id) ?? '?'} im Anruf, diese Leitung ${way.serverSeated ? 'gesetzt' : 'nicht gesetzt'}, ${way.serverQaFrames} Frage-Rahmen vom Server; Knoten: Schlüssel ${nodeKey ?? 'nicht bestätigt'}, ${nodeIds.length} Fragen zurück${way.fromHouse ? ', Fragen aus dem Knoten' : ''}; eigene Liste: ${view.questions.length} Fragen, ${own.length} eigene, ${own.filter((q) => q.text !== null).length} lesbar${view.refused ? `, abgelehnt: ${view.refused}` : ''}`;
+          return `Knoten zählt ${await houseCallCount(sp.id) ?? '?'} im Anruf, Schlüssel ${nodeKey ?? 'nicht bestätigt'}, ${nodeIds.length} Fragen zurück; eigene Liste: ${view.questions.length} Fragen, ${own.length} eigene, ${own.filter((q) => q.text !== null).length} lesbar${view.refused ? `, abgelehnt: ${view.refused}` : ''}`;
         };
         try {
           if (!await qs.ask(NODE_CALL_QUESTION_TEXT, false)) throw new Error(`die Frage ging nicht hinaus (${view.refused ?? 'keine Leitung'})`);
@@ -250,7 +248,7 @@ export default scenarioOf({
       // Letters and digits only: the door drops any other figure name.
       if (member) memberFigure = { [`member${member.role.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`]: 1 };
       if (!member) {
-        for (const step of ['member', 'signals', 'third', 'third-ticket', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['member', 'signals', 'own-only', 'third', 'third-ticket', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         let sdp = 0;
         let ice = 0;
@@ -275,24 +273,37 @@ export default scenarioOf({
             if (!ok) throw new Error(`über den Knoten kamen von ${member.role} ${sdp} SDP und ${ice} ICE (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
             testhausDiag(`node-call-signals:${sdp}/${ice}`, sp.id);
           });
+          await ctx.step('own-only', async () => {
+            const there = await houseCallCount(sp.id);
+            if (there === null || there < 2) throw new Error(`der Knoten zählt ${there ?? 'nichts'} im Anruf, es sind zwei Geräte`);
+            const token = hausSessionToken(sp.id);
+            if (!token) throw new Error('keine Anmeldung, mit der sich unser Server fragen ließe');
+            const res = await fetch(apiUrl(`/space-call/${encodeURIComponent(sp.id)}/info`), { headers: { 'x-session-token': token } });
+            const said = res.ok ? (await res.json() as { participantCount?: unknown }).participantCount : 0;
+            if (said !== 0) throw new Error(`unser Server zählt ${String(said)} im Haus-Anruf, er darf von ihm nichts wissen`);
+          });
           if (!thirdMember) {
             for (const step of ['third', 'third-ticket']) ctx.skip(step, 'no second adult member of the Testhaus among the partners');
           } else {
-            const comes = async (scenario: string) => {
+            const comes = async (scenario: string, seats: boolean) => {
               const nonce = newNonce();
               await sendText(thirdMember.deviceId, testText(scenario, nonce));
               await waitFor(() => hasReceipt(thirdMember.deviceId, nonce) || partnerSaid(thirdMember.deviceId, nonce) !== null,
                 CHAT_EVENTS, NODE_CALL_FREE_WAIT_MS + 2 * NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${thirdMember.role} kam nicht als dritte Person in den Anruf`);
               const said = partnerSaid(thirdMember.deviceId, nonce);
               if (said !== null) throw new Error(`${thirdMember.role}: ${said}`);
+              if (!seats) {
+                if (m.getState() !== 'active' || m.getParticipants().some((x) => idHexOf(x.deviceId) === idHexOf(thirdMember.deviceId))) throw new Error(`nach dem Nein des Knotens an ${thirdMember.role} stimmt der Anruf hier nicht (Zustand ${m.getState()})`);
+                return;
+              }
               const inCall = () => [member, thirdMember].filter((p) => m.getParticipants().some((x) => idHexOf(x.deviceId) === idHexOf(p.deviceId)));
               if (!await pollFor(async () => inCall().length === 2, NODE_CALL_WAIT_MS, ctx.signal)) {
                 throw new Error(`hier stehen neben diesem Gerät nur ${inCall().map((p) => p.role).join(', ') || 'keine anderen'} im Anruf`);
               }
             };
             try {
-              await ctx.step('third', () => comes(NODE_CALL_THIRD_SCENARIO));
-              await ctx.step('third-ticket', () => comes(NODE_CALL_JOIN_SCENARIO));
+              await ctx.step('third', () => comes(NODE_CALL_THIRD_SCENARIO, false));
+              await ctx.step('third-ticket', () => comes(NODE_CALL_JOIN_SCENARIO, true));
             } finally {
               void sendText(thirdMember.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())).catch(() => {});
             }
@@ -365,7 +376,7 @@ export default scenarioOf({
               if (space === sp.id && frame.type === 'space_call_sfu_token' && frame.requestId === requestId) answer = { token: frame.token, url: frame.url, error: frame.error };
             });
             try {
-              if (!askSfuTokenOnHouseLine(sp.id, identity.deviceId, { type: 'space_call_sfu_token_request', spaceId: sp.id, requestId, admission })) {
+              if (!sendOnHouseLine(sp.id, { type: 'space_call_sfu_token_request', spaceId: sp.id, requestId, admission })) {
                 throw new Error('die Leitung zum Knoten nahm die Frage nach dem Video-Server nicht an');
               }
               await pollFor(async () => answer !== null, NODE_CALL_WAIT_MS, ctx.signal);
@@ -379,13 +390,14 @@ export default scenarioOf({
           });
           // 5530du: a made-up device: nobody rings, the seat goes with the call.
           const guestId = `AC-${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
-          const guestSeats = await admitGuestOnHouseLine(sp.id, { requestId: `probe-${newNonce()}`, deviceIds: [guestId] });
-          if (guestSeats === null) ctx.skip('guest-node', 'the node does not answer an admission (a program older than 5530du?)');
+          const guest = await c.admitGuest([guestId]);
+          if ('refused' in guest && guest.refused === 'no_answer') ctx.skip('guest-node', 'the node does not answer an admission (a program older than 5530du?)');
           else await ctx.step('guest-node', async () => {
-            if (guestSeats.join() !== guestId) throw new Error('der Knoten gab einem Gast keinen Platz im Anruf');
-            const forMember = await admitGuestOnHouseLine(sp.id, { requestId: `probe-${newNonce()}`, deviceIds: [member.deviceId] });
-            if (forMember === null) throw new Error('der Knoten antwortete auf die zweite Frage nach einem Gast-Platz nicht');
-            if (forMember.length) throw new Error('der Knoten gab einem Mitglied einen Gast-Platz');
+            if ('refused' in guest || guest.admitted.join() !== guestId) throw new Error('der Knoten gab einem Gast keinen Platz im Anruf');
+            if (!guest.node?.door.url) throw new Error('mit dem Platz kam die Adresse des Knotens nicht, der Gast fände nicht hin');
+            const forMember = await c.admitGuest([member.deviceId]);
+            if (!('refused' in forMember)) throw new Error('der Knoten gab einem Mitglied einen Gast-Platz');
+            if (forMember.refused === 'no_answer') throw new Error('der Knoten antwortete auf die zweite Frage nach einem Gast-Platz nicht');
           });
           await ctx.step('sfu-sound', async () => {
             let decoded = 0;
