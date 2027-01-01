@@ -4,6 +4,7 @@ import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import { nestKeyHalf } from '@/app/lib/nest-pairing';
 import { nodeReachWarns, redeemNodePairCode, waitForPairedNode } from '@/app/lib/node-pairing';
+import { checkReachBoxes } from '@/app/lib/testmode/node-reach-boxes';
 import { dropPendingHouse, keepPendingHouse, markPendingAnchored, pendingHouse } from '@/app/lib/pending-houses';
 import { claimSpaceNode, readSpaceNodes } from '@/app/lib/space-nodes';
 import { getSigningKey, requiresTouchToSign } from '@/app/auth/identity';
@@ -24,7 +25,10 @@ import { serverFsk, fetchUntilAnswered, registerNodeCode } from '@/app/lib/testm
  *    whose outside check came back not reached (port closed);
  *  - `reach`: the app redeems it, reads the house line and the check, and
  *    warns (`nodeReachWarns`); a reached line with a valid certificate does
- *    not warn, a main node without a line does, a traffic node never;
+ *    not warn, a main node without a line does, a traffic node never; and the
+ *    box of „Server prüfen" itself, drawn off the page, names every cause
+ *    (6791dq: no node on dev is without a house line since 5530jr, so no
+ *    hand can bring that page up any more);
  *  - `waiting`: the house is only the unfinished house of this device
  *    (`pending-houses.ts`) — not in the house list;
  *  - `claim`: the founder anchor at our server, then the proposal to the node
@@ -79,6 +83,7 @@ export default scenarioOf({
       if (nodeReachWarns({ nodeKind: 'main', houseLine: line, reach: { reachable: true, tls: 'valid' } })) throw new Error('a reached line with a valid certificate warned');
       if (!nodeReachWarns({ nodeKind: 'main' })) throw new Error('a main node without a house line did not warn');
       if (nodeReachWarns({ nodeKind: 'traffic' })) throw new Error('a traffic node warned');
+      checkReachBoxes(ctx.signal, r.info);
       return r.info;
     });
     const tmpl = getTemplate('community');
