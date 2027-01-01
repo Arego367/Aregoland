@@ -14,6 +14,9 @@
 //!   arrived meanwhile has not brought the version already; a second time when
 //!   the first stayed without an answer (the node answers a device once in 30 s).
 //!
+//! * [`AppCore::house_version_say`] — a change made here was stored: names its
+//!   version to the room, so everybody there asks for it at once.
+//!
 //! What leaves, on the house's own line to its room and nowhere else: the
 //! house's id, this device's id, the version's number, who made it, in which
 //! role and when. Nothing of it is stored; the house itself comes sealed.
@@ -58,6 +61,13 @@ fn named(frame: &Value) -> Option<Value> {
     Some(json!({ "version": version, "lastChangedBy": word("lastChangedBy", ""), "lastChangedRole": word("lastChangedRole", "guest"), "lastChangedAt": word("lastChangedAt", "") }))
 }
 
+/// Names the version `mine` in the house's meta room; false = no line.
+fn probe(space: &str, me: &str, mine: &Value, lines: &HouseNodeLines) -> bool {
+    let mut out = mine.as_object().cloned().unwrap_or_default();
+    out.extend([("type".into(), json!("space-version-probe")), ("spaceId".into(), json!(space)), ("responderId".into(), json!(me)), ("room".into(), json!(meta_room(space)))]);
+    lines.send(space, None, Value::Object(out).to_string())
+}
+
 impl Host<'_> {
     fn gossip(&self, op: &str, mut a: Value, space: &str) -> Result<Value, CoreFault> {
         a["s"] = json!(space);
@@ -90,9 +100,7 @@ impl Host<'_> {
         let kind = frame["type"].as_str().unwrap_or_default();
         let mine = self.gossip("versionGet", json!({}), space)?;
         let probe = |mine: &Value| {
-            let mut out = mine.as_object().cloned().unwrap_or_default();
-            out.extend([("type".into(), json!("space-version-probe")), ("spaceId".into(), json!(space)), ("responderId".into(), json!(me)), ("room".into(), json!(room))]);
-            lines.send(space, None, Value::Object(out).to_string());
+            probe(space, me, mine, lines);
         };
         if kind == "joined" {
             probe(&mine);
@@ -188,5 +196,16 @@ impl AppCore {
     /// meanwhile: `{asked, next?}`, call again after `next` milliseconds.
     pub fn house_version_ask(&self, space_id: String, me: String, lines: Arc<HouseNodeLines>, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         Ok(host(self, None, side.as_ref()).version_ask(&space_id, &me, &lines)?.to_string())
+    }
+
+    /// A change of this device is stored: its version is named in the house's
+    /// room. False without an open line; its next opening says it.
+    pub fn house_version_say(&self, space_id: String, me: String, lines: Arc<HouseNodeLines>, side: Box<dyn HouseSide>) -> Result<bool, CoreFault> {
+        let mut h = host(self, None, side.as_ref());
+        if h.dead(&text(&json!(space_id)))? {
+            return Ok(false);
+        }
+        let mine = h.gossip("versionGet", json!({}), &space_id)?;
+        Ok(probe(&space_id, &me, &mine, &lines))
     }
 }

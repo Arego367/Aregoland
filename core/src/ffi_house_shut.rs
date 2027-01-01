@@ -15,8 +15,8 @@
 //! * [`AppCore::house_line_said`] — what a line learned about it.
 //! * [`AppCore::house_leave`] — signed and parked, then the house is cleared.
 //!   The parked request goes out with [`AppCore::house_owed`].
-//! * [`AppCore::house_lefts`], [`AppCore::house_left_take`] — the leaves in the
-//!   pot `own_house`, so that the person's other devices clear the house too.
+//!   The leave goes into the pot `own_house` too ([`crate::ffi_house_mirror`]),
+//!   so that the person's other devices clear the house.
 //!
 //! The marks stay on this device; what leaves is the signed leave, to those who
 //! may take a member out and to the person's own devices.
@@ -37,6 +37,7 @@ use crate::viewmodel::Card;
 const WITHOUT: &str = "aregoland_houses_without_server";
 const REFUSED: &str = "aregoland_houses_refused";
 const LET_IN: &str = "aregoland_houses_let_in";
+const CLEARED: &str = "aregoland_deleted_spaces";
 const MIRROR: &str = "aregoland_own_house_mirror";
 
 /// `isHouseMainNode`: a traffic node or one for single rooms does not hold the whole house.
@@ -64,7 +65,7 @@ impl Host<'_> {
         self.keep_mark(key, (!ids.is_empty()).then(|| json!(ids)))
     }
 
-    fn all_houses(&self) -> Result<Vec<Jv>, CoreFault> {
+    pub(crate) fn all_houses(&self) -> Result<Vec<Jv>, CoreFault> {
         Ok(items(&self.ask(Card::House, "store", json!({ "q": "spaces" }))?))
     }
 
@@ -227,19 +228,19 @@ impl Host<'_> {
         Ok(Value::Object(out))
     }
 
-    fn mirror(&self) -> Result<crate::js::JsObject<Jv>, CoreFault> {
+    pub(crate) fn mirror(&self) -> Result<crate::js::JsObject<Jv>, CoreFault> {
         Ok(match self.stored(MIRROR)?.as_deref().and_then(Jv::parse) {
             Some(Jv::Obj(o)) => o,
             _ => Jv::obj(),
         })
     }
 
-    fn write_mirror(&self, meta: &Jv) -> Result<(), CoreFault> {
+    pub(crate) fn write_mirror(&self, meta: &Jv) -> Result<(), CoreFault> {
         let Some(key) = LocalKey::known(MIRROR) else { return Ok(()) };
         Ok(self.core.store().put(&key, meta.text().as_bytes())?)
     }
 
-    fn mirror_rule(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Jv, CoreFault> {
+    pub(crate) fn mirror_rule(&mut self, op: &str, args: &[(&str, Value)]) -> Result<Jv, CoreFault> {
         self.answers.clear();
         let args: Map<String, Value> = args.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
         let Said::Done(v) = self.rule("sync", op, &args, false)? else { return Err(bad(format!("`sync.{op}` has nobody to ask"))) };
@@ -271,44 +272,33 @@ impl Host<'_> {
         Ok(json!({ "result": "left", "item": item }))
     }
 
-    /// The leaves this device still tells its siblings; one of more than thirty days goes (`ownScan`).
-    fn lefts(&mut self) -> Result<Vec<Jv>, CoreFault> {
-        let meta = self.mirror()?;
-        if meta.iter().next().is_none() {
-            return Ok(Vec::new());
+    /// The member of `members` who is this device: under its own id, or by the
+    /// signed list of a person's further devices.
+    pub(crate) fn row_of_mine(&mut self, members: Option<&Jv>) -> Result<Option<Jv>, CoreFault> {
+        let me = text(&self.me()?);
+        let Some(Jv::Arr(rows)) = members else { return Ok(None) };
+        for r in rows {
+            if self.go("sync", "memberHasDevice", &[("member", json!(r.text())), ("deviceId", me.clone())], false)? == json!(true) {
+                return Ok(Some(r.clone()));
+            }
         }
-        let now = json!(self.now().to_string());
-        let none = || json!("[]");
-        let scan = self.mirror_rule("ownScan", &[
-            ("meta", json!(Jv::Obj(meta).text())), ("now", now.clone()), ("houses", none()), ("dead", none()), ("deleted", none()), ("received", json!("{}")), ("echoes", json!("{}")),
-        ])?;
-        let kept = scan.get("meta").cloned().unwrap_or(Jv::Obj(Jv::obj()));
-        if scan.get("changed").is_some_and(Jv::truthy) {
-            self.write_mirror(&kept)?;
-        }
-        Ok(match self.mirror_rule("ownOffered", &[("meta", json!(kept.text())), ("houses", none()), ("deaths", none()), ("now", now)])? {
-            Jv::Arr(a) => a,
-            _ => Vec::new(),
-        })
+        Ok(None)
+    }
+
+    /// The houses cleared on this device.
+    pub(crate) fn cleared_ids(&self) -> Result<Vec<String>, CoreFault> {
+        self.ids(CLEARED)
     }
 
     /// `applyLeft`: I left this house on another device of mine — checked against my own row, then it goes here too.
-    fn left_take(&mut self, item: &Jv) -> Result<bool, CoreFault> {
+    pub(crate) fn left_take(&mut self, item: &Jv) -> Result<bool, CoreFault> {
         let asked = json!(item.text());
         let (Some(id), Some(left)) = (id_of(item), item.get("left").filter(|l| l.truthy())) else { return Ok(false) };
         if self.go("sync", "ownIsItem", &[("item", asked.clone())], false)? != json!(true) {
             return Ok(false);
         }
-        let (me, house) = (self.me()?, self.house(&json!(id))?);
-        let mut row = None;
-        if let Some(Jv::Arr(rows)) = house.as_ref().and_then(|h| h.get("members")) {
-            for r in rows {
-                if self.go("sync", "memberHasDevice", &[("member", json!(r.text())), ("deviceId", text(&me))], false)? == json!(true) {
-                    row = Some(r.clone());
-                    break;
-                }
-            }
-        }
+        let house = self.house(&json!(id))?;
+        let row = self.row_of_mine(house.as_ref().and_then(|h| h.get("members")))?;
         let known = self.mirror()?.get(&id).cloned();
         let or_null = |v: Option<&Jv>| v.map_or(json!("null"), |v| json!(v.text()));
         let plan = self.mirror_rule("ownLeftPlan", &[("item", asked), ("known", or_null(known.as_ref())), ("row", or_null(row.as_ref())), ("held", json!(house.is_some().to_string()))])?;
@@ -365,7 +355,7 @@ impl Host<'_> {
     }
 }
 
-fn id_of(h: &Jv) -> Option<String> {
+pub(crate) fn id_of(h: &Jv) -> Option<String> {
     match h.get("id").map(Jv::to_value) {
         Some(Value::String(s)) if !s.is_empty() => Some(s),
         _ => None,
@@ -408,16 +398,5 @@ impl AppCore {
     /// gone from this device then; [`AppCore::house_owed`] names whom to tell.
     pub fn house_leave(&self, space_id: String, refused: bool, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         Ok(host(self, None, side.as_ref()).leave_house(&space_id, refused)?.to_string())
-    }
-
-    /// The leaves the pot `own_house` offers my other devices, a JSON list.
-    pub fn house_lefts(&self, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
-        Ok(Jv::Arr(host(self, None, side.as_ref()).lefts()?).text())
-    }
-
-    /// A leave of mine from another own device: true when it counts here now.
-    pub fn house_left_take(&self, item: String, side: Box<dyn HouseSide>) -> Result<bool, CoreFault> {
-        let Some(item) = Jv::parse(&item) else { return Ok(false) };
-        host(self, None, side.as_ref()).left_take(&item)
     }
 }

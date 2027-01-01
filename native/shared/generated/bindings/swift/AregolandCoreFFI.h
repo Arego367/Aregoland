@@ -461,6 +461,21 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_send(uint64_t ptr, Rust
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_shown(uint64_t ptr, RustBuffer space_id, RustBuffer outcome, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_OFFERED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_OFFERED
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_own_offered(uint64_t ptr, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_SCAN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_SCAN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_own_scan(uint64_t ptr, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_OWN_TAKE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_own_take(uint64_t ptr, RustBuffer item, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_lines_follow(uint64_t ptr, uint64_t lines, uint64_t session, RustBuffer why, RustBuffer space_id, uint64_t side, RustCallStatus *_Nonnull out_status
@@ -514,6 +529,26 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_person(uint64_t 
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_TAKEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_POINTS_TAKEN
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_points_taken(uint64_t ptr, RustBuffer packet, RustBuffer sender, RustBuffer me, int8_t acts, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENT_DO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENT_DO
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_event_do(uint64_t ptr, RustBuffer space_id, RustBuffer press, RustBuffer me, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENT_EDITING
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENT_EDITING
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_event_editing(uint64_t ptr, RustBuffer space_id, RustBuffer me, RustBuffer event, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENTS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_EVENTS_PAGE
+RustBuffer uniffi_aregoland_core_fn_method_appcore_house_events_page(uint64_t ptr, RustBuffer space_id, RustBuffer me, RustBuffer today, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_HAS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_HAS_PAGE
+int8_t uniffi_aregoland_core_fn_method_appcore_house_has_page(uint64_t ptr, RustBuffer space_id, uint64_t session, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_REPORT_AGAIN
@@ -571,16 +606,6 @@ int8_t uniffi_aregoland_core_fn_method_appcore_house_wish_withdraw(uint64_t ptr,
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_leave(uint64_t ptr, RustBuffer space_id, int8_t refused, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LEFT_TAKE
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LEFT_TAKE
-int8_t uniffi_aregoland_core_fn_method_appcore_house_left_take(uint64_t ptr, RustBuffer item, uint64_t side, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LEFTS
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LEFTS
-RustBuffer uniffi_aregoland_core_fn_method_appcore_house_lefts(uint64_t ptr, uint64_t side, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LINE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_LINE_SAID
 void uniffi_aregoland_core_fn_method_appcore_house_line_said(uint64_t ptr, RustBuffer event, uint64_t side, RustCallStatus *_Nonnull out_status
@@ -634,6 +659,11 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_version_ask(uint64_t pt
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_VERSION_HEARD
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_VERSION_HEARD
 RustBuffer uniffi_aregoland_core_fn_method_appcore_house_version_heard(uint64_t ptr, RustBuffer space_id, RustBuffer me, RustBuffer frame, uint64_t lines, uint64_t side, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_VERSION_SAY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_HOUSE_VERSION_SAY
+int8_t uniffi_aregoland_core_fn_method_appcore_house_version_say(uint64_t ptr, RustBuffer space_id, RustBuffer me, uint64_t lines, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
@@ -1944,6 +1974,24 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_shown(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_OFFERED
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_OFFERED
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_own_offered(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_SCAN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_SCAN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_own_scan(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_TAKE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_OWN_TAKE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_own_take(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINES_FOLLOW
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_lines_follow(void
@@ -2007,6 +2055,30 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_person(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_TAKEN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_POINTS_TAKEN
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_points_taken(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENT_DO
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENT_DO
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_event_do(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENT_EDITING
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENT_EDITING
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_event_editing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENTS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_EVENTS_PAGE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_events_page(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_HAS_PAGE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_HAS_PAGE
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_has_page(void
     
 );
 #endif
@@ -2076,18 +2148,6 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_leave(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LEFT_TAKE
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LEFT_TAKE
-uint16_t uniffi_aregoland_core_checksum_method_appcore_house_left_take(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LEFTS
-#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LEFTS
-uint16_t uniffi_aregoland_core_checksum_method_appcore_house_lefts(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINE_SAID
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_LINE_SAID
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_line_said(void
@@ -2151,6 +2211,12 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_version_ask(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_HEARD
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_HEARD
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_version_heard(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_SAY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_SAY
+uint16_t uniffi_aregoland_core_checksum_method_appcore_house_version_say(void
     
 );
 #endif

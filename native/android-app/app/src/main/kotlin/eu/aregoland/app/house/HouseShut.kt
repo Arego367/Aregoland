@@ -1,15 +1,12 @@
 package eu.aregoland.app.house
 
 import android.content.Context
-import android.util.Log
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayTasks
-import eu.aregoland.app.live.SyncPot
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.HouseSide
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,33 +54,4 @@ private fun Context.banDay(iso: String): String {
     val locale = resources.configuration.locales[0] ?: Locale.getDefault()
     val at = DayTasks.stampMs(iso) ?: return iso
     return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "ddMMyyyy"), locale).format(Date(at))
-}
-
-/** The pot of a person's houses on all own devices (6.140). */
-internal const val POT_OWN_HOUSE = "own_house"
-
-/**
- * `own_house` as far as it is native: a leave of mine, so that a house left on
- * one device goes from the others without waiting for the founder (3505). A
- * house's state in it is not taken yet; it comes over the house's own line.
- */
-internal class HouseLeftPot(private val core: AppCore, private val side: HouseSide) : SyncPot(POT_OWN_HOUSE) {
-    override fun idOf(item: JSONObject) = item.opt("id") as? String
-
-    override fun stampOf(item: JSONObject) = item.opt("updatedAt") as? String ?: ""
-
-    override fun read(): List<JSONObject> {
-        val all = JSONTokener(core.houseLefts(side)).nextValue() as? JSONArray ?: return emptyList()
-        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
-    }
-
-    override fun take(item: JSONObject): Boolean {
-        if (item.optJSONObject("left") == null) return false
-        val taken = core.houseLeftTake(item.toString(), side)
-        if (taken) Log.i("HouseShut", "${idOf(item)?.takeLast(8)} left on another own device")
-        return taken
-    }
-
-    /** A leave ends by its age, never over the line. */
-    override fun drop(id: String) = false
 }

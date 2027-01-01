@@ -69,6 +69,8 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.house.HouseMember
 import eu.aregoland.app.day.HouseTaskState
+import eu.aregoland.app.house.HouseEventPage
+import eu.aregoland.app.house.HouseEventsView
 import eu.aregoland.app.house.HousePage
 import eu.aregoland.app.house.HousePoints
 import eu.aregoland.app.house.HousePointsPage
@@ -88,8 +90,12 @@ import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.Segments
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.day.AlltagDatePage
+import eu.aregoland.app.ui.day.AlltagEventForm
 import eu.aregoland.app.ui.day.AlltagPutOffPage
 import eu.aregoland.app.ui.day.AlltagTaskForm
+import eu.aregoland.app.ui.day.FormStart
+import eu.aregoland.app.ui.day.FormStartSaver
+import eu.aregoland.app.ui.day.HouseEventEdit
 import eu.aregoland.app.ui.day.HouseTaskEdit
 import eu.aregoland.app.ui.day.LineGlyph
 import eu.aregoland.app.ui.day.TaskStart
@@ -112,18 +118,19 @@ import java.util.Locale
  * The page of one house (card 6, cover 4478aq), the web's detail view: the
  * header in the house's colour, the states above it all, „Übersicht" with the
  * house's lines and its tiles, „Aufgaben" ([HouseTasks]), „Punkte"
- * ([HousePointsScreen]), and „Mitglieder", read only. A tile stands only for
- * a page that is native; the others come with their parts.
+ * ([HousePointsScreen]), „Termine" ([HouseEvents]), and „Mitglieder", read
+ * only. A tile stands only for a page that is native; the others come with
+ * their parts.
  */
 
-private enum class HousePart { OVERVIEW, TASKS, POINTS, MEMBERS }
+private enum class HousePart { OVERVIEW, TASKS, POINTS, EVENTS, MEMBERS }
 
 /** A new task has no id yet; the editor is not native. */
 private const val NEW_TASK = ""
 
 /** [id] = the house; [onTasks] = it opens on its tasks, and back from there leaves (6050q); [onSearch] = back to the list with its search open. [tick] says that a card changed. */
 @Composable
-internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HousePoints, id: String, tick: () -> Int, onTasks: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
+internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, events: HouseEventPage, points: HousePoints, id: String, tick: () -> Int, onTasks: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onSearch: () -> Unit) {
     var view by remember(id) { mutableStateOf<HouseView?>(null) }
     var gone by remember(id) { mutableStateOf(false) }
     var collected by remember(id) { mutableStateOf<HousePointsView?>(null) }
@@ -140,7 +147,8 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HouseP
     }
     var chosen by rememberSaveable(id) { mutableStateOf(if (onTasks) HousePart.TASKS else HousePart.OVERVIEW) }
     // Switched off or closed while it stood open: the page falls back by itself.
-    val part = if (chosen == HousePart.TASKS && view?.let { it.tasks == null } == true) HousePart.OVERVIEW else chosen
+    val off = view?.let { (chosen == HousePart.TASKS && it.tasks == null) || (chosen == HousePart.EVENTS && it.events == null) } == true
+    val part = if (off) HousePart.OVERVIEW else chosen
     val back: () -> Unit = { if (part != HousePart.OVERVIEW && !(onTasks && part == HousePart.TASKS) && view?.dead != true && view?.refused == null) chosen = HousePart.OVERVIEW else onBack() }
     BackHandler(onBack = back)
     val scope = rememberCoroutineScope()
@@ -152,6 +160,14 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HouseP
     var pressed by remember(id) { mutableIntStateOf(0) }
     var list by remember(id) { mutableStateOf<HouseTasksView?>(null) }
     if (part == HousePart.TASKS) Reread(tasks, id, tick = { tick() + pressed }) { list = withContext(Dispatchers.Default) { tasks.read(id) } }
+    var dates by remember(id) { mutableStateOf<HouseEventsView?>(null) }
+    // The appointment window over the tab, and whether the house has a web page (the rows' sign).
+    var dated by rememberSaveable(id, stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
+    var onWeb by remember(id) { mutableStateOf(false) }
+    if (part == HousePart.EVENTS) {
+        Reread(events, id, tick = { tick() + pressed }) { dates = withContext(Dispatchers.Default) { events.read(id) } }
+        LaunchedEffect(id) { onWeb = withContext(Dispatchers.IO) { events.hasPage(id) } }
+    }
     /** One press: stored and sent off the main thread; a refusal says why. */
     suspend fun act(what: () -> Boolean): Boolean {
         refusal.clear()
@@ -167,6 +183,14 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HouseP
             val start = TaskStart(editor?.ifEmpty { null })
             key(start) {
                 AlltagTaskForm(tasks.day, tasks.paint, start, onDone = { editor = null; pressed++ }, onOpen = { editor = it }, onMenu = onMenu, house = remember(tasks, id) { HouseTaskEdit(tasks, id) })
+            }
+        }
+        part == HousePart.EVENTS && dated != null -> dated?.let { start ->
+            key(start) {
+                AlltagEventForm(
+                    events.day, events.paint, start, onDone = { dated = null; pressed++ }, onMenu = onMenu,
+                    house = remember(events, id) { HouseEventEdit(events, id) { dated = it } },
+                )
             }
         }
         part == HousePart.TASKS && making?.picking == true -> {
@@ -196,6 +220,10 @@ internal fun HousePageHost(page: HousePage, tasks: HouseTaskPage, points: HouseP
                 onRemove = { scope.launch { withContext(Dispatchers.Default) { runCatching { page.remove(id) } } } },
                 onLeave = { page.leave(id, refused = true) },
             ) {
+                if (part == HousePart.EVENTS) {
+                    HouseEvents(dates, onWeb) { dated = FormStart(it, DayView.today()) }
+                    return@HousePageScreen
+                }
                 HouseTasks(
                     list, refusal,
                     HouseTaskActs(
@@ -247,7 +275,8 @@ private fun HousePageScreen(
     onPart: (HousePart) -> Unit,
     onRemove: () -> Unit,
     onLeave: suspend () -> String,
-    tasks: @Composable () -> Unit,
+    /** „Aufgaben" and „Termine". */
+    inner: @Composable () -> Unit,
 ) {
     val ink = if (view == null) MaterialTheme.colorScheme.onSurface else if (view.lightInk) Color.White else Color.Black
     Scaffold(
@@ -263,8 +292,8 @@ private fun HousePageScreen(
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
-    ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+    ) { room ->
+        Box(Modifier.fillMaxSize().padding(room).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             if (view == null) return@Box
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // Under a closed house neither line stands: nothing they promise comes any more (designer 4478do).
@@ -274,7 +303,7 @@ private fun HousePageScreen(
                 when {
                     view.dead -> Closed(onRemove)
                     view.refused != null -> RefusedHouse(view.name, view.refused, onLeave)
-                    part == HousePart.TASKS -> tasks()
+                    part == HousePart.TASKS || part == HousePart.EVENTS -> inner()
                     part == HousePart.MEMBERS -> Members(view.members)
                     else -> Overview(view, points, onPart)
                 }
@@ -360,6 +389,12 @@ private fun Overview(view: HouseView, points: HousePointsView?, onPart: (HousePa
     }
     points?.let { p ->
         Tile(R.drawable.ic_award, c.solid(AccentTone.AMBER), label(R.string.kreis__areaPoints), pointsLine(p.page)) { onPart(HousePart.POINTS) }
+    }
+    view.events?.let { (upcoming, total) ->
+        Tile(
+            R.drawable.ic_calendar, c.solid(AccentTone.VIOLET), label(R.string.spaces__tab_events),
+            if (total > 0) label(R.string.spaces__events__tileActivity, upcoming.toString(), total.toString()) else label(R.string.spaces__events__tileDesc),
+        ) { onPart(HousePart.EVENTS) }
     }
     Tile(
         R.drawable.ic_users, c.solid(AccentTone.GREEN), label(R.string.spaces__tab_members),

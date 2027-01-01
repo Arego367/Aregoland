@@ -79,6 +79,8 @@ class HouseList(
     internal val scan: ScanClassify,
     /** 4478au: the tasks of one of them. */
     internal val tasks: HouseTaskPage,
+    /** 4478av: its appointments. */
+    internal val events: HouseEventPage,
     /** 6791bd: the points of one of them. */
     internal val points: HousePoints,
 ) {

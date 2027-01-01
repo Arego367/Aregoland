@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -62,6 +63,9 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
+import eu.aregoland.app.house.HouseEventEditing
+import eu.aregoland.app.house.HouseEventPage
+import eu.aregoland.app.ui.ActionRow
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ButtonLabel
 import eu.aregoland.app.ui.ErrorLine
@@ -110,7 +114,16 @@ import org.json.JSONObject
  * 4477ahk): they stand in front of the form, which keeps what was typed. A
  * stored value of a part not shown is kept as it is when the appointment is
  * edited here.
+ *
+ * An appointment of a house ([HouseEventEdit], 4478av) is the same page
+ * (0.1.121 „House"): its people are the house's members, all ticked on a new
+ * one, with „Für alle im Haus sichtbar" and, where the house has a web page,
+ * „Auf der Webseite zeigen". It is read and saved in the house, a series always
+ * as a whole, and „Termin bearbeiten" has Löschen and Duplizieren itself.
  */
+
+/** The house an appointment on this page belongs to; [onCopy] opens the page anew with the copy. */
+class HouseEventEdit(internal val page: HouseEventPage, internal val id: String, internal val onCopy: (FormStart) -> Unit)
 
 /** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
 data class FormStart(
@@ -138,6 +151,8 @@ private class FormRead(
     val initial: JSONObject?, val duration: String, val customMins: Int, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>,
     val color: String, val label: String, val row: List<String>, val labels: List<SavedLabel>,
     val people: InvitePeople, val ownName: String,
+    /** What the house says of it; null = an own appointment. */
+    val house: HouseEventEditing? = null,
 )
 
 /** The repeat fields a form starts with (the stored rule / the defaults), read off the main thread. */
@@ -157,12 +172,19 @@ private val ReminderSaver = androidx.compose.runtime.saveable.Saver<List<Reminde
 )
 
 @Composable
-fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, house: HouseEventEdit? = null) {
     var read by remember { mutableStateOf<FormRead?>(null) }
+    var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
         read = withContext(Dispatchers.Default) {
+            val home = house?.let { h -> runCatching { h.page.editing(h.id, start.eventId) }.getOrNull() }
+            if (house != null && home == null) {
+                gone = true
+                return@withContext null
+            }
             val initial = start.copy?.let { runCatching { JSONObject(it) }.getOrNull() }
-                ?: start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
+                ?: home?.event
+                ?: start.eventId?.takeIf { house == null }?.let { runCatching { day.ownEvent(it) }.getOrNull() }
             val base = start.instanceDate?.takeIf { initial != null } ?: (initial?.member("date") as? String ?: start.date)
             val defaults = runCatching { day.formDefaults() }.getOrDefault(DayView.FormDefaults("1h", 60, emptyList(), false, 1, "weeks", "blue", ""))
             val (repeat, locked) = runCatching { startRepeat(day, initial, defaults, base) }
@@ -173,23 +195,26 @@ fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () 
             FormRead(
                 initial, defaults.duration, defaults.customMins(initial), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders,
                 paint.valueOf(color), labelText, paint.row(), savedLabels(runCatching { day.labels() }.getOrDefault(emptyList())),
-                runCatching { day.invitePeople() }.getOrDefault(InvitePeople(emptyList(), emptyMap())),
+                home?.people ?: runCatching { day.invitePeople() }.getOrDefault(InvitePeople(emptyList(), emptyMap())),
                 runCatching { day.ownName() }.getOrDefault(""),
+                home,
             )
         }
     }
     BackHandler { onDone() }
+    // The house or its appointment went meanwhile, or it is not mine to change any more.
+    if (gone) LaunchedEffect(Unit) { onDone() }
     val r = read ?: return
     if (start.eventId != null && r.initial == null) {
         // The appointment went meanwhile (another device): nothing to edit.
         LaunchedEffect(Unit) { onDone() }
         return
     }
-    EventForm(day, paint, start, r, onDone, onMenu)
+    EventForm(day, paint, start, r, onDone, onMenu, house)
 }
 
 @Composable
-private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, house: HouseEventEdit?) {
     val colors = Aregoland.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -269,8 +294,17 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     // (5.66: the field absent = there, as before).
     val storedInvitees = initial?.optJSONArray("invitees")
     var invitees by rememberSaveable {
-        mutableStateOf((0 until (storedInvitees?.length() ?: 0)).mapNotNull { storedInvitees?.optJSONObject(it)?.optString("deviceId")?.ifEmpty { null } })
+        mutableStateOf(
+            // A house's new appointment is for everybody in it.
+            if (r.house != null && initial == null) r.people.rows.map { it.id }
+            else (0 until (storedInvitees?.length() ?: 0)).mapNotNull { storedInvitees?.optJSONObject(it)?.optString("deviceId")?.ifEmpty { null } },
+        )
     }
+    // A house's: who sees it besides the invited, and whether its web page shows it (a copy starts off there).
+    var visible by rememberSaveable { mutableStateOf(r.house?.visible != false) }
+    var onWeb by rememberSaveable { mutableStateOf(r.house?.web == true && start.copy == null) }
+    // „Löschen" stands in the bar, and its first question over it.
+    var asking by rememberSaveable { mutableStateOf(false) }
     var includeSelf by rememberSaveable { mutableStateOf(initial?.member("organizerAttending") != false) }
 
     /** The start date moved: the end date moves with it, so a set span length stays. */
@@ -381,6 +415,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         return
     }
 
+    // A copy is a new appointment: „Neuer Termin", „Termin erstellen" (the web's `isDuplicate`).
+    val editing = initial != null && start.copy == null
+
     fun save() {
         if (!canSave) {
             triedSave = true
@@ -429,6 +466,8 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         val series = isSeriesInstance
         val storedRule = (initial?.member("rrule") as? String)?.takeIf { ruleLocked }
         val repeat = rep
+        val (forAll, web) = visible to onWeb
+        val untitled = context.getString(R.string.calendar__form__untitled)
         scope.launch {
             val done = withContext(Dispatchers.Default) {
                 runCatching {
@@ -438,6 +477,10 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                     putOrDrop("rrule", rule.takeIf { chosen != "one" })
                     // The marked pauses first, bound to this appointment (`writePauses`).
                     day.pauseBlocks(pauses, ev.getString("id"), date, endDate.takeIf { isDate(it) && it > date })
+                    if (house != null) {
+                        check(house.page.save(house.id, if (editing) start.eventId else null, ev, forAll, if (r.house?.web == null) null else web, untitled))
+                        return@runCatching false
+                    }
                     day.saveEvent(ev, if (series) chosen else null, if (series) instanceDate else null, if (series) initial?.optString("id") else null)
                 }
             }
@@ -448,8 +491,27 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         }
     }
 
-    // A copy is a new appointment: „Neuer Termin", „Termin erstellen" (the web's `isDuplicate`).
-    val editing = initial != null && start.copy == null
+    /** A house's appointment goes for every member. */
+    fun remove() {
+        val id = start.eventId ?: return
+        if (house == null || writing) return
+        writing = true
+        refusal.clear()
+        scope.launch {
+            val done = withContext(Dispatchers.Default) { runCatching { house.page.remove(house.id, id) }.getOrDefault(false) }
+            writing = false
+            if (done) onDone() else refusal.tell(day)
+        }
+    }
+
+    /** The copy starts from what is stored, under a new id. */
+    fun duplicate() {
+        val of = initial ?: return
+        val name = "${of.member("title") as? String ?: ""} ${context.getString(R.string.calendar__copySuffix)}"
+        val copy = JSONObject(of.toString()).put("id", java.util.UUID.randomUUID().toString()).put("title", name)
+        house?.onCopy?.invoke(start.copy(copy = copy.toString()))
+    }
+
     Scaffold(
         topBar = {
             PageTop(
@@ -469,6 +531,37 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
             // The main action stays in sight, outside the scrolling list (0.1.113).
             PageBar {
                 Column(Modifier.widthIn(max = 512.dp).fillMaxWidth()) {
+                    if (asking) return@Column Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PageDeleteQuestion(
+                            question = label(R.string.calendar__deleteTitle, initial?.member("title") as? String ?: ""),
+                            final = label(if ((initial?.member("rrule") as? String).isNullOrEmpty()) R.string.calendar__deleteFinalOne else R.string.calendar__deleteFinalAll),
+                            refusal = refusal,
+                            onCancel = {
+                                refusal.clear()
+                                asking = false
+                            },
+                            onConfirm = ::remove,
+                        )
+                    }
+                    if (house != null && editing) {
+                        ActionRow {
+                            OutlinedButton(
+                                onClick = {
+                                    refusal.clear()
+                                    asking = true
+                                },
+                                modifier = Modifier.heightIn(min = 44.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                            ) {
+                                Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                ButtonLabel(label(R.string.common__delete), afterGlyph = 4.dp)
+                            }
+                            OutlinedButton(onClick = ::duplicate, modifier = Modifier.heightIn(min = 44.dp)) {
+                                Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                ButtonLabel(label(R.string.calendar__duplicate), afterGlyph = 4.dp)
+                            }
+                        }
+                    }
                     Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         if (editing) {
                             Glyph(R.drawable.ic_check, null, size = 16.dp)
@@ -578,15 +671,16 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                     )
                 }
                 // „Für wen" (0.1.121): me first, then one row per person from the contacts.
-                if (r.people.rows.isNotEmpty()) {
+                val home = r.house
+                if (r.people.rows.isNotEmpty() || home?.web != null) Group(label(R.string.day__taskGroupFor)) {
                     val people = r.people
                     val pickedRows = people.rows.filter { row -> invitees.any { people.same(it, row.id) } }.map { it.id }
                     val rows = listOf(PersonRow(SELF_ROW, label(R.string.day__peopleSelfRow, r.ownName.ifEmpty { label(R.string.menschen__unknownLabel) }), label(R.string.day__peopleYou))) +
                         people.rows.map { PersonRow(it.id, it.label, it.label) }
                     val picked = (if (includeSelf || invitees.isEmpty()) listOf(SELF_ROW) else emptyList()) + pickedRows
-                    Group(label(R.string.day__taskGroupFor)) {
-                        Text(label(R.string.day__peopleFromContacts), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-                        PeoplePart(rows, picked) { next ->
+                    if (people.rows.isNotEmpty()) {
+                        Text(if (home == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, home.name), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        PeoplePart(rows, picked, home?.name) { next ->
                             // No appointment for nobody: one tick stays; me alone is an own appointment.
                             includeSelf = SELF_ROW in next
                             val nextRows = next.filter { it != SELF_ROW }
@@ -596,6 +690,12 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                             for (id in added) out = day.togglePerson(out, id, people)
                             invitees = out
                         }
+                        if (home != null) {
+                            SwitchLine(label(R.string.day__taskVisibleHouse), if (visible) label(R.string.calendar__form__visibleOn, home.name) else label(R.string.calendar__form__visibleOff), visible) { visible = it }
+                        }
+                    }
+                    if (home?.web != null) {
+                        SwitchLine(label(R.string.calendar__form__webTitle), label(if (onWeb) R.string.calendar__form__webOn else R.string.calendar__form__webOff), onWeb) { onWeb = it }
                     }
                 }
                 Group(label(R.string.calendar__form__groupWhereWhat)) {

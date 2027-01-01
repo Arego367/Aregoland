@@ -39,6 +39,9 @@ import java.util.concurrent.Executors
  *
  * A member's channel key (`space_sender_key_share`, 4478ax) comes there too; the
  * core opens and keeps it ([AppCore.houseKeyTaken]).
+ *
+ * A state from an own device comes by the pot `own_house` ([OwnHousePot],
+ * 4478dc), that device as its sender, and is judged like any other.
  */
 class HouseInbox(
     private val core: AppCore,
@@ -95,6 +98,9 @@ class HouseInbox(
             "node_olm_from" -> run(house) { nodeSaid(house, frame) }
         }
     }
+
+    /** [state] as the own device [from] holds the house. */
+    fun fromOwnDevice(house: String, from: String, state: String) = run(house) { self.me()?.let { apply(house, from, it, state) } }
 
     private fun run(house: String, job: () -> Unit) = runner.execute {
         try {

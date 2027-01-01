@@ -43,6 +43,8 @@ data class HouseView(
     val members: List<HouseMember>,
     /** The house's tasks I see, open and all; null = the house has none switched on. */
     val tasks: Pair<Int, Int>?,
+    /** Its appointments I see, those to come and all; null = the house has none switched on. */
+    val events: Pair<Int, Int>?,
     /** Its server refuses me (4478gb); never of a closed house. */
     val refused: HouseShut.Refused? = null,
 )
@@ -84,6 +86,8 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
         val channels = (h.optJSONArray("channels") ?: JSONArray()).let { c -> (0 until c.length()).mapNotNull { c.optJSONObject(it) } }
         val dead = core.askHouse("roles", "isSpaceDead", JSONObject().put("spaceId", houseText(id))) == true
         val refused = if (dead) null else core.housesShut()[id] as? HouseShut.Refused
+        // A house from before the switches has them all on.
+        fun on(feature: String) = !dead && refused == null && h.optJSONObject("features")?.optBoolean(feature, true) != false
         val gone = if (dead) null else core.askHouse("roles", "founderGoneFor", JSONObject().put("spaceId", houseText(id))) as? JSONObject
         val look = (core.ask(CARD_HOUSE, "look", JSONObject().put("q", "appearance").put("id", id)).orNull() as? String)
             ?.let { runCatching { JSONTokener(it).nextValue() as? JSONObject }.getOrNull() }
@@ -107,8 +111,8 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
                 val joined = m.member("joinedAt") as? String ?: since
                 HouseMember(m.optString("deviceId"), nameOf(m, me), has(m, me), m.member("role") as? String ?: "guest", joined?.let(DayTasks::stampMs))
             },
-            // A house from before the switch has them all on.
-            tasks = if (dead || refused != null || h.optJSONObject("features")?.optBoolean("tasks") == false) null else tasksOf(id)?.let { it.getInt("open") to it.getInt("total") },
+            tasks = if (on("tasks")) tasksOf(id)?.let { it.getInt("open") to it.getInt("total") } else null,
+            events = if (on("events")) eventsOf(id)?.let { it.getInt("tile") to it.getInt("total") } else null,
             refused = refused,
         )
     }
@@ -126,6 +130,12 @@ class HousePage(private val core: AppCore, private val paint: DayPaint, private 
     internal fun tasksOf(id: String): JSONObject? {
         val me = core.myDeviceId() ?: return null
         return JSONTokener(core.houseTasksPage(id, me, OwnFacts(core).childAccount(), line.side)).nextValue() as? JSONObject
+    }
+
+    /** The house's appointments as the core lists them for me (4478av). */
+    internal fun eventsOf(id: String): JSONObject? {
+        val me = core.myDeviceId() ?: return null
+        return JSONTokener(core.houseEventsPage(id, me, DayView.today(), line.side)).nextValue() as? JSONObject
     }
 
     /** How the members of [id] are called, by their id; who is not in it (any more) by what this device knows. */

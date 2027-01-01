@@ -101,6 +101,12 @@ pub mod ffi_house_devices;
 // A house without a server, one that refuses me, and leaving a house (4478fv, gb).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_shut;
+// A house between the person's own devices: the pot `own_house` (4478dc).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_mirror;
+// A house's appointments (4478av).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_house_posts;
 // A change of a house is heard at once (4478gy).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_house_version;

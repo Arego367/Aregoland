@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
             val housePoints = remember(core) {
                 eu.aregoland.app.house.HousePoints(core, houseLine, HousePointsOutbox(core, lineOutbox), lineSelf::me, lineOutbox::openTo)
             }
-            remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine, houseNodes).also { it.points = housePoints }.also { houseNodes.look() }.also { serverFrames.listen(it::onFrame) } }
+            val houseInbox = remember(core) { eu.aregoland.app.house.HouseInbox(core, lineSelf, lineWake::alive, houseLine, houseNodes).also { it.points = housePoints }.also { houseNodes.look() }.also { serverFrames.listen(it::onFrame) } }
             // 4477ha: Alltag's read model; its tasks' photos and the children's names serve a house's page too.
             val dayView = remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) }
             // 4478au: a house's tasks to its members and its node, a queue family of the same outbox.
@@ -431,7 +431,7 @@ class MainActivity : ComponentActivity() {
             }
             // 4476ff: that list to my contacts.
             val ownRoster = remember(core) { eu.aregoland.app.live.OwnRoster(core, lineSelf, peerLinks, lineOutbox, accountDevices.first, accountDevices.second) }
-            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + SyncPots.ofChildren(core, pairRooms::refreshSoon) + eu.aregoland.app.house.HouseLeftPot(core, houseLine.side)) }
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + SyncPots.ofChildren(core, pairRooms::refreshSoon) + eu.aregoland.app.house.OwnHousePot(core, houseLine, houseInbox)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -570,7 +570,12 @@ class MainActivity : ComponentActivity() {
                 remember(core) {
                     val paint = DayPaint(core)
                     val page = eu.aregoland.app.house.HousePage(core, paint, houseLine, context.getString(R.string.menschen__unknownLabel))
-                    HouseList(core, paint, page, houseJoin, scan, eu.aregoland.app.house.HouseTaskPage(core, page, houseLine, houseTaskOutbox, dayView), housePoints)
+                    HouseList(
+                        core, paint, page, houseJoin, scan,
+                        eu.aregoland.app.house.HouseTaskPage(core, page, houseLine, houseTaskOutbox, dayView),
+                        eu.aregoland.app.house.HouseEventPage(core, page, houseLine, session, lineWake, dayView),
+                        housePoints,
+                    )
                 },
                 childLink,
                 addDevice,

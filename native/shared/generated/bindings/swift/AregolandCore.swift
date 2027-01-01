@@ -834,6 +834,25 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseShown(spaceId: String, outcome: String) throws  -> String
     
     /**
+     * Every entry of the pot `own_house` this device offers, a JSON list: its
+     * houses, my leaves and the closings of the last thirty days.
+     */
+    func houseOwnOffered(side: HouseSide) throws  -> String
+    
+    /**
+     * The entries of the pot `own_house` that changed here, a JSON list to
+     * send to the person's own devices. Call after a change of the houses.
+     */
+    func houseOwnScan(side: HouseSide) throws  -> String
+    
+    /**
+     * An entry of another own device: `{how}` — `left`, `closed` (it counts
+     * here now), `refused`, or `state` with `from` and `state`: to be applied
+     * as a state of the house that `from` sent.
+     */
+    func houseOwnTake(item: String, side: HouseSide) throws  -> String
+    
+    /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
      * changed, the network, the front), an event's word with its house (`moved`,
@@ -914,6 +933,40 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func housePointsTaken(packet: String, sender: String, me: String, acts: Bool, side: HouseSide) throws  -> String
     
     /**
+     * One press: `{do: "save", event?, window, visible, web?, untitled}` —
+     * `window` the appointment as JSON text, `event` the one it changes (none =
+     * a new one), `web` only where the window had the switch — or `{do:
+     * "remove", event}`. The answer: `{done, why?, id?, wake?}`; `why` =
+     * `dead`, `gone`, `right`, `date` or `store`; `wake` = the devices a new
+     * one wakes.
+     */
+    func houseEventDo(spaceId: String, press: String, me: String, side: HouseSide) throws  -> String
+    
+    /**
+     * What the appointment window needs for a house: `{name, people, event?,
+     * visible?, web?}` — the members' ids without me, and with `event` named
+     * the appointment as the window's. Null without the house, without the
+     * appointment, or when it is not mine to change.
+     */
+    func houseEventEditing(spaceId: String, me: String, event: String?, side: HouseSide) throws  -> String
+    
+    /**
+     * The tab „Termine" of a house: `{upcoming, tile, total, create, events:
+     * [{id, title, text, date, end, time, place, coming, manage, web}]}` in
+     * the order of their start, null without the house. `end` stands only
+     * behind `date`; `web` = the post is on the web where the house has a page
+     * ([`Self::house_has_page`]); `tile` = what the overview counts as coming.
+     * `today` is the device's day (`YYYY-MM-DD`).
+     */
+    func houseEventsPage(spaceId: String, me: String, today: String, side: HouseSide) throws  -> String
+    
+    /**
+     * Whether the house has a web page (a house-wide node with its own
+     * address). It may ask the server for the node list; unread counts as none.
+     */
+    func houseHasPage(spaceId: String, session: ServerSession, side: HouseSide) throws  -> Bool
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -988,16 +1041,6 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * gone from this device then; [`AppCore::house_owed`] names whom to tell.
      */
     func houseLeave(spaceId: String, refused: Bool, side: HouseSide) throws  -> String
-    
-    /**
-     * A leave of mine from another own device: true when it counts here now.
-     */
-    func houseLeftTake(item: String, side: HouseSide) throws  -> Bool
-    
-    /**
-     * The leaves the pot `own_house` offers my other devices, a JSON list.
-     */
-    func houseLefts(side: HouseSide) throws  -> String
     
     /**
      * An event of [`HouseNodeLines::next_events`](crate::ffi_house_node::HouseNodeLines::next_events)
@@ -1082,6 +1125,12 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
      * [`Self::house_version_ask`]; `send` is a list for [`AppCore::house_send`].
      */
     func houseVersionHeard(spaceId: String, me: String, frame: String?, lines: HouseNodeLines, side: HouseSide) throws  -> String
+    
+    /**
+     * A change of this device is stored: its version is named in the house's
+     * room. False without an open line; its next opening says it.
+     */
+    func houseVersionSay(spaceId: String, me: String, lines: HouseNodeLines, side: HouseSide) throws  -> Bool
     
     /**
      * Removes the medium; true when there was one.
@@ -1726,6 +1775,47 @@ open func houseShown(spaceId: String, outcome: String)throws  -> String  {
 }
     
     /**
+     * Every entry of the pot `own_house` this device offers, a JSON list: its
+     * houses, my leaves and the closings of the last thirty days.
+     */
+open func houseOwnOffered(side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_own_offered(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The entries of the pot `own_house` that changed here, a JSON list to
+     * send to the person's own devices. Call after a change of the houses.
+     */
+open func houseOwnScan(side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_own_scan(
+            self.uniffiCloneHandle(),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * An entry of another own device: `{how}` — `left`, `closed` (it counts
+     * here now), `refused`, or `state` with `from` and `state`: to be applied
+     * as a state of the house that `from` sent.
+     */
+open func houseOwnTake(item: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_own_take(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(item),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * Brings `lines` to what this device's houses want now, and reads the node list
      * where a house has no address of its node. `why`: `look` (start, a house
      * changed, the network, the front), an event's word with its house (`moved`,
@@ -1929,6 +2019,79 @@ open func housePointsTaken(packet: String, sender: String, me: String, acts: Boo
 }
     
     /**
+     * One press: `{do: "save", event?, window, visible, web?, untitled}` —
+     * `window` the appointment as JSON text, `event` the one it changes (none =
+     * a new one), `web` only where the window had the switch — or `{do:
+     * "remove", event}`. The answer: `{done, why?, id?, wake?}`; `why` =
+     * `dead`, `gone`, `right`, `date` or `store`; `wake` = the devices a new
+     * one wakes.
+     */
+open func houseEventDo(spaceId: String, press: String, me: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_event_do(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(press),
+        FfiConverterString.lower(me),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * What the appointment window needs for a house: `{name, people, event?,
+     * visible?, web?}` — the members' ids without me, and with `event` named
+     * the appointment as the window's. Null without the house, without the
+     * appointment, or when it is not mine to change.
+     */
+open func houseEventEditing(spaceId: String, me: String, event: String?, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_event_editing(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterOptionString.lower(event),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The tab „Termine" of a house: `{upcoming, tile, total, create, events:
+     * [{id, title, text, date, end, time, place, coming, manage, web}]}` in
+     * the order of their start, null without the house. `end` stands only
+     * behind `date`; `web` = the post is on the web where the house has a page
+     * ([`Self::house_has_page`]); `tile` = what the overview counts as coming.
+     * `today` is the device's day (`YYYY-MM-DD`).
+     */
+open func houseEventsPage(spaceId: String, me: String, today: String, side: HouseSide)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_events_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
+        FfiConverterString.lower(today),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * Whether the house has a web page (a house-wide node with its own
+     * address). It may ask the server for the node list; unread counts as none.
+     */
+open func houseHasPage(spaceId: String, session: ServerSession, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_has_page(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterTypeServerSession_lower(session),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
      * „Jetzt senden …": a kept report of a page as [`AppCore::house_report_open`]
      * answers it, `fields` = what was said then. None when it is no such report.
      */
@@ -2092,31 +2255,6 @@ open func houseLeave(spaceId: String, refused: Bool, side: HouseSide)throws  -> 
             self.uniffiCloneHandle(),
         FfiConverterString.lower(spaceId),
         FfiConverterBool.lower(refused),
-        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
-    )
-})
-}
-    
-    /**
-     * A leave of mine from another own device: true when it counts here now.
-     */
-open func houseLeftTake(item: String, side: HouseSide)throws  -> Bool  {
-    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
-    uniffi_aregoland_core_fn_method_appcore_house_left_take(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(item),
-        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
-    )
-})
-}
-    
-    /**
-     * The leaves the pot `own_house` offers my other devices, a JSON list.
-     */
-open func houseLefts(side: HouseSide)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
-    uniffi_aregoland_core_fn_method_appcore_house_lefts(
-            self.uniffiCloneHandle(),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
 })
@@ -2299,6 +2437,22 @@ open func houseVersionHeard(spaceId: String, me: String, frame: String?, lines: 
         FfiConverterString.lower(spaceId),
         FfiConverterString.lower(me),
         FfiConverterOptionString.lower(frame),
+        FfiConverterTypeHouseNodeLines_lower(lines),
+        FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * A change of this device is stored: its version is named in the house's
+     * room. False without an open line; its next opening says it.
+     */
+open func houseVersionSay(spaceId: String, me: String, lines: HouseNodeLines, side: HouseSide)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_house_version_say(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(spaceId),
+        FfiConverterString.lower(me),
         FfiConverterTypeHouseNodeLines_lower(lines),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
     )
@@ -9682,6 +9836,15 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_shown() != 58382) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_own_offered() != 54934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_own_scan() != 59604) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_own_take() != 58074) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_lines_follow() != 14648) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9713,6 +9876,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_points_taken() != 41708) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_event_do() != 686) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_event_editing() != 22423) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_events_page() != 16768) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_has_page() != 15463) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_report_again() != 49071) {
@@ -9748,12 +9923,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_method_appcore_house_leave() != 42637) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_left_take() != 4479) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_aregoland_core_checksum_method_appcore_house_lefts() != 29212) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_aregoland_core_checksum_method_appcore_house_line_said() != 3162) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -9785,6 +9954,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_version_heard() != 41018) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_house_version_say() != 42887) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

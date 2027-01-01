@@ -4,6 +4,7 @@ import android.util.Log
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.live.LineSelf
+import eu.aregoland.app.live.syncChanged
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
@@ -59,7 +60,10 @@ class HouseLine(
     private val watch = core.subscribe(object : ChangeListener {
         override fun changed(card: UByte) {
             // Nothing may leave a callback the core calls (4477ay).
-            if (card == CARD_HOUSE) runCatching { keysSoon() }
+            if (card == CARD_HOUSE) runCatching {
+                keysSoon()
+                ownSoon()
+            }
         }
     })
 
@@ -68,6 +72,26 @@ class HouseLine(
     private fun keysSoon() {
         if (keysNext?.isDone == false) return
         keysNext = later(KEYS_GAP_MS) { keysFollow() }
+    }
+
+    private var ownNext: ScheduledFuture<*>? = null
+
+    /** What changed of a house goes to my other devices ([OwnHousePot], 4478dc); a burst of changes is one entry. */
+    @Synchronized
+    private fun ownSoon() {
+        if (ownNext?.isDone == false) return
+        ownNext = later(OWN_GAP_MS) {
+            val all = JSONArray(core.houseOwnScan(side))
+            for (i in 0 until all.length()) all.getJSONObject(i).let { one ->
+                // A state is offered whole at every meeting: only a leave and a closing wait for a device that is off.
+                core.syncChanged(POT_OWN_HOUSE, one.getString("id"), one.optString("updatedAt"), one, waits = !one.has("payload"))
+            }
+            if (all.length() > 0) Log.i(TAG, "${all.length()} houses changed for my other devices")
+        }
+    }
+
+    init {
+        ownSoon()
     }
 
     private fun keysFollow() {
@@ -253,6 +277,17 @@ class HouseLine(
         if (!done.isNull("next")) versionAskLater(house, done.getLong("next"))
     }
 
+    /**
+     * A change of this device to [house] is stored: its room hears the new
+     * version, so whoever is there asks for the house, and its node gets it
+     * ([AppCore.houseVersionSay], 4478av). Without an open line both wait for the next one.
+     */
+    fun changed(house: String) = run {
+        val me = self.me() ?: return@run
+        nodes?.current()?.let { if (core.houseVersionSay(house, me, it, side)) Log.i(TAG, "${house.takeLast(8)} changed here, said so") }
+        stateSoon(house)
+    }
+
     /** The page of [house] opened: it hears what it lacks of me, and its founder is asked for the state. */
     fun opened(house: String) {
         open = house
@@ -352,6 +387,8 @@ class HouseLine(
         const val TAG = "HouseLine"
         const val JOINED_ASK_MS = 4_000L
         const val KEYS_GAP_MS = 500L
+        /** `SCAN_DEBOUNCE_MS`. */
+        const val OWN_GAP_MS = 1_500L
         /** `NODE_STATE_COALESCE_MS`. */
         const val STATE_GAP_MS = 1_500L
         /** `App.tsx`: a closing nobody acknowledged goes again after 30 s, doubling up to 17 min. */

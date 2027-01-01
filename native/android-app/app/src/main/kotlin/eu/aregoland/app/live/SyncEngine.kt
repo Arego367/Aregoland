@@ -108,7 +108,8 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         val now = item ?: spec.read().firstOrNull { spec.idOf(it) == id } ?: return@run
         line.broadcast(
             JSONObject().put("type", "sync_change").put("pot", pot).put("op", "upsert").put("id", id).put("item", now)
-                .put("updatedAt", plan.optString("updatedAt")).put("at", plan.opt("at")).put("origin", core.ownDeviceName()).put("ts", plan.optString("ts")),
+                .put("updatedAt", plan.optString("updatedAt")).put("at", plan.opt("at")).put("origin", core.ownDeviceName()).put("ts", plan.optString("ts"))
+                .apply { if (plan.optBoolean("vol")) put("vol", true) },
         )
     }
 
@@ -488,10 +489,11 @@ internal fun AppCore.ownDeviceName(): String = ask(CARD_ACCOUNT, "identity", JSO
  * [stamp] (`updatedAt`) — noted in the account's history and sent to the own
  * devices. Called AFTER the store took it. A pot without a row in [SyncPots]
  * is noted only. [item] where the pot does not hold all that travels.
+ * [waits] = it waits for a device that is off (the web's `volatileItem` says no).
  */
-internal fun AppCore.syncChanged(pot: String, id: String, stamp: String, item: JSONObject? = null) {
+internal fun AppCore.syncChanged(pot: String, id: String, stamp: String, item: JSONObject? = null, waits: Boolean = true) {
     val note = JSONObject().put("op", "upsert").put("pot", pot).put("id", id).put("stamp", stamp)
-        .put("hidden", false).put("vol", false).put("origin", ownDeviceName()).put("resend", false)
+        .put("hidden", false).put("vol", !waits).put("origin", ownDeviceName()).put("resend", false)
     val plan = JSONTokener(act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())).nextValue() as? JSONObject ?: return
     SyncEngine.toldChanged(pot, id, plan, item)
 }
