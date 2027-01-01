@@ -27,22 +27,26 @@ export default scenarioOf({
       mark: 'Die anderen nehmen Löschen und Zurückholen an, eine andere Änderung nicht',
     },
   },
-  timeoutMs: 60_000,
+  timeoutMs: 300_000,
   async run(ctx) {
     await whenCards();
     const me = loadIdentity();
     if (!me) throw new Error('keine Identität auf diesem Gerät');
     const check = await import('@/app/lib/testmode/house-folder-ticks-check');
-    const x = await check.ticksOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
-    try {
-      await ctx.step('none', () => check.noTick(x));
-      await ctx.step('delete', () => check.deleteTick(x));
-      await ctx.step('upload', () => check.uploadTick(x));
-      await ctx.step('guest', () => check.guestReads(x));
-      await ctx.step('guest-sheet', () => check.guestInSheet(x));
-      await ctx.step('mark', () => check.markTaken(x));
-    } finally {
-      x.done();
-    }
+    const { withoutCalls } = await import('@/app/lib/testmode/no-call');
+    // A call taken meanwhile would put the drawn windows out of reach.
+    await withoutCalls(ctx.signal, async () => {
+      const x = await check.ticksOpen(ctx.signal, { deviceId: me.deviceId, key: getSigningKey(me) });
+      try {
+        await ctx.step('none', () => check.noTick(x));
+        await ctx.step('delete', () => check.deleteTick(x));
+        await ctx.step('upload', () => check.uploadTick(x));
+        await ctx.step('guest', () => check.guestReads(x));
+        await ctx.step('guest-sheet', () => check.guestInSheet(x));
+        await ctx.step('mark', () => check.markTaken(x));
+      } finally {
+        x.done();
+      }
+    });
   },
 });

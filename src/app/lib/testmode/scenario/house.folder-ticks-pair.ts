@@ -6,6 +6,7 @@ import type { SpaceIndexFileRecord } from '@/app/lib/space-cloud-index-sync';
 import { FOLDER_TICKS_FREE_WAIT_MS, FOLDER_TICKS_SCENARIO, FOLDER_TICKS_STEP_WAIT_MS, folderTicksNames, folderTicksNonce } from '@/app/lib/testmode/folder-ticks-partner';
 import i18n from '@/i18n/i18n';
 import { offeredFor, openCloudTab, openFolder } from '@/app/lib/testmode/house-cloud-tab';
+import { NO_CALL_WAIT_MS, withoutCalls } from '@/app/lib/testmode/no-call';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { CHAT_EVENTS, hasReceipt, newNonce, partners, sendText, testText, waitFor } from '@/app/lib/testmode/peer';
 import { partnerSaid, testhausInput, testhausLine, CHAT_DELETE_ROLE } from '@/app/lib/testmode/scenario-shared';
@@ -39,7 +40,7 @@ export default scenarioOf({
       'founder-back': 'Der Gründer hat alles wieder weggeräumt',
     },
   },
-  timeoutMs: FOLDER_TICKS_FREE_WAIT_MS + 7 * FOLDER_TICKS_STEP_WAIT_MS,
+  timeoutMs: NO_CALL_WAIT_MS + FOLDER_TICKS_FREE_WAIT_MS + 7 * FOLDER_TICKS_STEP_WAIT_MS,
   async run(outer) {
     const steps = ['line', 'made', 'trash', 'restore', 'upload', 'guest', 'founder-back'];
     if (outer.role !== CHAT_DELETE_ROLE) {
@@ -91,44 +92,47 @@ export default scenarioOf({
     };
     const offered = (what: string, edits: boolean, remove: boolean) =>
       offers(edits, remove).catch((e: Error) => { throw new Error(`${what} bietet die Wolke das Falsche an: ${e.message}`); });
-    try {
-      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
-      await ctx.step('made', async () => {
-        await sendText(founder.deviceId, testText(FOLDER_TICKS_SCENARIO, nonce));
-        await word(folderTicksNonce.made(nonce), FOLDER_TICKS_FREE_WAIT_MS + 60_000, 'legte den Prüf-Raum nicht an');
-        await offered('mit nur „löschen"', false, true);
-      });
-      const id = file()!.id;
-      await ctx.step('trash', async () => {
-        await api.deleteSpaceFile(key, actor, sp.id, id);
-        await word(folderTicksNonce.trashed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht im Papierkorb');
-      });
-      await ctx.step('restore', async () => {
-        await api.restoreSpaceFile(key, actor, sp.id, id);
-        await word(folderTicksNonce.restored(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht zurück');
-      });
-      await ctx.step('upload', async () => {
-        await offered('mit nur „hochladen"', true, false);
-        const top = file()!.folderId;
-        await api.setSpaceFileDeletableAfter(key, actor, sp.id, id, names.date);
-        await api.addSpaceFileTag(key, actor, sp.id, id, names.tag);
-        const inner = await api.createSpaceFolder(key, actor, sp.id, names.inner, top);
-        const made = await api.createSpaceFolder(key, actor, sp.id, names.made, top);
-        await api.renameSpaceFolder(key, actor, sp.id, made.id, names.renamed);
-        await api.moveSpaceFolder(key, actor, sp.id, made.id, inner.id);
-        await word(folderTicksNonce.changed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Änderungen nicht');
-      });
-      await ctx.step('guest', async () => {
-        await word(folderTicksNonce.guest(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'machte dieses Gerät nicht wieder zum Gast');
-        await offered('einem Gast mit allen Häkchen', false, false);
-        await api.deleteSpaceFile(key, actor, sp.id, id);
-        await sendText(founder.deviceId, trailText(folderTicksNonce.tried(nonce), 'gelöscht'));
-        await word(folderTicksNonce.refused(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sagte nicht, dass er das Löschen abweist');
-      });
-    } finally {
-      // The founder clears up on this word whatever happened.
-      await sendText(founder.deviceId, trailText(folderTicksNonce.end(nonce), 'ende')).catch(() => {});
-    }
+    // A call taken meanwhile would put the drawn menus out of reach (7219e); waited for before the founder starts.
+    await withoutCalls(ctx.signal, async () => {
+      try {
+        await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+        await ctx.step('made', async () => {
+          await sendText(founder.deviceId, testText(FOLDER_TICKS_SCENARIO, nonce));
+          await word(folderTicksNonce.made(nonce), FOLDER_TICKS_FREE_WAIT_MS + 60_000, 'legte den Prüf-Raum nicht an');
+          await offered('mit nur „löschen"', false, true);
+        });
+        const id = file()!.id;
+        await ctx.step('trash', async () => {
+          await api.deleteSpaceFile(key, actor, sp.id, id);
+          await word(folderTicksNonce.trashed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht im Papierkorb');
+        });
+        await ctx.step('restore', async () => {
+          await api.restoreSpaceFile(key, actor, sp.id, id);
+          await word(folderTicksNonce.restored(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Datei nicht zurück');
+        });
+        await ctx.step('upload', async () => {
+          await offered('mit nur „hochladen"', true, false);
+          const top = file()!.folderId;
+          await api.setSpaceFileDeletableAfter(key, actor, sp.id, id, names.date);
+          await api.addSpaceFileTag(key, actor, sp.id, id, names.tag);
+          const inner = await api.createSpaceFolder(key, actor, sp.id, names.inner, top);
+          const made = await api.createSpaceFolder(key, actor, sp.id, names.made, top);
+          await api.renameSpaceFolder(key, actor, sp.id, made.id, names.renamed);
+          await api.moveSpaceFolder(key, actor, sp.id, made.id, inner.id);
+          await word(folderTicksNonce.changed(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sah die Änderungen nicht');
+        });
+        await ctx.step('guest', async () => {
+          await word(folderTicksNonce.guest(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'machte dieses Gerät nicht wieder zum Gast');
+          await offered('einem Gast mit allen Häkchen', false, false);
+          await api.deleteSpaceFile(key, actor, sp.id, id);
+          await sendText(founder.deviceId, trailText(folderTicksNonce.tried(nonce), 'gelöscht'));
+          await word(folderTicksNonce.refused(nonce), FOLDER_TICKS_STEP_WAIT_MS, 'sagte nicht, dass er das Löschen abweist');
+        });
+      } finally {
+        // The founder clears up on this word whatever happened.
+        await sendText(founder.deviceId, trailText(folderTicksNonce.end(nonce), 'ende')).catch(() => {});
+      }
+    });
     await ctx.step('founder-back', async () => {
       await waitFor(() => hasReceipt(founder.deviceId, nonce) || refused() !== null, CHAT_EVENTS, 120_000, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} gab keine Quittung`);
       const said = refused();
