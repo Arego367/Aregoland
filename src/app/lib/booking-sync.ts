@@ -414,6 +414,8 @@ export async function submitRequestAsMember(
   template: BookingTemplate,
   request: BookingRequest,
 ): Promise<void> {
+  // The request is stored already; without this the card showed it only at the next redraw.
+  notifyBookingChanged();
   const side = houseSide(spaceId);
   if (!side) return;
   if (leadsTemplate(side, template)) await distributeBookingState(spaceId, template.id);
