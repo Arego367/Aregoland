@@ -23,7 +23,7 @@ const ANSWERS: ReadonlyArray<readonly [string, CameraProblem]> = [
 ];
 
 /** While `ask` runs, a request with a camera is refused under this name (or gets `camera`, or what the stand-in answers); a sound-only one gets an empty stream. */
-async function cameraAnswers<T>(name: string | MediaStream | ((c: MediaTrackConstraints) => MediaStream), ask: () => Promise<T>): Promise<T> {
+async function cameraAnswers<T>(name: string | MediaStream | ((c: MediaTrackConstraints) => MediaStream | Promise<MediaStream>), ask: () => Promise<T>): Promise<T> {
   const media = navigator.mediaDevices;
   const own = Object.getOwnPropertyDescriptor(media, 'getUserMedia');
   Object.defineProperty(media, 'getUserMedia', {
@@ -134,10 +134,66 @@ export async function checkCameraProblemAtStart(): Promise<void> {
 }
 
 /**
+ * 6964: „Kamera wechseln“ of the 1:1 call window while its camera runs. The bar
+ * stays one row with it. One tap brings the other camera, and meanwhile the
+ * camera button does not jump; a refused one leaves the old camera on and its
+ * sentence in the window, which the next switch clears.
+ */
+async function checkSwitchButton(a: CallManager, w: {
+  host: HTMLElement;
+  button: (key: string) => HTMLButtonElement | null;
+  shown: () => HTMLElement | null;
+  until: (ok: () => boolean) => Promise<boolean>;
+  redraw: () => void;
+  picture: () => MediaStream;
+}): Promise<void> {
+  const track = () => a.getLocalStream()?.getVideoTracks()[0];
+  const made: MediaStream[] = [];
+  const tapped = async (what: string, refused: (string | null)[], want: CameraProblem | null) => {
+    const tap = w.button('spaceCall.switchCamera');
+    if (!tap) throw new Error(`Einzelanruf, ${what}: der Knopf „Kamera wechseln“ fehlt bei laufender Kamera`);
+    const before = track();
+    let asked = 0;
+    let jumped = false;
+    const watch = new MutationObserver(() => { jumped ||= !w.button('call.cameraOff') || !w.button('spaceCall.switchCamera'); });
+    watch.observe(w.host, { subtree: true, childList: true, attributes: true });
+    const done = await cameraAnswers(async () => {
+      if (track()?.readyState === 'live') throw new DOMException('one camera at a time', 'NotReadableError');
+      // A real camera takes its time, and the call's clock draws the window meanwhile.
+      await new Promise((r) => setTimeout(r, 100));
+      w.redraw();
+      await new Promise((r) => setTimeout(r, 100));
+      const name = refused[asked++];
+      if (name) throw new DOMException('test', name);
+      made.push(w.picture());
+      return made[made.length - 1];
+    }, async () => {
+      tap.click();
+      return w.until(() => asked === refused.length && track() !== before && track()?.readyState === 'live'
+        && (w.shown()?.dataset.cameraProblem ?? null) === want);
+    });
+    watch.disconnect();
+    if (!done) throw new Error(`Einzelanruf, ${what}: ${asked} von ${refused.length} Kameras gefragt, die Kamera ist ${track()?.readyState ?? 'weg'}, gemeldet wird ${w.shown()?.dataset.cameraProblem ?? 'nichts'} statt ${want ?? 'nichts'}`);
+    if (jumped || !w.host.querySelector('video')) throw new Error(`Einzelanruf, ${what}: die Kamera galt im Fenster zwischendurch als aus`);
+  };
+  try {
+    await tapped('Kamera wechseln', [null], null);
+    const bar = w.button('spaceCall.switchCamera')?.parentElement;
+    const tops = new Set([...(bar?.children ?? [])].map((b) => (b as HTMLElement).offsetTop));
+    if (tops.size !== 1) throw new Error(`Einzelanruf: die ${bar?.children.length} Knöpfe stehen in ${tops.size} Reihen`);
+    await tapped('Kamera wechseln, abgelehnt', ['NotReadableError', null], 'notSwitched');
+    await tapped('Kamera wechseln nach der Absage', [null], null);
+  } finally {
+    made.slice(0, -1).forEach((s) => s.getTracks().forEach((t) => t.stop()));
+  }
+}
+
+/**
  * 6809j: the 1:1 call window over the running call `a`, its real camera button
  * tapped: after each refusal the button is still there, the same refusal again
  * shows its sentence anew, and once there is a camera the next tap turns it on
- * (a drawn picture stands in, so no camera is needed). The camera is off after it.
+ * (a drawn picture stands in, so no camera is needed). Then front ↔ back
+ * (`checkSwitchButton`). The camera is off after it.
  */
 export async function checkCameraButton(a: CallManager, signal: AbortSignal): Promise<void> {
   const canvas = document.createElement('canvas');
@@ -151,7 +207,7 @@ export async function checkCameraButton(a: CallManager, signal: AbortSignal): Pr
     callState: 'active', activeSince: a.getActiveSince(), callType: a.getCallType(), contactName: 'Test', contactAvatar: '',
     onAccept: () => {}, onReject: () => {}, onHangup: () => {},
     localStream: a.getLocalStream(), remoteStream: null, cameraProblem: a.getCameraProblem(),
-    onSetCamera: (on: boolean) => a.setCamera(on),
+    onSetCamera: (on: boolean) => a.setCamera(on), onSwitchCamera: () => { void a.switchCamera(); }, onAddParticipant: () => {},
   })));
   const button = (key: string) => [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === i18n.t(key)) ?? null;
   const shown = () => host.querySelector<HTMLElement>('[data-camera-problem]');
@@ -187,7 +243,10 @@ export async function checkCameraButton(a: CallManager, signal: AbortSignal): Pr
       return until(() => !!button('call.cameraOff') && !shown() && !!a.getLocalStream()?.getVideoTracks().length);
     });
     if (!on) throw new Error(`Einzelanruf: mit freigegebener Kamera ging sie beim nächsten Tipp nicht an (Grund ${a.getCameraProblem() ?? 'keiner'})`);
+    await checkSwitchButton(a, { host, button, shown, until, redraw: draw, picture: () => canvas.captureStream(5) });
     if (!await a.setCamera(false)) throw new Error('Einzelanruf: die Kamera ging nach dem neuen Versuch nicht aus');
+    draw();
+    if (button('spaceCall.switchCamera')) throw new Error('Einzelanruf: „Kamera wechseln“ steht auch ohne laufende Kamera da');
   } finally {
     a.onStreamsChange(() => {});
     done();

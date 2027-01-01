@@ -3838,6 +3838,7 @@ export default function ChatScreen({
             onMicRetry={() => { cm.retryMic(); }}
             screenProblem={ownTrouble?.screen ?? null}
             onSetCamera={(on) => cm.setCamera(on)}
+            onSwitchCamera={() => { void cm.switchCamera(); }}
             isScreenSharing={!!ownScreenStream}
             ownScreenStream={ownScreenStream}
             remoteScreenStream={remoteScreenStream}

@@ -37,7 +37,7 @@
 import { applyHeldOffer, forgetHeldOffer, holdUntilAnswered, nameSentStreams, newHeldOffer, RepeatedAnswers, type ChangeOptions, type HeldOffer } from '@/app/lib/line-streams';
 import { candidateFits, LinuxPictures, linuxVoice, markLine, offerOnlyVp8, picturesSent, readLineMarks, remotePictureLines, sameRemoteSession, sessionId } from '@/app/lib/linux-line';
 import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
-import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
+import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { CallMic, micAsk, type MicLoss } from '@/app/lib/call-mic';
 import type { ScreenProblem } from '@/app/lib/screen-problem';
 import { type CallSignal } from '@/app/lib/p2p-manager';
@@ -1662,11 +1662,18 @@ export class CallManager {
   /** Kamera wechseln (Front ↔ Back) und Track auf PC ersetzen. */
   async switchCamera(): Promise<void> {
     let newTrack: MediaStreamTrack;
+    if (this.cameraProblem) {
+      this.cameraProblem = null; // a new try, as in `setCamera`
+      this.emitStreams();
+    }
     try {
       const got = await this.media.switchCamera();
       if (!got) return;
-      // The old camera runs again; the 1:1 window has no button for this way.
-      if (got.refused) logCallDiag('Kamera-Wechsel im Anruf nicht möglich', String(got.refused));
+      if (got.refused) {
+        // The old camera runs again, and the window says why.
+        logCallDiag('Kamera-Wechsel im Anruf nicht möglich', String(got.refused));
+        this.cameraProblem = cameraSwitchProblemOf(got.refused);
+      }
       newTrack = got.track;
     } catch (err) {
       if ((err as Error)?.name === 'MediaAcquireCancelledError') return;

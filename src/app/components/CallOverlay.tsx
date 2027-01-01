@@ -6,9 +6,9 @@
  * Signaling läuft über den bestehenden Chat-DataChannel als JSON-Nachrichten.
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
-import { Loader2, Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff } from 'lucide-react';
+import { Loader2, Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
@@ -35,6 +35,7 @@ import CallSound from './CallSound';
 import { CallRecordingResultInCall } from '@/app/components/CallRecordingResult';
 import { CallProblems } from '@/app/components/CallProblems';
 import type { CameraProblem } from '@/app/lib/camera-problem';
+import { useOwnTracksOn } from '@/app/lib/call-track-switch';
 import type { MicLoss } from '@/app/lib/call-mic';
 import type { ScreenProblem } from '@/app/lib/screen-problem';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
@@ -78,6 +79,8 @@ interface CallOverlayProps {
    * wird ein Videoanruf und zurück, ohne Auflegen. Antwortet, ob es geklappt hat.
    */
   onSetCamera?: (on: boolean) => Promise<boolean>;
+  /** 6964: front ↔ back, offered while the own camera runs. */
+  onSwitchCamera?: () => void;
   /** Teilnehmer zum Anruf hinzufügen (1:1 → Gruppen-Call via Space) */
   onAddParticipant?: () => void;
   /** Aufnahme-State und Actions */
@@ -149,6 +152,8 @@ interface CallControlsProps {
   cameraSwitch?: boolean;
   onToggleMute: () => void;
   onToggleCamera: () => void;
+  /** 6964: front ↔ back — there only while the own camera runs in the call. */
+  onSwitchCamera?: () => void;
   onHangup: () => void;
   onAddParticipant?: () => void;
   /** 5043: screen share — the button only where it may and can share. */
@@ -163,18 +168,31 @@ interface CallControlsProps {
 
 function CallControls({
   callType, callState, cameraUnavailable, isMuted, micFetching = false, isCameraOff, cameraSwitch,
-  onToggleMute, onToggleCamera, onHangup, onAddParticipant,
+  onToggleMute, onToggleCamera, onSwitchCamera, onHangup, onAddParticipant,
   isScreenSharing = false, onToggleScreenShare,
   recording, onRecordToggle,
   audioRoutes, onSelectAudioRoute,
 }: CallControlsProps) {
   const { t } = useTranslation();
-  // flex-wrap: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher, Teilnehmer,
-  // Aufnahme, Auflegen) — was auf einem schmalen Schirm nicht mehr in die Reihe
-  // passt, rutscht in die zweite, statt aus dem Bild zu laufen.
+  // 6964: the camera switch must not push the bar into a second row: where the
+  // full buttons would not fit beside it, all of them take the small size.
+  // Measured at every draw, as in the group call's bar (6864).
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const n = row.children.length;
+    setCompact(!!onSwitchCamera && (n * 3.5 + (n - 1) * 0.75) * rem > row.clientWidth + 0.5);
+  });
+  // flex-wrap: bis zu 8 Knöpfe (Mikro, Teilen, Kamera, Wechseln, Lautsprecher,
+  // Teilnehmer, Aufnahme, Auflegen) — was auf einem schmalen Schirm nicht mehr
+  // in die Reihe passt, rutscht in die zweite, statt aus dem Bild zu laufen.
   return (
-    <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
+    <div ref={rowRef} className={cn('relative flex flex-wrap justify-center', compact ? 'gap-2' : 'gap-3 sm:gap-5')}>
       <CallControlButton
+        compact={compact}
         icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : micFetching ? <Loader2 size={32} className="animate-spin" aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
         // Stumm ist ein echter Warn-Zustand (dich hört gerade keiner) → voll rot
@@ -187,6 +205,7 @@ function CallControls({
           carries it as well. */}
       {callState === 'active' && onToggleScreenShare && (
         <CallControlButton
+          compact={compact}
           icon={isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
           onClick={onToggleScreenShare}
           state={isScreenSharing ? 'on' : 'off'}
@@ -195,6 +214,7 @@ function CallControls({
       )}
       {(cameraSwitch || (callType === 'video' && !cameraUnavailable)) && (
         <CallControlButton
+          compact={compact}
           icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
           onClick={onToggleCamera}
           // 4893: in a voice call the camera off is the normal state, „on“ the
@@ -204,12 +224,21 @@ function CallControls({
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
         />
       )}
+      {onSwitchCamera && (
+        <CallControlButton
+          compact={compact}
+          icon={<RotateCcw size={24} aria-hidden="true" />}
+          onClick={onSwitchCamera}
+          label={t('spaceCall.switchCamera')}
+        />
+      )}
       {callState === 'active' && onSelectAudioRoute && (
         // Lautsprecher an ist KEINE Warnung — heller An-Zustand statt rot (0.1.27).
-        <CallAudioRouteButton state={audioRoutes ?? null} onSelect={onSelectAudioRoute} />
+        <CallAudioRouteButton compact={compact} state={audioRoutes ?? null} onSelect={onSelectAudioRoute} />
       )}
       {callState === 'active' && onAddParticipant && (
         <CallControlButton
+          compact={compact}
           icon={<UserPlus size={24} aria-hidden="true" />}
           onClick={onAddParticipant}
           label={t('call.addParticipant')}
@@ -217,6 +246,7 @@ function CallControls({
       )}
       {onRecordToggle && (
         <CallControlButton
+          compact={compact}
           icon={recording?.isRecording ? <Square size={24} aria-hidden="true" /> : <Circle size={24} aria-hidden="true" />}
           onClick={onRecordToggle}
           // Laufende Aufnahme warnt (es wird mitgeschnitten) → rot, wie überall.
@@ -225,6 +255,7 @@ function CallControls({
         />
       )}
       <CallControlButton
+        compact={compact}
         icon={<PhoneOff size={24} aria-hidden="true" />}
         onClick={onHangup}
         state="hangup"
@@ -299,7 +330,7 @@ const NO_RECORDINGS: readonly CallRecordingResult[] = [];
 export default function CallOverlay({
   callState, activeSince, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
-  cameraProblem = null, micLoss = null, onMicRetry, screenProblem = null, onSetCamera, onAddParticipant,
+  cameraProblem = null, micLoss = null, onMicRetry, screenProblem = null, onSetCamera, onSwitchCamera, onAddParticipant,
   recording, recordingActions, recordingResults = NO_RECORDINGS, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
@@ -381,9 +412,11 @@ export default function CallOverlay({
   // entscheidet das System; ein BT-Kopfhörer ist dort dessen Ein- und Ausgabe.
   // 4893 (Aras 4893a): ein Videoanruf — angenommen oder mitten im Gespräch die
   // eigene Kamera an — läuft auf dem Lautsprecher, wo sonst der Hörer spielte.
-  const cameraUnavailable = cameraProblem !== null;
-  const ownCameraLive = !cameraUnavailable && !isCameraOff
-    && (localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false);
+  // 6964: between front and back the camera counts as on; and a switch that was
+  // refused has a reason to say while the old camera runs on.
+  const ownCameraRuns = useOwnTracksOn(localStream).camera;
+  const cameraUnavailable = cameraProblem !== null && !ownCameraRuns;
+  const ownCameraLive = ownCameraRuns && !isCameraOff;
   const audioRoute = useCallAudioRoute(callState === 'active', callType === 'video' || ownCameraLive);
   // 504m — Trägt das Remote-<video> wirklich ein Bild? Wird aus den echten
   // Frame-Maßen des Elements gespeist (videoWidth > 0 nach 'loadedmetadata'/
@@ -510,7 +543,7 @@ export default function CallOverlay({
     // 4893: in the running call the camera really goes on or off (voice ↔ video).
     if (onSetCamera && callState === 'active') {
       if (cameraBusy) return;
-      const want = !(!isCameraOff && localStream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled));
+      const want = !ownCameraLive;
       setCameraBusy(true);
       let done = false;
       // 7072: drawn at once. The Linux app can hold React's own next drawing back
@@ -526,7 +559,7 @@ export default function CallOverlay({
     }
     const video = localStream.getVideoTracks()[0];
     if (video) { video.enabled = !video.enabled; setIsCameraOff(!video.enabled); }
-  }, [localStream, onSetCamera, callState, cameraBusy, isCameraOff]);
+  }, [localStream, onSetCamera, callState, cameraBusy, ownCameraLive]);
 
   // 2943 — mute/camera-off is the user's intent, not a property of one stream.
   // The local stream can be swapped mid-call (multi-device fan-out: promote()
@@ -553,7 +586,6 @@ export default function CallOverlay({
 
   if (callState === 'idle') return null;
 
-  const hasLocalVideo = !cameraUnavailable && (localStream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false);
   // 504m — Anzeige-Entscheid aus den echten Frame-Maßen (remoteVideoLive), nicht
   // aus dem Track-readyState: das <video> springt erst auf Vollbild, wenn wirklich
   // ein Bild dekodiert wird.
@@ -721,7 +753,7 @@ export default function CallOverlay({
             className="absolute top-[calc(7rem_+_env(safe-area-inset-top))] end-4 w-28 h-40 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
             style={{ touchAction: 'none' }}
           >
-            {hasLocalVideo && !isCameraOff ? (
+            {ownCameraLive ? (
               <CallVideo
                 ref={bindLocalVideo}
                 autoPlay
@@ -933,10 +965,11 @@ export default function CallOverlay({
                 cameraUnavailable={cameraUnavailable}
                 isMuted={isMuted || micGone !== null}
                 micFetching={micLoss === 'fetching'}
-                isCameraOff={isCameraOff || !hasLocalVideo}
+                isCameraOff={!ownCameraLive}
                 cameraSwitch={!!onSetCamera && callState === 'active'}
                 onToggleMute={toggleMute}
                 onToggleCamera={toggleCamera}
+                onSwitchCamera={callState === 'active' && ownCameraLive ? onSwitchCamera : undefined}
                 onHangup={onHangup}
                 onAddParticipant={onAddParticipant}
                 isScreenSharing={isScreenSharing}
