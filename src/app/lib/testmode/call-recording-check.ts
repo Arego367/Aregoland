@@ -21,10 +21,10 @@ const SHOWN_MS = 3000;
 const RED = 0;
 const GREEN = 120;
 
-async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS): Promise<boolean> {
+async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS, lookMs = 100): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end && !signal.aborted;) {
     if (ok()) return true;
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, lookMs));
   }
   return ok();
 }
@@ -113,7 +113,7 @@ export async function checkRecordedPictures(file: Blob, signal: AbortSignal): Pr
         if (colour && colour !== seen[seen.length - 1]) seen.push(colour);
       }
       return !!failed || view.ended;
-    }, signal, 2 * WAIT_MS);
+    }, signal, 2 * WAIT_MS, 15); // 7069d: a wrong picture stands for one frame only
   } finally {
     view.pause();
     view.removeAttribute('src');

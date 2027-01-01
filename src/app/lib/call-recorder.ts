@@ -31,6 +31,8 @@ const SOUND_ONLY_TYPE = MIME_TYPE.split(';')[0];
 const LONG_SIDE = 1280;
 /** So long the start waits for that first picture's shape. */
 const SHAPE_WAIT_MS = 1000;
+/** So long a camera that came back is waited for before its picture is taken as it is. */
+const FRESH_WAIT_MS = 1000;
 /** Pictures per second where the page has to draw them itself. */
 const DRAWN_FPS = 25;
 /** How often a standing picture is sent again and the line looked at, where the frames come by themselves. */
@@ -122,7 +124,21 @@ function drawnTrack(width: number, height: number, shown: () => MediaStreamTrack
   let now: MediaStreamTrack | null = null;
   let reader: ReadableStreamDefaultReader<VideoFrame> | null = null;
   let view: HTMLVideoElement | null = null;
+  // 7069d: Firefox first shows a new view the last picture from before the camera went off.
+  const leftAt = new WeakMap<MediaStreamTrack, number>();
+  let freshFrom = 0;
+  const waitForFresh = (v: HTMLVideoElement, left: number) => {
+    freshFrom = performance.now() + FRESH_WAIT_MS;
+    const shown = (_: number, frame: VideoFrameCallbackMetadata) => {
+      if (view !== v) return;
+      if (frame.receiveTime !== undefined && frame.receiveTime <= left) v.requestVideoFrameCallback(shown);
+      else freshFrom = 0;
+    };
+    v.requestVideoFrameCallback(shown);
+  };
   const letGo = () => {
+    if (now) leftAt.set(now, performance.now());
+    freshFrom = 0;
     void reader?.cancel().catch(() => { /* its track has ended */ });
     reader = null;
     dropView(view);
@@ -149,9 +165,11 @@ function drawnTrack(width: number, height: number, shown: () => MediaStreamTrack
         void readFrames(reader);
       } else if (track) {
         view = unseenView(track);
+        const left = leftAt.get(track);
+        if (left !== undefined && 'requestVideoFrameCallback' in view) waitForFresh(view, left);
       }
     } else if (view) {
-      if (view.videoWidth > 2) paint(view, view.videoWidth, view.videoHeight);
+      if (view.videoWidth > 2 && performance.now() >= freshFrom) paint(view, view.videoWidth, view.videoHeight);
     } else if (performance.now() - sentAt >= LOOK_MS) {
       if (frames) send(); else paint(null);
     }
