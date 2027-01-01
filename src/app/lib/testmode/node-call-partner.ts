@@ -184,7 +184,7 @@ export async function nodeCallJoin(peer: string, nonce: string, how: 'signals' |
       }
       const way = mgr.sfuWay();
       if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
-      if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.error ?? (way.available ? 'kein Wechsel' : 'der Knoten bietet keinen an')})`);
+      if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.error ?? (way.available ? 'kein Wechsel' : 'der Knoten bietet keinen an')}, ${way.tries} Versuche, ${way.failed} gescheitert)`);
       if (packets === 0) throw new Error(`über den Video-Server des Knotens kam hier kein Ton des Gründers an (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
       // 6831: LiveKit switched a microphone on that was off when it was handed over.
       // The founder's sound may be here before the own microphone is out there.
@@ -232,6 +232,13 @@ export async function nodeCallPicture(peer: string, nonce: string): Promise<void
     got = countPictures(await call.mgr.sfuPictureStats(peer));
   }
   if (got.decoded < PICTURES_ENOUGH) return say(`von der Kamera des Gründers kamen hier über den Video-Server ${got.packets} Pakete an, ${got.decoded} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+  // 7089: the own camera has to leave too — the founder alone cannot say why it did not.
+  let own = await call.mgr.sfuOwnCamera();
+  while (!own?.sent && held === call && Date.now() < until) {
+    await pause(500);
+    own = await call.mgr.sfuOwnCamera();
+  }
+  if (!own?.sent) return say(`die eigene Kamera ging hier nicht hinaus (${own?.state ?? `kein Video-Server, ${call.mgr.getMode()}`})`);
   await sendText(peer, receiptText(nonce));
 }
 

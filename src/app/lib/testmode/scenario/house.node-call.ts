@@ -68,8 +68,8 @@ import { pollFor, partnerSaid, standingTesthaus, testhausDiag, testhausHas, test
  *  - `sfu-sound`: the member's sound arrives here from the node's own machine
  *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
  *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
- *    member's receipt says it decoded this device's pictures, and the
- *    member's are decoded here;
+ *    member's receipt says it decoded this device's pictures and its own
+ *    camera sends (7089), and the member's are decoded here;
  *  - `sfu-mute` (6873): the member's microphone, on since the move (6831: off
  *    before it and still off after it, then switched on), muted by this device as
  *    the moderator — the SFU holds it muted — and on again by the member's own
@@ -429,14 +429,16 @@ export default scenarioOf({
               packets = got.packets;
               sfuPictures = got.decoded;
               return sfuPictures >= PICTURES_ENOUGH || partnerSaid(member.deviceId, nonce) !== null;
-            }, NODE_CALL_SIGNAL_WAIT_MS, ctx.signal);
+            }, NODE_CALL_SIGNAL_WAIT_MS + 10_000, ctx.signal);
             if (ok) {
               await waitFor(() => hasReceipt(member.deviceId, nonce) || partnerSaid(member.deviceId, nonce) !== null,
                 CHAT_EVENTS, NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${member.role} meldete die Kamera dieses Geräts nicht`);
             }
             const said = partnerSaid(member.deviceId, nonce);
-            if (said !== null) throw new Error(`${member.role}: ${said}`);
-            if (sfuPictures < PICTURES_ENOUGH) throw new Error(`von der Kamera von ${member.role} kamen über den Video-Server ${packets} Pakete an, ${sfuPictures} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+            const mine = await c.sfuOwnCamera();
+            const here = `hier: ${c.getMode()}, von dort ${packets} Pakete, eigene Kamera ${mine?.sent ?? 0} gesendet (${mine?.state ?? 'kein Video-Server'})`;
+            if (said !== null) throw new Error(`${member.role}: ${said} · ${here}`);
+            if (sfuPictures < PICTURES_ENOUGH) throw new Error(`von der Kamera von ${member.role} kamen über den Video-Server ${packets} Pakete an, ${sfuPictures} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000 + 10} s gewartet), dort ${hasReceipt(member.deviceId, nonce) ? 'ging sie hinaus' : 'kam keine Antwort'} · ${here}`);
             testhausDiag(`node-call-sfu-picture:${sfuPictures}`, sp.id);
           });
           await ctx.step('sfu-mute', async () => {

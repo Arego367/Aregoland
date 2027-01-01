@@ -103,7 +103,9 @@ export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
 /** 7089: the pauses before another try to reach the SFU, and how long after the first one a new try may still start. */
 const SFU_RETRY_PAUSES_MS = [1_000, 3_000];
-const SFU_RETRY_WITHIN_MS = 20_000;
+const SFU_RETRY_WITHIN_MS = 45_000;
+/** 7089: the pause before the camera is put out to the SFU once more. */
+const CAMERA_AGAIN_MS = 1_000;
 
 // ── The manager's own decisions beside the machine (4014f) ──
 //
@@ -795,6 +797,8 @@ export class SpaceCallManager {
     const named = this.participantNamed(deviceId);
     return (named && await this.livekit?.cameraStats(named)) || null;
   }
+  /** 7089: what of the own camera goes out to the SFU, or null without one. */
+  async sfuOwnCamera(): Promise<{ sent: number; state: string } | null> { return (await this.livekit?.ownCamera()) ?? null; }
   /** 6873: whether the SFU holds `deviceId`'s microphone (the own without one) muted, null while none is there. */
   sfuMicMuted(deviceId?: string): boolean | null {
     return this.livekit?.microphoneMuted(deviceId === undefined ? undefined : this.participantNamed(deviceId) ?? deviceId) ?? null;
@@ -3092,8 +3096,14 @@ export class SpaceCallManager {
     if (this.state !== 'active') return false;
     try {
       if (this.mode === 'sfu' && this.livekit) {
-        if (track) await this.livekit.publishCameraTrack(track);
-        else await this.livekit.unpublishCameraTrack();
+        if (!track) await this.livekit.unpublishCameraTrack();
+        else if (!await this.cameraToSfu(this.livekit, track)) {
+          // 7089: nobody would see it while it shows as on here. Off again, and the call says so.
+          this.media.cameraOff();
+          this.callbacks.onCameraProblem?.('failed');
+          this.callbacks.onLocalStream(this.media.getStream());
+          return false;
+        }
       } else {
         for (const [, peer] of this.meshPeers) {
           if (peer.pc.signalingState === 'closed') continue;
@@ -3124,6 +3134,27 @@ export class SpaceCallManager {
     logCallDiag(on ? 'Haus-Anruf: Kamera an' : 'Haus-Anruf: Kamera aus', `mode=${this.mode}`);
     this.callbacks.onLocalStream(this.media.getStream());
     return true;
+  }
+
+  /**
+   * 7089: the camera out to the SFU, tried twice. True as well when it is no
+   * longer wanted there: switched off meanwhile, or the call left this
+   * connection, and what carries it now takes the camera with the call's stream.
+   */
+  private async cameraToSfu(livekit: LiveKitManager, track: MediaStreamTrack): Promise<boolean> {
+    const wanted = () => this.livekit === livekit && !!this.media.getStream()?.getVideoTracks().includes(track);
+    for (let again = true; ; again = false) {
+      try {
+        await livekit.publishCameraTrack(track);
+        return true;
+      } catch (err) {
+        if (!wanted()) return true;
+        logCallDiag('Haus-Anruf: Kamera ging nicht auf den Video-Server', String(err));
+        if (!again || track.readyState !== 'live') return false;
+        await new Promise((r) => setTimeout(r, CAMERA_AGAIN_MS));
+        if (!wanted()) return true;
+      }
+    }
   }
 
   /**

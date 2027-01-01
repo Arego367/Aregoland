@@ -96,6 +96,38 @@ class PerParticipantKeyProvider extends BaseKeyProvider {
   }
 }
 
+/**
+ * 7089: how long a room may take to answer, and to stand. LiveKit limits its
+ * WebSocket and its peer connection to 15 s each, but not the wait for the
+ * server's first message in between: a server that took the socket and said
+ * nothing held the call in the mesh without an error, for as long as it lasted.
+ */
+const ROOM_ANSWER_MS = 10_000;
+const ROOM_STANDS_MS = 30_000;
+
+/** `connecting`, or an error once one of the limits is over; the room is closed then. */
+async function connectInTime(room: Room, connecting: Promise<void>): Promise<void> {
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  const late = new Promise<never>((_, reject) => {
+    const limit = (ms: number, why: string) => {
+      const timer = setTimeout(() => {
+        reject(new Error(why));
+        void room.disconnect(false).catch(() => {});
+      }, ms);
+      timers.push(timer);
+      return timer;
+    };
+    const answer = limit(ROOM_ANSWER_MS, 'the video server did not answer in time');
+    room.once(RoomEvent.SignalConnected, () => clearTimeout(answer));
+    limit(ROOM_STANDS_MS, 'the line to the video server did not stand in time');
+  });
+  try {
+    await Promise.race([connecting, late]);
+  } finally {
+    timers.forEach(clearTimeout);
+  }
+}
+
 export interface LiveKitCallbacks {
   onStatusChange: (status: LiveKitStatus, error?: string) => void;
   /** Kamera/Mikrofon-Stream eines Remote-Teilnehmers (null = entfernt). */
@@ -206,7 +238,7 @@ export class LiveKitManager {
 
       // 5764a: a house with a node line hands the node's ICE servers; with
       // them set, LiveKit takes none of the SFU's answer (makeRTCConfiguration).
-      await room.connect(url, token, rtcConfig ? { rtcConfig } : undefined);
+      await connectInTime(room, room.connect(url, token, rtcConfig ? { rtcConfig } : undefined));
       this.room = room;
 
       await room.setE2EEEnabled(true);
@@ -274,10 +306,11 @@ export class LiveKitManager {
   /**
    * 4893 — the camera into a running SFU call (a voice call becomes a video
    * call): publish it as the camera source; a publication that stands takes
-   * the new track instead.
+   * the new track instead. Throws when it did not get out (7089: it came back
+   * without a word while the room was reconnecting, and the camera counted as on).
    */
   async publishCameraTrack(track: MediaStreamTrack): Promise<void> {
-    if (!this.room || this.room.state !== ConnectionState.Connected) return;
+    if (!this.room) throw new Error('no video server');
     for (const [, pub] of this.room.localParticipant.trackPublications) {
       if (pub.source === Track.Source.Camera && pub.track) {
         await this.switchPublication('video', track.enabled); // 6873
@@ -380,6 +413,27 @@ export class LiveKitManager {
   async cameraStats(identity: string): Promise<RTCStatsReport | null> {
     const track = this.room?.remoteParticipants.get(identity)?.getTrackPublication(Track.Source.Camera)?.track;
     return (await (track as RemoteTrack | undefined)?.getRTCStatsReport()) ?? null;
+  }
+
+  /**
+   * 7089: what of the own camera reaches the SFU, for a test device's red:
+   * whether it is published, switched off there or held back, what the track
+   * itself says, and the packets sent.
+   */
+  async ownCamera(): Promise<{ sent: number; state: string }> {
+    const pub = this.room?.localParticipant.getTrackPublication(Track.Source.Camera);
+    const track = pub?.track as LocalTrack | undefined;
+    if (!track) return { sent: 0, state: `not published, room ${this.room?.state ?? 'gone'}` };
+    let sent = 0;
+    (await track.getRTCStatsReport())?.forEach((s: { type?: string; packetsSent?: number }) => {
+      if (s.type === 'outbound-rtp') sent += Number(s.packetsSent ?? 0);
+    });
+    const { readyState, muted, enabled } = track.mediaStreamTrack;
+    const said = [
+      `room ${this.room?.state}`, `track ${readyState}${muted ? ' muted' : ''}${enabled ? '' : ' off'}`,
+      pub?.isMuted ? 'muted at the server' : '', track.isUpstreamPaused ? 'held back' : '', track.sender?.track ? '' : 'sender empty',
+    ];
+    return { sent, state: said.filter(Boolean).join(', ') };
   }
 
   /**
