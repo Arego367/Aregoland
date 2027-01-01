@@ -1298,6 +1298,34 @@ private fun DayCell(
 @Composable
 private fun pillStyle(): TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold)
 
+/**
+ * A name in one line, cut with „…". Where not even its first sign fits beside
+ * the „…" (a symbol in front at a large font), the „…" alone would be left:
+ * then the name runs to the edge instead (4477aqh).
+ */
+@Composable
+private fun PillLine(text: String, style: TextStyle, color: Color) {
+    val measurer = rememberTextMeasurer()
+    var toEdge by remember(text, style.fontSize) { mutableStateOf(false) }
+    Text(
+        text,
+        style = style,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = if (toEdge) TextOverflow.Clip else TextOverflow.Ellipsis,
+        onTextLayout = { laid ->
+            val signs = java.text.BreakIterator.getCharacterInstance().apply { setText(text) }
+            val first = signs.next()
+            val room = laid.layoutInput.constraints.maxWidth
+            val narrow = first in 1 until text.length &&
+                measurer.measure(text, style, softWrap = false, maxLines = 1).size.width > room &&
+                measurer.measure(text.substring(0, first) + "…", style, softWrap = false, maxLines = 1).size.width > room
+            if (narrow != toEdge) toEdge = narrow
+        },
+    )
+}
+
 /** A birthday: the soft tint of its colour (pink when it has none), the border in the colour, its name. */
 @Composable
 internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.optString("name")) {
@@ -1321,7 +1349,7 @@ internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.opt
         tap.semantics(mergeDescendants = true) {}.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(text, style = pillStyle(), color = ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        PillLine(text, pillStyle(), ink)
     }
 }
 
@@ -1350,7 +1378,7 @@ internal fun EntryPill(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = glyphSize(10.sp))
-            Text(title, style = pillStyle().copy(textDecoration = TextDecoration.LineThrough), color = colors.text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            PillLine(title, pillStyle().copy(textDecoration = TextDecoration.LineThrough), colors.text)
         }
         return
     }
@@ -1370,14 +1398,12 @@ internal fun EntryPill(
             }
             Row(verticalAlignment = Alignment.Top) {
                 if (roomTask) LineGlyph(R.drawable.ic_clipboard_check, 10.sp, pillStyle(), ink.copy(alpha = 0.9f), modifier = Modifier.padding(end = 4.dp))
-                Text(
-                    if (shape.time == TimePlace.BEFORE) "$time $title" else title,
-                    style = pillStyle(),
-                    color = ink,
-                    maxLines = maxOf(1, nameLines),
-                    softWrap = nameLines > 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val line = if (shape.time == TimePlace.BEFORE) "$time $title" else title
+                if (nameLines > 1) {
+                    Text(line, style = pillStyle(), color = ink, maxLines = nameLines, overflow = TextOverflow.Ellipsis)
+                } else {
+                    PillLine(line, pillStyle(), ink)
+                }
             }
         }
         return
@@ -1399,15 +1425,7 @@ internal fun EntryPill(
     ) {
         if (roomTask || childTask) Glyph(R.drawable.ic_clipboard_check, null, tint = ink.copy(alpha = 0.9f), size = glyphSize(10.sp))
         if (childTask) ChildMark(childName)
-        Text(
-            title,
-            style = pillStyle(),
-            color = ink,
-            maxLines = 1,
-            // Cut within the word: wrapped, a word wider than the cell left nothing but „…" (4477apo).
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
+        PillLine(title, pillStyle(), ink)
     }
 }
 
