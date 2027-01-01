@@ -97,7 +97,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { isTauri } from "@/app/lib/tauri-bridge";
-import { forgetNestAtHome, lookForNestAtHome, nestAtHome, type NestAtHome } from "@/app/lib/nest/nest-home-way";
+import { addressIsAnothers, anotherNestAnswers, forgetNestAtHome, lookForNestAtHome, nestAtHome, type NestAtHome } from "@/app/lib/nest/nest-home-way";
 import { askSeal2, forgetSeal2, openV2Answer, seal2For, sealV2, type Seal2Key } from "@/app/lib/nest/nest-seal2";
 
 // Declared here so the core's door knows the key (reach: this device).
@@ -283,11 +283,17 @@ async function nestFetchWay(
   try {
     const res = await signedFetch(url, init, authToken, plain);
     noteAddressAnswer(origin);
-    // 6587: no key known (its health did not answer, or named no key of ours):
+    // 6587: no key known (its health did not answer, or named no key of ours),
+    // or another Nest answers at this address (6775x):
     // nothing went — its internet address and its line may still carry it
     // (the line learns the key itself, `lineSeal2`).
     if (keyUnknown(res)) {
       return (await otherWays(url, init, authToken, force, plain, true)) ?? res;
+    }
+    // 6775x: no Nest answers at its address (any more) — the other ways first.
+    if (res.status === 404 && notNestOrigins.has(origin)) {
+      const other = await otherWays(url, init, authToken, force, plain, true);
+      if (other) return other;
     }
     log(act({ op: "reachable", origin, now: Date.now() }));
     // 4220bb: any answer = the Nest runs — 5316: not one from something that is no Nest.
@@ -573,7 +579,7 @@ export async function nestRotateFetch(
     signal: AbortSignal.timeout(timeoutMs),
   });
   let lastErr: unknown = new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
-  if ((!via || via === "address") && !addressBlockedHere(target)
+  if ((!via || via === "address") && !addressBlockedHere(target) && (via === "address" || !addressIsAnothers(origin))
     && (via === "address" || act<number | null>({ op: "held", origin, now: Date.now(), force: false }) === null)) {
     try {
       return { res: await fetch(target, init()), way: "address" };
@@ -747,7 +753,10 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, pl
     const h = await fetch(`${u.origin}/nest/health?place=${encodeURIComponent(placeId)}`, { signal: AbortSignal.timeout(healthMs()) });
     return h.ok ? h.json().catch(() => null) : null;
   });
-  if (!nest2) return new Response(null, { status: 503, headers: { "x-nest-seal2": "unknown" } });
+  const noKeyHere = () => new Response(null, { status: 503, headers: { "x-nest-seal2": "unknown" } });
+  if (!nest2) return noKeyHere();
+  // 6775x: another Nest answers at the stored address — nothing goes there.
+  if (!home && addressIsAnothers(u.origin) && await anotherNestAnswers(u.origin, nest2.deviceId)) return noKeyHere();
   const { sealed, answerKey, id } = await sealRequest(nest2, url, init, authToken, plain);
   const res = await fetch(`${u.origin}/nest/sealed`, {
     method: "POST",
@@ -758,7 +767,12 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, pl
   // 6775: a door that does not open what was sealed to our Nest, or none at all:
   // another device has this address now.
   if (home && (res.status === 401 || res.status === 404)) throw new NestSealedAnswerError();
-  if (res.status === 401) forgetSeal2(u.origin);
+  if (res.status === 401) {
+    // 6775x: refused by another Nest under the same name: our Nest's key still
+    // holds for the other ways (the line may ask for it only every 10 minutes).
+    if (await anotherNestAnswers(u.origin, nest2.deviceId)) return noKeyHere();
+    forgetSeal2(u.origin);
+  }
   noteSealedDoor(u.origin, res.status);
   if (res.status !== 200) return res;
   const opened = await openV2Answer(answerKey, new Uint8Array(await res.arrayBuffer()));
@@ -766,7 +780,7 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, pl
   return answerResponse(opened, id);
 }
 
-/** 6116co: the answer {@link sealedFetch} makes up when no key is known — nothing from the Nest itself. */
+/** 6116co: the answer {@link sealedFetch} makes up when no key is known, or another Nest has the address (6775x) — nothing from the Nest itself. */
 function keyUnknown(res: Response): boolean {
   return res.status === 503 && res.headers.get("x-nest-seal2") === "unknown";
 }

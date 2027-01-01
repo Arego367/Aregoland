@@ -17,6 +17,11 @@
  * which travels to the other devices. A change of network forgets it.
  *
  * An https browser page may not fetch http at home: no look there.
+ *
+ * ANOTHER NEST AT THE STORED ADDRESS (6775x). `al-nest.local` is a different
+ * machine in every home, so away from home (or after the names changed hands)
+ * another Nest may answer at the address stored for ours. Its open health says
+ * so; then the stored address counts as out of reach until the network changes.
  */
 import { CoreCard, cardsReady, queryCard, whenCards } from "@/app/lib/core/app-core";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -49,6 +54,10 @@ interface Look {
 const looks = new Map<string, Look>();
 /** The last diagnosis word per entry — a line only when it changes. */
 const said = new Map<string, string>();
+
+/** 6775x: stored addresses where another Nest answers → until when that stands without a new look. */
+const anothers = new Map<string, number>();
+const ANOTHERS_MS = 5 * 60 * 1000;
 
 type Resolver = (origin: string) => string | null;
 let resolver: Resolver | null = null;
@@ -120,6 +129,7 @@ export function forgetNestAtHome(url: string): void {
 export function resetNestAtHome(): void {
   const had = [...looks.values()].some((l) => l.found);
   looks.clear();
+  anothers.clear();
   if (had) announce();
 }
 
@@ -144,9 +154,9 @@ export async function lookForNestAtHome(url: string, force = false): Promise<Nes
   return look.running;
 }
 
-async function openHealth(base: string, timeoutMs: number): Promise<unknown> {
+async function openHealth(url: string, timeoutMs: number): Promise<unknown> {
   try {
-    const res = await fetch(`${base}/nest/health`, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -154,6 +164,31 @@ async function openHealth(base: string, timeoutMs: number): Promise<unknown> {
 }
 
 type Check = { is: "own" | "foreign" | "none"; key: Seal2Key | null };
+
+/** 6775x: does another Nest answer at this stored address, as far as known right now? */
+export function addressIsAnothers(origin: string): boolean {
+  return anothers.has(origin);
+}
+
+/**
+ * 6775x: asks the open health at `origin` whose Nest answers there. `true` only
+ * when it names a Nest of its own that is not `nestId` — no answer, an
+ * unreadable one or a guest's place on that Nest (`?place=`) is no „another".
+ * A known answer stands for {@link ANOTHERS_MS}, or until the network changes.
+ */
+export async function anotherNestAnswers(origin: string, nestId: string): Promise<boolean> {
+  if ((anothers.get(origin) ?? 0) > Date.now()) return true;
+  const { askMs } = flowJson<{ askMs: number }>("homeLimits");
+  const whose = async (path: string): Promise<Check["is"]> => {
+    const health = await openHealth(`${origin}${path}`, askMs);
+    return flowJson<Check>("homeCheck", { want: nestId, health: JSON.stringify(health ?? null) }).is;
+  };
+  const other = await whose("/nest/health") === "foreign"
+    && await whose(`/nest/health?place=${encodeURIComponent(nestId)}`) !== "own";
+  if (other !== anothers.has(origin)) logDiag("sync", "nest address", `peer=${shortId(nestId)} ${other ? "another Nest answers there" : "its own again"}`);
+  if (other) anothers.set(origin, Date.now() + ANOTHERS_MS); else anothers.delete(origin);
+  return other;
+}
 
 async function search(origin: string, look: Look): Promise<NestAtHome | null> {
   // The record's port is the page's; the byte port is the entry's own.
@@ -163,7 +198,7 @@ async function search(origin: string, look: Look): Promise<NestAtHome | null> {
   const candidates = flowJson<Array<{ base: string; shown: string }>>("homeCandidates", { found: JSON.stringify(nests), port });
   const { askMs } = flowJson<{ askMs: number }>("homeLimits");
   const answers = await Promise.all(candidates.map(async (c) => {
-    const health = await openHealth(c.base, askMs);
+    const health = await openHealth(`${c.base}/nest/health`, askMs);
     return { c, v: flowJson<Check>("homeCheck", { want: look.nestId, health: JSON.stringify(health ?? null) }) };
   }));
   // The network (or the Nest behind this entry) changed meanwhile: this answer counts no more.

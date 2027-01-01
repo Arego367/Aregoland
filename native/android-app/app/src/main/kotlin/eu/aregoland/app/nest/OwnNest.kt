@@ -98,6 +98,12 @@ class OwnNest(private val core: AppCore) {
     }
 
     private val random = SecureRandom()
+    /**
+     * 6775x (the web's `anothers`): stored addresses where another Nest answers,
+     * with the time until which that stands without a new look. `al-nest.local`
+     * is a different machine in every home. A new network forgets it.
+     */
+    private val anothers = ConcurrentHashMap<String, Long>()
     /** When each origin was last asked for its v2 key (at most every 10 minutes). */
     private val seal2Asked = HashMap<String, Long>()
 
@@ -169,6 +175,7 @@ class OwnNest(private val core: AppCore) {
     /** Back online: every Nest gets asked again at once. */
     fun resetReachability() {
         atHome.reset() // 6775b: what was found belongs to the old network
+        anothers.clear()
         runCatching { authAct(JSONObject().put("op", "reset")) }
     }
 
@@ -398,14 +405,42 @@ class OwnNest(private val core: AppCore) {
      */
     private fun sealedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int, homeKey: JSONObject?): Answer {
         val origin = originOf(url)
-        val nest2 = homeKey ?: seal2(origin) ?: return Answer(503, mapOf("x-nest-seal2" to "unknown"), ByteArray(0))
+        val noKeyHere = { Answer(503, mapOf("x-nest-seal2" to "unknown"), ByteArray(0)) }
+        val nest2 = homeKey ?: seal2(origin) ?: return noKeyHere()
+        // 6775x: another Nest answers at the stored address — nothing goes there.
+        if (homeKey == null && anothers.containsKey(origin) && anotherAnswers(origin, nest2.getString("deviceId"))) return noKeyHere()
         val (sealed, open) = seal(url, keys, method, headers, body, plain, nest2)
         val res = http("$origin/nest/sealed", "POST", mapOf("content-type" to "application/octet-stream"), sealed, timeoutMs)
         // 6775b: a door that does not open what was sealed to our Nest, or none: another device has this address now.
         if (homeKey != null && (res.status == 401 || res.status == 404)) throw SealedAnswerUnreadable()
-        if (res.status == 401) forgetSeal2(origin)
+        if (res.status == 401) {
+            // 6775x: refused by another Nest under the same name: our Nest's key still holds for the other ways.
+            if (anotherAnswers(origin, nest2.getString("deviceId"))) return noKeyHere()
+            forgetSeal2(origin)
+        }
         if (res.status != 200) return res
         return open(res.body)
+    }
+
+    /**
+     * 6775x (`anotherNestAnswers`): whose Nest answers at this stored address?
+     * true only when its open health names a Nest of its own that is not ours;
+     * no answer or an unreadable one is no „another".
+     */
+    private fun anotherAnswers(origin: String, nestId: String): Boolean {
+        if ((anothers[origin] ?: 0L) > now()) return true
+        val text = try {
+            http("$origin/nest/health", "GET", emptyMap(), null, healthMs()).takeIf { it.ok }?.text()
+        } catch (_: IOException) {
+            null
+        }
+        val v = JSONObject(flow("homeCheck", JSONObject().put("want", nestId).put("health", text ?: "null")) as String)
+        val other = v.optString("is") == "foreign"
+        if (other != anothers.containsKey(origin)) {
+            Log.i(TAG, "nest address peer=${nestId.takeLast(6)} ${if (other) "another Nest answers there" else "its own again"}")
+        }
+        if (other) anothers[origin] = now() + ANOTHERS_MS else anothers.remove(origin)
+        return other
     }
 
     /** `sealRequest`: the envelope v2 for this request, and how its answer opens. */
@@ -569,6 +604,8 @@ class OwnNest(private val core: AppCore) {
         private const val ADDRESS_GRACE_MS = 1_500L
         private const val ADDRESS_POLL_MS = 200L
         private const val SEAL2_ASK_MS = 10 * 60 * 1000L
+        /** 6775x: how long „another Nest answers there" stands without a new look. */
+        private const val ANOTHERS_MS = 5 * 60 * 1000L
 
         private fun now(): Long = System.currentTimeMillis()
 

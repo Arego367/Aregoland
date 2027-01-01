@@ -1,7 +1,9 @@
 import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
-import { nestRotateFetch } from '@/app/lib/nest/nest-auth';
+import { nestFetch, nestKeyUnknown, nestRotateFetch } from '@/app/lib/nest/nest-auth';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+import { addressIsAnothers } from '@/app/lib/nest/nest-home-way';
+import { forgetSeal2, keepSeal2StandIn, seal2For } from '@/app/lib/nest/nest-seal2';
 import i18n from '@/i18n/i18n';
 import { sameDeviceId } from '@/app/lib/nest/nest-card';
 import { CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
@@ -23,6 +25,10 @@ import { CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
  * private addresses, at the byte port; only a key that certifies exactly the
  * id looked for is „own“ — another Nest is foreign, a key that does not fit its
  * id counts for nothing; the wait doubles from a minute to half an hour.
+ * `another` (6775x, a stand-in address, `fetch` put back at the end): another
+ * Nest answers at the address stored for ours. It refuses one sealed request;
+ * then its health says whose it is, our Nest's key stays for the other ways and
+ * nothing sealed goes there again.
  * `own` (live): where this device finds its Nest at home, the Nest answers
  * there by its id and the stored address list stays as it was. Skipped without
  * an own Nest, in an https browser, and where the Nest is not in this network.
@@ -42,6 +48,7 @@ export default scenarioOf({
       search: 'Suche im Heimnetz endet und nennt nur neue Nests',
       words: 'Texte der Suche im Heimnetz',
       whose: 'Nur das eigene Nest zählt, kein fremdes',
+      another: 'Fremdes Nest unter der gespeicherten Adresse: der eigene Schlüssel bleibt, nichts geht mehr dorthin',
       own: 'Eigenes Nest im Heimnetz unter al-nest.local gefunden',
       website: 'Keine Website liest die Seite des Nests',
     },
@@ -137,6 +144,38 @@ export default scenarioOf({
       if (!due(null, 0)) throw new Error('the first look is not due at once');
       for (const [misses, ms, force] of waits) {
         if (due(ms - 1, misses, force) || !due(ms, misses, force)) throw new Error(`after ${misses} misses the wait is not ${ms} ms${force ? ' for a person' : ''}`);
+      }
+    });
+    await ctx.step('another', async () => {
+      const key = async () => {
+        const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+        return { deviceId: await deriveDeviceIdFromJwk({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }), x: jwk.x!, y: jwk.y!, plain: 1 as const };
+      };
+      const [mine, other] = [await key(), await key()];
+      const origin = `https://nest-testlauf-${Math.random().toString(36).slice(2, 10)}.invalid`;
+      if (!keepSeal2StandIn(origin, mine)) throw new Error('the stand-in takes no key');
+      const realFetch = globalThis.fetch;
+      let sealed = 0;
+      const standIn: typeof fetch = async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (!url.startsWith(`${origin}/`)) return realFetch(input, init);
+        if (url.startsWith(`${origin}/nest/health`)) return new Response(JSON.stringify({ ok: true, sig: 1, seal: 1, seal2: other }), { status: 200 });
+        if (url.endsWith('/nest/sealed')) sealed += 1;
+        return new Response('{"ok":false,"error":"unauthorized"}', { status: 401 });
+      };
+      globalThis.fetch = standIn;
+      try {
+        for (const round of [1, 2]) {
+          const res = await nestFetch(`${origin}/nest/settings`, {}, 'testlauf-token');
+          if (!nestKeyUnknown(res)) throw new Error(`round ${round}: the other Nest's ${res.status} counts as an answer of ours`);
+        }
+        if (sealed !== 1) throw new Error(`${sealed} sealed requests went to the other Nest, not 1`);
+        if (!addressIsAnothers(origin)) throw new Error('the address does not count as another Nest\u2019s');
+        if (seal2For(origin)?.deviceId !== mine.deviceId) throw new Error('our Nest\u2019s key is gone');
+      } finally {
+        if (globalThis.fetch === standIn) globalThis.fetch = realFetch;
+        forgetSeal2(origin);
       }
     });
     const { homeWayPossible, lookForNestAtHome, nestShownAddress } = await import('@/app/lib/nest/nest-home-way');
