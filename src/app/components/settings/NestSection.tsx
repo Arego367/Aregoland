@@ -24,6 +24,8 @@ import { downloadQrTilePng, printQrTile } from "@/app/lib/qr-image";
 import QrCodeTile from "../QrCodeTile";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import FileSaveResult from "../FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import InlineError from "../InlineError";
 import Button from "../Button";
 import { whenCards } from "@/app/lib/core/app-core";
@@ -71,6 +73,12 @@ export function NestRecoveryCard({ t, endpointKey }: {
   const [pending, setPending] = useState<PendingState>({ state: "none" });
   const [renewOpen, setRenewOpen] = useState(false);
   const qrRef = useRef<HTMLDivElement | null>(null);
+  const fileSaves = useFileSaves();
+  const saveKeyPicture = async (qr: string) => {
+    fileSaves.clear();
+    const saved = await downloadQrTilePng(qrRef.current, "Aregoland-Wiederherstellungs-Schluessel.png");
+    if (saved) fileSaves.show(qr, saved);
+  };
 
   const ask = useCallback(async (opts: { resume?: boolean } = {}) => {
     await whenCards();
@@ -261,7 +269,7 @@ export function NestRecoveryCard({ t, endpointKey }: {
                   className="mx-auto"
                 />
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => downloadQrTilePng(qrRef.current, "Aregoland-Wiederherstellungs-Schluessel.png")}>
+                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => void saveKeyPicture(shown.qr)}>
                     <Download size={16} aria-hidden="true" />
                     {t("qrScreen.saveAsImage")}
                   </Button>
@@ -270,6 +278,7 @@ export function NestRecoveryCard({ t, endpointKey }: {
                     {t("common.print")}
                   </Button>
                 </div>
+                <FileSaveResult save={fileSaves.at(shown.qr)} />
               </>
             )}
             <div className="flex items-center gap-2 pt-1">

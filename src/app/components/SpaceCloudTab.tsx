@@ -126,6 +126,8 @@ import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
 import NoticeBox from "./NoticeBox";
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { useFileSaves } from '@/app/lib/save-file';
 import InlineError from "./InlineError";
 
 /** Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner — gehalten in
@@ -1110,19 +1112,14 @@ export default function SpaceCloudTab({
     return plain;
   }, [spaceId, signingKey, mayChange]);
 
+  const fileSaves = useFileSaves();
   const handleDownload = useCallback(async (file: SpaceCloudFile) => {
     setBusy(`download-${file.id}`);
     setError(null);
+    fileSaves.clear();
     try {
       const outBlob = await loadSpaceFileBlob(file);
-      const objectUrl = URL.createObjectURL(outBlob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      void fileSaves.save(file.id, outBlob, file.name);
     } catch (err) {
       const what = t('spaceCloud.notDownloaded', { file: file.name });
       const reason = relayErrorMessage(err);
@@ -1131,7 +1128,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [loadSpaceFileBlob, relayErrorMessage, listShown, t]);
+  }, [loadSpaceFileBlob, relayErrorMessage, listShown, fileSaves.save, fileSaves.clear, t]);
 
   const handleRename = useCallback(async () => {
     if (!renameTarget || !signingKey) return;
@@ -1993,6 +1990,7 @@ export default function SpaceCloudTab({
               const file = files.find((f) => f.id === item.id);
               return file ? renderFileMenu(file) : null;
             }}
+            saves={fileSaves}
           />
         </>
       )}
@@ -2081,7 +2079,7 @@ export default function SpaceCloudTab({
                 key={`${entry.kind}-${entry.id}`}
                 role="option"
                 aria-selected={i === focusIndex}
-                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
+                className={`flex flex-wrap items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
               >
                 <button
                   onClick={() => {
@@ -2184,6 +2182,7 @@ export default function SpaceCloudTab({
                     actions={actions}
                   />
                 )}
+                {file && <FileSaveResult save={fileSaves.at(file.id)} className="basis-full" />}
               </li>
             );
           })}

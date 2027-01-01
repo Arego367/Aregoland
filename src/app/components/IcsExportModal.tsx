@@ -29,6 +29,8 @@ import {
 } from "@/app/lib/ics-export";
 import type { CalendarEvent, CalendarBirthday, CalendarLayer, TimeBlock } from "@/app/types";
 import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { saveFile, useFileSaves } from "@/app/lib/save-file";
 import InlineError from "./InlineError";
 import { readLocal } from "@/app/lib/local-store";
 
@@ -120,9 +122,11 @@ export default function IcsExportModal({ onClose }: Props) {
   );
 
   const [generating, setGenerating] = useState(false);
-  // 6008: an export that throws (core module, file) says so above the button.
+  // 6008: an export that throws (core module, file) says so under the button.
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState<null | "shared" | "downloaded">(null);
+  const fileSaves = useFileSaves();
+  const said = fileSaves.at("ics");
 
   const toggleLayer = (id: string) => {
     setSelectedLayers(prev => {
@@ -155,6 +159,7 @@ export default function IcsExportModal({ onClose }: Props) {
     if (!canExport) return;
     setGenerating(true);
     setFailed(false);
+    fileSaves.clear();
     try {
       const input: IcsExportInput = {
         ownEvents,
@@ -190,15 +195,9 @@ export default function IcsExportModal({ onClose }: Props) {
         }
       }
 
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setDone("downloaded");
+      const saved = await saveFile(blob, filename);
+      fileSaves.show("ics", saved);
+      if (!saved.end || saved.end.kind === "saved") setDone("downloaded");
     } catch {
       setFailed(true);
     } finally {
@@ -218,9 +217,14 @@ export default function IcsExportModal({ onClose }: Props) {
               <Check size={28} className="text-accent" aria-hidden="true" />
             </div>
             <h3 className="text-lg font-bold">{t("calendar.icsExportDoneTitle")}</h3>
-            <p className="text-sm text-fg-muted max-w-xs">
-              {done === "shared" ? t("calendar.icsExportDoneShared") : t("calendar.icsExportDoneDownloaded")}
-            </p>
+            {/* An app names the folder (7166), a browser does not know it. */}
+            {done === "shared" || !said ? (
+              <p className="text-sm text-fg-muted max-w-xs">
+                {done === "shared" ? t("calendar.icsExportDoneShared") : t("calendar.icsExportDoneDownloaded")}
+              </p>
+            ) : (
+              <FileSaveResult save={said} className="w-full" />
+            )}
             <Button onClick={onClose} className="mt-2 px-6 font-bold">
               {t("common.close")}
             </Button>
@@ -336,13 +340,13 @@ export default function IcsExportModal({ onClose }: Props) {
           {t("calendar.icsExportBusyNote")}
         </p>
 
-        <InlineError className="mb-2">{failed ? t("calendar.icsExportFailed") : null}</InlineError>
-
         {/* ── Aktion ─────────────────────────────────────────────────────── */}
         <Button onClick={handleExport} disabled={!canExport || generating} block className="font-bold">
           <Share2 size={16} aria-hidden="true" />
           {generating ? t("calendar.icsExportGenerating") : t("calendar.icsExportBtn")}
         </Button>
+        <InlineError>{failed ? t("calendar.icsExportFailed") : null}</InlineError>
+        <FileSaveResult save={said} className="mt-1.5" />
       </div>
     </BottomSheet>
   );

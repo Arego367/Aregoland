@@ -83,6 +83,8 @@ import { MEDIA_SURFACE } from "../MediaOverlay";
 import SettingsCard from "../SettingsCard";
 import Tabs from "../Tabs";
 import Toggle from "../Toggle";
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { useFileSaves } from '@/app/lib/save-file';
 import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
 import LiveRegion from "../LiveRegion";
@@ -515,6 +517,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   );
   // Aufgabe 79: Live-Refresh, wenn ein anderes Gerät desselben Verwalters ein
   // Kind verknüpft (Server-Push `child_linked`).
+  const fileSaves = useFileSaves();
   const [familyRefreshBump, setFamilyRefreshBump] = useState(0);
   // 593a: Verwalter-Beziehung ändern (Kind verknüpfen/lösen, Kind-Einstellungen)
   // ist eine kritische Aktion — nur auf einem EUDI-bestätigten Gerät; der Server
@@ -3388,8 +3391,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {t('settings.childExportSelfDeterminedNotice', { name: childDisplayName })}
                 </NoticeBox>
               ) : (
+              <>
               <button onClick={async () => {
                 if (!identity) return;
+                fileSaves.clear();
                 try {
                   const ts = new Date().toISOString();
                   const sig = await signData(getSigningKey(identity), childExportSignedData(activeChild.child_id, ts));
@@ -3408,15 +3413,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     });
                     const data = await resp.json();
                     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url; a.download = `datenexport-${activeChild.child_id}.json`; a.click();
-                    URL.revokeObjectURL(url);
+                    void fileSaves.save(activeChild.child_id, blob, `datenexport-${activeChild.child_id}.json`);
                   }
                 } catch (err) { console.error('DSGVO-Export Fehler:', err); }
               }} className="w-full bg-surface-2 text-fg hover:brightness-110 font-medium py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 text-sm">
                 <Download size={16} aria-hidden="true" /> {t('settings.childExportGdpr')}
               </button>
+              <FileSaveResult save={fileSaves.at(activeChild.child_id)} />
+              </>
               )}
             </>}
           </div>

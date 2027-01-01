@@ -7,6 +7,8 @@ import {
   CalendarDays,
 } from "lucide-react";
 import Button from "./Button";
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { useFileSaves } from '@/app/lib/save-file';
 import LiveRegion from "./LiveRegion";
 import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
@@ -883,21 +885,26 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
     };
   }, [attachment, myDeviceId, isImage, t]);
 
+  const fileSaves = useFileSaves();
   const handleOpen = async () => {
     setLoading(true);
     setError(null);
+    fileSaves.clear();
     try {
       const blob = await downloadRoomTaskAttachment(attachment, myDeviceId);
-      const url = URL.createObjectURL(blob);
-      // Anker bauen: für Bilder neue Tab, für PDFs neue Tab, sonst Download.
+      // Images and PDFs open in a new tab, everything else is saved.
       // isImage/isPdf only hold for whitelisted types, and the blob carries
       // the whitelisted type or application/octet-stream (never e.g. SVG/HTML
       // from the sender) — everything else only goes the download path.
+      if (!isImage && !isPdf) {
+        void fileSaves.save(attachment.id, blob, attachment.fileName || "nachweis");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.rel = "noopener";
-      if (isImage || isPdf) a.target = "_blank";
-      else a.download = attachment.fileName || "nachweis";
+      a.target = "_blank";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -953,6 +960,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
             : t("spaces.roomTasks.proofOpen")}
         </button>
       )}
+      <FileSaveResult save={fileSaves.at(attachment.id)} />
       {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
           Hochladen/Öffnen — sonst bliebe er beim Erscheinen stumm. */}
       <LiveRegion tone="assertive">

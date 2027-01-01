@@ -42,6 +42,8 @@ import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/compo
 import ColumnFrame, { type ColumnLevel } from "@/app/components/ColumnFrame";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import LiveRegion from "@/app/components/LiveRegion";
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { useFileSaves } from '@/app/lib/save-file';
 import InlineError from "@/app/components/InlineError";
 import { CLOUD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Breadcrumb from '@/app/components/Breadcrumb';
@@ -856,6 +858,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (file: CloudFile): Promise<Blob> => loadCloudFileBlob(file, { owner, identity, t }),
   [owner, identity, t]);
 
+  const fileSaves = useFileSaves();
   const handleDownload = useCallback(async (file: CloudFile) => {
     if (!owner) return;
     // 1224c: Lesezeichen-Datei (Modell b) → externer URL direkt im neuen
@@ -872,22 +875,16 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     setBusy(`download-${file.id}`);
     setError(null);
+    fileSaves.clear();
     try {
       const blob = await loadFileBlob(file);
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+      void fileSaves.save(file.id, blob, file.name);
     } catch (err) {
       setError(uploadErrorText(err, 'download_failed', t));
     } finally {
       setBusy(null);
     }
-  }, [owner, loadFileBlob, t]);
+  }, [owner, loadFileBlob, fileSaves.save, fileSaves.clear, t]);
 
   // 1226b: Lösch-Kennzeichen setzen oder zurücknehmen — wird vom Dialog
   // unten getriggert.
@@ -1919,6 +1916,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 const file = files.find((f) => f.id === item.id);
                 return file ? renderFileMenu(file) : null;
               }}
+              saves={fileSaves}
             />
           </>
         )}
@@ -1999,7 +1997,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 key={`${entry.kind}-${entry.id}`}
                 role="option"
                 aria-selected={i === focusIndex}
-                className={`flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
+                className={`flex flex-wrap items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] ${i === focusIndex ? 'bg-surface' : 'hover:bg-surface'}`}
               >
                 <button
                   onClick={() => {
@@ -2138,6 +2136,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         return file ? fileMenuActions(file) : [];
                       })() }
                 />
+                {entry.kind === 'file' && <FileSaveResult save={fileSaves.at(entry.id)} className="basis-full" />}
               </li>
             ))}
           </ul>

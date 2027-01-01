@@ -44,6 +44,15 @@
   },
   "common": {
     "didNotWork": "That didn't work. Try again in a moment.",
+    "fileSave": {
+      "saved": "The file is in “{{folder}}”.",
+      "savedInFiles": "The file is in the “Files” app, in the folder “{{folder}}”.",
+      "severalSaved": "The files are in “{{folder}}”.",
+      "severalSavedInFiles": "The files are in the “Files” app, in the folder “{{folder}}”.",
+      "failed": "The file could not be saved. Check whether the device has space left.",
+      "notAllowed": "The file could not be saved. Allow Aregoland to access storage in your device's settings.",
+      "openFolder": "Open folder"
+    },
     "loadOriginal": "Load original",
     "notOnDevice": {
       "photos_one": "One photo is not on this device.",

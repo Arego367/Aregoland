@@ -148,6 +148,7 @@ import NoticeBox from "./NoticeBox";
 import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
 import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
 import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
+import FileLink from '@/app/components/FileLink';
 import InlineError from "./InlineError";
 import type { CameraProblem } from "@/app/lib/camera-problem";
 import type { MicLoss } from "@/app/lib/call-mic";
@@ -724,11 +725,16 @@ function PlainSpaceFileBubble({ msg }: { msg: SpaceChatMessage }) {
   const url = useMediaUrl(msg);
   if (!url) return <MissingMediaNotice msg={msg} origin="space" className="px-3 py-2 text-xs flex items-center gap-2" />;
   return (
-    <a href={url} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
+    <FileLink
+      url={url}
+      name={msg.fileName}
+      className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity"
+      resultClassName="mx-2 mb-2"
+    >
       <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
       <span className="text-sm truncate flex-1">{msg.fileName ?? t("chat.file.fallbackName")}</span>
       <Download size={14} className="shrink-0 opacity-50" aria-hidden="true" />
-    </a>
+    </FileLink>
   );
 }
 
@@ -737,11 +743,16 @@ function SpaceVideoFileBubble({ msg }: { msg: SpaceChatMessage }) {
   const { full, preview, loading, loadOriginal } = useChatMediaView(msg, "space");
   if (full) {
     return (
-      <a href={full} download={msg.fileName} className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity">
+      <FileLink
+        url={full}
+        name={msg.fileName}
+        className="px-3 py-2 flex items-center gap-2 hover:opacity-80 transition-opacity"
+        resultClassName="mx-2 mb-2"
+      >
         <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
         <span className="text-sm truncate flex-1">{msg.fileName ?? t("chat.file.fallbackName")}</span>
         <Download size={14} className="shrink-0 opacity-50" aria-hidden="true" />
-      </a>
+      </FileLink>
     );
   }
   if (preview) {

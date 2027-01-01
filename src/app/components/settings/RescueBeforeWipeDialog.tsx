@@ -75,6 +75,8 @@ import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
 import MultiSelect from "../MultiSelect";
+import FileSaveResult from "../FileSaveResult";
+import type { FileSaveShown } from "@/app/lib/save-file";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadCloudBackupStatus } from "@/app/lib/cloud-backup-status";
@@ -127,8 +129,10 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
   // a profile ticked after the save is in no file. The dialog stays mounted
   // between openings, so an opening starts with nothing saved.
   const [savedFor, setSavedFor] = useState<string[] | null>(null);
+  /** 7166: where the archive lies; null where the app does not learn it. */
+  const [savedAs, setSavedAs] = useState<FileSaveShown | null>(null);
   useEffect(() => {
-    if (open) setSavedFor(null);
+    if (open) { setSavedFor(null); setSavedAs(null); }
   }, [open]);
 
   // 2941at: the profiles of this device, the active one first — read once per
@@ -221,8 +225,9 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
 
         {/* The download leaves no trace in the app, so the result stays invisible
             and gets a standing confirmation instead of a toast (0 App Module.md
-            0.1.20). It points at the file rather than claiming it arrived: the
-            browser decides where a download lands, and we do not see it.
+            0.1.20). In a browser it points at the file rather than claiming it
+            arrived: the browser decides where a download lands, and we do not
+            see it. An app knows the folder and names it (7166).
             It arrives after an action while the dialog stands, so the frame
             stands first and the box goes inside it (0.1.64). */}
         {choosing && (
@@ -240,12 +245,13 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         )}
 
         <LiveRegion tone="polite">
-          {exported && (
+          {exported && !savedAs && (
             <NoticeBox tone="safe" className="mb-3">
               {t("settings.rescueBeforeWipeDone")}
             </NoticeBox>
           )}
         </LiveRegion>
+        <FileSaveResult save={exported ? savedAs : null} className="mb-3" />
 
         <div className="flex flex-col gap-2">
           <Button variant="primary" block onClick={() => setExportOpen(true)} disabled={choosing && chosen.length === 0}>
@@ -271,7 +277,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         open={exportOpen}
         identity={identity}
         parts={parts}
-        onExported={() => setSavedFor(choosing ? chosen : [])}
+        onExported={(saved) => { setSavedFor(choosing ? chosen : []); setSavedAs(saved); }}
         layer="stacked"
         onClose={() => setExportOpen(false)}
       />

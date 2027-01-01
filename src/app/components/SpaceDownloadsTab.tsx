@@ -43,6 +43,8 @@ import {
 import Button from '@/app/components/Button';
 import Badge from '@/app/components/Badge';
 import NoticeBox from '@/app/components/NoticeBox';
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { useFileSaves, type FileSaves } from '@/app/lib/save-file';
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from '@/app/components/LiveRegion';
 import TextField from '@/app/components/TextField';
@@ -117,16 +119,9 @@ function formatBytes(n: number): string {
  * `openBoundDownload` + `BoundDownloadViewer` — das ist der ganze Unterschied
  * zwischen den beiden Sorten, und er soll laut brechen statt still.
  */
-function saveToDisk(entry: SpaceIndexDownloadRecord, content: Blob): void {
+function saveToDisk(saves: FileSaves, entry: SpaceIndexDownloadRecord, content: Blob): void {
   if (entry.access !== 'open') throw new Error('space_download_bound_never_to_disk');
-  const url = URL.createObjectURL(content);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = entry.fileName || 'download';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  void saves.save(entry.id, content, entry.fileName || 'download');
 }
 
 export default function SpaceDownloadsTab({
@@ -444,23 +439,25 @@ export default function SpaceDownloadsTab({
    * OFFENER Eintrag: als Datei heraus. Das ist der Sinn der Sorte — sie darf
    * frei weitergegeben werden.
    */
+  const fileSaves = useFileSaves();
   const handleDownload = useCallback(async (entry: SpaceIndexDownloadRecord) => {
     setBusy(entry.id);
     setError(null);
+    fileSaves.clear();
     try {
       const content = await fetchSpaceDownloadContent({
         entry,
         onProgress: (done, total) => setProgress(total > 0 ? done / total : null),
       });
       if (!content) throw new NoBridgeOnlineError();
-      saveToDisk(entry, content);
+      saveToDisk(fileSaves, entry, content);
     } catch (err) {
       downloadFailed(entry, err);
     } finally {
       setBusy(null);
       setProgress(null);
     }
-  }, [downloadFailed]);
+  }, [downloadFailed, fileSaves]);
 
   /**
    * GEBUNDENER Eintrag: in der App ansehen. Es gibt hier bewusst keinen Weg in
@@ -694,6 +691,7 @@ export default function SpaceDownloadsTab({
                 )}
               </div>
             </div>
+            {entry.access === 'open' && <FileSaveResult save={fileSaves.at(entry.id)} className="mt-2" />}
           </div>
         );
       })}

@@ -30,6 +30,9 @@ import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
 import Badge from "./Badge";
 import Button from "./Button";
+import FileLink from '@/app/components/FileLink';
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import InlineError from "./InlineError";
 import StatusDot from "./StatusDot";
 import { ConfirmDialog } from "./ui/AppDialog";
@@ -225,9 +228,14 @@ function MediaOf({ rep, m }: { rep: SavedReport; m: SavedReportMessage }) {
   if (m.kind === "video") return <video src={url} controls className="rounded-lg max-h-64 w-full" aria-label={t("chat.report.kind.video")} />;
   if (m.kind === "voice") return <audio src={url} controls className="w-full" aria-label={t("chat.report.kind.voice")} />;
   return (
-    <a href={url} download={m.media.fileName ?? undefined} className="flex items-center gap-2 text-sm text-accent underline">
+    <FileLink
+      url={url}
+      name={m.media.fileName ?? undefined}
+      className="flex items-center gap-2 text-sm text-accent underline"
+      resultClassName="mt-2"
+    >
       <FileText size={16} aria-hidden="true" />{m.media.fileName ?? t("chat.report.kind.file")}
-    </a>
+    </FileLink>
   );
 }
 
@@ -237,6 +245,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  const fileSaves = useFileSaves();
   // 3400 (card 0.1.104 ⑤): „Jetzt prüfen" and, for a page report, „Jetzt senden …".
   const [check, setCheck] = useState<SavedReportCheck | null>(null);
   const [checking, setChecking] = useState(false);
@@ -257,9 +266,11 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
     if (sharing) return;
     setSharing(true);
     setShareRefusal(null);
+    fileSaves.clear();
     try {
       const files = await buildReportFiles(rep, t as never, appLocale());
-      await shareReportFiles(files, t("help.reportRowTitle", { name: rep.target.name }));
+      const saved = await shareReportFiles(files, t("help.reportRowTitle", { name: rep.target.name }));
+      if (saved) fileSaves.show("report", saved);
     } catch {
       setShareRefusal(t("help.reportShareFailed"));
     } finally {
@@ -419,6 +430,7 @@ function ReportView({ entry, onBack, ...slots }: { entry: Entry; onBack: () => v
               {sharing ? t("help.reportSharing") : t("help.reportShare")}
             </Button>
             <InlineError>{shareRefusal}</InlineError>
+            <FileSaveResult save={fileSaves.at("report")} />
             <Button variant="soft" tone="danger" block onClick={() => setConfirmDelete(true)}>
               <Trash2 size={18} aria-hidden="true" />
               {t("help.reportDelete")}

@@ -8,30 +8,33 @@
  * nur Komponenten).
  */
 
+import { saveFile, type SavedFile } from "@/app/lib/save-file";
+
 /**
  * `tile` ist der Kachel-`<div>` (die `ref` der QrCodeTile). No-op, wenn kein `<svg>`
  * darin liegt. Rahmt den Code mit 24px weißem Rand für sauberes Scannen vom Bild.
  */
-export function downloadQrTilePng(tile: HTMLDivElement | null, filename: string): void {
+export async function downloadQrTilePng(tile: HTMLDivElement | null, filename: string): Promise<SavedFile | null> {
   const svg = tile?.querySelector("svg");
-  if (!svg) return;
+  if (!svg) return null;
   const svgData = new XMLSerializer().serializeToString(svg);
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   const img = new Image();
-  img.onload = () => {
-    canvas.width = img.width + 48;
-    canvas.height = img.height + 48;
-    if (!ctx) return;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 24, 24);
-    const a = document.createElement("a");
-    a.download = filename;
-    a.href = canvas.toDataURL("image/png");
-    a.click();
-  };
+  const picture = new Promise<Blob>((resolve, reject) => {
+    img.onerror = () => reject(new Error("qr_image_failed"));
+    img.onload = () => {
+      canvas.width = img.width + 48;
+      canvas.height = img.height + 48;
+      if (!ctx) { reject(new Error("qr_image_failed")); return; }
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 24, 24);
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("qr_image_failed"))), "image/png");
+    };
+  });
   img.src = "data:image/svg+xml;base64," + btoa(svgData);
+  return saveFile(picture, filename);
 }
 
 /**

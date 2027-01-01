@@ -39,10 +39,12 @@
  * dort nicht — `text-fg` ist im Hell-Modus dunkel und sass damit auf dem
  * schwarzen Schleier bzw. auf einem beliebigen Foto.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { AlertCircle, Check, Circle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
+import FileSaveResult from '@/app/components/FileSaveResult';
+import { type FileSaves } from '@/app/lib/save-file';
 import MediaPreviewTile from '@/app/components/MediaPreviewTile';
 import Badge from '@/app/components/Badge';
 import { MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MEDIA_SURFACE_ON } from '@/app/components/MediaOverlay';
@@ -95,6 +97,8 @@ export interface CloudFolderGalleryViewProps {
   loadPreview?: (item: GalleryFileItem) => Promise<string | null>;
   /** Rechts-oben in jeder Tile — typisch das Mehr-Menü des Eltern-Screens. */
   renderTileMenu?: (item: GalleryFileItem) => React.ReactNode;
+  /** 7166: what became of a tile's file saved from its menu, over the full width under its row of tiles. */
+  saves?: FileSaves;
   /** Optional: vom Eltern bereitgestellte Aktion, ersetzt das interne Lightbox-Verhalten. */
   onTileActivate?: (item: GalleryFileItem) => void;
   /**
@@ -226,6 +230,7 @@ export function CloudFolderGalleryView({
   loadBlob,
   loadPreview,
   renderTileMenu,
+  saves,
   onTileActivate,
   selection,
   durationSecOf,
@@ -384,11 +389,11 @@ export function CloudFolderGalleryView({
           <ul
             role="list"
             aria-label={t('cloud.gallery.gridAria', { cluster: t(cluster.labelKey) })}
-            className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2"
+            className="grid grid-flow-row-dense grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2"
           >
             {cluster.files.map((file) => (
+              <Fragment key={file.id}>
               <GalleryTile
-                key={file.id}
                 file={file}
                 state={tileStates[file.id] ?? EMPTY_TILE}
                 isVideoMode={isVideoMode}
@@ -399,6 +404,12 @@ export function CloudFolderGalleryView({
                 knownDuration={durationSecOf ? durationSecOf(file) : null}
                 failedLabel={failedLabel}
               />
+              {saves && (
+                <li role="none" className={saves.at(file.id) ? 'col-span-full' : 'sr-only'}>
+                  <FileSaveResult save={saves.at(file.id)} intoView />
+                </li>
+              )}
+              </Fragment>
             ))}
           </ul>
         </section>

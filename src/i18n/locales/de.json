@@ -101,6 +101,15 @@
   },
   "common": {
     "didNotWork": "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+    "fileSave": {
+      "saved": "Die Datei liegt in „{{folder}}“.",
+      "savedInFiles": "Die Datei liegt in der App „Dateien“ im Ordner „{{folder}}“.",
+      "severalSaved": "Die Dateien liegen in „{{folder}}“.",
+      "severalSavedInFiles": "Die Dateien liegen in der App „Dateien“ im Ordner „{{folder}}“.",
+      "failed": "Die Datei konnte nicht gespeichert werden. Prüfe, ob auf dem Gerät noch Platz ist.",
+      "notAllowed": "Die Datei konnte nicht gespeichert werden. Erlaube Aregoland den Zugriff auf den Speicher in den Einstellungen deines Geräts.",
+      "openFolder": "Ordner öffnen"
+    },
     "partLoading": "Ein Teil der App lädt noch nicht. Wir versuchen es weiter, sobald das Netz da ist.",
     "loadOriginal": "Original laden",
     "notOnDevice": {

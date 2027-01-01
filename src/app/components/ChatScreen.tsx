@@ -47,6 +47,9 @@ import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import NoticeBox from "@/app/components/NoticeBox";
 import { useReleaseAnswer } from "@/app/lib/release-answer";
+import FileLink from '@/app/components/FileLink';
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import SendingSign from "@/app/components/SendingSign";
@@ -334,14 +337,15 @@ function PlainFileBubble({ msg }: { msg: Message }) {
   const url = useMediaUrl(msg);
   if (!url) return <MissingMediaNotice msg={msg} origin="direct" />;
   return (
-    <a
-      href={url}
-      download={msg.fileName ?? 'datei'}
+    <FileLink
+      url={url}
+      name={msg.fileName ?? 'datei'}
       className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
+      resultClassName="mb-2"
     >
       <Download size={18} aria-hidden="true" />
       <span className="text-sm truncate">{msg.fileName ?? t('chat.file.fallbackName')}</span>
-    </a>
+    </FileLink>
   );
 }
 
@@ -351,14 +355,15 @@ function VideoFileBubble({ msg }: { msg: Message }) {
   if (full) {
     // Volloriginal da → Download-Zeile wie bei jeder Datei (bisheriges Verhalten).
     return (
-      <a
-        href={full}
-        download={msg.fileName ?? 'video'}
+      <FileLink
+        url={full}
+        name={msg.fileName ?? 'video'}
         className="flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/15"
+        resultClassName="mb-2"
       >
         <Download size={18} aria-hidden="true" />
         <span className="text-sm truncate">{msg.fileName ?? t('chat.file.fallbackName')}</span>
-      </a>
+      </FileLink>
     );
   }
   if (preview) {
@@ -437,13 +442,14 @@ function PlainGalleryFile({ msg, children }: { msg: Message; children: React.Rea
   const { t } = useTranslation();
   if (!url) return null;
   return (
-    <a
-      href={url}
-      download={msg.fileName ?? t('chat.file.fallbackName')}
+    <FileLink
+      url={url}
+      name={msg.fileName ?? t('chat.file.fallbackName')}
       className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      resultClassName="mt-2"
     >
       {children}
-    </a>
+    </FileLink>
   );
 }
 
@@ -452,13 +458,14 @@ function GalleryVideoFile({ msg, children }: { msg: Message; children: React.Rea
   const { full, preview, loading, loadOriginal } = useChatMediaView(msg, 'direct');
   if (full) {
     return (
-      <a
-        href={full}
-        download={msg.fileName ?? t('chat.file.fallbackName')}
+      <FileLink
+        url={full}
+        name={msg.fileName ?? t('chat.file.fallbackName')}
         className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3 hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        resultClassName="mt-2"
       >
         {children}
-      </a>
+      </FileLink>
     );
   }
   if (preview) {
@@ -862,6 +869,8 @@ export default function ChatScreen({
   // 63b: editierbarer Detail-Kontakt mit eigenen lokalen Notiz-Feldern.
   const [contactDetailData, setContactDetailData] = useState<Contact | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const previewSaves = useFileSaves();
+  const closePreview = () => { setPreviewImage(null); previewSaves.clear(); };
   // 1188: Mitglieder-Zähler für Gruppen-Header.
   const [groupMemberCount, setGroupMemberCount] = useState<number>(() => isGroup ? loadGroupMembers(chatId).length : 0);
   useEffect(() => {
@@ -4015,11 +4024,11 @@ export default function ChatScreen({
             /* Wie der Kamera-Sucher: der abdunkelnde Grund ist eine Medien-
                Fläche und bleibt fest schwarz; die Knöpfe darauf tragen Rollen. */
             className="inset-visible z-50 bg-black/90 flex items-center justify-center"
-            onClick={() => setPreviewImage(null)}
+            onClick={closePreview}
           >
             <button
               data-device-back
-              onClick={() => setPreviewImage(null)}
+              onClick={closePreview}
               className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t("common.close")}
             >
@@ -4028,7 +4037,7 @@ export default function ChatScreen({
             <a
               href={previewImage}
               download="bild.png"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => { e.stopPropagation(); previewSaves.link(previewImage)(e); }}
               className="absolute top-4 end-[4.5rem] min-h-[44px] min-w-[44px] flex items-center justify-center bg-surface/80 rounded-full text-fg hover:bg-surface transition-colors z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               aria-label={t('chat.image.download')}
             >
@@ -4040,6 +4049,9 @@ export default function ChatScreen({
               className="max-w-[90vw] max-h-[90vh] object-contain rounded-lg"
               onClick={(e) => e.stopPropagation()}
             />
+            <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pointer-events-none">
+              <FileSaveResult save={previewSaves.at(previewImage)} className="max-w-md shadow-lg pointer-events-auto" ownSurface />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

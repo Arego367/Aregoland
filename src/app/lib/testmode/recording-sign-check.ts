@@ -28,7 +28,7 @@ const WAIT_MS = 5000;
 const CHAT = 'testlauf-aufnahme';
 
 /** Whether this app's shell says how a save ended: one that cannot refuses at once. */
-async function shellTellsEnds(): Promise<boolean> {
+export async function shellTellsEnds(): Promise<boolean> {
   if (!isTauri()) return false;
   // Nothing is open under this name: a shell that saves drops nothing, an older one refuses.
   if (hasTauriAndroidShell()) return invokeNativePlugin('save_drop', { id: 'testlauf' }).then(() => true, () => false);

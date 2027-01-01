@@ -29,6 +29,7 @@ import {
   analysisOf, archivePlanOf, chatRefsOf, folderNameOf, gapLinesOf, infoLinesOf, missingLinesOf, omissionLinesOf, otherRefsOf,
   unavailableLinesOf, type LoadedMedia,
 } from "@/app/lib/gdpr-export-archive";
+import { saveFile, type SavedFile } from "@/app/lib/save-file";
 import { loadArchiveWords, type ArchiveLine, type ArchiveWords } from "@/app/lib/gdpr-export-words";
 import i18n from "@/i18n/i18n";
 import {
@@ -500,17 +501,6 @@ export async function buildGdprArchive(
   return zip.finish();
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
 /**
  * Sammelt die vollständigen Daten (lokal + Server-Konto), baut das ZIP-Archiv
  * mit der gewählten Medien-Auswahl und stößt den Download an. `analysis` kommt
@@ -578,7 +568,7 @@ export async function downloadGdprArchive(
   analysis: GdprMediaAnalysis,
   /** 2941at: the sleeping profiles that go along; `includeActive: false` leaves the active one out. */
   parts: { includeActive?: boolean; others?: readonly GdprOtherChoice[] } = {},
-): Promise<void> {
+): Promise<SavedFile> {
   const exportData = parts.includeActive === false ? null : await collectGdprExportFull(identity);
   // One after the other, not in parallel: a passkey account signs with a
   // browser prompt, and the browser allows one at a time (1178).
@@ -590,7 +580,7 @@ export async function downloadGdprArchive(
   if (exportData) others.push(...await collectIdentityParts(others.length + 1));
   const blob = await buildGdprArchive(exportData, analysis, selection, others);
   const date = todayLocal();
-  downloadBlob(blob, `aregoland-datenexport-${date}.zip`);
+  return saveFile(blob, `aregoland-datenexport-${date}.zip`);
 }
 
 // ── ARE-308 Phase 4: GDPR Re-Import — `gdpr-export-import.ts` (4457f: its rules on the core) ──

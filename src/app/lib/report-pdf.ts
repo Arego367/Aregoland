@@ -167,8 +167,8 @@ export async function buildPdf(pieces: ReadonlyArray<PdfPiece>, title: string, r
   return pdfOfJpegPages(pages, title);
 }
 
-/** Hands files to the system: the share sheet where it takes files, else downloads. */
-export async function handOverFiles(files: ReadonlyArray<File>, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
+/** Offers files to the system's share sheet; false: this device's takes none. */
+export async function offerFiles(files: ReadonlyArray<File>, title: string): Promise<"shared" | "cancelled" | false> {
   const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
   const list = [...files];
   if (typeof nav.canShare === "function" && nav.canShare({ files: list })) {
@@ -179,7 +179,14 @@ export async function handOverFiles(files: ReadonlyArray<File>, title: string): 
       if ((err as Error).name === "AbortError") return "cancelled";
     }
   }
-  for (const f of list) {
+  return false;
+}
+
+/** The public page: the share sheet where it takes files, else downloads. The app saves by save-file.ts. */
+export async function handOverFiles(files: ReadonlyArray<File>, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  const offered = await offerFiles(files, title);
+  if (offered) return offered;
+  for (const f of files) {
     const url = URL.createObjectURL(f);
     const a = document.createElement("a");
     a.href = url;

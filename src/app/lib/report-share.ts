@@ -23,7 +23,8 @@
 import { buildZip, type ZipEntry } from "@/app/lib/report-zip";
 import { savedReportItems, savedReportMedia, type SavedReport } from "@/app/lib/saved-reports";
 import { reportCanonical } from "@/app/lib/report-canonical";
-import { buildPdf, handOverFiles, type PdfPiece } from "@/app/lib/report-pdf";
+import { buildPdf, offerFiles, type PdfPiece } from "@/app/lib/report-pdf";
+import { saveFiles, type SavedFile } from "@/app/lib/save-file";
 import { loadPageCore, pageReportFingerprint, pageReportLines } from "@/app/lib/page-report";
 import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 import { loadReportFileWords, type ReportFileWords } from "@/report-file/words";
@@ -187,8 +188,10 @@ export async function buildReportFiles(rep: SavedReport, t: T, locale: string): 
 
 /**
  * Hands the two files on: the system's share sheet where it takes files
- * (phones, the native shells), else both as downloads. Returns how it went.
+ * (phones, the native shells), else both are saved. Returns how the save
+ * ended, null when nothing was saved here.
  */
-export function shareReportFiles(files: ReportFiles, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
-  return handOverFiles([files.pdf, files.zip], title);
+export async function shareReportFiles(files: ReportFiles, title: string): Promise<SavedFile | null> {
+  const both = [files.pdf, files.zip];
+  return (await offerFiles(both, title)) ? null : saveFiles(both);
 }

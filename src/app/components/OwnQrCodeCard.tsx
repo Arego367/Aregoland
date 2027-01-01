@@ -19,6 +19,8 @@ import Button from "./Button";
 import QrCodeTile from "./QrCodeTile";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import LiveRegion from "./LiveRegion";
 import { ERROR_KIND_KEY } from "./notice-tone";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
@@ -214,16 +216,19 @@ export function useOwnContactCode(active: boolean) {
     }
   };
 
-  const handleDownload = () => {
+  const fileSaves = useFileSaves();
+  const handleDownload = async () => {
     if (shortCodeExpired) return;
+    fileSaves.clear();
     // 582c: gemeinsame Download-Mechanik (qr-image.ts) statt eigener SVG→PNG-Code.
-    downloadQrTilePng(qrRef.current, `Aregoland-QR-${displayId || "code"}.png`);
+    const saved = await downloadQrTilePng(qrRef.current, `Aregoland-QR-${displayId || "code"}.png`);
+    if (saved) fileSaves.show("qr", saved);
   };
 
   return {
     displayId, displayName, qrRef,
     shortCode, shortCodePresence, shortCodeMs, shortCodeLoading, shortCodeError, shortCodeExpired,
-    generateShortCode, regenerate, handleShare, handleDownload,
+    generateShortCode, regenerate, handleShare, handleDownload, fileSaves,
   };
 }
 
@@ -257,7 +262,7 @@ export default function OwnQrCodeCard({ code, isOpen, onToggle, onOpenProfile }:
   const {
     displayId, displayName, qrRef,
     shortCode, shortCodePresence, shortCodeMs, shortCodeLoading, shortCodeError, shortCodeExpired,
-    regenerate, handleShare, handleDownload,
+    regenerate, handleShare, handleDownload, fileSaves,
   } = code;
   // 1349e: Teilen und Herunterladen erst ab 12 (`contact:code-show`).
   const shareableBlocked = !hasFskFor('contact:code-show');
@@ -411,7 +416,7 @@ export default function OwnQrCodeCard({ code, isOpen, onToggle, onOpenProfile }:
           <Button
             variant="secondary"
             size="icon"
-            onClick={handleDownload}
+            onClick={() => void handleDownload()}
             disabled={shortCodeExpired}
             className="self-center border border-line active:scale-95"
             title={t('qrScreen.saveAsImage')}
@@ -421,6 +426,7 @@ export default function OwnQrCodeCard({ code, isOpen, onToggle, onOpenProfile }:
           </Button>
         </div>
         )}
+        <FileSaveResult save={fileSaves.at("qr")} className="mt-3 w-full" />
       </div>
     </CollapsibleSection>
   );

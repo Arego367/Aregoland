@@ -16,8 +16,10 @@ import { CenteredDialog, DialogTitle, type Layer } from "../ui/AppDialog";
 import Button from "../Button";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import FileSaveResult from "../FileSaveResult";
 import InlineError from "../InlineError";
 import type { UserIdentity } from "@/app/auth/identity";
+import { useFileSaves, type FileSaveShown } from "@/app/lib/save-file";
 import { ACTIVE_PART, analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis, type GdprOtherChoice } from "@/app/lib/gdpr-export";
 
 interface Props {
@@ -28,9 +30,11 @@ interface Props {
    * 2099b: the archive was built and the download was started. Separate from
    * `onClose`, which also fires when the person backs out — and the rescue step
    * in front of a wipe has to tell the two apart: after a cancelled export its
-   * destructive button still has to read "without a backup".
+   * destructive button still has to read "without a backup". 7166: `saved` says
+   * where it lies; null where the app does not learn it. A file that could not be
+   * saved is no export.
    */
-  onExported?: () => void;
+  onExported?: (saved: FileSaveShown | null) => void;
   /** 2099b: `"stacked"` when a dialog opens this one (0.1.8). */
   layer?: Layer;
   /**
@@ -56,6 +60,11 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
   const [analysis, setAnalysis] = useState<GdprMediaAnalysis | null>(null);
   const [photos, setPhotos] = useState(true);
   const [voice, setVoice] = useState(true);
+  /** The archive could not be built; the choice stays for another go. */
+  const [notBuilt, setNotBuilt] = useState(false);
+  const fileSaves = useFileSaves();
+  const { clear: clearSaid } = fileSaves;
+  const said = fileSaves.at("export");
 
   // Bei jedem Öffnen neu berechnen (der Bestand kann sich geändert haben).
   useEffect(() => {
@@ -65,6 +74,8 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
     setAnalysis(null);
     setPhotos(true);
     setVoice(true);
+    setNotBuilt(false);
+    clearSaid();
     const sources = parts
       ? [...(parts.includeActive ? [ACTIVE_PART] : []), ...parts.others.map((o) => o.source)]
       : [ACTIVE_PART];
@@ -81,13 +92,21 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
   const onExport = async () => {
     if (!analysis) return;
     setPhase("building");
+    setNotBuilt(false);
+    clearSaid();
     try {
-      await downloadGdprArchive(identity, { photos, voice }, analysis, parts);
-      onExported?.();
-      onClose();
+      const { url, end } = await downloadGdprArchive(identity, { photos, voice }, analysis, parts);
+      if (!end) {
+        onExported?.(null);
+        onClose();
+        return;
+      }
+      fileSaves.show("export", { url, end });
+      if (end.kind === "saved") onExported?.({ url, end });
     } catch {
-      setPhase("error");
+      setNotBuilt(true);
     }
+    setPhase("ready");
   };
 
   const noMedia =
@@ -123,10 +142,6 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
           {t("settings.gdprExportAnalyzing")}
         </div>
       )}
-
-      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst nach
-          der Analyse bzw. dem Export — sonst bliebe er beim Erscheinen stumm. */}
-      <InlineError>{phase === "error" ? t("settings.gdprExportError") : null}</InlineError>
 
       {analysis != null && (phase === "ready" || phase === "building") && (
         <div className="space-y-3">
@@ -198,7 +213,7 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
 
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onClose} disabled={building}>
-          {t("common.cancel")}
+          {t(said?.end.kind === "saved" ? "common.close" : "common.cancel")}
         </Button>
         <Button variant="primary" onClick={onExport} disabled={phase !== "ready"}>
           {building ? (
@@ -211,6 +226,9 @@ export default function GdprExportDialog({ open, onClose, identity, onExported, 
           )}
         </Button>
       </div>
+      {/* One press, one place for its answer (7166). The live regions stand before (0.1.64). */}
+      <InlineError>{phase === "error" || notBuilt ? t("settings.gdprExportError") : null}</InlineError>
+      <FileSaveResult save={said} className="mt-3" />
     </CenteredDialog>
   );
 }

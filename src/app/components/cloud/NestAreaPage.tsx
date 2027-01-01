@@ -28,6 +28,8 @@ import { useTranslation } from "@/i18n/react";
 import { ChevronRight, FileText, Folder, Image as ImageIcon, Loader2, Video, Download } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import LiveRegion from "../LiveRegion";
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import InlineError from "../InlineError";
 import { CloudFolderGalleryView, type GalleryFileItem } from "../CloudFolderGalleryView";
 import i18n from "@/i18n/i18n";
@@ -193,14 +195,16 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     if (inFolder.sub.length) setInFolder({ ...inFolder, sub: inFolder.sub.slice(0, -1) });
     else setInFolder(null);
   };
+  const fileSaves = useFileSaves();
   /** A folder file: from the Nest, checked, handed to the system with its own name. */
   const openFolderFile = async (url: string, e: NestFolderEntry) => {
     setOpening(e.path);
     setOpenError(null);
+    fileSaves.clear();
     const blob = await transport.folderDownload(url, e.hash).catch(() => null);
     setOpening(null);
     if (!blob) { setOpenError(t("cloud.nestArea.openFailed")); return; }
-    saveBlob(blob, e.path.split("/").pop() || e.path);
+    void fileSaves.save(e.path, blob, e.path.split("/").pop() || e.path);
   };
 
   const loadBlob = useCallback(async (item: GalleryFileItem) => {
@@ -214,10 +218,11 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
   const openDocument = async (o: NestRemoteObject) => {
     setOpening(o.hash);
     setOpenError(null);
+    fileSaves.clear();
     const blob = await transport.loadNestObjectBlob(o.hash, o.mime).catch(() => null);
     setOpening(null);
     if (!blob) { setOpenError(t("cloud.nestArea.openFailed")); return; }
-    saveBlob(blob, o.name || o.hash.slice(0, 12));
+    void fileSaves.save(o.hash, blob, o.name || o.hash.slice(0, 12));
   };
 
   const m = AREA[area];
@@ -279,7 +284,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                   {level.files.map((e, i) => {
                     const name = e.path.split("/").pop() || e.path;
                     return (
-                      <li key={e.path} className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+                      <li key={e.path} className="flex flex-wrap items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
                         <button
                           type="button"
                           onClick={() => openFolderFile(inFolder.url, e)}
@@ -297,6 +302,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                             ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />
                             : <Download size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                         </button>
+                        <FileSaveResult save={fileSaves.at(e.path)} className="basis-full" />
                       </li>
                     );
                   })}
@@ -348,7 +354,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
           {list && list.length > 0 && area === "documents" && (
             <ul className="space-y-1" aria-label={t("cloud.nestPage.rowDocuments")}>
               {list.map((o) => (
-                <li key={o.hash} className="flex items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
+                <li key={o.hash} className="flex flex-wrap items-center gap-3 p-3 rounded-lg transition-colors min-h-[56px] hover:bg-surface">
                   <button
                     type="button"
                     onClick={() => openDocument(o)}
@@ -366,6 +372,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                       ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />
                       : <Download size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                   </button>
+                  <FileSaveResult save={fileSaves.at(o.hash)} className="basis-full" />
                 </li>
               ))}
             </ul>
@@ -381,18 +388,6 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
 /** A folder's name as the device gave it; a folder without one by its id. */
 function folderName(f: NestFolderInfo): string {
   return f.name?.trim() || f.id.slice(0, 8);
-}
-
-/** Hands a blob to the system under its name (the Wolke list does the same). */
-function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function FolderRow({ name, line, onOpen }: { name: string; line: string; onOpen: () => void }) {

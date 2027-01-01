@@ -76,7 +76,7 @@
    den Bereich von Hand vom Ende fernhalten; das hält beim nächsten Nachbau
    niemand durch (**S12**). Gemessen in `tests/live-region.spec.ts`. */
 @layer utilities {
-  :where([class*="space-y-"] > :has(+ [data-live-region]:empty:last-child)) {
+  :where([class*="space-y-"] > :has(+ :is([data-live-region]:empty, [data-file-save].sr-only):last-child)) {
     margin-block-end: 0;
   }
 }

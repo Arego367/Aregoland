@@ -37,6 +37,8 @@ import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
 import LiveRegion from "@/app/components/LiveRegion";
+import FileSaveResult from "@/app/components/FileSaveResult";
+import { useFileSaves } from "@/app/lib/save-file";
 import InlineError from "@/app/components/InlineError";
 import TextField from "@/app/components/TextField";
 import ReportCheckRow from "@/app/components/ReportCheckRow";
@@ -152,6 +154,7 @@ export default function ReportSheet(props: ReportSheetProps) {
   // 6137 — „Als Datei teilen" after saving, as in the saved report.
   const [sharing, setSharing] = useState(false);
   const [shareRefusal, setShareRefusal] = useState<string | null>(null);
+  const fileSaves = useFileSaves();
 
   /** The 5 before a reported message, when the settings send them along. */
   const defaultTicks = (s: ReportSettings) => new Set(reported && s.sendEarlier ? earlier.slice(-EARLIER_TICKED).map((m) => m.id) : []);
@@ -264,11 +267,13 @@ export default function ReportSheet(props: ReportSheetProps) {
     if (sharing || !savedId.current) return;
     setSharing(true);
     setShareRefusal(null);
+    fileSaves.clear();
     try {
       const rep = await getSavedReport(savedId.current);
       if (!rep) throw new Error("gone");
       const files = await buildReportFiles(rep, t as never, appLocale());
-      await shareReportFiles(files, t("help.reportRowTitle", { name: rep.target.name }));
+      const saved = await shareReportFiles(files, t("help.reportRowTitle", { name: rep.target.name }));
+      if (saved) fileSaves.show("report", saved);
     } catch {
       setShareRefusal(t("help.reportShareFailed"));
     } finally {
@@ -439,11 +444,12 @@ export default function ReportSheet(props: ReportSheetProps) {
       </div>
       {done ? (
         <PageBar>
-          <InlineError>{shareRefusal}</InlineError>
           <Button block variant="secondary" onClick={() => void share()} disabled={sharing}>
             <Share2 size={18} aria-hidden="true" />
             {sharing ? t("help.reportSharing") : t("help.reportShare")}
           </Button>
+          <InlineError>{shareRefusal}</InlineError>
+          <FileSaveResult save={fileSaves.at("report")} />
           <Button block onClick={finish}>{t("chat.report.done")}</Button>
         </PageBar>
       ) : view === "settings" ? null : (
