@@ -15,14 +15,16 @@
 //! * A WebDAV password never goes over plain http out of the home network
 //!   (2949aa).
 //!
-//! Google Drive (7282u) and the folder on the own PC (7282s) have no request
-//! here yet: such a file has no reachable place on this device.
+//! A file in the folder on the own PC is asked for over the line between the
+//! own devices (`desktop_relay.rs`, 7282s). Google Drive (7282u) has no
+//! request here yet: such a file has no reachable place on this device.
 
 use serde_json::{json, Value};
 
 use crate::jsv::jv::{lossy, Jv};
 use crate::viewmodel::{Context, CoreError};
 
+use super::desktop_relay;
 use super::index::{js_string, Pots};
 use super::index_rules as ir;
 use super::provider_url::{url_problem, Parts};
@@ -154,34 +156,69 @@ pub fn request(cx: &Context, folder: &str, provider: &str, key: &str, now: i64) 
     Ok(None)
 }
 
+/// The file's record, unless it lies in the trash.
+fn live(cx: &Context, file: &str) -> Result<Option<Jv>, CoreError> {
+    Ok(Pots::new(cx).record("file", Some(&Jv::s(file)))?.filter(|r| text(r, "deletedAt").is_none()))
+}
+
 /// What a press on a file leads to:
 ///
 /// ```text
 /// {"way": "gone"}                                  the file is not there any more
 /// {"way": "link", "url"}  |  {"way": "badLink"}    a bookmark (10.1)
 /// {"way": "get", "url", "headers", "name", "mime", "house"}
+/// {"way": "pc", "folder", "key", "piece", "name", "mime", "house"}   on the own PC
 /// {"way": "none", "house"}                         no place this device reaches
 /// ```
 ///
 /// `house`: a copy out of a house, sealed to this device and not with the
 /// account's key (548l).
 pub fn way(cx: &Context, file: &str, now: i64) -> Result<Value, CoreError> {
-    let Some(r) = Pots::new(cx).record("file", Some(&Jv::s(file)))?.filter(|r| text(r, "deletedAt").is_none()) else {
-        return Ok(json!({ "way": "gone" }));
-    };
+    let Some(r) = live(cx, file)? else { return Ok(json!({ "way": "gone" })) };
     if let Some(url) = text(&r, "externalUrl") {
         return Ok(if is_web(&url) { json!({ "way": "link", "url": ir::js_trim(&url) }) } else { json!({ "way": "badLink" }) });
     }
     let house = text(&r, "sourceSpaceId").is_some();
     let (folder, provider, key) = (text(&r, "folderId"), text(&r, "storageProvider"), text(&r, "storageKey"));
     let found = match (folder, provider, key) {
-        (Some(f), Some(p), Some(k)) => request(cx, &f, &p, &k, now)?,
+        // The PC that holds the folder answers for itself; a copy out of a house has only the direct way (548l).
+        (Some(f), Some(p), Some(k)) if p == desktop_relay::PROVIDER && !house => {
+            Some(json!({ "way": "pc", "folder": f, "key": k, "piece": desktop_relay::CHUNK_SIZE as u64 }))
+        }
+        (Some(f), Some(p), Some(k)) => request(cx, &f, &p, &k, now)?.map(|mut r| {
+            r["way"] = json!("get");
+            r
+        }),
         _ => None,
     };
     let Some(mut out) = found else { return Ok(json!({ "way": "none", "house": house })) };
-    out["way"] = json!("get");
     out["name"] = json!(text(&r, "name").unwrap_or_default());
     out["mime"] = json!(text(&r, "mimeType").unwrap_or_else(|| "application/octet-stream".into()));
     out["house"] = json!(house);
+    Ok(out)
+}
+
+/// The small preview beside a file (851): `{"way": "get", "url", "headers"}`,
+/// or `{"way": "none"}` when it has none or its place is out of reach. It is
+/// sealed with the account's key, also beside a copy out of a house.
+pub fn preview(cx: &Context, file: &str, now: i64) -> Result<Value, CoreError> {
+    let none = json!({ "way": "none" });
+    let Some(r) = live(cx, file)? else { return Ok(none) };
+    let (Some(folder), Some(provider), Some(key)) = (text(&r, "folderId"), text(&r, "previewProvider"), text(&r, "previewStorageKey")) else {
+        return Ok(none);
+    };
+    let Some(mut out) = request(cx, &folder, &provider, &key, now)? else { return Ok(none) };
+    out["way"] = json!("get");
+    Ok(out)
+}
+
+/// Those of `files` that are not there any more, or lie in the trash.
+pub fn gone(cx: &Context, files: &[String]) -> Result<Vec<String>, CoreError> {
+    let mut out = Vec::new();
+    for f in files {
+        if live(cx, f)?.is_none() {
+            out.push(f.clone());
+        }
+    }
     Ok(out)
 }

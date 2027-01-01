@@ -614,7 +614,8 @@ class MainActivity : ComponentActivity() {
                 remember(core) { RestoreQuestion(core, ownDevices::resumeAfterChoice) },
                 // 7282b: the own Wolke.
                 cloud = remember(core) {
-                    eu.aregoland.app.cloud.CloudList(core, eu.aregoland.app.cloud.CloudFiles(context, core, { lineSelf.me() }, seal::openingKey))
+                    val fetch = eu.aregoland.app.cloud.CloudFetch(core, eu.aregoland.app.cloud.CloudPc(ownDevices), { lineSelf.me() }, seal::openingKey)
+                    eu.aregoland.app.cloud.CloudList(core, eu.aregoland.app.cloud.CloudFiles(context, fetch), eu.aregoland.app.cloud.CloudPictures(context, core, fetch))
                 },
                 invite = invite,
                 onInvite = { invite = null },

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -76,6 +75,7 @@ import eu.aregoland.app.cloud.CloudGroup
 import eu.aregoland.app.cloud.CloudLevel
 import eu.aregoland.app.cloud.CloudList
 import eu.aregoland.app.cloud.CloudMode
+import eu.aregoland.app.cloud.CloudPictures
 import eu.aregoland.app.cloud.CloudPress
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.ErrorLine
@@ -114,7 +114,8 @@ import java.util.Locale
  *
  * A press on a file in the list fetches and opens it and asks for the place on
  * the phone it goes to; a bookmark opens in the browser (7282c). The pages not
- * native yet open the placeholder, a tile of the gallery takes no press yet.
+ * native yet open the placeholder. A picture of the gallery opens in the full
+ * view (7282r, CloudGallery.kt); any other tile does what its row does.
  */
 
 /** The pages opened from the Wolke that are not native yet. */
@@ -194,6 +195,9 @@ fun CloudHost(list: CloudList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
         folder = id
     }
     Outcome(list.files)
+    // The picture of the gallery in the full view; gone with its file.
+    var large by rememberSaveable(folder) { mutableStateOf<String?>(null) }
+    large?.let { id -> shown?.files?.find { it.id == id } }?.let { LargePicture(it, list.pictures) { large = null } }
     val up: () -> Unit = {
         when {
             folder == null -> onBack()
@@ -231,7 +235,7 @@ fun CloudHost(list: CloudList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) 
             if (shown != null) {
                 // Where a folder's list stood is kept while one below it is open.
                 held.KeptPage(folder.orEmpty()) {
-                    LevelBody(shown, top = folder == null, ready = only, free = list.files.press !is CloudPress.Working, onFile = { list.files.open(it.id) }, onFolder = { go(it.id) }, onPage = { page = it })
+                    LevelBody(shown, top = folder == null, ready = only, free = list.files.press !is CloudPress.Working, pictures = list.pictures, onLarge = { large = it.id }, onFile = { list.files.open(it.id) }, onFolder = { go(it.id) }, onPage = { page = it })
                 }
             }
         }
@@ -246,14 +250,17 @@ private fun Outcome(files: CloudFiles) {
     val ready = press as? CloudPress.Ready
     // The place is asked for once, also when the phone is turned meanwhile.
     var asked by rememberSaveable { mutableStateOf<String?>(null) }
+    // Outlives an app that ends while the person looks for a place.
+    var of by rememberSaveable { mutableStateOf<String?>(null) }
     val kind = ready?.mime?.takeIf { '/' in it } ?: "application/octet-stream"
-    val place = rememberLauncherForActivityResult(remember(kind) { ActivityResultContracts.CreateDocument(kind) }) { files.place(it) }
+    val place = rememberLauncherForActivityResult(remember(kind) { ActivityResultContracts.CreateDocument(kind) }) { files.place(it, of) }
     LaunchedEffect(press) {
         when {
             ready != null && ready.at.path != asked -> {
                 asked = ready.at.path
+                of = ready.file
                 // A phone without a file picker.
-                runCatching { place.launch(ready.name) }.onFailure { files.place(null) }
+                runCatching { place.launch(ready.name) }.onFailure { files.place(null, null) }
             }
             press is CloudPress.Link -> {
                 files.drop()
@@ -280,11 +287,13 @@ private fun PressLine(press: CloudPress?) {
     }
 }
 
-private val CloudPress.Why.word: Int
+internal val CloudPress.Why.word: Int
     @StringRes get() = when (this) {
         CloudPress.Why.NO_PLACE -> R.string.cloud__noReachableSource
         CloudPress.Why.NO_PLACE_HOUSE -> R.string.cloud__crossOwnerSecretMissing
         CloudPress.Why.BAD_LINK -> R.string.cloud__bookmarkUrlSchemeInvalid
+        CloudPress.Why.PC_OFF -> R.string.cloud__desktopOffline
+        CloudPress.Why.PC_FAILED -> R.string.cloud__desktopReadFailed
     }
 
 /** The avatar menu's entries, then in a folder the filter and the view. */
@@ -341,6 +350,8 @@ private fun LevelBody(
     top: Boolean,
     ready: Boolean,
     free: Boolean,
+    pictures: CloudPictures,
+    onLarge: (CloudFile) -> Unit,
     onFile: (CloudFile) -> Unit,
     onFolder: (CloudFolder) -> Unit,
     onPage: (CloudPage) -> Unit,
@@ -374,7 +385,7 @@ private fun LevelBody(
                         fontWeight = FontWeight.Bold, color = Aregoland.colors.textMuted,
                     )
                 }
-                items(files, key = { "f:${it.id}" }) { FileTile(it) }
+                items(files, key = { "f:${it.id}" }) { f -> FileTile(f, pictures, free || f.image) { if (f.image) onLarge(f) else onFile(f) } }
             }
         } else {
             items(shown, key = { "f:${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { FileRow(it, free, onFile) }
@@ -386,7 +397,7 @@ private fun LevelBody(
 /** One item over the whole width. */
 private fun LazyGridScope.line(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
-private val CARD = RoundedCornerShape(12.dp)
+internal val CARD = RoundedCornerShape(12.dp)
 
 @Composable
 private fun Modifier.card(): Modifier = fillMaxWidth().background(Aregoland.colors.surface, CARD).border(1.dp, Aregoland.colors.line, CARD)
@@ -444,24 +455,8 @@ private fun FileRow(file: CloudFile, free: Boolean, onFile: (CloudFile) -> Unit)
     }
 }
 
-/** One tile of the gallery: the sign of its kind, until its picture can be fetched. */
 @Composable
-private fun FileTile(file: CloudFile) {
-    val c = Aregoland.colors
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.card().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            Glyph(
-                if (file.video) R.drawable.ic_play else if (file.image) R.drawable.ic_image else R.drawable.ic_file_text,
-                contentDescription = null, tint = c.textMuted, size = 28.dp,
-            )
-        }
-        Text(file.name, style = MaterialTheme.typography.bodySmall, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Tags(file.tags)
-    }
-}
-
-@Composable
-private fun Tags(tags: List<String>) {
+internal fun Tags(tags: List<String>) {
     if (tags.isEmpty()) return
     val (ink, ground) = Aregoland.colors.tone(AccentTone.TEAL)
     val style = MaterialTheme.typography.labelSmall

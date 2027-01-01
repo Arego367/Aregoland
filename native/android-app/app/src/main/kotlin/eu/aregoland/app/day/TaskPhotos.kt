@@ -149,7 +149,7 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
         }
 
         /** The camera stores the picture as the sensor lay; this turns it as it was seen. */
-        private fun upright(orientation: Int) = Matrix().apply {
+        internal fun upright(orientation: Int) = Matrix().apply {
             when (orientation) {
                 ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
                 ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)

@@ -27,7 +27,7 @@ use super::index::Pots;
 use super::storage::slot_for;
 
 pub const PROVIDER: &str = "aregoland-desktop";
-const CHUNK_SIZE: f64 = 24_000.0;
+pub const CHUNK_SIZE: f64 = 24_000.0;
 const INACTIVITY_TIMEOUT_MS: f64 = 30_000.0;
 const WRITE_ALLOWANCE_PER_MB_MS: f64 = 2_000.0;
 

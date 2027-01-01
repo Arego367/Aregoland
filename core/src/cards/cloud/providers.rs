@@ -923,6 +923,14 @@ fn index_rules_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError>
             let file = m.string("file").map_err(bad)?;
             file_fetch::way(cx, &file, cx.clock.now())?
         }
+        // The pictures of the gallery's tiles (7282r).
+        #[cfg(not(target_arch = "wasm32"))]
+        "preview" => {
+            let file = m.string("file").map_err(bad)?;
+            file_fetch::preview(cx, &file, cx.clock.now())?
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        "gone" => json!(file_fetch::gone(cx, &m.strings("files").map_err(bad)?)?),
         "restoreCheck" => code(ir::check_restore(&pots, &m.string("file").map_err(bad)?)?),
         other => return Err(bad(format!("cloud indexRules question: unknown variant `{other}`"))),
     })

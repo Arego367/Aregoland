@@ -26,7 +26,7 @@ enum class CloudGroup(val wire: String) { TODAY("today"), YESTERDAY("yesterday")
 
 data class CloudFolder(val id: String, val name: String)
 
-/** One file. [house] = where a copy came from; [deletable] = the date from which it may go, [ready] = that date has come; [link] = a bookmark, no file of ours. */
+/** One file. [house] = where a copy came from; [deletable] = the date from which it may go, [ready] = that date has come; [link] = a bookmark, no file of ours; [auto] = a tile may fetch it in full by itself; [content] names its bytes. */
 data class CloudFile(
     val id: String,
     val name: String,
@@ -40,6 +40,8 @@ data class CloudFile(
     val deletable: Long?,
     val ready: Boolean,
     val tags: List<String>,
+    val auto: Boolean,
+    val content: String,
 ) {
     val image get() = mime.startsWith("image/")
     val video get() = mime.startsWith("video/")
@@ -49,7 +51,7 @@ data class CloudFile(
 data class CloudLevel(val path: List<CloudFolder>, val folders: List<CloudFolder>, val files: List<CloudFile>, val any: Boolean, val mode: CloudMode)
 
 /** Reads block on the core's store: off the main thread. */
-class CloudList(private val core: AppCore, val files: CloudFiles) {
+class CloudList(private val core: AppCore, val files: CloudFiles, val pictures: CloudPictures) {
 
     /** The level of [folder] (null = the top); null when that folder is gone. */
     fun read(folder: String?, tags: String, ready: Boolean, locale: Locale): CloudLevel? {
@@ -110,6 +112,8 @@ class CloudList(private val core: AppCore, val files: CloudFiles) {
             deletable = o.ms("deletable"),
             ready = o.optBoolean("ready"),
             tags = (0 until tags.length()).map { tags.optString(it) },
+            auto = o.optBoolean("auto"),
+            content = if (o.isNull("content")) "" else o.optString("content"),
         )
     }
 

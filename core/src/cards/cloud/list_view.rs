@@ -17,6 +17,9 @@
 //!   by the start of the device's day, which only the platform knows
 //!   (`today`, ms).
 //!
+//! * **Tiles** (2949): only a picture up to 8 MB loads in full by itself
+//!   (`auto`); `content` names the bytes a tile's picture was made from.
+//!
 //! The order of the folder names is the platform's collation, as on the web.
 
 use serde_json::{json, Value};
@@ -40,6 +43,14 @@ const V1_OVERHEAD: f64 = (4 + 12 + 2 + 48 + 12 + 16) as f64;
 const V2_EXTRA: f64 = (12 + 2 + 48) as f64;
 /// `PWv1` (a copy from a house): magic, the public key, the IV and the tag.
 const HOUSE_OVERHEAD: f64 = (4 + 65 + 12 + 16) as f64;
+
+/// `GALLERY_AUTO_FULL_MAX_BYTES`.
+const AUTO_FULL_MAX: f64 = 8.0 * 1024.0 * 1024.0;
+
+/// `galleryAutoLoadsFull`; a size nobody noted counts as small.
+pub fn auto_full(mime: &str, sealed: f64) -> bool {
+    mime.starts_with("image/") && sealed <= AUTO_FULL_MAX
+}
 
 /// The size a person reads for a stored file. Display only.
 pub fn plain_size(sealed: f64, uploaded: Option<f64>, from_house: bool) -> f64 {
@@ -167,6 +178,8 @@ pub fn view(cx: &Context, ask: &Ask) -> Result<Value, CoreError> {
             "name": text(r, "name").unwrap_or_default(),
             "mime": if mime.is_empty() { "application/octet-stream" } else { mime.as_str() },
             "size": format_bytes(plain_size(number(r, "sizeBytes"), created, house.is_some())),
+            "auto": auto_full(&mime, number(r, "sizeBytes")),
+            "content": text(r, "storageKey"),
             "created": created,
             "group": group(created.unwrap_or(0.0), ask.today),
             "link": link,
