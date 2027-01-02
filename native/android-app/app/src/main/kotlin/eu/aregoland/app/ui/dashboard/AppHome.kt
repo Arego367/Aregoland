@@ -245,10 +245,8 @@ fun AppHome(
             delay(SWEEP_AFTER_MS)
             while (true) {
                 val today = DayView.today()
-                if (today != done) {
-                    done = today
-                    withContext(Dispatchers.Default) { runCatching { day.past.sweepByItself() } }
-                }
+                // Still waiting for an own device: looked at again with the next round.
+                if (today != done && withContext(Dispatchers.Default) { runCatching { day.past.sweepByItself() }.getOrDefault(true) }) done = today
                 delay(SWEEP_LOOK_MS)
             }
         }

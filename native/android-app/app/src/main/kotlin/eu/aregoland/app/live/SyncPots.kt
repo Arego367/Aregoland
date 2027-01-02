@@ -34,12 +34,14 @@ import org.json.JSONTokener
  * screen stand in card 2 (2.7.12) and are passed over until then.
  */
 internal object SyncPots {
-    fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices): List<SyncPot> =
-        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core), chatRead(core), categories(core), childAudit(core)) + cloudPots(core) + calendarPots(core) + alltagPots(core) + pointPots(core)
+    /** [word] names a medium or a call in the app's language, for a chat's row. */
+    fun of(core: AppCore, accountKey: AccountKey, devices: AccountDevices, word: (String) -> String?): List<SyncPot> =
+        listOf(contacts(core), blocked(core), personRemoved(core), guardianAnchors(core), accountKey(accountKey), accountDevices(devices), OwnProfilePot(core), ChatMirrorPot(core, word), chatRead(core), categories(core), childAudit(core)) + cloudPots(core) + calendarPots(core) + alltagPots(core) + pointPots(core)
 
     /** `contact` (`auth/contacts.ts` `initContactSync`). */
     private fun contacts(core: AppCore) = object : SyncPot(RequestAnswer.POT_CONTACT) {
         private val facts = NameFacts(core)
+        private val children = eu.aregoland.app.account.LinkedChildren(core)
 
         override fun idOf(item: JSONObject) = item.opt("deviceId") as? String
 
@@ -47,8 +49,13 @@ internal object SyncPots {
 
         override fun read() = facts.contacts()
 
-        /** With its chat, else it had no pair room (2955ey). */
-        override fun take(item: JSONObject) = core.storeContact(item).optBoolean("stored").also { if (it) core.backfillContactChats(listOf(item)) }
+        /** With its chat, else it had no pair room (2955ey). It may be the child whose name my list still lacks. */
+        override fun take(item: JSONObject): Boolean {
+            if (!core.storeContact(item).optBoolean("stored")) return false
+            core.backfillContactChats(listOf(item))
+            children.reapplyNames()
+            return true
+        }
 
         override fun drop(id: String) = core.dropContact(id)
     }

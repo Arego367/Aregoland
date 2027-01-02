@@ -1,9 +1,11 @@
 package eu.aregoland.app.live
 
 import android.util.Log
+import eu.aregoland.app.account.LinkedChildren
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.people.ChatRemovals
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -32,7 +34,7 @@ import java.text.Normalizer
  * Not on native yet: a card that came over one of my further profiles'
  * rooms (3347h, `applyCardToIdentity`) — native has no further profiles.
  */
-class LineProfile(private val core: AppCore) {
+internal class LineProfile(private val core: AppCore, private val removals: ChatRemovals) {
     private val names = NameFacts(core)
     private val chunks = HashMap<String, Chunks>()
 
@@ -87,6 +89,7 @@ class LineProfile(private val core: AppCore) {
         if (account) act("sharedProfiles", JSONObject().put("op", "accountDeleted").put("id", sender))
         act("contacts", JSONObject().put("op", "clearName").put("id", sender).put("me", me ?: JSONObject.NULL))
         emptyChatRow(sender)
+        if (account) removals.endRequestsOfGone(room)
         log(room, if (account) "contact's account deleted" else "contact's profile deleted")
     }
 
@@ -107,7 +110,10 @@ class LineProfile(private val core: AppCore) {
             return log(room, "contact withholds its personal data: name and picture emptied (2943)")
         }
         val name = listOf(p.opt("displayName"), p.opt("nickname")).firstNotNullOfOrNull { (it as? String)?.takeIf { s -> s.isNotEmpty() && !isDeviceId(s) } }.orEmpty()
-        if (name.isNotEmpty()) act("contacts", JSONObject().put("op", "updateName").put("id", sender).put("name", name).put("me", me ?: JSONObject.NULL))
+        if (name.isNotEmpty()) {
+            act("contacts", JSONObject().put("op", "updateName").put("id", sender).put("name", name).put("me", me ?: JSONObject.NULL))
+            LinkedChildren(core).reapplyNames()
+        }
         chatRow(sender) { row ->
             val nextName = name.ifEmpty { row.optString("name") }
             val nextAvatar = if (p.has("avatarBase64") && !p.isNull("avatarBase64")) p.getString("avatarBase64") else row.optString("avatarUrl")

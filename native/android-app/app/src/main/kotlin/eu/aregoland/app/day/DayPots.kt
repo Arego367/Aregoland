@@ -36,7 +36,7 @@ internal fun calendarPots(core: AppCore): List<SyncPot> = listOf(
 /**
  * What Alltag keeps beside the calendar (part 4476hv) — the web's
  * `tasks-sync.ts`, `shopping-list.ts`, `meal-plan.ts`, `task-rewards.ts`,
- * `day-layout.ts` and `task-places.ts`. Tasks are merged by their parts, items
+ * `day-layout.ts`, `task-places.ts` and `past.ts`. Tasks are merged by their parts, items
  * of the shopping list per field, the rest newer wins: the core's rules.
  */
 internal fun alltagPots(core: AppCore): List<SyncPot> {
@@ -46,7 +46,7 @@ internal fun alltagPots(core: AppCore): List<SyncPot> {
         HouseholdPot(store, HouseholdList.POT_ITEM, "item", "shopItems"),
         HouseholdPot(store, "shopping_pantry", "pantry", "shopPantry"),
         HouseholdPot(store, HouseholdList.POT_MEMBER, "member", "shopMembers"),
-        MealPot(core), RewardPot(core, store), LayoutPot(core), PlacesPot(core),
+        MealPot(core), RewardPot(core, store), LayoutPot(core), PlacesPot(core), PastPot(core, store),
     )
 }
 
@@ -221,6 +221,18 @@ private class LayoutPot(private val core: AppCore) : ValuePot(core, TaskStore.PO
 
     override fun store(value: String) =
         (core.actDay("layout", "save", JSONObject().put("value", JSONTokener(value).nextValue())) as? JSONObject)?.member("ok") == true
+}
+
+/** `setting_past`: the deletion by age of „Vergangenes" (5.89); the core joins both devices' values, „Verstanden" stays once tapped. */
+private class PastPot(core: AppCore, private val store: TaskStore) : ValuePot(core, TaskStore.POT_PAST) {
+    override val late get() = true
+
+    override fun value() = (store.ask("pastValue") as? JSONObject)?.onWire()?.toString() ?: NONE
+
+    override fun store(value: String): Boolean {
+        store.received("pastApply", JSONObject().put("value", JSONTokener(value).nextValue())) { false }
+        return true
+    }
 }
 
 /** `setting_task_places`: where tasks of groups and houses stand in Alltag; nothing chosen = no value. */

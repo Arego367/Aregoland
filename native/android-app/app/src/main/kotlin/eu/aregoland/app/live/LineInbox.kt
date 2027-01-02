@@ -13,7 +13,11 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.house.houseText
 import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.CHAT_HISTORY
+import eu.aregoland.app.people.ChatRemovals
 import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.heldIds
+import eu.aregoland.app.people.saveChatHistory
 import eu.aregoland.app.people.personInputs
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerPacket
@@ -71,7 +75,8 @@ class LineInbox(
     private val block = ContactBlock(core)
     private val coGuardians = CoGuardians(core)
     private val roster = LineRoster(core)
-    private val profile = LineProfile(core)
+    private val removals = ChatRemovals(core, mediaWord)
+    private val profile = LineProfile(core, removals)
     private val files = LineMedia(core)
     private val stream = LineStreamRx(core, links,
         file = { room, m, id -> self.me()?.let { me -> file(room, me, m, id, JSONObject(), media = m) } },
@@ -297,15 +302,20 @@ class LineInbox(
         when (s.optString("v")) {
             "edit", "delete" -> {
                 if (!s.optBoolean("valid")) return ack("never")
+                // 7377: no groups on the native line yet — no receipt, so it reaches the person's device that has the group.
+                if (s.optBoolean("group")) {
+                    log(room, "group ${s.optString("v")} waits for the groups' native part (7377)")
+                    return
+                }
                 val p = JSONObject(text)
                 val id = p.getString("msgId")
-                ack(if (s.optString("v") == "edit") edit(room, id, p.getString("text")) else delete(room, id))
+                // 7137: the core's plan, carried out here and told to my own devices.
+                ack(removals.signal(room, id, if (s.optString("v") == "edit") p.getString("text") else null))
             }
             "clear" -> {
-                act("history", JSONObject().put("op", "clear").put("room", room))
-                outbox?.forgetRoom(room)
-                log(room, "chat cleared by the peer")
-                ack("yes")
+                val done = removals.clearedByContact(room, text) { ids -> outbox?.forgetMessages(room, ids) }
+                log(room, if (done) "chat cleared by the peer" else "chat not cleared: the history could not be written")
+                ack(if (done) "yes" else "not-yet")
             }
             "gone" -> ack("never")
             // 6147ci: the peer is the line's, never the packet field; the STATE is acknowledged (1817w).
@@ -320,35 +330,6 @@ class LineInbox(
             "welcome" -> log(room, "house welcome: no houses on native yet (4478), not filed")
             else -> log(room, "signal `${s.optString("v")}` not taken on native")
         }
-    }
-
-    /** `applyIncomingEdit`: the newest text of a message the peer wrote. */
-    private fun edit(room: String, msgId: String, text: String): String {
-        val list = strings0(history(room))
-        val i = list.indexOfFirst { (it as? JSONObject)?.optString("id") == msgId }
-        if (i < 0) return "not-yet"
-        val m = list[i] as JSONObject
-        if (m.optString("sender") != "them") return "never"
-        // The same text again (a resend whose receipt was lost) is filed as it stands.
-        if (m.optString("text") == text && m.optBoolean("isEdited")) return "yes"
-        m.put("text", text).put("isEdited", true)
-        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
-        val held = saved?.optString("held")?.let { runCatching { strings(JSONArray(it)) }.getOrNull() }.orEmpty()
-        return if (msgId in held) "yes" else "not-yet"
-    }
-
-    /** `applyIncomingDelete`: „delete for both" of one message the peer wrote. */
-    private fun delete(room: String, msgId: String): String {
-        val list = strings0(history(room))
-        val hit = list.firstOrNull { (it as? JSONObject)?.optString("id") == msgId } as? JSONObject ?: return "yes"
-        if (hit.optString("sender") != "them") return "never"
-        list.remove(hit)
-        if (list.isEmpty()) {
-            act("history", JSONObject().put("op", "clear").put("room", room))
-            return "yes"
-        }
-        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
-        return if (saved?.optString("outcome") == "unsaved") "not-yet" else "yes"
     }
 
     /**
@@ -524,7 +505,34 @@ class LineInbox(
             receipt(room, listOf(msgId), "yes", msgId)
             return
         }
+        // 7137: deleted here or on another own device — it was filed once and is gone on purpose; the sender stops.
+        if (id != null && removals.wasDeleted(room, id)) {
+            log(room, "message ${id.takeLast(6)} was deleted: receipt, not filed again")
+            receipt(room, listOf(id), "yes", id)
+            return
+        }
         val now = System.currentTimeMillis()
+        val (outcome, held, history, place, stored) = synchronized(CHAT_HISTORY) { lay(room, chat, p, msgId, body, kind, media, now) }
+        if (msgId !in held) {
+            log(room, "message not stored ($outcome)")
+            if (id != null) receipt(room, listOf(id), "not-yet", null)
+            return
+        }
+        if (id != null) receipt(room, listOf(id), "yes", id)
+        log(room, "message filed ${msgId.takeLast(6)}${if (chat == null) " (no chat row)" else ""}")
+        val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
+        val rowText = if (media == null) preview(body, p, kind) else mediaPreview(stored, body)
+        val at = place.getDouble("at")
+        // 7097: only the newest message is the row's preview; an older one that comes late counts, but does not replace it.
+        if (place.getInt("index") >= history.length()) act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(rowText)).put("at", at).put("me", me).put("now", now), label = true)
+        act("chats", JSONObject().put("op", "unread").put("id", chatId))
+    }
+
+    /** What [lay] did: the write's outcome, the ids that stand, the history before it, where it went, and the stored message. */
+    private data class Filed(val outcome: String, val held: Set<String>, val before: JSONArray, val place: JSONObject, val stored: JSONObject)
+
+    /** The message into the history at its own time, its bytes into the media store before it; the caller holds the history. */
+    private fun lay(room: String, chat: JSONObject?, p: JSONObject, msgId: String, body: String, kind: JSONObject, media: JSONObject?, now: Long): Filed {
         val history = history(room)
         val sentAt = people("time", JSONObject().put("q", "read").put("raw", p.opt("at")?.let { JSONObject.wrap(it)?.let { w -> JSONArray().put(w).toString().removeSurrounding("[", "]") } } ?: JSONObject.NULL))
         val place = JSONObject(people("time", JSONObject().put("q", "place").put("history", history.toString())
@@ -547,21 +555,11 @@ class LineInbox(
         }
         quote(p.opt("re"), history, chat)?.let { stored.put("replyTo", it) }
         val list = strings0(history)
-        list.add(place.getInt("index").coerceIn(0, list.size), stored)
-        val saved = act("history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true))
-        val held = (saved as? JSONObject)?.optString("held")?.let { runCatching { strings(JSONArray(it)) }.getOrNull() }.orEmpty()
-        if (msgId !in held) {
-            log(room, "message not stored (${(saved as? JSONObject)?.optString("outcome")})")
-            if (id != null) receipt(room, listOf(id), "not-yet", null)
-            return
-        }
-        if (id != null) receipt(room, listOf(id), "yes", id)
-        log(room, "message filed ${msgId.takeLast(6)}${if (chat == null) " (no chat row)" else ""}")
-        val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
-        val rowText = if (media == null) preview(body, p, kind) else mediaPreview(stored, body)
-        // 7097: only the newest message is the row's preview; an older one that comes late counts, but does not replace it.
-        if (place.getInt("index") >= history.length()) act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(rowText)).put("at", at).put("me", me).put("now", now), label = true)
-        act("chats", JSONObject().put("op", "unread").put("id", chatId))
+        // An own device may have brought it between the look above and now.
+        if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(place.getInt("index").coerceIn(0, list.size), stored)
+        // New to this history, so my other devices get it too (1649).
+        val saved = core.saveChatHistory(room, list)
+        return Filed(saved.optString("outcome"), saved.heldIds(), history, place, stored)
     }
 
     /** The web's `previewFor` for a medium: picture and voice by their word, a file by its name. */
@@ -727,7 +725,7 @@ class LineInbox(
     /** `updateMessagesStatus`: the sign of my own messages on [room]. */
     private fun status(room: String, ids: List<String>, status: String) {
         if (ids.isEmpty()) return
-        act("history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray(ids).toString()).put("status", status))
+        synchronized(CHAT_HISTORY) { act("history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray(ids).toString()).put("status", status)) }
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -2712,8 +2712,10 @@ export default function ChatScreen({
   useEffect(() => {
     setAbsenceLineHidden(!isGroup && isAbsenceLineHiddenToday(chatId, absenceToday));
   }, [isGroup, chatId, absenceToday]);
-  const openCallback = useMemo(() => (isGroup ? { mine: null, theirs: null } : openCallbacks(messages)), [isGroup, messages]);
-  const unansweredCallId = useMemo(() => (isGroup ? null : unansweredLastCallId(messages)), [isGroup, messages]);
+  // 4476it: with a deleted account nothing is open and nobody is asked any more.
+  const nobodyCalls = isGroup || accountDeleted;
+  const openCallback = useMemo(() => (nobodyCalls ? { mine: null, theirs: null } : openCallbacks(messages, chatId)), [nobodyCalls, chatId, messages]);
+  const unansweredCallId = useMemo(() => (nobodyCalls ? null : unansweredLastCallId(messages)), [nobodyCalls, messages]);
 
   /** A request to call back — a Sendung of the row `message` with its marker. */
   const sendCallbackRequest = async () => {
@@ -2942,7 +2944,8 @@ export default function ChatScreen({
             icon: Flag,
             onClick: () => setReportOpen({ reported: null }),
           },
-          ...(!isGroup && !isBlocked(chatId)
+          // 4476it: blocking a deleted account does nothing (3641g).
+          ...(!isGroup && !accountDeleted && !isBlocked(chatId)
             ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); leaveBlocked(); } }]
             : []),
           ...(!isGroup && onDeleteContact
@@ -3362,7 +3365,7 @@ export default function ChatScreen({
                       {t('absence.callbackWithdraw')}
                     </Button>
                   </div>
-                ) : !accountDeleted && (
+                ) : (
                   <Button size="sm" onClick={() => initiateCall('audio')}>
                     <Phone size={16} aria-hidden="true" />
                     {t('absence.callbackCallBack')}
@@ -3999,7 +4002,7 @@ export default function ChatScreen({
             history={messages}
             reported={reported}
             senderOf={senderOf}
-            canBlock={!!target.deviceId && !isBlocked(target.deviceId)}
+            canBlock={!!target.deviceId && !isBlocked(target.deviceId) && !isDeletedAccountContact(target.deviceId)}
             onBlocked={() => { if (!isGroup) leaveBlocked(); }}
             onOpenHelp={onOpenHelp}
             roomId={roomId}

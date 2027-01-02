@@ -145,7 +145,7 @@ internal fun AppCore.sameAccountAnswer(): (JSONObject) -> Boolean {
 }
 
 /** device id → person id, from card 4's proven index over the contacts (`persons` `picker`); an unknown device is its own person. */
-private fun AppCore.personIndex(): Map<String, String> {
+internal fun AppCore.personIndex(): Map<String, String> {
     val contacts = NameFacts(this).contacts()
     val input = personInputs()
     val q = JSONObject().put("q", "picker")

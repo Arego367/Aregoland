@@ -115,11 +115,13 @@ internal class LinkedChildren(private val core: AppCore) {
     }
 
     /**
-     * `reapplyChildOwnNamesToCache` (2958ij): the child's contact card brought
-     * its name; the list, fetched right after „Bestätigen", still has none.
+     * `reapplyChildOwnNamesToCache` (2958ij): the child's contact card, its
+     * contact entry from an own device or its profile brought its name; the
+     * list, fetched before that (after „Bestätigen", on joining), still has none.
      */
     fun reapplyNames() {
         val rows = JSONArray(core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")) as String)
+        if (rows.length() == 0) return
         act(
             CARD_PEOPLE, "family",
             JSONObject().put("op", "reapplyOwn")

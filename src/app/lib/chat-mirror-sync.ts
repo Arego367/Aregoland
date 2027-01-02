@@ -271,7 +271,7 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
     // bestehende Zeile lässt `applyBackfilledChatPreview` in Ruhe.
     // 7097: an older message mirrored live does not replace the newer one's preview.
     if (ctx.live && !isOlderInHistory(localRoomId, message.id)) applyMirroredChatPreview(localRoomId, messagePreview(message), item.identityId);
-    else applyBackfilledChatPreview(localRoomId, messagePreview(message), Date.parse(message.timestamp) || 0, item.identityId);
+    else applyBackfilledChatPreview(localRoomId, messagePreview(message), message.at ?? (Date.parse(message.timestamp) || 0), item.identityId);
     window.dispatchEvent(
       new CustomEvent("aregoland-chat-history-changed", {
         detail: { roomId: localRoomId },

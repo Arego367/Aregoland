@@ -354,7 +354,7 @@ export default function MenschenScreen({
     for (const id of personIds) {
       const roomId = rooms.get(id);
       if (!roomId) continue;
-      const open = openCallbacks(loadHistory(roomId));
+      const open = openCallbacks(loadHistory(roomId), id);
       if (open.theirs) out.set(id, "theirs");
       else if (open.mine) out.set(id, "mine");
     }

@@ -27,18 +27,40 @@ import {
   onChildAliasMemoryChange,
   type ChildAliasMemoryItem,
 } from "@/app/lib/child-device-aliases";
-import { reapplyChildProfilesToCache } from "@/app/lib/guardian-children";
+import { loadLinkedChildren, reapplyChildOwnNamesToCache, reapplyChildProfilesToCache } from "@/app/lib/guardian-children";
+import { SHARED_PROFILES_CHANGED_EVENT } from "@/app/lib/shared-contact-profiles";
 
 const POT_CHILD_ALIAS_MEMORY = definePot<ChildAliasMemoryItem>("child_alias_memory");
 
 /** Die Kind-Karten lesen neu, sobald ein Weg hereinkam (KreisScreen, FamilyTab). */
 export const CHILD_ALIAS_MEMORY_EVENT = "aregoland-child-alias-memory-updated";
 
+/** A burst of contacts from an own device is answered once. */
+const NAMES_AFTER_MS = 300;
+
+/**
+ * 4476is: a child's name comes from its contact entry or shared profile. On a
+ * freshly joined device the server's list of children is there before the own
+ * devices sent the contacts, so the names are filled in when those arrive.
+ */
+function watchChildNames(): void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const soon = () => {
+    timer ??= setTimeout(() => {
+      timer = null;
+      if (loadLinkedChildren().length > 0) reapplyChildOwnNamesToCache();
+    }, NAMES_AFTER_MS);
+  };
+  window.addEventListener("aregoland-contacts-changed", soon);
+  window.addEventListener(SHARED_PROFILES_CHANGED_EVENT, soon);
+}
+
 let childAliasMemorySyncWired = false;
 
 export function initChildAliasMemorySync(): void {
   if (childAliasMemorySyncWired) return;
   childAliasMemorySyncWired = true;
+  watchChildNames();
 
   registerSyncPot<ChildAliasMemoryItem>({
     pot: POT_CHILD_ALIAS_MEMORY,

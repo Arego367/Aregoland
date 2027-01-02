@@ -384,14 +384,7 @@ class MainActivity : ComponentActivity() {
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
             val shareConsent = remember(core) { ShareConsent(core, calendarOutbox, shoppingOutbox) }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() }, HouseTaskInbox(core, houseLine) { lineSelf.me() }, HousePointsInbox(housePoints), FamilyRoundInbox(core, pairRooms::refreshSoon))) { type ->
-                    when (type) {
-                        "image" -> context.getString(R.string.chat__messageText__image)
-                        "audio" -> context.getString(R.string.chat__messageText__voice)
-                        "file" -> context.getString(R.string.chat__file__fallbackName)
-                        else -> null
-                    }
-                }.also { relayMailbox.sink = it::fromNest } }
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() }, HouseTaskInbox(core, houseLine) { lineSelf.me() }, HousePointsInbox(housePoints), FamilyRoundInbox(core, pairRooms::refreshSoon))) { type -> messageWord(type) }.also { relayMailbox.sink = it::fromNest } }
             // 6473: an incoming contact request (and a pairing without evidence the server let through) —
             // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
             val requestReceive = remember(core) {
@@ -461,7 +454,7 @@ class MainActivity : ComponentActivity() {
             }
             // 4476ff: that list to my contacts.
             val ownRoster = remember(core) { eu.aregoland.app.live.OwnRoster(core, lineSelf, peerLinks, lineOutbox, accountDevices.first, accountDevices.second) }
-            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) + SyncPots.ofChildren(core, pairRooms::refreshSoon) + eu.aregoland.app.house.OwnHousePot(core, houseLine, houseInbox)) }
+            val syncEngine = remember(core) { SyncEngine(core, ownDevices, SyncPots.of(core, accountDevices.first, accountDevices.second) { type -> messageWord(type) } + SyncPots.ofChildren(core, pairRooms::refreshSoon) + eu.aregoland.app.house.OwnHousePot(core, houseLine, houseInbox)) }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -705,6 +698,17 @@ class MainActivity : ComponentActivity() {
         val facts = org.json.JSONObject().put("kind", "android").put("shell", "app").put("appVersion", info?.let { "${it.versionName} ($code)" }.orEmpty())
         return facts to getString(R.string.deviceProfile__kind__android)
     }
+
+    /** What a chat's row says for a medium, a call or a request to call back (`message-preview.ts`). */
+    private fun messageWord(type: String): String? = when (type) {
+        "image" -> R.string.chat__messageText__image
+        "audio" -> R.string.chat__messageText__voice
+        "file" -> R.string.chat__file__fallbackName
+        "call" -> R.string.chat__messageText__call
+        "callbackWaiting" -> R.string.absence__callbackWaiting
+        "callbackAsks" -> R.string.absence__callbackAsks
+        else -> null
+    }?.let(::getString)
 
     /** A passing notice over whatever screen stands; callable from any thread. */
     private fun notice(text: String) {

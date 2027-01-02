@@ -74,6 +74,7 @@ import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { writeLocalBackground, localKey } from "@/app/lib/local-store";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
+import { endRequestsOfGone } from "@/app/lib/chat-removals";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import { loadOrders, removeOrders, targetDevice, targetsWithOrders } from "@/app/lib/delivery-queue";
@@ -184,6 +185,7 @@ export async function checkStalledOutboxAccounts(
     saveLedger(checked.save, ledger);
     if (!checked.gone) continue;
     markContactAccountDeleted(peerId);
+    endRequestsOfGone(peerId);
     marked = true;
     for (const roomId of waiting.find((w) => w.peer === peerId)?.rooms ?? []) {
       try { await endTryingForRoom(roomId); }

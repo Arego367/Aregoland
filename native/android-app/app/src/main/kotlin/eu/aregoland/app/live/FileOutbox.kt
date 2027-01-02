@@ -243,7 +243,7 @@ class FileOutbox(
 
     private fun delivered(room: String, ids: List<String>) {
         val a = JSONObject().put("op", "status").put("room", room).put("ids", JSONArray(ids).toString()).put("status", "delivered")
-        runCatching { JSONTokener(core.act(CARD_PEOPLE, JSONObject().put("history", a).toString())).nextValue() }
+        runCatching { synchronized(eu.aregoland.app.people.CHAT_HISTORY) { JSONTokener(core.act(CARD_PEOPLE, JSONObject().put("history", a).toString())).nextValue() } }
     }
 
     private fun attemptsOf(o: JSONObject): Int = outbox.attemptsOf(o)

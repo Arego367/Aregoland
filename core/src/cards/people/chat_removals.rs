@@ -69,7 +69,8 @@ pub enum Query {
     /// The contact cleared it.
     ClearTheirs { room: String, up_to: f64, at: f64, last: Option<String>, now: f64 },
     /// The message the chat's row shows: its place in the history, id, moment.
-    Shown { room: String },
+    /// `gone`: the contact's account is deleted, its requests to call back ended (4476it).
+    Shown { room: String, gone: bool },
     /// When a correction made now counts: always later than the one before it.
     EditedAt { room: String, id: String, now: f64 },
 }
@@ -106,7 +107,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<(Query, Facts), String> {
         },
         "clearOwn" => Query::ClearOwn { room: m.string("room")?, now: m.number("now")? },
         "clearTheirs" => Query::ClearTheirs { room: m.string("room")?, up_to: m.number("upTo")?, at: m.number("at")?, last: m.opt_string("last")?, now: m.number("now")? },
-        "shown" => Query::Shown { room: m.string("room")? },
+        "shown" => Query::Shown { room: m.string("room")?, gone: m.opt_value("gone")? == Some(Value::Bool(true)) },
         "editedAt" => Query::EditedAt { room: m.string("room")?, id: m.string("id")?, now: m.number("now")? },
         other => return Err(format!("people query: unknown variant `removals.{other}`")),
     };
@@ -155,9 +156,10 @@ fn id_of(m: &Jv) -> Value {
     m.get("id").map(Jv::to_value).unwrap_or(Value::Null)
 }
 
-/// The newest message that is no call line, with its place.
-fn shown(list: &[Jv]) -> Option<(usize, &Jv)> {
-    list.iter().enumerate().rev().find(|(_, m)| !is_call(m))
+/// The newest message that is no call line, with its place; with `gone` no request to call back either.
+fn shown(list: &[Jv], gone: bool) -> Option<(usize, &Jv)> {
+    let ended = |m: &Jv| gone && m.get("callbackRequest").is_some_and(Jv::truthy);
+    list.iter().enumerate().rev().find(|(_, m)| !is_call(m) && !ended(m))
 }
 
 /// What the contact's clear takes, given the whole history.
@@ -256,7 +258,7 @@ fn run(cx: &Context, q: Query, f: &Facts) -> Run<Value> {
         }
         Query::ClearOwn { room, now } => with_list(cx, &room, |list| {
             let newest = list.iter().filter(|m| !is_call(m)).map(moment).fold(0.0, f64::max);
-            let last = shown(list).and_then(|(_, m)| m.get("id")).filter(|x| x.truthy()).map(Jv::to_value);
+            let last = shown(list, false).and_then(|(_, m)| m.get("id")).filter(|x| x.truthy()).map(Jv::to_value);
             json!({
                 "ids": list.iter().map(id_of).collect::<Vec<_>>(),
                 "upTo": num_value(if newest > 0.0 { newest } else { now }),
@@ -264,7 +266,7 @@ fn run(cx: &Context, q: Query, f: &Facts) -> Run<Value> {
             })
         }),
         Query::ClearTheirs { room, up_to, at, last, now } => with_list(cx, &room, |list| clear_theirs(list, up_to, at, last.as_deref(), now)),
-        Query::Shown { room } => with_list(cx, &room, |list| match shown(list) {
+        Query::Shown { room, gone } => with_list(cx, &room, |list| match shown(list, gone) {
             Some((i, m)) => json!({ "index": i, "id": id_of(m), "at": num_value(moment(m)) }),
             None => Value::Null,
         }),

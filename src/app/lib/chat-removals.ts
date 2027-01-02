@@ -59,6 +59,7 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadIdentity } from "@/app/auth/identity";
 import type { ChatClearReach } from "@/app/lib/p2p-manager";
 import { chatRule, peopleAct, peopleAsk } from "@/app/lib/core/people-core";
+import { isDeletedAccountContact, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
 
 /** Heard by an open chat: `removed` = the ids that went from `roomId`. */
 const HISTORY_EVENT = "aregoland-chat-history-changed";
@@ -225,18 +226,28 @@ function tellOpenChat(roomId: string, removed: string[] = []): void {
 
 /** The message a chat's row shows: its newest that is no call line. */
 interface Shown { index: number; id: string; at: number }
-const shownIn = (roomId: string): Shown | null => chatRule("removals", { q: "shown", room: roomId });
+const shownIn = (roomId: string, gone = false): Shown | null => chatRule("removals", { q: "shown", room: roomId, gone });
 
 /** The chat's row shows its newest message, not one that is gone or was corrected. Its time stays. */
 function refreshRow(roomId: string): void {
   const row = loadPersistedChats().find((c) => c.roomId === roomId);
   if (!row) return;
-  const shown = shownIn(roomId);
+  const shown = shownIn(roomId, !row.isGroup && isDeletedAccountContact(row.id));
   const last = shown ? loadHistory(roomId)[shown.index] : undefined;
   let text = last ? messagePreview(last) : "";
   if (last?.callbackRequest) text = i18n.t(last.sender === "me" ? "absence.callbackWaiting" : "absence.callbackAsks");
   if (last && row.isGroup && last.sender !== "me" && last.senderLabel) text = `${last.senderLabel}: ${text}`;
   updateChatLastMessage(row.id, text, shown?.at ?? 0);
+}
+
+/**
+ * 4476it: a deleted account's requests to call back have ended
+ * (`callback-request.ts`) — its row no longer names one as the last message.
+ */
+export function endRequestsOfGone(deviceId: string): void {
+  const room = loadPersistedChats().find((c) => c.id === deviceId && !c.isGroup)?.roomId;
+  const last = room ? shownIn(room) : null;
+  if (room && last && loadHistory(room)[last.index]?.callbackRequest) refreshRow(room);
 }
 
 // ── Notes going out ──────────────────────────────────────────────────────────
@@ -255,6 +266,7 @@ export function startChatRemovals(): void {
   const early = waiting ?? [];
   waiting = null;
   for (const send of early) send();
+  for (const id of loadDeletedAccountContacts()) endRequestsOfGone(id);
 }
 
 function noteDeleted(roomId: string, ids: string[], live = true): void {

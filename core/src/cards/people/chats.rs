@@ -282,9 +282,12 @@ pub fn act(cx: &Context, a: ChatsAction) -> Result<Value, CoreError> {
                     all.push(set(&r, vec![("lastMessage", text), ("time", Jv::s(&time)), ("sortKey", Jv::Num(at))]));
                 }
                 Some(i) => {
-                    // Only a really younger message moves an existing row.
+                    // Only a really younger message moves an existing row. One that shows no
+                    // message yet (a contact's fresh chat, `link` `ensure`) has the moment it
+                    // was made, not a message's: it takes the first one that has a moment.
+                    let bare = js::is_text(all[i].get("lastMessage"), "") && at > 0.0;
                     let sk = js::number(all[i].get("sortKey"));
-                    if !(at > sk) {
+                    if !(at > sk || bare) {
                         return Ok(changed(false));
                     }
                     all[i] = set(&all[i], vec![("lastMessage", text), ("time", Jv::s(&time)), ("sortKey", Jv::Num(at))]);

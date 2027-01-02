@@ -428,16 +428,16 @@ class LineOutbox(
 
     /**
      * `clearPendingMessages` for a chat cleared on both ends (6147bk): its
-     * waiting texts leave the queue and the contact line forgets them.
+     * waiting texts leave the queue and the contact line forgets them; [only] = of these messages alone.
      */
-    fun forgetRoom(room: String) = timer.execute {
+    fun forgetMessages(room: String, only: List<String>?) = timer.execute {
         runCatching {
             val target = targetOf(room) ?: return@runCatching
             val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return@runCatching
             val ids = JSONArray()
             for (i in 0 until orders.length()) {
                 val o = orders.getJSONObject(i)
-                if (o.optString("kind") == KIND) ids.put(o.getString("receipt"))
+                if (o.optString("kind") == KIND && (only == null || o.getString("receipt") in only)) ids.put(o.getString("receipt"))
             }
             if (ids.length() > 0) queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", ids))
             for (i in 0 until ids.length()) delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", ids.getString(i)))

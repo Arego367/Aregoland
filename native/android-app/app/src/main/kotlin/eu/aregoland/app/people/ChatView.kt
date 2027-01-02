@@ -46,6 +46,8 @@ import org.json.JSONTokener
  * Pictures and files go the same way (7428): [sendFile] with the medium
  * [ChatFiles] laid into the store.
  *
+ * What is sent here goes to my own devices too ([saveChatHistory], 4476ig).
+ *
  * Not here: replies, editing, the draft kept over leaving.
  */
 class ChatView(
@@ -107,7 +109,10 @@ class ChatView(
         val room = room(id) ?: return Shown(id, null, emptyList())
         val text = core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]"
         val all = JSONArray(text)
-        val messages = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.map(::message)
+        // 4476it: with a deleted account no request to call back is open any more.
+        val gone = accountGone(core, id)
+        val messages = (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+            .filterNot { gone && it.optBoolean("callbackRequest") }.map(::message)
         return Shown(id, room, withSigns(room, messages))
     }
 
@@ -201,14 +206,12 @@ class ChatView(
     private fun stored(id: String, name: String, room: String, msg: JSONObject, preview: String, now: Long): Boolean {
         val msgId = msg.getString("id")
         // A text and a file sent at the same moment: neither may write over the other.
-        val saved = synchronized(WRITING) {
-            val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
-            val list = (0 until history.length()).map { history.get(it) }.toMutableList()
+        val held = synchronized(CHAT_HISTORY) {
+            val list = core.chatHistory(room)
             if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(msg)
-            act(CARD_PEOPLE, "history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+            core.saveChatHistory(room, list).heldIds()
         }
-        val held = saved?.optString("held")?.let { runCatching { JSONArray(it) }.getOrNull() }
-        if (held == null || (0 until held.length()).none { held.optString(it) == msgId }) return false
+        if (msgId !in held) return false
         if (!hasRow(id)) newRow(id, name, room, now)
         chatsUpdate(id, preview, now)
         return true
@@ -217,7 +220,7 @@ class ChatView(
     /** What the door could not deliver at once waits (`pending`); only the receipt makes it `delivered`. */
     private fun settle(room: String, msgId: String, outcome: JSONObject?) {
         if (outcome != null && !outcome.optBoolean("delivered")) {
-            act(CARD_PEOPLE, "history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray().put(msgId).toString()).put("status", "pending"))
+            synchronized(CHAT_HISTORY) { act(CARD_PEOPLE, "history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray().put(msgId).toString()).put("status", "pending")) }
         }
     }
 
@@ -288,7 +291,6 @@ class ChatView(
 
     internal companion object {
         const val POT_CHAT_READ = "chat_read"
-        private val WRITING = Any()
 
         /** A medium read whole into memory for a bubble: at most this many bytes. */
         const val MEDIA_MAX_BYTES = 32L * 1024 * 1024

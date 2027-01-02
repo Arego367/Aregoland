@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.personIndex
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,6 +33,8 @@ import org.json.JSONTokener
  *    web's in-memory proof of attested lists: none is proven here, so only
  *    what the store proves counts — the safe side, 1650);
  *  * `screened` and `strangersOff` the guardian lock's limit and gate;
+ *  * `person`, `contactIds` card 4's proven index and the contacts (the room
+ *    of a contact's conversation, [ChatRooms]);
  *  * `givenName` card 4 `family` `givenName` (the contact detail's name, 4477t).
  *  * `further`, `furtherNick`, `furtherAlId` — a further identity of this
  *    device. The web finds one by walking its storage for identity key
@@ -115,6 +118,9 @@ class NameFacts(private val core: AppCore) {
             JSONObject().put("q", "limit").put("what", "screened").put("f", JSONObject().put("child", own.childAccount()).put("level", own.level())),
         ) == true
         "strangersOff" -> own.gate("strangers") == true
+        // `buildPersonIndex({ provenOnly: true }).personIdOf(id)`: an unknown device is its own person.
+        "person" -> core.personIndex()[id] ?: id
+        "contactIds" -> JSONArray(contacts().map { it.optString("deviceId") })
         else -> throw IllegalArgumentException("names: no fact $name")
     }
 

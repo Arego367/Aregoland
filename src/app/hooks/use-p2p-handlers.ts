@@ -29,7 +29,7 @@ import {
   loadAllPendingFiles,
   identityChatRowFor,
 } from "@/app/lib/chats";
-import "@/app/lib/chat-removals"; // 7137: `receiptFromDeletion` asks it
+import { endRequestsOfGone } from "@/app/lib/chat-removals"; // 7137: `receiptFromDeletion` asks it too
 import {
   forgetContactSend,
   loadContactPeerSeq,
@@ -5629,7 +5629,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           return;
         }
         const removed = removeSharedContactProfile(senderId);
-        if (accountDeleted) markContactAccountDeleted(senderId);
+        if (accountDeleted) {
+          markContactAccountDeleted(senderId);
+          endRequestsOfGone(senderId);
+        }
         // 2822i: auch den NAMEN räumen — der Share hat ihn in Kontakt und Chat
         // geschrieben; ohne das blieb „Was B teilt" nach der Löschung stehen.
         const nameCleared = clearContactDisplayName(senderId);

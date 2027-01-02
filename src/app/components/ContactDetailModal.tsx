@@ -529,7 +529,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                 })()}
                 senderOf={() => ({ name: sharedName, deviceId: contact.id })}
                 roomId={(() => { const me = loadIdentity()?.deviceId; return me ? deriveRoomId(me, contact.id) : null; })()}
-                canBlock={!isBlocked(contact.id)}
+                canBlock={!accountDeleted && !isBlocked(contact.id)}
                 onBlocked={() => { onBlockContact?.(contact.id); onClose(); }}
                 // 5812bt: the report is a page over the contact's (0.1.124).
                 onOpenHelp={onOpenHelp}
@@ -774,7 +774,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
             <Trash2 size={16} aria-hidden="true" /> {t('common.delete')}
           </Button>
         )}
-        {!blocked && (
+        {/* 4476it: blocking a deleted account does nothing (as in Menschen, 3641g). */}
+        {!blocked && !accountDeleted && (
           <Button
             variant="secondary"
             onClick={() => { blockContact(contact.id); onBlockContact?.(contact.id); onClose(); }}

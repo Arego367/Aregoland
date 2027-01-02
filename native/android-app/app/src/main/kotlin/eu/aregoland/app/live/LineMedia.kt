@@ -3,6 +3,7 @@ package eu.aregoland.app.live
 import android.util.Base64
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -38,31 +39,28 @@ class LineMedia(private val core: AppCore) {
         // A streamed file lies in the store already (6147et).
         (msg.opt("mediaId") as? String)?.let { return Placed(JSONObject().put("mediaId", it)) }
         val data = msg.opt("fileData") as? String ?: return null
-        val carrier = JSONObject()
-            .put("type", msg.opt("type") ?: JSONObject.NULL)
-            .put("lead", data.take(5))
-            .put("blob", JSONObject.NULL)
-            .put("mime", msg.opt("fileMime") ?: JSONObject.NULL)
-            .put("mediaId", JSONObject.NULL)
+        val id = newId()
+        return Placed(if (store(id, msg, data, external = true)) JSONObject().put("mediaId", id) else JSONObject().put("fileData", data))
+    }
+
+    /** Files [data], the bytes of a message an own device sent, under the id the message already names. */
+    fun file(id: String, msg: JSONObject, data: String): Boolean = store(id, msg, data, external = false)
+
+    /** [external]: the first store of a contact's medium, else the mirrored one's. */
+    private fun store(id: String, msg: JSONObject, data: String, external: Boolean): Boolean {
         val way = core.ask(CARD_APP, "chatmediaform", JSONObject().put("q", "carry")
-            .put("a", JSONObject().put("external", true).put("msg", carrier).toString())) as? JSONObject
-            ?: return Placed(JSONObject().put("fileData", data))
-        if (way.optString("do") != "put") return Placed(JSONObject().put("fileData", data))
-        val url = (way.opt("head") as? String ?: "") + data
+            .put("a", JSONObject().put("external", external).put("msg", carrier(msg).put("mediaId", if (external) JSONObject.NULL else id)).toString())) as? JSONObject ?: return false
+        if (way.optString("do") != "put") return false
+        val url = ((way.opt("head").orNull() as? String) ?: "") + data
         val comma = url.indexOf(',')
         val head = if (comma > 0) url.substring(0, comma) else ""
-        val bytes = runCatching { Base64.decode(url.substring(comma + 1), Base64.DEFAULT) }.getOrNull()
-            ?: return Placed(JSONObject().put("fileData", data))
+        val bytes = runCatching { Base64.decode(url.substring(comma + 1), Base64.DEFAULT) }.getOrNull() ?: return false
         val mime = head.removePrefix("data:").substringBefore(';').ifEmpty { "application/octet-stream" }
-        val id = newId()
         val stored = runCatching {
             put(id, bytes, JSONObject().put("kind", way.optString("kind")).put("mime", mime).put("origin", "direct"))
         }.getOrDefault(false)
-        if (!stored) {
-            runCatching { core.mediaDrop(id) }
-            return Placed(JSONObject().put("fileData", data))
-        }
-        return Placed(JSONObject().put("mediaId", id))
+        if (!stored) runCatching { core.mediaDrop(id) }
+        return stored
     }
 
     /** Writes [bytes] window by window and seals the medium with [meta] (`size`, `windows`, `storedAt` added). */
@@ -120,6 +118,14 @@ class LineMedia(private val core: AppCore) {
     }
 
     companion object {
+        /** A message at the storage border as the core asks for it (`carrierOf`): its shape, never its bytes. */
+        fun carrier(msg: JSONObject): JSONObject = JSONObject()
+            .put("type", msg.opt("type") ?: JSONObject.NULL)
+            .put("lead", (msg.opt("fileData") as? String)?.take(5) ?: JSONObject.NULL)
+            .put("blob", JSONObject.NULL)
+            .put("mime", msg.opt("fileMime") ?: JSONObject.NULL)
+            .put("mediaId", msg.opt("mediaId") ?: JSONObject.NULL)
+
         /** An ISO time in UTC (no `java.time`: minSdk 24). */
         fun isoOf(t: Long): String =
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(t))

@@ -34,6 +34,21 @@ internal abstract class SyncPot(val name: String) {
     /** Takes a sibling's entry, newer wins; no word of it goes out again. True when it lies here now. */
     abstract fun take(item: JSONObject): Boolean
 
+    /** The same; [live] = a change as it happens, not what was fetched later (the web's `ctx.live`). */
+    open fun take(item: JSONObject, live: Boolean): Boolean = take(item)
+
+    /** What leaves for the siblings where it is more than what lies here; runs on the engine's thread. */
+    open fun outgoing(item: JSONObject): JSONObject = item
+
+    /** A deletion wins over every edit here, whenever it was made (`removalFinal`). */
+    open val removalFinal: Boolean get() = false
+
+    /** Of a state it is taken after the others. */
+    open val last: Boolean get() = false
+
+    /** What goes by notes this pot reads itself (`pruneNoted`): how many went; null = by id and stamp, as for the others. */
+    open fun pruneNoted(): Int? = null
+
     /**
      * This row came to the app after its store: what already lay here is
      * entered in the history once, so a sibling's next „what is new since …"
@@ -73,6 +88,9 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
 
     @Volatile private var front = false
 
+    /** An own device's state was taken since the start. */
+    @Volatile private var heard = false
+
     init {
         line.stateRequest = ::request
         line.listen { event, from -> run { taken(event, from) } }
@@ -105,12 +123,12 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         if (plan.optBoolean("arm")) armHistory()
         if (!plan.optBoolean("send")) return@run
         val spec = pots[pot] ?: return@run
-        val now = item ?: spec.read().firstOrNull { spec.idOf(it) == id } ?: return@run
-        line.broadcast(
-            JSONObject().put("type", "sync_change").put("pot", pot).put("op", "upsert").put("id", id).put("item", now)
-                .put("updatedAt", plan.optString("updatedAt")).put("at", plan.opt("at")).put("origin", core.ownDeviceName()).put("ts", plan.optString("ts"))
-                .apply { if (plan.optBoolean("vol")) put("vol", true) },
-        )
+        val now = spec.outgoing(item ?: spec.read().firstOrNull { spec.idOf(it) == id } ?: return@run)
+        val event = JSONObject().put("type", "sync_change").put("pot", pot).put("op", "upsert").put("id", id).put("item", now)
+            .put("updatedAt", plan.optString("updatedAt")).put("at", plan.opt("at")).put("origin", core.ownDeviceName()).put("ts", plan.optString("ts"))
+        // Only for who is there now: it does not wait in the outbox.
+        if (plan.optBoolean("vol")) event.put("vol", true)
+        line.broadcast(event)
     }
 
     private fun removed(pot: String, plan: JSONObject) = run {
@@ -208,7 +226,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         val gate = restore(JSONObject().put("q", "changeGate").put("pot", pot).put("at", at ?: JSONObject.NULL))
         if (gate != "take") return Unit.also { Log.i(TAG, "${from.takeLast(8)} change of $pot: $gate") }
         val item = event.optJSONObject("item") ?: return
-        val done = entry(pot, item, origin, at)
+        val done = entry(pot, item, origin, at, live = true)
         Log.i(TAG, "${from.takeLast(8)} change of $pot: ${done.outcome}")
     }
 
@@ -222,7 +240,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         return Outcome(v?.optString("outcome") ?: "missed", v?.opt("why").orNull() as? String)
     }
 
-    private fun entry(pot: String, item: JSONObject, origin: String, at: Number?): Outcome {
+    private fun entry(pot: String, item: JSONObject, origin: String, at: Number?, live: Boolean = false): Outcome {
         val spec = pots[pot]
         val id = spec?.idOf(item)?.ifEmpty { null }
         val plan = ask(
@@ -233,7 +251,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         var later = false
         val (applied, refused) = write {
             try {
-                spec.take(item)
+                spec.take(item, live)
             } catch (e: NotYet) {
                 later = true
                 false
@@ -252,7 +270,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         val start = JSONObject().put("op", "removalStart").put("pot", pot).put("known", spec != null).put("id", id ?: JSONObject.NULL)
         for (k in at.keys()) start.put(k, at.get(k))
         // 2912x: a removal older than the last edit here loses.
-        if (spec != null && id != null) runCatching { spec.read() }.getOrNull()?.firstOrNull { spec.idOf(it) == id }?.let { start.put("localTs", isoMs(spec.stampOf(it))) }
+        if (spec != null && id != null && !spec.removalFinal) runCatching { spec.read() }.getOrNull()?.firstOrNull { spec.idOf(it) == id }?.let { start.put("localTs", isoMs(spec.stampOf(it))) }
         val go = act(start) as? JSONObject
         if (go?.optBoolean("go") != true || spec == null || id == null) return outcome(go)
         val (gone, refused) = write { spec.drop(id) }
@@ -280,7 +298,7 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
             runCatching { act(JSONObject().put("op", "merge").put("incoming", notes.toString()).put("allowed", JSONObject.NULL)) }.isFailure
         } ?: false
         val incoming = event.optJSONObject("pots") ?: JSONObject()
-        val lists = incoming.keys().asSequence().mapNotNull { k -> incoming.optJSONArray(k)?.let { k to it } }.toList()
+        val lists = incoming.keys().asSequence().mapNotNull { k -> incoming.optJSONArray(k)?.let { k to it } }.toList().sortedBy { pots[it.first]?.last == true }
         val misses = JSONArray()
         fun miss(pot: String, why: String?) {
             misses.put(JSONArray().put(pot).put(why ?: UNKNOWN_POT))
@@ -330,9 +348,11 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
         val done = act(end) as? JSONObject
         Log.i(TAG, "${from.takeLast(8)} state ${if (full) "full" else "since"}: taken=$applied removed=$removed missed=${misses.length()} passed=${passed.count { it.value }} ${done?.opt("ev").orNull() ?: ""}")
         if (done?.optBoolean("complete") == true) core.act(CARD_ACCOUNT, JSONObject().put("restore", JSONObject().put("op", "complete")).toString())
+        heard = true
     }
 
     private fun prune(spec: SyncPot): Int {
+        runCatching { spec.pruneNoted() }.onFailure { Log.w(TAG, "notes of ${spec.name} not swept: ${it::class.simpleName}") }.getOrDefault(0)?.let { return it }
         val all = spec.read()
         val items = JSONArray(all.map { item -> spec.idOf(item).orEmpty().let { id -> JSONArray().put(id).put(if (id.isEmpty()) 0L else isoMs(spec.stampOf(item))) } })
         val covered = ask(JSONObject().put("q", "pruneIds").put("pot", spec.name).put("items", items)) as? JSONArray ?: return 0
@@ -471,6 +491,8 @@ internal class SyncEngine(private val core: AppCore, private val line: OwnDevice
             engine?.changed(pot, id, plan, item)
         }
 
+        fun siblingHeard(): Boolean = engine?.heard == true
+
         fun toldAllRead() {
             engine?.line?.wakeSeen()
         }
@@ -505,6 +527,17 @@ internal fun AppCore.syncRemoved(pot: String, id: String) {
     val plan = JSONTokener(act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())).nextValue() as? JSONObject ?: return
     SyncEngine.toldRemoved(pot, plan)
 }
+
+/** `syncRemoveMany`; not [live]: noted for the next meeting, no packet each (the siblings hear of these by one note already). */
+internal fun AppCore.syncRemovedMany(pot: String, ids: List<String>, live: Boolean) {
+    val note = JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray(ids)).put("many", true)
+        .put("origin", ownDeviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray(ids.map { !live }))
+    val plan = JSONTokener(act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())).nextValue() as? JSONObject ?: return
+    SyncEngine.toldRemoved(pot, plan)
+}
+
+/** Whether an own device has told this one what is new since the app started. */
+internal fun AppCore.siblingHeard(): Boolean = SyncEngine.siblingHeard()
 
 /** Nothing unread is left on this device: a sleeping own device may take its message notices away. */
 internal fun AppCore.allRead() = SyncEngine.toldAllRead()

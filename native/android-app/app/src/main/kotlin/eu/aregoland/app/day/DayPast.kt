@@ -1,5 +1,6 @@
 package eu.aregoland.app.day
 
+import eu.aregoland.app.live.siblingHeard
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -69,13 +70,15 @@ class DayPast internal constructor(private val core: AppCore, private val day: D
     fun sweep(): PastCounts = counts(store.act("pastSweep", asker()))
 
     /**
-     * The run of its own accord. It waits while the person has other devices:
-     * this app does not hear their setting yet (pot `setting_past`, 4476bz),
-     * but its deletions reach them — and one of them may keep everything.
+     * The run of its own accord; false = not yet. With other own devices it
+     * waits for the first answer of one since the start: the setting may have
+     * changed there (pot `setting_past`), and a deletion here reaches them all.
      */
-    fun sweepByItself() {
+    fun sweepByItself(): Boolean {
         val me = core.myDeviceId()
-        if (store.ownIds(me).none { it != me }) sweep()
+        if (store.ownIds(me).any { it != me } && !core.siblingHeard()) return false
+        sweep()
+        return true
     }
 
     /** The appointment of [row] as the calendar holds it, on the time the row stands for. */

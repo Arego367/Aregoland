@@ -112,7 +112,8 @@ class ContactDetail(
             notes = notes(id),
             theirs = sharedAbout(shared),
             aboutName = shared?.optString("firstName")?.trim()?.ifEmpty { null } ?: name,
-            blockable = device && !blocks.isBlocked(id),
+            // Blocking a deleted account does nothing (4476it, as on the web).
+            blockable = device && !blocks.isBlocked(id) && !accountGone(core, id),
             removable = device,
             shareTargets = if (stored != null && pairing != null && !OwnFacts(core).childLocked()) shareTargets(id, unknown) else emptyList(),
             reportable = device && reports != null && keep != null,

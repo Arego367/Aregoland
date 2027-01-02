@@ -16,12 +16,16 @@
  * nothing goes over the wire for it, and a second own device that logged the
  * call closes it there too.
  *
+ * With a deleted account every request has ended (4476it): nobody is left to
+ * call or to be called.
+ *
  * „Zurücknehmen" takes it away on both sides: out of my history and my queue,
  * and the existing delete-for-both (`msg_delete`) to the other side.
  */
 
 import type { StoredMessage } from "@/app/lib/chats";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 
 /*
  * 4932b: which request is open and where „Um Rückruf bitten" stands are the
@@ -51,8 +55,12 @@ export interface OpenCallbacks {
   theirs: StoredMessage | null;
 }
 
-/** The open requests of one 1:1 history — the latest of each side, if still open. */
-export function openCallbacks(history: readonly StoredMessage[]): OpenCallbacks {
+/**
+ * The open requests of one 1:1 history — the latest of each side, if still
+ * open. `contactId`: whose chat it is; none once that account is deleted.
+ */
+export function openCallbacks(history: readonly StoredMessage[], contactId = ""): OpenCallbacks {
+  if (isDeletedAccountContact(contactId)) return { mine: null, theirs: null };
   const at = ask<{ mine: number | null; theirs: number | null }>("callbacks", { rows: rows(history) });
   return { mine: at.mine == null ? null : history[at.mine], theirs: at.theirs == null ? null : history[at.theirs] };
 }

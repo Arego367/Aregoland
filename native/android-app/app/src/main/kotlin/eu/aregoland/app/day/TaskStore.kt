@@ -153,7 +153,7 @@ internal class TaskStore(
         /** An action of my own has no line. */
         private val NOBODY: (String) -> Boolean = { false }
         /** The deletion by age of „Vergangenes" (7048). */
-        private const val POT_PAST = "setting_past"
+        const val POT_PAST = "setting_past"
     }
 }
 
