@@ -218,7 +218,7 @@ type ShopEffect =
   | { e: "shopSync"; pot: string; entry: unknown }
   | { e: "shopSyncRemove"; pot: string; id: string }
   | { e: "shopAnnounce"; scope?: ShoppingScope; silent?: boolean }
-  | { e: "shopAnnounceTo"; scope?: ShoppingScope; recipients: string[] };
+  | { e: "shopAnnounceTo"; scope?: ShoppingScope; recipients: string[]; silent?: boolean };
 type ShopAnswer<T> = { need: Array<{ k: string; t: string }> } | { ret?: T; error?: string; fx?: ShopEffect[] };
 const SHOP_POTS: Record<string, unknown> = {
   shopping_item: POT_SHOPPING_ITEM, shopping_item_identity: POT_SHOPPING_ITEM_ID,
@@ -250,7 +250,7 @@ function shopCall<T>(act: boolean, q: string, args: Record<string, unknown>, pro
       else if (e.e === "shopSync") syncUpsert(SHOP_POTS[e.pot] as never, e.entry as never);
       else if (e.e === "shopSyncRemove") syncRemove(SHOP_POTS[e.pot] as never, e.id);
       else if (e.e === "shopAnnounce") announceShoppingList({ scope: e.scope, ...(e.silent ? { silent: true } : {}) });
-      else if (e.e === "shopAnnounceTo") announceShoppingListTo(e.recipients, false, e.scope);
+      else if (e.e === "shopAnnounceTo") announceShoppingListTo(e.recipients, e.silent === true, e.scope);
     }
     if (done.error !== undefined) throw new Error(done.error);
     return done.ret as T;
@@ -562,7 +562,9 @@ export function announceJoinedShoppingList(payload: unknown, scope?: ShoppingSco
  * A household packet the consent gate let in without a tap: taken in as in
  * {@link applyReceivedShoppingList}. When it takes this person into a household
  * while they had none (a guardian added their child, 7077), the joined list
- * goes out once, as after a tap.
+ * goes out once, as after a tap. While they had one, what the packet changed
+ * here goes on to the members its sender does not reach (7077k) — two members
+ * who are no contacts of each other meet only through a common one.
  */
 export function applyDirectShoppingList(payload: unknown, scope?: ShoppingScope): boolean {
   return shopAct<boolean>("shopReceivedDirect", { payload, scope: scope ?? null, me: myDeviceId(scope) });

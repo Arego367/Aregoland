@@ -104,7 +104,7 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
     /** `applyReceivedShoppingList`: merged into mine and noted for my own devices; it is not sent on. */
     fun take(payload: JSONObject): Boolean = act("shopReceived", JSONObject().put("payload", payload)) == true
 
-    /** `applyDirectShoppingList`: let in without a tap — when it takes me into a household while I had none, my entries from before go out once (7077). */
+    /** `applyDirectShoppingList`: let in without a tap — when it takes me into a household while I had none, my entries from before go out once (7077); else what it changed goes on to the members its sender does not reach (7077k). */
     fun takeDirect(payload: JSONObject): Boolean = act("shopReceivedDirect", JSONObject().put("payload", payload)) == true
 
     /** `announceJoinedShoppingList`: [payload] was accepted by a tap and taken in — my entries from before go to the household (7077). */
@@ -119,7 +119,7 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
             "shopSync" -> e.optJSONObject("entry")?.let { noted(e.optString("pot"), it) }
             "shopSyncRemove" -> (e.member("id") as? String)?.let { store.noteRemoved(e.optString("pot"), it) }
             "shopAnnounce" -> announce(ask("shopRecipients") as? JSONArray ?: JSONArray(), e.member("silent") == true)
-            "shopAnnounceTo" -> announce(e.optJSONArray("recipients") ?: JSONArray(), false)
+            "shopAnnounceTo" -> announce(e.optJSONArray("recipients") ?: JSONArray(), e.member("silent") == true)
         }
     }
 

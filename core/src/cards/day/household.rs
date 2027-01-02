@@ -15,7 +15,10 @@
 //!   field, a tombstone without a row of mine is skipped. It is not sent on;
 //!   only joining announces the list once (7077): my „Annehmen"
 //!   (`shopJoined`), or a packet let in without a tap that takes me into a
-//!   household while I had none (`shopReceivedDirect`).
+//!   household while I had none (`shopReceivedDirect`). And what a packet
+//!   really changed here goes on to the members its sender does not reach
+//!   (7077k): the roster holds only people one knows, so two members who are
+//!   no contacts of each other meet only through a common one.
 //! * The pending outbox per line (only the newest version; taken out only if
 //!   it still holds what was sent — 2945 step-i).
 //! * The device-sync pots' apply: the page's item pot and the identity-tagged
@@ -35,6 +38,15 @@ use crate::viewmodel::CoreError;
 use super::js::{array_or_empty, def, get, iterate_or_empty, or_undef, same, same_value_zero, to_str, truthy, undef};
 use super::shopping::{find_by, merge_item, newer, normalize, trim_of, wrap, Written};
 use super::tasks::{obj, Session};
+
+/// What a received household packet changed here.
+#[derive(Default)]
+struct Took {
+    changed: bool,
+    /// A person did it (an entry made by hand, a „bought" mark) — not only a
+    /// meal plan reckoned again or the roster, which wake nobody.
+    by_hand: bool,
+}
 
 type R<T> = Result<T, CoreError>;
 
@@ -343,13 +355,44 @@ impl<'a> Session<'a> {
     /// added their child, 7077): taken in like any other. Only when it takes
     /// me into a household while I had none, the joined list goes out once, as
     /// after a tap. It cannot loop: the sender has a household already.
+    /// While I had one, what the packet changed goes on to the members its
+    /// sender does not reach ([`Session::shop_pass_on`]).
     pub fn shop_received_direct(&mut self, payload: Option<&Jv>, scope: Option<&Jv>, me: Option<&Jv>) -> R<bool> {
         let before = self.shop_shared(scope, me)?;
-        let changed = self.shop_received(payload, scope)?;
-        if !before && self.shop_shared(scope, me)? {
+        let took = self.shop_take(payload, scope)?;
+        if before {
+            if took.changed {
+                self.shop_pass_on(payload, scope, me, !took.by_hand)?;
+            }
+        } else if self.shop_shared(scope, me)? {
             self.shop_joined(payload, scope)?;
         }
-        Ok(changed)
+        Ok(took.changed)
+    }
+
+    /// The list as it stands now to my members who are missing in the
+    /// sender's roster (7077k) — the sender sends only to its own. Called only
+    /// for a packet that changed something here: a merge takes nothing but
+    /// newer stamps, so passing on ends even in a ring of contacts.
+    fn shop_pass_on(&mut self, payload: Option<&Jv>, scope: Option<&Jv>, me: Option<&Jv>, silent: bool) -> R<()> {
+        let Some(Jv::Arr(_)) = get(payload, "members")? else { return Ok(()) };
+        let mut reached = Vec::new();
+        for m in sanitize_members(get(payload, "members")?)? {
+            if !truthy(get(Some(&m), "removed")?) {
+                reached.push(or_undef(get(Some(&m), "deviceId")?.cloned()));
+            }
+        }
+        let mut to = self.shop_recipients(scope, me)?;
+        to.retain(|id| !reached.iter().any(|r| same_value_zero(r, id)));
+        if to.is_empty() {
+            return Ok(());
+        }
+        let mut m = vec![("scope", or_undef(scope.cloned())), ("recipients", Jv::Arr(to))];
+        if silent {
+            m.push(("silent", Jv::Bool(true)));
+        }
+        self.effect("shopAnnounceTo", m);
+        Ok(())
     }
 
     /// `buildShoppingPayload(scope)`.
@@ -394,10 +437,14 @@ impl<'a> Session<'a> {
 
     /// `applyReceivedShoppingList(payload, from, scope)`: whether anything changed.
     pub fn shop_received(&mut self, payload: Option<&Jv>, scope: Option<&Jv>) -> R<bool> {
+        Ok(self.shop_take(payload, scope)?.changed)
+    }
+
+    fn shop_take(&mut self, payload: Option<&Jv>, scope: Option<&Jv>) -> R<Took> {
+        let mut took = Took::default();
         if !truthy(payload) || !matches!(def(payload), Some(Jv::Obj(_)) | Some(Jv::Arr(_))) {
-            return Ok(false);
+            return Ok(took);
         }
-        let mut changed = false;
         if let Some(Jv::Arr(_)) = get(payload, "members")? {
             let local = self.shop_members(scope);
             let prev_of = |id: Option<&Jv>| -> R<Option<Jv>> {
@@ -428,7 +475,7 @@ impl<'a> Session<'a> {
                 for m in &to_sync {
                     self.sync_member(m, scope)?;
                 }
-                changed = true;
+                took.changed = true;
             }
         }
         if let Some(Jv::Arr(raws)) = get(payload, "items")?.cloned() {
@@ -444,12 +491,16 @@ impl<'a> Session<'a> {
                         if recipe && truthy(get(Some(&incoming), "removed")?) {
                             continue;
                         }
+                        let marked = matches!(get(Some(&incoming), "boughtBy")?, Some(Jv::Arr(x)) if !x.is_empty());
+                        took.by_hand |= !recipe || marked;
                         items.push(incoming.clone());
                         to_sync.push(incoming);
                     }
                     Some(i) => {
                         let merged = merge_item(Some(&items[i]), Some(&incoming))?;
                         if json(&merged) != json(&items[i]) {
+                            let marks = |v: &Jv| -> R<String> { Ok(json(&or_undef_empty(get(Some(v), "boughtBy")?))) };
+                            took.by_hand |= !recipe || marks(&merged)? != marks(&items[i])?;
                             items[i] = merged.clone();
                             to_sync.push(merged);
                         }
@@ -461,10 +512,10 @@ impl<'a> Session<'a> {
                 for it in &to_sync {
                     self.sync_item(it, scope)?;
                 }
-                changed = true;
+                took.changed = true;
             }
         }
-        Ok(changed)
+        Ok(took)
     }
 
     /// The pots' item side: `applyShoppingItemUpsert(incoming)`.

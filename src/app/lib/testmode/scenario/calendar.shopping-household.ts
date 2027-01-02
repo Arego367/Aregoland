@@ -18,7 +18,8 @@ import { wireName } from '@/app/lib/shareable-name';
  * stands under „Listen" again; the setting is put back afterwards.
  * 7077: `joined` — the entries a person had before go to the household with
  * their „Annehmen"; `child` — so do a child's when the guardian's list came in
- * without a tap (shopping-joined-check.ts).
+ * without a tap; `passed` (7077k) — a member's change goes on to those who are
+ * no contacts of theirs (shopping-joined-check.ts).
  */
 export default scenarioOf({
   id: 'calendar.shopping-household',
@@ -32,6 +33,7 @@ export default scenarioOf({
       accepted: 'Eine ausgeblendete Einkaufsliste steht nach „Annehmen“ wieder unter „Listen“',
       joined: 'Wer eine Einkaufsliste annimmt, dessen frühere Einträge gehen sofort an den ganzen Haushalt',
       child: 'Auch die früheren Einträge eines Kindes, das der Verwalter dazunimmt, gehen einmal an den Haushalt',
+      passed: 'Neues von jemandem geht sofort weiter an Mitglieder, die nicht Kontakt dieser Person sind',
     },
   },
   timeoutMs: 15_000,
@@ -88,8 +90,9 @@ export default scenarioOf({
         updateDayLayout((l) => ({ ...l, shoppingList: chosen }));
       }
     });
-    const { joinerEntriesGoOut, childEntriesGoOut } = await import('@/app/lib/testmode/shopping-joined-check');
+    const { joinerEntriesGoOut, childEntriesGoOut, changesGoOnToNonContacts } = await import('@/app/lib/testmode/shopping-joined-check');
     await ctx.step('joined', async () => joinerEntriesGoOut(newNonce()));
     await ctx.step('child', async () => childEntriesGoOut(newNonce()));
+    await ctx.step('passed', async () => changesGoOnToNonContacts(newNonce()));
   },
 });
