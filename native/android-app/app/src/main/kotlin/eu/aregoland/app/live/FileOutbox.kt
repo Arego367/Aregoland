@@ -86,7 +86,11 @@ class FileOutbox(
     private fun first(room: String, file: Outgoing): Boolean {
         val job = LineFileOut.Job(room, file.msgId, file.mediaId, file.name, file.mime, file.sentAt)
         val said = outbox.files.send(job)
-        if (said == LineFileOut.Said.HELD) outbox.files.offer(job)
+        if (said == LineFileOut.Said.HELD) {
+            // The door marked it before the send; nothing went, so the next line need not wait out that mark.
+            unmark(room, file.msgId)
+            outbox.files.offer(job)
+        }
         log(room, "file ${file.msgId.takeLast(6)} ${said.name.lowercase()}")
         return said != LineFileOut.Said.HELD
     }
