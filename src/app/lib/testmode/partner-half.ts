@@ -49,6 +49,7 @@ import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat
 import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, chatAwayFounder, chatAwayWatcher } from '@/app/lib/testmode/chat-away-partner';
+import { answerWhoModerates } from '@/app/lib/testmode/group-moderator-partner';
 import { clearClosedTestHouses, houseNote, joinOnInvite, leaveTestHouses, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -81,7 +82,7 @@ const expectedCalls = new Map<string, { answer: 'accept' | 'reject'; until: numb
 export function announcedCall(scenario: string): { answer: 'accept' | 'reject'; group: boolean } | null {
   if (scenario === 'calls.accept') return { answer: 'accept', group: false };
   if (scenario === 'calls.reject') return { answer: 'reject', group: false };
-  if (scenario === 'calls.group-accept') return { answer: 'accept', group: true };
+  if (scenario === 'calls.group-accept' || scenario === 'calls.group-moderator') return { answer: 'accept', group: true };
   return null;
 }
 /**
@@ -395,6 +396,7 @@ export function answerCall(chatId: string, roomId?: string): void {
   if (want.group !== undefined && groupCall) {
     const nonce = want.group;
     servingGroup = true;
+    answerWhoModerates(groupCall, peer, nonce, (text) => tag(`Gruppen-Anruf von ${from}: ${text}`));
     serveGroupCall(groupCall, peer, {
       joined: () => { tag(`Gruppen-Anruf von ${from}: Anrufer im Anruf gesehen`); void sendText(peer, receiptText(groupJoinedNonce(nonce))).catch(() => {}); },
       hears: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, receiptText(groupMediaNonce(nonce))).catch(() => {}); },

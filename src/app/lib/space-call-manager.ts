@@ -811,6 +811,11 @@ export class SpaceCallManager {
   /** 5661an: the statistics of the whole connection to the SFU, or null. */
   async sfuConnectionStats(): Promise<RTCStatsReport | null> { return (await this.livekit?.connectionStats()) ?? null; }
   getModeratorId(): string | null { return this.machine.read().moderatorId; }
+  getModeratorIds(): string[] { return this.machine.read().moderatorIds; }
+  /** 7308: this device sits in the call on a standing server line; false from a drop until the re-join. */
+  serverLineStands(): boolean { return this.ws?.readyState === 1 && !this.machine.read().reconnecting; }
+  /** 7308 (scenario `calls.group-moderator`): the line to our server drops, as when a network blips; it comes back by itself. */
+  cutServerLine(): void { this.ws?.close(); }
   isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
   getQuestions(): CallQuestions | null { return this.questions; }
@@ -1541,6 +1546,10 @@ export class SpaceCallManager {
             type: 'join',
             room: `space-call:${spaceId}`,
             ...(this.allowedDeviceIds ? { allowedDeviceIds: this.allowedDeviceIds } : {}),
+            // 7308: on a fresh line in a running call — who moderates it. So a
+            // moderator whose line only dropped gets the role back, also from a
+            // server that started anew. A first join knows nobody and names none.
+            ...(this.allowedDeviceIds && this.getModeratorId() ? { moderatorId: this.getModeratorId() } : {}),
           }));
         }
         return;

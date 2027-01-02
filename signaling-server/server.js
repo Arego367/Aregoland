@@ -7285,6 +7285,57 @@ function nextCallModerator(call) {
   return call.participants.keys().next().value ?? null;
 }
 
+// 7308: who moderated a group call and lost only the line (not hung up, not
+// removed) is remembered on the call (`awayModerators`, the earlier moderator
+// first) while a stand-in moderates. A device that never left the call says so
+// when it joins again: its join names the moderator it knows (`moderatorId`).
+// Without that word (hung up and joined anew) the claim is over. RAM only,
+// gone with the call.
+
+/** A device joins a running call (again): its role comes back when only its line was gone. */
+function callModeratorBack(call, deviceId, known) {
+  const at = call.awayModerators.indexOf(deviceId);
+  if (at < 0) return;
+  if (known === deviceId) {
+    call.moderatorId = deviceId;
+    call.awayModerators.length = at; // whoever stood in after this one only stood in
+  } else call.awayModerators.splice(at, 1);
+}
+
+/**
+ * The moderator of a call the server does not know (any more): who joins first.
+ * 7308: after a server restart the first one back need not be the moderator.
+ * They name who is, so that one gets the role when they come back. This gives
+ * the first one nothing they would not have anyway: they are the moderator and
+ * bring the allowlist.
+ */
+function newCallModerator(deviceId, known, allowed) {
+  const away = typeof known === 'string' && known !== deviceId && allowed.has(known) ? [known] : [];
+  return { moderatorId: deviceId, awayModerators: away };
+}
+
+/** The seat of `goneId` ends: the role moves on, the others hear it, an empty call goes. */
+function endCallSeat(spaceId, call, goneId, reason) {
+  call.participants.delete(goneId);
+  if (call.participants.size === 0) { spaceCalls.delete(spaceId); return; }
+  if (call.moderatorId === goneId) {
+    if (reason === 'disconnected') call.awayModerators.push(goneId);
+    call.moderatorId = nextCallModerator(call);
+  }
+  const text = JSON.stringify({
+    type: 'space_call_participant_left',
+    spaceId,
+    deviceId: goneId,
+    participantCount: call.participants.size,
+    moderatorId: call.moderatorId,
+    moderatorIds: callModeratorIds(spaceId, call),
+    guestIds: [],
+    mode: 'mesh',
+    ...(reason ? { reason } : {}),
+  });
+  for (const peer of call.participants.values()) if (peer.readyState === 1) peer.send(text);
+}
+
 // Höchste publizierte ACL-Version eines Raums (0 wenn keine). Stale-Schutz.
 function loadSpaceAclVersion(spaceId) {
   if (!db || !spaceId) return 0;
@@ -9194,7 +9245,7 @@ function nodeOutlivesSetter(nodeId, setter, spaceId) {
 }
 
 // Space-Calls — nur RAM, keine Persistenz, keine Logs (DSGVO)
-// spaceId → { participants: Map<deviceId, WebSocket>, moderatorId, startTime }
+// spaceId → { participants: Map<deviceId, WebSocket>, moderatorId, awayModerators, startTime, allowedDeviceIds }
 const spaceCalls = new Map();
 
 // Aufgabe 25: harter Mesh-Cap pro Space-Call. Ohne SFU-Knoten ist Aregoland
@@ -9346,7 +9397,8 @@ setInterval(() => {
   // participant whose line died without its close reaching the call).
   for (const [spaceId, call] of spaceCalls) {
     for (const [id, peer] of call.participants) {
-      if (peer.readyState === 3) call.participants.delete(id);
+      // 7308: as at a closed line, or the call kept a moderator who is not there.
+      if (peer.readyState === 3) endCallSeat(spaceId, call, id, 'disconnected');
     }
     if (call.participants.size === 0) spaceCalls.delete(spaceId);
   }
@@ -32531,11 +32583,11 @@ wss.on('connection', (ws, req) => {
         if (!spaceCalls.has(spaceId)) {
           spaceCalls.set(spaceId, {
             participants: new Map(), // deviceId → WebSocket
-            moderatorId: session.device_id,
+            ...newCallModerator(session.device_id, msg.moderatorId, newGroupAllowed),
             startTime: Date.now(),
-            ...(newGroupAllowed ? { allowedDeviceIds: newGroupAllowed } : {}),
+            allowedDeviceIds: newGroupAllowed,
           });
-        }
+        } else callModeratorBack(spaceCalls.get(spaceId), session.device_id, msg.moderatorId);
         const call = spaceCalls.get(spaceId);
 
         // Re-Join nach Reconnect (Server-Neustart oder WS-Abbruch): ist die ID
@@ -34173,31 +34225,7 @@ wss.on('connection', (ws, req) => {
       // claimed id was enough to take a participant out of the call.
       if (!call || !holdsCallSeat(call, session, ws)) return;
 
-      const leavingId = session.device_id;
-      call.participants.delete(leavingId);
-
-      // Moderator-Übergabe wenn Moderator verlässt
-      if (call.moderatorId === leavingId && call.participants.size > 0) {
-        call.moderatorId = nextCallModerator(call);
-      }
-
-      const leaveMsg = JSON.stringify({
-        type: 'space_call_participant_left',
-        spaceId,
-        deviceId: leavingId,
-        participantCount: call.participants.size,
-        moderatorId: call.moderatorId,
-        moderatorIds: callModeratorIds(spaceId, call),
-        guestIds: [],
-        mode: 'mesh',
-      });
-      if (call.participants.size === 0) {
-        spaceCalls.delete(spaceId);
-      } else {
-        for (const [, peer] of call.participants) {
-          if (peer.readyState === 1) peer.send(leaveMsg);
-        }
-      }
+      endCallSeat(spaceId, call, session.device_id);
       // Auch aus Room-System entfernen. Die Skalar-`roomId` ist für einen
       // space-call-Client verlässlich (space-call nutzt eigene typed messages,
       // erreicht den generischen Relay nie, der `roomId` ohnehin nicht mehr
@@ -34275,36 +34303,11 @@ wss.on('connection', (ws, req) => {
         moderatorId: session.device_id,
       });
       if (targetWs?.readyState === 1) targetWs.send(kickedPayload);
-      call.participants.delete(targetId);
-      // 2912v: hand the moderator on as at a leave — a kicked moderatorId left
-      // the legacy fail-open path pointing at someone no longer there.
-      if (call.moderatorId === targetId && call.participants.size > 0) {
-        call.moderatorId = nextCallModerator(call);
-      }
       // 2950g: a group call's allowlist loses the kicked device too — before, it
       // rejoined the same `group:<callId>` at once and got the keys again. RAM
       // only, dies with the call like the list itself.
       call.allowedDeviceIds?.delete(targetId);
-
-      // Allen verbleibenden Teilnehmern melden
-      const kickMsg = JSON.stringify({
-        type: 'space_call_participant_left',
-        spaceId,
-        deviceId: targetId,
-        participantCount: call.participants.size,
-        moderatorId: call.moderatorId,
-        moderatorIds: callModeratorIds(spaceId, call),
-        guestIds: [],
-        mode: 'mesh',
-        reason: 'kicked',
-      });
-      if (call.participants.size === 0) {
-        spaceCalls.delete(spaceId);
-      } else {
-        for (const [, peer] of call.participants) {
-          if (peer.readyState === 1) peer.send(kickMsg);
-        }
-      }
+      endCallSeat(spaceId, call, targetId, 'kicked');
 
       // Gekickten aus Room-System entfernen
       const callRoomId = `space-call:${spaceId}`;
@@ -34698,28 +34701,7 @@ wss.on('connection', (ws, req) => {
         // durch Reconnect ersetzte WS (4002) schließt verspätet — ihr close darf
         // den inzwischen der neuen WS gehörenden Teilnehmer nicht entfernen.
         if (leavingId && call.participants.get(leavingId) === ws) {
-          call.participants.delete(leavingId);
-          if (call.moderatorId === leavingId && call.participants.size > 0) {
-            call.moderatorId = nextCallModerator(call);
-          }
-          const leaveMsg = JSON.stringify({
-            type: 'space_call_participant_left',
-            spaceId,
-            deviceId: leavingId,
-            participantCount: call.participants.size,
-            moderatorId: call.moderatorId,
-            moderatorIds: callModeratorIds(spaceId, call),
-            guestIds: [],
-            mode: 'mesh',
-            reason: 'disconnected',
-          });
-          if (call.participants.size === 0) {
-            spaceCalls.delete(spaceId);
-          } else {
-            for (const [, peer] of call.participants) {
-              if (peer.readyState === 1) peer.send(leaveMsg);
-            }
-          }
+          endCallSeat(spaceId, call, leavingId, 'disconnected');
         }
       }
     }

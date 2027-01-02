@@ -49,6 +49,10 @@ export interface TestGroupCallNow {
   state: string;
   /** The other devices in the call, as this device sees them. */
   participants: string[];
+  /** 7308: who has the moderator's buttons, as the call screen draws them (this device included). */
+  moderators?: string[];
+  /** 7308: this device's line to our server stands and the call joined on it. */
+  lineStands?: boolean;
 }
 
 /** 5021: what flows from one participant here — its mesh line, its audio track, the audio bytes received. */
@@ -88,6 +92,8 @@ export interface TestGroupCall {
   start(memberDeviceIds: string[], type: 'audio' | 'video'): string | null;
   /** The running group call; null when none runs. */
   now(): TestGroupCallNow | null;
+  /** 7308: drops this device's line to our server, the call itself stays; it joins again by itself. */
+  cutLine?(): void;
   /** Hangs the group call up (the call screen's „Auflegen"). */
   leave(): void;
   /** What flows from this participant; null when no group call runs. */

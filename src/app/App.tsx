@@ -969,6 +969,7 @@ export default function App() {
         return g ? g.start(ids, type) : i18n.t("groupCall.busy");
       },
       now: () => testGroupCallRef.current?.now() ?? null,
+      cutLine: () => testGroupCallRef.current?.cutLine?.(),
       leave: () => testGroupCallRef.current?.leave(),
       media: async (id) => (await testGroupCallRef.current?.media(id)) ?? null,
     };
@@ -4531,7 +4532,10 @@ export default function App() {
     now: () => groupCallState === "idle" ? null : {
       state: groupCallState,
       participants: groupCallParticipants.map((p) => p.deviceId).filter((id) => id !== identity?.deviceId),
+      moderators: groupCallModeratorIds,
+      lineStands: groupCallManagerRef.current?.serverLineStands() ?? false,
     },
+    cutLine: () => groupCallManagerRef.current?.cutServerLine(),
     leave: () => { void groupCallManagerRef.current?.leave(); },
     media: async (id) => {
       const mgr = groupCallManagerRef.current;
