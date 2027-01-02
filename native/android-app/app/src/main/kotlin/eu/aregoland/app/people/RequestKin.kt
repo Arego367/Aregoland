@@ -28,7 +28,17 @@ internal object RequestKin {
         return Kin(r.opt("held").orNull() != null, r.getJSONArray("waiting").length() > 0)
     }
 
+    /** Is the person of device [id] a contact of mine, whichever of their devices I hold? */
+    fun held(core: AppCore, names: NameFacts, id: String): Boolean =
+        (core.ask(CARD_PEOPLE, "requests", inputs(core, names, emptyList()).put("q", "kin").put("id", id)) as JSONObject).opt("held").orNull() != null
+
     fun settle(core: AppCore, names: NameFacts) {
+        val shares = JSONArray(core.ask(CARD_PEOPLE, "shares", JSONObject().put("q", "list")) as String)
+        for (i in 0 until shares.length()) {
+            val person = shares.optJSONObject(i)?.optString("recommendedDeviceId").orEmpty()
+            if (person.isEmpty() || !held(core, names, person)) continue
+            core.act(CARD_PEOPLE, JSONObject().put("shares", JSONObject().put("op", "remove").put("id", person)).toString())
+        }
         val all = requests(core)
         if (all.isEmpty()) return
         core.act(CARD_PEOPLE, JSONObject().put("requests", inputs(core, names, all).put("op", "settle")).toString())

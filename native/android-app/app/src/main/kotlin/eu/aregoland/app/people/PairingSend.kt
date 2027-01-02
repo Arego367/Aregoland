@@ -65,6 +65,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *    `present`). Posts are counted against the server's rate
  *    (`pairing` `count`, `resend` `budget`).
  *
+ * My contact requests ([requests], 7109) wait in the same outbox and take the
+ * same drain, schedule and post.
+ *
  * The proof of a redeemed code (1859): each send reads the secret of the
  * target's code I redeemed ([ShortCodeRedeem]) and proves it in the seal, so
  * a resend and the outbox prove it too (4477aag). Without one the target
@@ -94,6 +97,9 @@ class PairingSend(
     /** Where an answer to a request out of a house also waits (6682bp; set once it stands). */
     @Volatile var mailbox: RelayMailbox? = null
 
+    /** My contact requests (7109): they go out through this class's post and come again with its drain and schedule. */
+    val requests = RequestSend(core, keys, this)
+
     /** When this device posted in the last minute, per route (`pairingPosts`). */
     private val posts = HashMap<String, JSONArray>()
 
@@ -101,8 +107,8 @@ class PairingSend(
     private val clock = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "pairing-clock").apply { isDaemon = true } }
 
     // The schedule below is touched on [worker] alone.
-    /** Each waiting pairing's place in the schedule: its target to its attempt and its next time (`ResendTrack`). */
-    private var track = LinkedHashMap<String, Pair<Double, Double>>()
+    /** Each waiting job's place in its kind's schedule: its target to its attempt and its next time (`ResendTrack`). */
+    private val track = HashMap<String, LinkedHashMap<String, Pair<Double, Double>>>()
     private var next: ScheduledFuture<*>? = null
     private var held: ScheduledFuture<*>? = null
     private var watch: ULong? = null
@@ -117,8 +123,10 @@ class PairingSend(
     fun onFrame(type: String, frame: JSONObject) {
         when (type) {
             "auth_ok" -> later {
+                // Nothing told may hold the drain up.
+                runCatching { requests.tellEnded() }
                 drain()
-                track = LinkedHashMap()
+                track.clear()
                 if (watch == null) {
                     watch = core.subscribe(object : ChangeListener {
                         // Nothing may leave a callback the core calls (4477ay).
@@ -215,37 +223,45 @@ class PairingSend(
         }
     }
 
-    /** One look at the schedule of the waiting pairings (`tickContactRequestResends`): the due ones go, the clock is set to the next. */
+    /** One look at the schedule of the waiting requests and pairings (`tickContactRequestResends`): the due ones go, the clock is set to the next. */
     private fun tick() {
         next?.cancel(false)
         next = null
+        val kinds = (people("pairing", JSONObject().put("q", "tables")) as JSONObject).getJSONArray("resentKinds")
+        val wakeAt = (0 until kinds.length()).mapNotNull { resendDue(kinds.getString(it)) }.minOrNull() ?: return
+        next = at(wakeAt - System.currentTimeMillis()) { tick() }
+    }
+
+    /** The due jobs of one [kind] go again; when its next one is due, or null. */
+    private fun resendDue(kind: String): Long? {
         val now = System.currentTimeMillis()
-        val waiting = jobs(JSONObject().put("q", "running").put("now", now)).filter { it.optString("kind") == SYM && it.opt("fromIdentityId").orNull() == null }
+        val waiting = jobs(JSONObject().put("q", "running").put("now", now)).filter { it.optString("kind") == kind && it.opt("fromIdentityId").orNull() == null }
+        val known = track[kind].orEmpty()
         val ask = { rands: List<Double> ->
             people(
                 "resend",
                 JSONObject().put("q", "plan").put("pending", JSONArray(waiting.map { it.getString("targetDeviceId") }))
-                    .put("track", JSONArray(track.map { (id, t) -> JSONArray().put(id).put(t.first).put(t.second) }))
-                    .put("now", now).put("recent", posted(SYM)).put("rands", JSONArray(rands)),
+                    .put("track", JSONArray(known.map { (id, t) -> JSONArray().put(id).put(t.first).put(t.second) }))
+                    .put("now", now).put("recent", posted(kind)).put("rands", JSONArray(rands)),
             ) as JSONObject
         }
         var plan = ask(emptyList())
         val need = plan.optInt("need")
         if (need > 0) plan = ask(List(need) { random.nextInt(RAND_STEPS) / RAND_STEPS.toDouble() })
         val rows = plan.getJSONArray("track")
-        track = LinkedHashMap()
+        val placed = LinkedHashMap<String, Pair<Double, Double>>()
         for (i in 0 until rows.length()) {
             val row = rows.getJSONArray(i)
             val t = row.getJSONObject(1)
-            track[row.getString(0)] = t.getDouble("attempt") to t.getDouble("nextAt")
+            placed[row.getString(0)] = t.getDouble("attempt") to t.getDouble("nextAt")
         }
+        track[kind] = placed
         val due = plan.getJSONArray("due")
         for (i in 0 until due.length()) {
             val target = due.getString(i)
-            if (stillWaiting(target)) waiting.firstOrNull { it.optString("targetDeviceId") == target }?.let(::again)
+            if (stillQueued(target, kind)) waiting.firstOrNull { it.optString("targetDeviceId") == target }?.let(::again)
         }
-        val wakeAt = (plan.opt("wakeAt").orNull() as? Number)?.toLong() ?: return
-        next = at(wakeAt - System.currentTimeMillis()) { tick() }
+        return (plan.opt("wakeAt").orNull() as? Number)?.toLong()
     }
 
     private fun at(delayMs: Long, work: () -> Unit): ScheduledFuture<*>? =
@@ -262,6 +278,9 @@ class PairingSend(
         val target = job.getString("targetDeviceId")
         when (way.opt("path")) {
             "sym" -> runCatching { sendSym(target, job.optJSONObject("recipientPublicKeyJwk"), active = false) }
+            "request" -> runCatching {
+                requests.send(target, job.opt("targetDisplayName").orNull() as? String, job.optJSONObject("recipientPublicKeyJwk").takeIf { way.optBoolean("passKey") }, fromOutbox = true)
+            }
             "share" -> job.optJSONObject("recommended")?.let { rec ->
                 runCatching {
                     sendShare(target, rec.getString("deviceId"), rec.optString("displayName"), rec.opt("publicKeyJwk").orNull() as? JSONObject, fromOutbox = true)
@@ -350,10 +369,22 @@ class PairingSend(
 
     private fun stillWaiting(target: String): Boolean = stillQueued(target, SYM)
 
-    /** `deliverShare("sym-pairing", …)`: sealed or not at all. */
-    internal fun deliver(target: String, handedKey: JSONObject?, now: Long = System.currentTimeMillis()): Sent {
+    /**
+     * `deliverShare(kind, …)`: a pairing or a contact request, sealed or not at
+     * all. [house]: the house a request comes out of, the reason the server
+     * checks. [healAsk]: a pairing that only asks a contact who still holds me
+     * to answer (4936ax); the mark lies in the seal.
+     */
+    internal fun deliver(
+        target: String,
+        handedKey: JSONObject?,
+        now: Long = System.currentTimeMillis(),
+        kind: String = SYM,
+        house: String? = null,
+        healAsk: Boolean = false,
+    ): Sent {
         val identity = keys.current() ?: return NOTHING
-        val plan = people("pairing", JSONObject().put("q", "deliver").put("kind", SYM).put("hasKey", handedKey != null)) as JSONObject
+        val plan = people("pairing", JSONObject().put("q", "deliver").put("kind", kind).put("hasKey", handedKey != null)) as JSONObject
         val key = if (plan.optBoolean("lookContact")) savedKey(target) else handedKey
         key ?: return NOTHING
         val full = payload(identity, now)
@@ -362,14 +393,15 @@ class PairingSend(
         val sealed = try {
             val proof = if (plan.optBoolean("proof")) codeProof(identity.deviceId, target, now) else null
             val content = people("pairing", JSONObject().put("q", "sealName").put("payload", full).put("proof", proof ?: JSONObject.NULL)) as String
-            sealedName(identity, target, key, content, open.length)
+            sealedName(identity, target, key, if (healAsk) JSONObject(content).put("heal_ask", true).toString() else content, open.length)
         } catch (_: CoreFault) {
             return NOTHING
         }
         val body = JSONArray()
             .put(JSONArray().put("payload").put(open))
             .put(JSONArray().put("sealed").put(sealed))
-        return post(SYM, identity, target, body)
+        house?.let { body.put(JSONArray().put("space_id").put(it)) }
+        return post(kind, identity, target, body)
     }
 
     /**
@@ -430,13 +462,19 @@ class PairingSend(
             reconcile(NOTHING, item, members, now)
             return false
         }
+        settle(sent, item, members, parkedNow, now)
+        return sent.ok
+    }
+
+    /** `settleAfterSend`: what the answer does to the job, and whether one parked just now goes again. */
+    internal fun settle(sent: Sent, item: JSONObject, members: List<String>, parkedNow: Boolean, now: Long) {
         reconcile(sent, item, members, now)
         val settle = people(
             "pairing",
             JSONObject().put("q", "settle").put("ok", sent.ok).put("status", sent.status).put("delivered", sent.delivered ?: JSONObject.NULL).put("parked", parkedNow),
         ) as JSONObject
-        if (settle.optBoolean("remove")) act("outbox", JSONObject().put("op", "remove").put("kind", SHARE).put("target", target).put("from", JSONObject.NULL).put("now", now))
-        return sent.ok
+        if (!settle.optBoolean("remove")) return
+        act("outbox", JSONObject().put("op", "remove").put("kind", item.getString("kind")).put("target", item.getString("targetDeviceId")).put("from", JSONObject.NULL).put("now", now))
     }
 
     /** The sealed share and its post; null when nothing could go out (no target key, a crypto error, no key to sign). */
@@ -569,7 +607,7 @@ class PairingSend(
     private fun savedKey(target: String): JSONObject? = savedContact(target)?.optJSONObject("publicKeyJwk")
 
     /** `loadContacts().find((c) => c.deviceId === id)`. */
-    private fun savedContact(id: String): JSONObject? {
+    internal fun savedContact(id: String): JSONObject? {
         val r = people("contacts", JSONObject().put("q", "list").put("me", JSONObject.NULL)) as JSONObject
         val all = JSONArray(r.getString("list"))
         for (i in 0 until all.length()) {

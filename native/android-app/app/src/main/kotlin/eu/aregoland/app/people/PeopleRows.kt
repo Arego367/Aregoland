@@ -42,6 +42,8 @@ data class PeopleRow(
     val bitte: Boolean = false,
     /** 7091: the request this row opens — a folded row may carry another device's id. */
     val requestId: String = id,
+    /** The recommended person this row opens — a folded row may carry another device's id. */
+    val recommendId: String = id,
     /** A house row's look; null for a person. */
     val house: HouseLook? = null,
     /** The house a house row stands for (`roomId ?? id`). */
@@ -63,6 +65,10 @@ data class PeopleRow(
     val opensShare: Boolean
         get() = !room && !bitte && mark == RowMark.PENDING_SHARE
 
+    /** Somebody a contact recommended to me: avatar and row open „Empfehlung" (4.29, 7109). */
+    val opensRecommend: Boolean
+        get() = !room && !bitte && mark == RowMark.SHARE
+
     /** A house row (4478co): the avatar opens the house's page, the row the house at its newest message. */
     val opensHouse: Boolean
         get() = room
@@ -73,7 +79,7 @@ data class PeopleRow(
 
     /** Whether a tap on this row's avatar opens anything yet. */
     val opens: Boolean
-        get() = opensDetail || opensRequest || opensShare || opensHouse
+        get() = opensDetail || opensRequest || opensShare || opensRecommend || opensHouse
 
     companion object {
         /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker), [house] a house row's look. */
@@ -108,6 +114,7 @@ data class PeopleRow(
                 activity = e.optJSONObject("lastActivity")?.let(::activityOf),
                 bitte = bitte,
                 requestId = e.optString("requestId").ifEmpty { id },
+                recommendId = e.optString("shareId").ifEmpty { id },
                 house = house,
                 houseId = e.optString("roomId").ifEmpty { id },
             )

@@ -247,6 +247,9 @@ class PeopleList(
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)
 
+    /** The answer to a recommendation (4.29, 7109); null where no line stands. */
+    fun shareAnswer(): ShareAnswer? = pairing?.let { ShareAnswer(core, it.requests) }
+
     /** The answer to what a person shared with me (4.81, 4477pi); null where no line stands. */
     fun shareConsent(): ShareConsent? {
         return ShareConsent(core, calendarSend ?: return null, householdSend ?: return null)

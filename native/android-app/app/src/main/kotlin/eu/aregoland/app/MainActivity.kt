@@ -114,6 +114,8 @@ import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShareConsent
 import eu.aregoland.app.people.SharedIn
 import eu.aregoland.app.people.ShareNotices
+import eu.aregoland.app.people.ShareReceive
+import eu.aregoland.app.people.RequestSend
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.AppSettings
@@ -228,7 +230,12 @@ class MainActivity : ComponentActivity() {
             // 6331: the device's seal key; its certificate rides the login, the pairing code and every pairing (6805).
             val seal = remember(core) { DeviceSealKey(core, HardwareKeyStore) }
             // The pairings back to accepted requests (4477ba): waiting ones go again at every sign-in of the line, on a schedule and when the target is there (4477aaq).
-            val pairing = remember(core) { PairingSend(core, keys, line, seal) }
+            val pairing = remember(core) {
+                PairingSend(core, keys, line, seal).also {
+                    it.requests.told = requestsTold(core)
+                    it.requests.visible = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+                }
+            }
             // The server session (6085), started on its first call; support requests and diagnostics go over it.
             val session = remember(core) { OwnSession(keys, world.server, seal) }
             val version = remember(core) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
@@ -263,7 +270,7 @@ class MainActivity : ComponentActivity() {
             // 6147bg: the 1:1 text through the core's delivery door and queue.
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
             // One wake series for the texts and the guardians' queue (4477ef).
-            val lineWake = remember(core) { LineWake(line, keys) }
+            val lineWake = remember(core) { LineWake(line, keys).also { w -> pairing.requests.wake = { target -> w.wake(target, "contact", null) } } }
             // 6607: the relay mailbox — a send to a person without a Nest is laid there, and what lies there for me is taken on open.
             val relayMailbox = remember(core) { RelayMailbox(core, { lineSelf.me() }, seal::publicKey, seal::openingKey).also { pairing.mailbox = it } }
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)).also { relayMailbox.queued = it::waitingReceipts } }
@@ -303,6 +310,7 @@ class MainActivity : ComponentActivity() {
                     childRevoke.stateChanged = st::changed
                     childGrant.stateChanged = st::changed
                     childSettings.stateChanged = st::changed
+                    pairing.requests.releaseChanged = st::changed
                 }
             }
             val childPulls = remember(core) { ChildPulls(core, session, guardianRelay, { lineSelf.me() }).also { p -> LineRoster.onProven = p::onProven } }
@@ -389,6 +397,10 @@ class MainActivity : ComponentActivity() {
             val requestReceive = remember(core) {
                 RequestReceive(core, guardianRelay, pairing, { lineSelf.me() }, seal::openingKey, session::taken) { name -> requestNotice(name) }
                     .also { serverFrames.listen(it::onFrame); relayMailbox.requestSink = it::takeMailed }
+            }
+            // 7109: a contact recommends somebody — shown in People, answered there.
+            remember(core) {
+                ShareReceive(core, { lineSelf.me() }, seal::openingKey, session::taken, ::recommendNotice).also { serverFrames.listen(it::onFrame) }
             }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
@@ -648,6 +660,34 @@ class MainActivity : ComponentActivity() {
     private fun requestNotice(name: String?) {
         val text = runCatching { getString(R.string.contactRequest__incomingToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
         notice(text)
+    }
+
+    /** 7109: a recommendation announced (`contactShare.incomingToast`); the row waits in People. */
+    private fun recommendNotice(from: String?, name: String?) {
+        val text = runCatching {
+            val unknown = getString(R.string.menschen__unknownLabel)
+            getString(R.string.contactShare__incomingToast, from ?: unknown, name ?: unknown)
+        }.getOrNull() ?: return
+        notice(text)
+    }
+
+    /** 7109: what became of my own requests while nobody was at the tap (`tellLateRefusal`, `onOutboxExpired`). */
+    private fun requestsTold(core: AppCore) = object : RequestSend.Told {
+        override fun refusedLate(target: String, name: String?, house: Boolean) {
+            val who = NameFacts(core).peerLabel(target, getString(R.string.menschen__unknownLabel), name)
+            notice(getString(if (house) R.string.contactRequest__refusedHouse else R.string.contactRequest__refusedLink, who))
+        }
+
+        override fun ended(jobs: List<org.json.JSONObject>) {
+            val job = jobs.singleOrNull() ?: return notice(getString(R.string.contactOutbox__expiredMany, jobs.size.toString()))
+            val name = (job.opt("targetDisplayName") as? String).orEmpty().ifEmpty { getString(R.string.contactOutbox__unnamed) }
+            val text = when (job.optString("kind")) {
+                "sym-pairing" -> R.string.contactOutbox__expiredPairing
+                "contact-share" -> R.string.contactOutbox__expiredShare
+                else -> R.string.contactOutbox__expiredRequest
+            }
+            notice(getString(text, name))
+        }
     }
 
     /** 6958k: a new contact announced (`contactRequest.nowContactToast`), named as everywhere. */
