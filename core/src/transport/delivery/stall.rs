@@ -27,6 +27,13 @@
 //! then the mark goes and the clock starts afresh. An entry whose peer waits
 //! no more keeps only its `gaveUp`.
 //!
+//! **A closed house's notice waits by the same clock (7387).** Its outbox (card
+//! 6.87, `cards/house/death.rs`) is no room, so the platform names its devices
+//! beside the rooms ([`join_closings`]); a device that waits for nothing else
+//! starts its clock when the notice went into the outbox ([`Facts::waited`]).
+//! [`answered`]: a device that acknowledged is there — its entry goes, a
+//! given-up mark too.
+//!
 //! Members keep JavaScript's order (an overwritten member keeps its place, a
 //! new one goes to the end); every stored text is what `JSON.stringify` wrote.
 //! A stored ledger that is no JSON object starts empty.
@@ -54,7 +61,12 @@ pub struct Facts<'a> {
     pub deleted: bool,
     /// Already asked in this session.
     pub asked: bool,
+    /// 7387: waiting since then already (ms) — where a clock that starts now begins.
+    pub waited: Option<f64>,
 }
+
+/// One waiting peer: its rooms, and (7387) since when a closed house's notice waits, when nothing else does.
+pub type Waiting = (String, Vec<String>, Option<f64>);
 
 /// What a plan or a check does to the stored ledger: `None` leaves it,
 /// `Some(None)` removes it (empty), `Some(Some(text))` writes the text.
@@ -100,6 +112,26 @@ pub fn waiting(rooms: &[String], me: &str) -> Vec<(String, Vec<String>)> {
         }
     }
     peers
+}
+
+/// 7387: the devices a closed house's notice waits for, beside the rooms' peers.
+pub fn join_closings(rooms: Vec<(String, Vec<String>)>, closings: &[(String, Option<f64>)]) -> Vec<Waiting> {
+    let mut out: Vec<Waiting> = rooms.into_iter().map(|(p, r)| (p, r, None)).collect();
+    let mut known: std::collections::HashSet<String> = out.iter().map(|w| w.0.clone()).collect();
+    for (peer, since) in closings {
+        if !peer.is_empty() && known.insert(peer.clone()) {
+            out.push((peer.clone(), vec![], *since));
+        }
+    }
+    out
+}
+
+/// 7387: `peer` answered — it is there. Its clock and a given-up mark go.
+pub fn answered(ledger: Option<&str>, peer: &str) -> Write {
+    let mut m = load(ledger);
+    let before = m.len();
+    m.retain(|(k, _)| k != peer);
+    (m.len() != before).then(|| store(&m).1)
 }
 
 fn load(text: Option<&str>) -> Members {
@@ -182,7 +214,8 @@ pub fn plan(ledger: Option<&str>, peers: &[Facts], now: f64) -> Plan {
         if since.is_some_and(|s| s <= now) {
             continue;
         }
-        let mut fresh: Members = vec![("since".into(), Json::Num(now))];
+        let start = f.waited.filter(|w| *w <= now).unwrap_or(now);
+        let mut fresh: Members = vec![("since".into(), Json::Num(start))];
         if let Some(Json::Obj(e)) = entry {
             if let Some(c) = get(e, "checkedAt").filter(|c| truthy(c)) {
                 fresh.push(("checkedAt".into(), c.clone()));

@@ -62,6 +62,13 @@
  * pass, until the device is seen again. The give-up runs BEFORE the first
  * wait of {@link checkStalledOutboxAccounts}, so the wave the same pass opens
  * no longer sees it. Which peers are given up is the core's (`giveUp`).
+ *
+ * 7387 — A CLOSED HOUSE'S NOTICE ENDS THE SAME WAY. Its outbox lies in the
+ * death book (card 6.87), not in a room, so its devices join the waiting peers
+ * here ({@link deathWaiting}); gone, marked deleted or given up, they leave it
+ * ({@link endDeathDeliveries}) and the founder's row goes. An acknowledgement
+ * proves the device is there: its clock and its given-up mark go
+ * ({@link noteDeviceAnswered}).
  */
 import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { writeLocalBackground, localKey } from "@/app/lib/local-store";
@@ -74,8 +81,9 @@ import { noteSendingEnded } from "@/app/lib/sending-ledger";
 import { noteDeviceGivenUp } from "@/app/lib/delivery-diag";
 import { NO_RECEIPT, receiptOf } from "@/app/lib/circle-receipts";
 import { giveUpMarks, stallGrace } from "@/app/lib/delivery-rest-rules";
+import { deathWaiting, endDeathDeliveries } from "@/app/lib/space-death";
 
-const LEDGER_KEY = localKey("aregoland_outbox_stall", {
+export const LEDGER_KEY = localKey("aregoland_outbox_stall", {
   stays: "transport",
   why: "Die Takt-Uhr dieses Geräts, seit wann eine Warteschlange an eine Gegenseite steht.",
 });
@@ -141,14 +149,17 @@ function saveLedger(save: Save, ledger: string): void {
 export async function checkStalledOutboxAccounts(
   rooms: Iterable<string>,
   selfDeviceId: string | null | undefined,
+  /** 7387: another moment only in the test mode (`house.closing-ends`). */
+  now = Date.now(),
 ): Promise<boolean> {
   if (!selfDeviceId) return false;
-  const now = Date.now();
-  const waiting = deliveryAsk<Array<{ peer: string; rooms: string[] }>>({ q: "stallWaiting", me: selfDeviceId, rooms: [...rooms] });
-  const peers = waiting.map(({ peer }) => {
+  const waiting = deliveryAsk<Array<{ peer: string; rooms: string[]; waited?: number }>>({ q: "stallWaiting", me: selfDeviceId, rooms: [...rooms], closings: deathWaiting() });
+  const peers = waiting.map(({ peer, waited }) => {
     const at = getDeviceLastSeen(peer);
-    return { peer, seen: at ? Date.parse(at) : null, deleted: isDeletedAccountContact(peer), asked: askedThisSession.has(peer) };
+    return { peer, seen: at ? Date.parse(at) : null, deleted: isDeletedAccountContact(peer), asked: askedThisSession.has(peer), waited };
   });
+  // 7387: an account already known to be gone is not asked for again — a closing for it ends here.
+  endDeathDeliveries(peers.filter((p) => p.deleted).map((p) => p.peer));
   const plan = deliveryAsk<{ ledger: string; save: Save; ask: string[]; giveUp: string[] }>({ q: "stallPlan", ledger: loadLedger(), now, peers });
   saveLedger(plan.save, plan.ledger);
   // 6359: a peer that waits no more starts its session grace afresh next time.
@@ -160,11 +171,14 @@ export async function checkStalledOutboxAccounts(
     try { noteDeviceGivenUp(peerId, giveUpDevice(peerId)); }
     catch (err) { console.error(`[6359] Giving up "${peerId}" failed — its orders wait on:`, err); }
   }
+  endDeathDeliveries(grace.giveUp);
   let ledger = plan.ledger;
   let marked = false;
   for (const peerId of plan.ask) {
     askedThisSession.add(peerId);
     const status = await fetchAccountStatus(peerId);
+    // 7387: read anew — another pass or an answer may have written it while the server was asked.
+    ledger = loadLedger() ?? "{}";
     const checked = deliveryAsk<{ ledger: string; save: Save; gone: boolean }>({ q: "stallChecked", ledger, peer: peerId, at: Date.now(), status });
     ledger = checked.ledger;
     saveLedger(checked.save, ledger);
@@ -177,11 +191,18 @@ export async function checkStalledOutboxAccounts(
         console.error(`[1831] Das Nein für "${roomId}" konnte nicht geschrieben werden — die Sendung wartet bis zu ihrer Frist weiter:`, err);
       }
     }
+    endDeathDeliveries([peerId]);
   }
   if (marked) {
     try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
   }
   return marked;
+}
+
+/** 7387: this device answered, so it is there: its clock and a given-up mark go. */
+export function noteDeviceAnswered(peerDeviceId: string): void {
+  const out = deliveryAsk<{ ledger: string; save: Save }>({ q: "stallAnswered", ledger: loadLedger(), peer: peerDeviceId });
+  saveLedger(out.save, out.ledger);
 }
 
 /**

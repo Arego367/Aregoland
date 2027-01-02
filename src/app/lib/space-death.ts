@@ -270,6 +270,25 @@ export function hasPendingSpaceDeaths(): boolean {
   return houseRoles<boolean>("hasPendingSpaceDeaths", {});
 }
 
+/**
+ * 7387: every device some outbox waits for, with the moment (ms) it went into
+ * one. The common stall check (`outbox-stall-check.ts`, card 0.80) weighs them
+ * beside the rooms' peers.
+ */
+export function deathWaiting(): { peer: string; waited: number | null }[] {
+  return houseRoles<{ peer: string; waited: number | null }[]>("deathWaiting", {});
+}
+
+/**
+ * 7387: nobody waits for these devices any more (their account is gone, or they
+ * were given up after 30 days): they leave every outbox. The death stays in the
+ * book, so whoever comes back still gets it as the answer. Returns how many
+ * deliveries ended.
+ */
+export function endDeathDeliveries(devices: readonly string[]): number {
+  return devices.length ? bookAct<number>("endDeathDeliveries", { devices: T(devices) }) : 0;
+}
+
 // ── The held server teardown (2096) ───────────────────────────────────────────
 
 /** Marks the teardown of a space this device closed as still owed to the server. */

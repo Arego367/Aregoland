@@ -1,8 +1,12 @@
 //! The stalled-outbox check's face, card 0's part `delivery` (4454aj, start
 //! module; card 0 0.134.8) over [`crate::transport::delivery::stall`]:
 //!
-//! * `stallWaiting` `{me, rooms}` — the waiting peers, each with its rooms;
-//! * `stallPlan` `{ledger, now, peers: [{peer, seen, deleted, asked}]}` — the
+//! * `stallWaiting` `{me, rooms, closings?}` — the waiting peers, each with its
+//!   rooms; 7387: `closings` `[{peer, waited}]` are the devices a closed house's
+//!   notice waits for (`deathWaiting`), a peer that waits for nothing else
+//!   carries its `waited`;
+//! * `stallAnswered` `{ledger, peer}` — 7387: the peer is there, its entry goes;
+//! * `stallPlan` `{ledger, now, peers: [{peer, seen, deleted, asked, waited?}]}` — the
 //!   ledger made true, the peers to ask now and (6359) the peers given up
 //!   (`giveUp`: waited 30 days, not seen in that time — their orders leave);
 //! * `stallChecked` `{ledger, peer, at, status}` — what the server's answer
@@ -17,7 +21,7 @@
 use serde_json::Value;
 
 use crate::js::js_str;
-use crate::transport::delivery::stall::{checked, plan, waiting, Facts, Write, GIVE_UP_AFTER_MS, RECHECK_AFTER_MS, STALL_AFTER_MS};
+use crate::transport::delivery::stall::{answered, checked, join_closings, plan, waiting, Facts, Write, GIVE_UP_AFTER_MS, RECHECK_AFTER_MS, STALL_AFTER_MS};
 use crate::viewmodel::CoreError;
 
 type O = serde_json::Map<String, Value>;
@@ -60,9 +64,16 @@ fn save(w: &Write) -> &'static str {
 pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
     Ok(Some(match what {
         "stallWaiting" => {
-            only(o, &["q", "me", "rooms"], "stallWaiting")?;
+            only(o, &["q", "me", "rooms", "closings"], "stallWaiting")?;
             let rooms: Vec<String> = o.get("rooms").and_then(Value::as_array).ok_or_else(|| bad("rooms"))?.iter().map(|r| r.as_str().map(str::to_string).ok_or_else(|| bad("rooms"))).collect::<Result<_, _>>()?;
-            let parts: Vec<String> = waiting(&rooms, &text(o, "me")?).iter().map(|(p, r)| format!("{{\"peer\":{},\"rooms\":{}}}", js_str(p), list(r))).collect();
+            let mut closings = vec![];
+            for c in o.get("closings").and_then(Value::as_array).into_iter().flatten() {
+                closings.push((c.get("peer").and_then(Value::as_str).ok_or_else(|| bad("closings"))?.to_string(), c.get("waited").and_then(Value::as_f64)));
+            }
+            let parts: Vec<String> = join_closings(waiting(&rooms, &text(o, "me")?), &closings)
+                .iter()
+                .map(|(p, r, w)| format!("{{\"peer\":{},\"rooms\":{}{}}}", js_str(p), list(r), w.map_or(String::new(), |w| format!(",\"waited\":{w}"))))
+                .collect();
             format!("[{}]", parts.join(","))
         }
         "stallPlan" => {
@@ -76,14 +87,14 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             let mut facts = vec![];
             for r in rows {
                 let f = r.as_object().ok_or_else(|| bad("peers"))?;
-                only(f, &["peer", "seen", "deleted", "asked"], "a stall peer")?;
+                only(f, &["peer", "seen", "deleted", "asked", "waited"], "a stall peer")?;
                 let seen = match f.get("seen") {
                     None | Some(Value::Null) => None,
                     Some(_) => Some(num(f, "seen")?),
                 };
-                facts.push((f.get("peer").and_then(Value::as_str).ok_or_else(|| bad("peer"))?, seen, flag(f, "deleted")?, flag(f, "asked")?));
+                facts.push((f.get("peer").and_then(Value::as_str).ok_or_else(|| bad("peer"))?, seen, flag(f, "deleted")?, flag(f, "asked")?, f.get("waited").and_then(Value::as_f64)));
             }
-            let facts: Vec<Facts> = facts.into_iter().map(|(peer, seen, deleted, asked)| Facts { peer, seen, deleted, asked }).collect();
+            let facts: Vec<Facts> = facts.into_iter().map(|(peer, seen, deleted, asked, waited)| Facts { peer, seen, deleted, asked, waited }).collect();
             let p = plan(ledger, &facts, num(o, "now")?);
             format!("{{\"ledger\":{},\"save\":\"{}\",\"ask\":{},\"giveUp\":{}}}", js_str(&p.ledger), save(&p.write), list(&p.ask), list(&p.give_up))
         }
@@ -95,6 +106,12 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             };
             let c = checked(&text(o, "ledger")?, &text(o, "peer")?, num(o, "at")?, status);
             format!("{{\"ledger\":{},\"save\":\"{}\",\"gone\":{}}}", js_str(&c.ledger), save(&c.write), c.gone)
+        }
+        "stallAnswered" => {
+            only(o, &["q", "ledger", "peer"], "stallAnswered")?;
+            let w = answered(o.get("ledger").and_then(Value::as_str), &text(o, "peer")?);
+            let kept = w.clone().flatten().unwrap_or_else(|| "{}".into());
+            format!("{{\"ledger\":{},\"save\":\"{}\"}}", js_str(&kept), save(&w))
         }
         "stallNames" => {
             only(o, &["q"], "stallNames")?;

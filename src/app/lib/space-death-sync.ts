@@ -44,9 +44,14 @@
  * ankam, sagt nicht, dass der Empfänger ihn aufbekommen hat.
  *
  * DIE GRENZE, ehrlich benannt: der Tod kommt an, sobald sich zwei Geräte einmal
- * gleichzeitig sehen — sei es Monate später. Früher geht es nicht, denn der
- * Server speichert nichts (S2), und ein Ablauf käme nicht in Frage: er wäre nur
- * die Frist, nach der ein geschlossenes Haus bei jemandem weiterlebt.
+ * gleichzeitig sehen. Früher geht es nicht, denn der Server speichert nichts (S2).
+ *
+ * 7387 — THE OUTBOX ENDS LIKE EVERY OTHER (card 0.80, Vision rule 146): a
+ * device whose account is gone, or that stayed silent for 30 days, is no longer
+ * waited for (`outbox-stall-check.ts`), here and at a member that passes the
+ * closing on. Only the repeating ends, not the closing: the death stays in the
+ * book, whoever sends anything for the house later gets it as the answer
+ * (way 3), and the house's server lets nobody in.
  *
  * KEINE SCHLEIFE: die Antwort aus Weg 3 geht nur auf Pakete, die NICHT selbst
  * die Todesnachricht sind, und ein totes Haus sendet keine gewöhnlichen Pakete
@@ -256,6 +261,18 @@ export function applyIncomingSpaceDeathAck(
     message: T(message), expectedSpaceId: T(expectedSpaceId), senderDeviceId: T(senderDeviceId),
   });
   void carryOut(out.events, expectedSpaceId, senderDeviceId);
+  // Loaded when needed: the check reaches the send ways, which import this file.
+  void import("@/app/lib/outbox-stall-check").then((m) => m.noteDeviceAnswered(senderDeviceId)).catch(() => undefined);
+}
+
+/** 7387: whom nobody waits for any more leaves the outboxes, before the beat sends again. */
+async function endHopelessDeliveries(): Promise<void> {
+  const [{ checkStalledOutboxAccounts }, { getRoomsWithPending }] = await Promise.all([
+    import("@/app/lib/outbox-stall-check"), import("@/app/lib/chats"),
+  ]);
+  const rooms = await getRoomsWithPending();
+  // Giving up runs before its first wait; the question to the server holds no sending up.
+  void checkStalledOutboxAccounts(rooms, loadIdentity()?.deviceId).catch(() => undefined);
 }
 
 /**
@@ -263,11 +280,12 @@ export function applyIncomingSpaceDeathAck(
  * noch nicht quittiert haben. Getrieben vom Backoff-Ticker in `App.tsx`
  * (30 s → ~17 min) — demselben, der die Verwalter→Kind-Zustellungen hält.
  *
- * Nichts wird hier gestrichen: die Outbox leert allein die eingehende Quittung.
- * Ein Versuch, der ins Leere lief, bleibt darum ein offener Versuch — genau das
- * Verhalten, das dem Tod bisher fehlte.
+ * Ein Versuch, der ins Leere lief, bleibt ein offener Versuch: die Outbox leert
+ * die eingehende Quittung — oder (7387) die gemeinsame Stau-Prüfung, die jeder
+ * Takt über alle Häuser vorher fragt ({@link endHopelessDeliveries}).
  */
 export async function flushSpaceDeaths(onlySpaceId?: string): Promise<void> {
+  if (!onlySpaceId) await endHopelessDeliveries().catch(() => undefined);
   const open = houseRoles<{ spaceId: string; death: SpaceDeath; pending: string[] }[]>("deathDeliveries", { onlySpaceId: T(onlySpaceId) });
   for (const entry of open) {
     await sendSpaceDeathTo(entry.pending, entry.death);

@@ -10,7 +10,8 @@
 //!   receipt, a removal, a leave and its answer, a member's wake wish, AL-ID
 //!   and name. It answers what became of it and what has to be sent.
 //! * [`AppCore::house_asked`] — a member's `space_sync_request`.
-//! * [`AppCore::house_owed`] — the deaths somebody has not acknowledged yet.
+//! * [`AppCore::house_owed`] — the deaths somebody has not acknowledged yet. A device whose account is gone,
+//!   or that was silent for 30 days, leaves them first (7387, card 0.80; `transport::delivery::stall`).
 //! * [`AppCore::house_shown`] — whom an applied state shows this device's own.
 //! * [`AppCore::house_opened`] — what an opened house is told about me.
 //! * [`AppCore::house_ask`] — an open house asks its founder for its state,
@@ -43,6 +44,7 @@ use crate::ffi_house_node::HouseNodeLines;
 use crate::ffi_peer::PeerOlm;
 use crate::ffi_session::ServerSession;
 use crate::jsv::jv::Jv;
+use crate::transport::delivery::stall;
 use crate::viewmodel::Card;
 
 /// What only the app knows, answered at once: `args` is a JSON list of JSON
@@ -147,6 +149,11 @@ const RETURN_ASK_RETRY_MS: [f64; 4] = [5_000.0, 20_000.0, 45_000.0, 90_000.0];
 const SHOWN_GAP_MS: f64 = 60_000.0;
 /// … and a kept own field edit to a house's members once in this (`OWN_FIELDS_SHOW_GAP_MS`).
 const OWN_FIELDS_SHOWN_GAP_MS: f64 = 20_000.0;
+
+const STALL_LEDGER: &str = "aregoland_outbox_stall";
+/// Since when a closing waits for a device in this run, and whether its account was asked for (7387).
+const CLOSING_WAITS: &str = "closing-waits|";
+const CLOSING_ASKED: &str = "closing-asked|";
 
 pub(crate) fn text(v: &Value) -> Value {
     Value::String(v.to_string())
@@ -384,6 +391,65 @@ impl Host<'_> {
         Ok(self.core.store().get(&key)?.and_then(|b| String::from_utf8(b).ok()))
     }
 
+    /// The stall ledger of this device (`aregoland_outbox_stall`, card 0.80); natively only closings wait by it.
+    fn stall_ledger(&self) -> Result<Option<String>, CoreFault> {
+        self.stored(STALL_LEDGER)
+    }
+
+    fn stall_write(&self, write: stall::Write) -> Result<(), CoreFault> {
+        let (Some(text), Some(key)) = (write, LocalKey::known(STALL_LEDGER)) else { return Ok(()) };
+        match text {
+            Some(t) => self.core.store().put(&key, t.as_bytes())?,
+            None => self.core.store().remove(&key)?,
+        };
+        Ok(())
+    }
+
+    /// 7387 (`checkStalledOutboxAccounts` for the closings): who waited 30 days leaves every death's outbox —
+    /// once it also waited ten minutes in this run. Answers whose account to ask the server for.
+    fn closings_checked(&mut self) -> Result<Vec<String>, CoreFault> {
+        let waiting = self.roles("deathWaiting", &[])?;
+        let closings: Vec<(String, Option<f64>)> = waiting.as_array().into_iter().flatten().filter_map(|w| Some((w["peer"].as_str()?.to_string(), w["waited"].as_f64()))).collect();
+        let ledger = self.stall_ledger()?;
+        forget_other(CLOSING_WAITS, |p| closings.iter().any(|(c, _)| c == p));
+        if closings.is_empty() && ledger.is_none() {
+            return Ok(Vec::new());
+        }
+        let now = self.now() as f64;
+        let facts: Vec<stall::Facts> = closings
+            .iter()
+            .map(|(peer, waited)| stall::Facts { peer, seen: None, deleted: false, asked: last(&format!("{CLOSING_ASKED}{peer}")).is_some(), waited: *waited })
+            .collect();
+        let plan = stall::plan(ledger.as_deref(), &facts, now);
+        self.stall_write(plan.write)?;
+        for (peer, _) in &closings {
+            let key = format!("{CLOSING_WAITS}{peer}");
+            if last(&key).is_none() {
+                note(&key, now);
+            }
+        }
+        let over: Vec<&String> = plan.give_up.iter().filter(|p| last(&format!("{CLOSING_WAITS}{p}")).is_some_and(|at| now - at >= stall::GIVE_UP_SESSION_GRACE_MS)).collect();
+        if !over.is_empty() {
+            self.roles_act("endDeathDeliveries", &[("devices", text(&json!(over)))])?;
+        }
+        Ok(plan.ask)
+    }
+
+    /// 7387: does the account of `peer` still exist? Only a clear 410 ends what waits for it. Blocking.
+    fn closing_account_gone(&mut self, peer: &str, session: &ServerSession) -> Result<bool, CoreFault> {
+        note(&format!("{CLOSING_ASKED}{peer}"), self.now() as f64);
+        if peer.is_empty() || !peer.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return Ok(false);
+        }
+        let status = session.raw(&json!({ "method": "GET", "path": format!("/whoami/{peer}"), "headers": [], "body": "" }).to_string()).map(|(s, _)| i64::from(s));
+        let done = stall::checked(&self.stall_ledger()?.unwrap_or_default(), peer, self.now() as f64, status);
+        self.stall_write(done.write)?;
+        if done.gone {
+            self.roles_act("endDeathDeliveries", &[("devices", text(&json!([peer])))])?;
+        }
+        Ok(done.gone)
+    }
+
     /// The deaths still owed to somebody, of one house or all (`flushSpaceDeaths`).
     fn deaths(&mut self, only: Option<&str>) -> Result<Vec<Value>, CoreFault> {
         let list = self.roles("deathDeliveries", &[("onlySpaceId", only.map_or(Value::Null, |s| json!(json!(s).to_string())))])?;
@@ -458,6 +524,8 @@ impl Host<'_> {
         }
         if is("space-death-ack") {
             self.roles_act("applyIncomingSpaceDeathAck", &[("message", msg), ("expectedSpaceId", id), ("senderDeviceId", who)])?;
+            // 7387: it is there — its clock and a given-up mark go.
+            self.stall_write(stall::answered(self.stall_ledger()?.as_deref(), sender))?;
             return Ok(Came::how("closing acknowledged"));
         }
         if removal {
@@ -781,6 +849,9 @@ impl Host<'_> {
             return Ok(done);
         }
         let to = item["to"].as_str().unwrap_or_default();
+        if item["askAccount"] == json!(true) && self.closing_account_gone(to, way.session)? {
+            return Ok(json!({ "ok": false, "reason": "gone" }));
+        }
         let done = if way.ready(space) {
             let message = match item["message"].as_str() {
                 Some(m) => m.to_string(),
@@ -859,7 +930,15 @@ impl AppCore {
     /// leave to those who take me out — a list of sendings.
     pub fn house_owed(&self, side: Box<dyn HouseSide>) -> Result<String, CoreFault> {
         let mut h = host(self, None, side.as_ref());
+        let mut ask = h.closings_checked()?;
         let mut out = h.deaths(None)?;
+        for one in &mut out {
+            // One question per device, with its first sending.
+            if let Some(i) = ask.iter().position(|p| one["to"] == json!(p)) {
+                ask.swap_remove(i);
+                one["askAccount"] = json!(true);
+            }
+        }
         out.extend(h.leaves_owed()?);
         Ok(Value::Array(out).to_string())
     }

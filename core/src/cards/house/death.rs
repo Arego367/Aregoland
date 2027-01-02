@@ -18,6 +18,11 @@
 //!   (1213), the owed server teardown (2096), the name and place of a close
 //!   made here, the mark that it was made here (3305) and the hidden row.
 //! * A death is recorded once and never replaced; the book has no cap.
+//! * 7387 — the outbox has the two ends of the common send box (card 0.80):
+//!   the devices it waits for stand in the same stall check (`deathWaiting`),
+//!   and one whose account is gone or that was given up after 30 days leaves
+//!   every outbox (`endDeathDeliveries`). The death itself stays: whoever
+//!   comes back later still gets it as the answer.
 //! * A record's fields: in the order they stand when the book is the text
 //!   last written here (the web's read cache hands back the record as it
 //!   wrote it), else in the fixed order the web rebuilds a record read anew.
@@ -37,18 +42,19 @@ use crate::js::JsObject;
 use crate::jsv::jv::{u16s, Jv, U16};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 22] = [
+pub const OPS: [&str; 24] = [
     "spaceDeathCanonical", "createSpaceDeath", "verifySpaceDeath", "isSpaceDead", "listSpaceDeaths", "getSpaceDeath",
     "recordSpaceDeath", "needsDeathForward", "markDeathForwarded", "setDeathPending", "getDeathPending", "clearDeathPending",
     "pendingDeathDeliveries", "hasPendingSpaceDeaths", "setPurgePending", "clearPurgePending", "pendingSpacePurges",
     "hasPendingSpacePurges", "rememberClosedSpace", "isClosedHere", "hideClosingSpace", "closingSpaces",
+    "deathWaiting", "endDeathDeliveries",
 ];
 /// The ops that change the book: their last round is an action. Each answers
 /// `{ret, saved, died}` — whether the book was written (the web fires the
 /// change event) and whether a house died now (the death event).
-pub const WRITERS: [&str; 8] = [
+pub const WRITERS: [&str; 9] = [
     "recordSpaceDeath", "markDeathForwarded", "setDeathPending", "clearDeathPending", "setPurgePending", "clearPurgePending",
-    "rememberClosedSpace", "hideClosingSpace",
+    "rememberClosedSpace", "hideClosingSpace", "endDeathDeliveries",
 ];
 
 /// The reserved key of unreadable earlier books (no house id).
@@ -435,6 +441,61 @@ pub(super) fn clear_pending(r: &Run, space: Option<&Jv>, recipients: Option<&Jv>
     Ok(())
 }
 
+/// `deathWaiting()` (7387): every device some outbox waits for, in the book's
+/// order, with the earliest moment it went into one (`forwardedAt`, ms).
+fn waiting(book: &Book) -> Vec<(Jv, Option<f64>)> {
+    let mut out: Vec<(Jv, Option<f64>)> = Vec::new();
+    let mut at_of: std::collections::HashMap<String, usize> = Default::default();
+    for (_, rec) in book.records.iter() {
+        let since = match rec.get("forwardedAt") {
+            Some(Jv::Str(t)) => crate::transport::delivery::json::parse_iso(&String::from_utf16_lossy(t)),
+            _ => None,
+        };
+        for id in list_of(rec.get("pending")) {
+            match at_of.get(&id.text()) {
+                Some(&i) => {
+                    let held = &mut out[i].1;
+                    *held = match (*held, since) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    };
+                }
+                None => {
+                    at_of.insert(id.text(), out.len());
+                    out.push((id, since));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `endDeathDeliveries(devices)` (7387): these devices leave every outbox.
+/// Answers how many deliveries ended.
+fn end_deliveries(r: &Run, devices: Option<&Jv>, w: &mut Wrote) -> f64 {
+    let gone: HashSet<String> = list_of(devices).iter().filter(|d| nonempty_str(Some(d))).map(Jv::text).collect();
+    let book = load(r);
+    let (mut all, mut ended) = (book.records.clone(), 0usize);
+    for (space, rec) in book.records.iter() {
+        let pending = list_of(rec.get("pending"));
+        let left: Vec<Jv> = pending.iter().filter(|id| !gone.contains(&id.text())).cloned().collect();
+        if left.len() == pending.len() {
+            continue;
+        }
+        ended += pending.len() - left.len();
+        let mut o = rec.spread();
+        o.remove("pending");
+        if !left.is_empty() {
+            o.set("pending", Jv::Arr(left));
+        }
+        all.set(space, Jv::Obj(o));
+    }
+    if ended == 0 || !save(r, &book, all, w) {
+        return 0.0;
+    }
+    ended as f64
+}
+
 /// A flag of a record set (`setPurgePending`, `hideClosingSpace`) or dropped (`clearPurgePending`).
 fn flag(r: &Run, space: Option<&Jv>, name: &str, on: bool, w: &mut Wrote) {
     let book = load(r);
@@ -561,6 +622,22 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
         "closingSpaces" => {
             let me = a("myDeviceId")?;
             closing(r, me.as_ref())
+        }
+        "deathWaiting" => Jv::Arr(
+            waiting(&load(r))
+                .into_iter()
+                .map(|(peer, since)| {
+                    let mut o = Jv::obj();
+                    o.set("peer", peer);
+                    o.set("waited", since.map_or(Jv::Null, Jv::Num));
+                    Jv::Obj(o)
+                })
+                .collect(),
+        ),
+        "endDeathDeliveries" => {
+            let d = a("devices")?;
+            let n = end_deliveries(r, d.as_ref(), &mut w);
+            wrote(Jv::Num(n), w)
         }
         "recordSpaceDeath" => {
             let d = a("death")?;
