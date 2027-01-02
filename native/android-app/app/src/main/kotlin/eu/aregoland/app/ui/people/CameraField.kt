@@ -98,7 +98,7 @@ fun CameraField(onText: (String) -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun hasCamera(context: Context): Boolean =
+internal fun hasCamera(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
 /** The picture and the frame reading, open while the view stands. */

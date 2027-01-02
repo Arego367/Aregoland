@@ -112,6 +112,7 @@ import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.people.RequestAnswer
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShareConsent
+import eu.aregoland.app.people.SharedIn
 import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppLanguage
@@ -154,14 +155,19 @@ class MainActivity : ComponentActivity() {
     /** 4478ei: a house invitation out of a tapped link, until its page opened; it waits through the first run (3312r). */
     private var invite by mutableStateOf<String?>(null)
 
+    /** 7428d: what another app shared, until it was sent or cancelled; it waits through the first run as well. */
+    private var shared by mutableStateOf<SharedIn?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(LinkActivity.INVITE)?.let { invite = it }
+        SharedIn.handed(this, intent)?.let { shared = it }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         invite?.let { outState.putString(LinkActivity.INVITE, it) }
+        shared?.into(outState)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,6 +177,11 @@ class MainActivity : ComponentActivity() {
             savedInstanceState != null -> savedInstanceState.getString(LinkActivity.INVITE)
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
             else -> intent.getStringExtra(LinkActivity.INVITE)
+        }
+        shared = when {
+            savedInstanceState != null -> SharedIn.kept(this, savedInstanceState)
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0 -> null
+            else -> SharedIn.handed(this, intent)
         }
         if (RootDetector.rooted) {
             leaveForBrowser()
@@ -258,6 +269,8 @@ class MainActivity : ComponentActivity() {
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)).also { relayMailbox.queued = it::waitingReceipts } }
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
+            // 7428: the pictures and files of the chats; before the other queues, as the web's flush runs them after the text.
+            val chatFiles = remember(core) { eu.aregoland.app.live.FileOutbox(core, lineSelf, lineOutbox) }
             // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
             val taskOutbox = remember(core) { TaskOutbox(core, lineSelf, lineOutbox).also { it.tidyEchoes() } }
             // 4477zy: the household's shopping list, a queue family of the same outbox.
@@ -547,6 +560,8 @@ class MainActivity : ComponentActivity() {
                         core, PeopleList.Texts.of(context), bans, pairing, reports, keep,
                         sendText = { contact, text, msgId, sentAt -> lineOutbox.sendText(contact, text, msgId, sentAt) },
                         chatSigns = { room, sent -> lineOutbox.chatSigns(room, sent) },
+                        sendFile = chatFiles::send,
+                        fileUnread = { notice(getString(R.string.spaces__fileReadFailed)) },
                         calendarSend = calendarOutbox,
                         householdSend = shoppingOutbox,
                     )
@@ -591,6 +606,8 @@ class MainActivity : ComponentActivity() {
                 },
                 invite = invite,
                 onInvite = { invite = null },
+                shared = shared,
+                onShared = { shared = null },
             )
             return
         }

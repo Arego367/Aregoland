@@ -1252,6 +1252,20 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2085,6 +2099,17 @@ static class _UniFFILib {
     public static extern
 #endif
      sbyte uniffi_aregoland_core_fn_method_appcore_house_version_say(ulong @ptr,RustBuffer @spaceId,RustBuffer @me,ulong @lines,ulong @side,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_appcore_media_clean(ulong @ptr,RustBuffer @mediaId,RustBuffer @cleanId,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -5318,6 +5343,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_appcore_media_clean(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_appcore_media_drop(
     );
 
@@ -7139,6 +7175,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_clean();
+            if (checksum != 60358) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_clean` checksum `60358`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_appcore_media_drop();
             if (checksum != 58383) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_appcore_media_drop` checksum `58383`, library returned `{checksum}`");
@@ -8639,6 +8681,14 @@ internal interface IAppCore {
     /// <exception cref="CoreFault"></exception>
     bool HouseVersionSay(string @spaceId, string @me, HouseNodeLines @lines, HouseSide @side);
     /// <summary>
+    /// The picked file kept as `media_id` without place, time and device of
+    /// its camera (3405): the id of the medium that may leave the device —
+    /// the same one where nothing has to go, else `clean_id` in its place.
+    /// Null when the file is broken; then none of it is kept.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string? MediaClean(string @mediaId, string @cleanId);
+    /// <summary>
     /// Removes the medium; true when there was one.
     /// </summary>
     /// <exception cref="CoreFault"></exception>
@@ -9807,6 +9857,21 @@ internal class AppCore : IAppCore, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_appcore_house_version_say(thisPtr, FfiConverterString.INSTANCE.Lower(@spaceId), FfiConverterString.INSTANCE.Lower(@me), FfiConverterTypeHouseNodeLines.INSTANCE.Lower(@lines), FfiConverterTypeHouseSide.INSTANCE.Lower(@side), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The picked file kept as `media_id` without place, time and device of
+    /// its camera (3405): the id of the medium that may leave the device —
+    /// the same one where nothing has to go, else `clean_id` in its place.
+    /// Null when the file is broken; then none of it is kept.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string? MediaClean(string @mediaId, string @cleanId) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_appcore_media_clean(thisPtr, FfiConverterString.INSTANCE.Lower(@mediaId), FfiConverterString.INSTANCE.Lower(@cleanId), ref _status)
 )));
     }
     

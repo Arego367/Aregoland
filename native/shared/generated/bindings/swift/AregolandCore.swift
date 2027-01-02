@@ -1133,6 +1133,14 @@ public protocol AppCoreProtocol: AnyObject, Sendable {
     func houseVersionSay(spaceId: String, me: String, lines: HouseNodeLines, side: HouseSide) throws  -> Bool
     
     /**
+     * The picked file kept as `media_id` without place, time and device of
+     * its camera (3405): the id of the medium that may leave the device —
+     * the same one where nothing has to go, else `clean_id` in its place.
+     * Null when the file is broken; then none of it is kept.
+     */
+    func mediaClean(mediaId: String, cleanId: String) throws  -> String?
+    
+    /**
      * Removes the medium; true when there was one.
      */
     func mediaDrop(mediaId: String) throws  -> Bool
@@ -2455,6 +2463,22 @@ open func houseVersionSay(spaceId: String, me: String, lines: HouseNodeLines, si
         FfiConverterString.lower(me),
         FfiConverterTypeHouseNodeLines_lower(lines),
         FfiConverterCallbackInterfaceHouseSide_lower(side),$0
+    )
+})
+}
+    
+    /**
+     * The picked file kept as `media_id` without place, time and device of
+     * its camera (3405): the id of the medium that may leave the device —
+     * the same one where nothing has to go, else `clean_id` in its place.
+     * Null when the file is broken; then none of it is kept.
+     */
+open func mediaClean(mediaId: String, cleanId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_appcore_media_clean(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(mediaId),
+        FfiConverterString.lower(cleanId),$0
     )
 })
 }
@@ -9957,6 +9981,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_house_version_say() != 42887) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_appcore_media_clean() != 60358) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383) {

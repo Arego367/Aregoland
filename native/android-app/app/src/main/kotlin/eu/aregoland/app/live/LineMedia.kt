@@ -6,6 +6,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +73,28 @@ class LineMedia(private val core: AppCore) {
             core.mediaPutWindow(id, i.toUInt(), bytes.copyOfRange(i * window, minOf(bytes.size, (i + 1) * window)))
         }
         meta.put("size", bytes.size).put("windows", windows).put("storedAt", isoOf(System.currentTimeMillis()))
+        return core.mediaSeal(id, meta.toString())
+    }
+
+    /** [put] from a stream of any length, a window in memory at a time (7428). */
+    fun put(id: String, from: InputStream, meta: JSONObject): Boolean {
+        val window = ByteArray(core.mediaWindow().toInt())
+        var windows = 0
+        var size = 0L
+        while (true) {
+            var held = 0
+            while (held < window.size) {
+                val n = from.read(window, held, window.size - held)
+                if (n < 0) break
+                held += n
+            }
+            if (held == 0) break
+            core.mediaPutWindow(id, windows.toUInt(), window.copyOf(held))
+            windows++
+            size += held
+            if (held < window.size) break
+        }
+        meta.put("size", size).put("windows", windows).put("storedAt", isoOf(System.currentTimeMillis()))
         return core.mediaSeal(id, meta.toString())
     }
 

@@ -3,6 +3,7 @@ package eu.aregoland.app.people
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.FileOutbox
 import eu.aregoland.app.live.LineMedia
 import eu.aregoland.app.live.allRead
 import eu.aregoland.app.live.syncChanged
@@ -42,8 +43,10 @@ import org.json.JSONTokener
  * The sign behind an own message's time (0.1.68, 6290, 4477fy): [signs] =
  * `LineOutbox.chatSigns`, folded by the core.
  *
- * Not here: replies,
- * editing, the draft kept over leaving, sending media.
+ * Pictures and files go the same way (7428): [sendFile] with the medium
+ * [ChatFiles] laid into the store.
+ *
+ * Not here: replies, editing, the draft kept over leaving.
  */
 class ChatView(
     private val core: AppCore,
@@ -52,10 +55,19 @@ class ChatView(
     private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
     /** `LineOutbox.chatSigns(room, msgId → sent at)`: the core's `srState` answer, null when no line stands. */
     private val signs: ((String, Map<String, Long>) -> JSONObject?)? = null,
+    /** `FileOutbox.send(contact, file)`: the door's outcome, null when nothing could be tried. */
+    private val sendFile: ((String, FileOutbox.Outgoing) -> JSONObject?)? = null,
+    /** The word a picture's chat row shows (`chat.messageText.image`). */
+    private val pictureWord: String = "",
+    /** Tells the person that a picked file could not be read. */
+    private val unread: () -> Unit = {},
 ) {
 
     /** Whether this chat can send at all (a line stands behind it). */
     val canSend: Boolean get() = sendText != null
+
+    /** The one door for pictures and files into a chat (7428); null where none can go out. */
+    val files: ChatFiles? by lazy { if (sendFile == null) null else ChatFiles(core, this, unread) }
 
     /** One message as the bubble shows it. */
     data class Message(
@@ -160,21 +172,57 @@ class ChatView(
         val msg = JSONObject().put("id", msgId).put("text", text).put("sender", "me").put("timestamp", clock(now))
             .put("at", now).put("status", "sent").put("type", if (task == null) "text" else "task_discussion_marker")
         task?.let { (taskId, title) -> msg.put("relatedTaskId", taskId).put("relatedTaskTitle", title) }
-        val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
-        val list = (0 until history.length()).map { history.get(it) }.toMutableList()
-        if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(msg)
-        val saved = act(CARD_PEOPLE, "history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+        // The row's preview of a marker (`message-preview.ts`).
+        if (!stored(id, name, room, msg, if (task == null) text else "📋 ${task.second}: $text", now)) return false
+        settle(room, msgId, runCatching { sendText?.invoke(id, text, msgId, now) }.getOrNull())
+        return true
+    }
+
+    /**
+     * Sends a picture or file whose bytes lie in the media store (7428, the
+     * web's `sendPickedFiles` for one file): its message first, then the
+     * delivery door of files. Blocks for the door — call it off the main
+     * thread. False when no message could be stored: then nothing names the bytes.
+     */
+    fun sendFile(id: String, name: String, file: ChatFiles.Stored, now: Long): Boolean {
+        val door = sendFile ?: return false
+        val room = room(id) ?: return false
+        val msgId = now.toString()
+        val picture = file.mime.startsWith("image/")
+        val msg = JSONObject().put("id", msgId).put("text", file.name).put("sender", "me").put("timestamp", clock(now)).put("at", now)
+            .put("status", "sent").put("type", if (picture) "image" else "file")
+            .put("mediaId", file.mediaId).put("fileName", file.name).put("fileMime", file.mime)
+        if (!stored(id, name, room, msg, if (picture) pictureWord.ifEmpty { file.name } else file.name, now)) return false
+        settle(room, msgId, runCatching { door(id, FileOutbox.Outgoing(msgId, file.mediaId, file.name, file.mime, now)) }.getOrNull())
+        return true
+    }
+
+    /** An own message into the history and [preview] into the chat's row; false when the history did not take it. */
+    private fun stored(id: String, name: String, room: String, msg: JSONObject, preview: String, now: Long): Boolean {
+        val msgId = msg.getString("id")
+        // A text and a file sent at the same moment: neither may write over the other.
+        val saved = synchronized(WRITING) {
+            val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
+            val list = (0 until history.length()).map { history.get(it) }.toMutableList()
+            if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(msg)
+            act(CARD_PEOPLE, "history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+        }
         val held = saved?.optString("held")?.let { runCatching { JSONArray(it) }.getOrNull() }
         if (held == null || (0 until held.length()).none { held.optString(it) == msgId }) return false
         if (!hasRow(id)) newRow(id, name, room, now)
-        // The row's preview of a marker (`message-preview.ts`).
-        chatsUpdate(id, if (task == null) text else "📋 ${task.second}: $text", now)
-        val outcome = runCatching { sendText?.invoke(id, text, msgId, now) }.getOrNull()
+        chatsUpdate(id, preview, now)
+        return true
+    }
+
+    /** What the door could not deliver at once waits (`pending`); only the receipt makes it `delivered`. */
+    private fun settle(room: String, msgId: String, outcome: JSONObject?) {
         if (outcome != null && !outcome.optBoolean("delivered")) {
             act(CARD_PEOPLE, "history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray().put(msgId).toString()).put("status", "pending"))
         }
-        return true
     }
+
+    /** Whether the bytes of a picture or file message are on this device, of whatever size. */
+    fun has(m: Message): Boolean = m.mediaId?.let { id -> runCatching { core.mediaMeta(id) != null }.getOrDefault(false) } ?: (m.fileData != null)
 
     /**
      * The bytes of a picture or file message: the medium from the store by
@@ -240,6 +288,7 @@ class ChatView(
 
     internal companion object {
         const val POT_CHAT_READ = "chat_read"
+        private val WRITING = Any()
 
         /** A medium read whole into memory for a bubble: at most this many bytes. */
         const val MEDIA_MAX_BYTES = 32L * 1024 * 1024

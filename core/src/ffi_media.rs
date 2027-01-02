@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 
 use crate::crypto;
 use crate::ffi::{AppCore, CoreFault};
+use crate::formats::media_clean::{MediaCleaner, Part, Step};
 
 /// The largest window, in bytes: one part of the incoming chunk store (400
 /// wire chunks of 10,500 bytes, 4,200,000 — 6147et), so a streamed file's
@@ -142,7 +143,10 @@ impl MediaFiles {
         m.insert("id".into(), serde_json::Value::String(media_id.to_string()));
         let slot = Self::slot(media_id);
         let sealed = self.seal(&format!("{slot}|{META}"), serde_json::Value::Object(m).to_string().as_bytes())?;
-        Self::write(&self.folder(media_id).join(META), &sealed)?;
+        let folder = self.folder(media_id);
+        // An empty file has no window that made the folder.
+        fs::create_dir_all(&folder).map_err(store)?;
+        Self::write(&folder.join(META), &sealed)?;
         Ok(true)
     }
 
@@ -163,6 +167,81 @@ impl MediaFiles {
         Ok(true)
     }
 
+    /// A picked file kept as `from` without what its camera wrote into it
+    /// (`formats::media_clean`, 3405): the medium that may leave the device —
+    /// `from` itself where nothing has to go, else `to` with the meta of
+    /// `from`, and `from` is gone. None: the file claims a format it breaks;
+    /// it is gone as well. Window by window, never the whole file in memory.
+    pub fn clean_medium(&self, from: &str, to: &str) -> Result<Option<String>, CoreFault> {
+        let meta = self.meta(from)?.ok_or_else(|| bad("no such medium"))?;
+        let mut meta: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&meta).map_err(store)?;
+        let size = meta.get("size").and_then(serde_json::Value::as_u64).ok_or_else(|| bad("meta has no size"))?;
+        let mut cleaner = MediaCleaner::new(size);
+        let mut bytes = None;
+        let parts = loop {
+            match cleaner.next(bytes.take()) {
+                Step::Read(a, b) => {
+                    let mut out = Vec::new();
+                    self.each_piece(from, a, b, &mut |piece| {
+                        out.extend_from_slice(piece);
+                        Ok(())
+                    })?;
+                    bytes = Some(out);
+                }
+                Step::AsIs => return Ok(Some(from.to_string())),
+                Step::Refused(_) => {
+                    self.drop_medium(from)?;
+                    return Ok(None);
+                }
+                Step::Done(parts) => break parts,
+            }
+        };
+        let mut w = WindowWriter { files: self, id: to, held: Vec::new(), windows: 0, size: 0 };
+        let written = (|| {
+            for p in parts {
+                match p {
+                    Part::Range(a, b) => self.each_piece(from, a, b, &mut |piece| w.add(piece))?,
+                    Part::Made(b) => w.add(&b)?,
+                    Part::Zeros(n) => {
+                        let zeros = vec![0u8; n.min(u64::from(MEDIA_WINDOW)) as usize];
+                        let mut left = n;
+                        while left > 0 {
+                            let now = left.min(zeros.len() as u64);
+                            w.add(&zeros[..now as usize])?;
+                            left -= now;
+                        }
+                    }
+                }
+            }
+            w.end()?;
+            meta.insert("size".into(), w.size.into());
+            meta.insert("windows".into(), w.windows.into());
+            self.seal_medium(to, &serde_json::Value::Object(meta).to_string())
+        })();
+        if !matches!(written, Ok(true)) {
+            // A full disk leaves no half medium; what was picked stays the caller's to drop.
+            let _ = self.drop_medium(to);
+            return Err(written.err().unwrap_or_else(|| store("the cleaned medium is not whole")));
+        }
+        self.drop_medium(from)?;
+        Ok(Some(to.to_string()))
+    }
+
+    /// `[from, to)` of a medium whose windows are all full but the last, piece by piece.
+    fn each_piece(&self, media_id: &str, from: u64, to: u64, take: &mut dyn FnMut(&[u8]) -> Result<(), CoreFault>) -> Result<(), CoreFault> {
+        let per = u64::from(MEDIA_WINDOW);
+        let mut at = from;
+        while at < to {
+            let window = self.read_window(media_id, (at / per) as u32)?.ok_or_else(|| store("a window is missing"))?;
+            let start = (at % per) as usize;
+            let end = window.len().min(start + (to - at).min(per) as usize);
+            let piece = window.get(start..end).filter(|p| !p.is_empty()).ok_or_else(|| store("a window is short"))?;
+            take(piece)?;
+            at += piece.len() as u64;
+        }
+        Ok(())
+    }
+
     /// The ids of every sealed medium (read from their metas).
     pub fn ids(&self) -> Result<Vec<String>, CoreFault> {
         let mut out = Vec::new();
@@ -178,6 +257,42 @@ impl MediaFiles {
             }
         }
         Ok(out)
+    }
+}
+
+/// A medium written from pieces of any size: full windows, the last one shorter.
+struct WindowWriter<'a> {
+    files: &'a MediaFiles,
+    id: &'a str,
+    held: Vec<u8>,
+    windows: u32,
+    size: u64,
+}
+
+impl WindowWriter<'_> {
+    fn add(&mut self, mut bytes: &[u8]) -> Result<(), CoreFault> {
+        while !bytes.is_empty() {
+            let room = MEDIA_WINDOW as usize - self.held.len();
+            let (now, rest) = bytes.split_at(room.min(bytes.len()));
+            self.held.extend_from_slice(now);
+            bytes = rest;
+            if self.held.len() == MEDIA_WINDOW as usize {
+                self.end()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes what is held as the next window.
+    fn end(&mut self) -> Result<(), CoreFault> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        self.files.put_window(self.id, self.windows, &self.held)?;
+        self.windows += 1;
+        self.size += self.held.len() as u64;
+        self.held.clear();
+        Ok(())
     }
 }
 
@@ -212,6 +327,14 @@ impl AppCore {
     /// Removes the medium; true when there was one.
     pub fn media_drop(&self, media_id: String) -> Result<bool, CoreFault> {
         self.media().drop_medium(&media_id)
+    }
+
+    /// The picked file kept as `media_id` without place, time and device of
+    /// its camera (3405): the id of the medium that may leave the device —
+    /// the same one where nothing has to go, else `clean_id` in its place.
+    /// Null when the file is broken; then none of it is kept.
+    pub fn media_clean(&self, media_id: String, clean_id: String) -> Result<Option<String>, CoreFault> {
+        self.media().clean_medium(&media_id, &clean_id)
     }
 
     /// The ids of every whole medium on this device.

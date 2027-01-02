@@ -872,6 +872,8 @@ external fun uniffi_aregoland_core_checksum_method_appcore_house_version_heard(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_house_version_say(
 ): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_clean(
+): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
 ): Short
 external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
@@ -1279,6 +1281,8 @@ external fun uniffi_aregoland_core_fn_method_appcore_house_version_heard(`ptr`: 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_house_version_say(`ptr`: Long,`spaceId`: RustBuffer.ByValue,`me`: RustBuffer.ByValue,`lines`: Long,`side`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_aregoland_core_fn_method_appcore_media_clean(`ptr`: Long,`mediaId`: RustBuffer.ByValue,`cleanId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_appcore_media_drop(`ptr`: Long,`mediaId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_aregoland_core_fn_method_appcore_media_ids(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -1963,6 +1967,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_house_version_say() != 42887.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_appcore_media_clean() != 60358.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_appcore_media_drop() != 58383.toShort()) {
@@ -3367,6 +3374,14 @@ public interface AppCoreInterface {
      * room. False without an open line; its next opening says it.
      */
     fun `houseVersionSay`(`spaceId`: kotlin.String, `me`: kotlin.String, `lines`: HouseNodeLines, `side`: HouseSide): kotlin.Boolean
+    
+    /**
+     * The picked file kept as `media_id` without place, time and device of
+     * its camera (3405): the id of the medium that may leave the device —
+     * the same one where nothing has to go, else `clean_id` in its place.
+     * Null when the file is broken; then none of it is kept.
+     */
+    fun `mediaClean`(`mediaId`: kotlin.String, `cleanId`: kotlin.String): kotlin.String?
     
     /**
      * Removes the medium; true when there was one.
@@ -4898,6 +4913,26 @@ open class AppCore: Disposable, AutoCloseable, AppCoreInterface
     UniffiLib.uniffi_aregoland_core_fn_method_appcore_house_version_say(
         it,
         FfiConverterString.lower(`spaceId`),FfiConverterString.lower(`me`),FfiConverterTypeHouseNodeLines.lower(`lines`),FfiConverterTypeHouseSide.lower(`side`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The picked file kept as `media_id` without place, time and device of
+     * its camera (3405): the id of the medium that may leave the device —
+     * the same one where nothing has to go, else `clean_id` in its place.
+     * Null when the file is broken; then none of it is kept.
+     */
+    @Throws(CoreFault::class)override fun `mediaClean`(`mediaId`: kotlin.String, `cleanId`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreFault) { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_appcore_media_clean(
+        it,
+        FfiConverterString.lower(`mediaId`),FfiConverterString.lower(`cleanId`),_status)
 }
     }
     )

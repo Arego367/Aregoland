@@ -68,6 +68,10 @@ interface DoorPacket {
     val wakeKind: String? get() = null
     /** Whether it wakes a recipient it did not reach (false: nobody did anything). */
     val wakes: Boolean get() = true
+    /** The id the peer receipts it by, when it is not the door's own (a file: its message's, 7428). */
+    val receipt: String? get() = null
+    /** Whether [room]'s peer receipts it; asked only where the row depends on it. */
+    fun acknowledges(room: String): Boolean = false
     /** Parks it for [room]'s target, with the door's receipt id [ack]. */
     fun park(room: String, ack: String?): Boolean
     /** Puts it on [room]'s line; true when it went. */
@@ -102,6 +106,9 @@ class LineOutbox(
 
     /** `peerSupportsAttachmentAck`: the same for a photo (2950q). */
     internal fun photoAck(room: String): Boolean = links.photoAck(room)
+
+    /** `peerMayAcknowledgeFile`: the same for a 1:1 file (7428). */
+    internal fun fileAck(room: String): Boolean = links.fileAck(room)
 
     /** `peerSupportsShoppingAck`: the same for the household's shopping list (4350c). */
     internal fun shoppingAck(room: String): Boolean = links.shoppingAck(room)
@@ -206,7 +213,7 @@ class LineOutbox(
     /** Whether [room]'s line is open (a flush only sends there). */
     internal fun lineOpen(room: String): Boolean = links.isOpen(room)
 
-    /** The 1:1 files out (6147fa): a medium of the media store to a room, streamed. */
+    /** The 1:1 files out (6147fa): a medium of the media store to a room, streamed; what waits is [FileOutbox]'s. */
     val files = LineFileOut(core, links)
 
     init {
@@ -293,19 +300,27 @@ class LineOutbox(
     /** The pair room's target device (card 0 `targetOfRoom`). */
     internal fun targetOfRoom(room: String): String? = targetOf(room)
 
+    /** [deliver] with its outcome (`delivered`, …), null when it could not be tried. Blocks; never from the outbox's thread. */
+    internal fun deliverNow(p: DoorPacket): JSONObject? =
+        runCatching { timer.submit<JSONObject?> { door(p) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
+            .onFailure { Log.w(TAG, "${p.kind} not delivered: ${it::class.simpleName}") }
+            .getOrNull()
+
     private fun door(p: DoorPacket): JSONObject? {
         val me = self.me() ?: return null
         val targets = targets(me, p.anchors, p.kind)
         if (targets.length() == 0) return null
         val list = JSONArray()
+        val acks = JSONArray()
         for (i in 0 until targets.length()) {
             val x = targets.getJSONObject(i)
+            if (p.acknowledges(x.optString("roomId"))) acks.put(x.get("deviceId"))
             list.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
         }
         val has = JSONObject().put("ensure", true).put("park", true).put("unpark", false).put("awaitSpread", false)
             .put("note", p.notes).put("wake", waker != null && p.wakes).put("mirror", false).put("parkMany", false)
         var r = delivery(JSONObject().put("op", "doorStart").put("kind", p.kind).put("targets", list).put("same", JSONArray())
-            .put("acknowledges", JSONArray()).put("receiptId", JSONObject.NULL).put("revoke", p.revoke).put("has", has).put("now", now())) as JSONObject
+            .put("acknowledges", acks).put("receiptId", p.receipt ?: JSONObject.NULL).put("revoke", p.revoke).put("has", has).put("now", now())) as JSONObject
         val id = r.get("door")
         var finished = false
         try {
@@ -387,9 +402,29 @@ class LineOutbox(
         for ((m, at) in sent) times.put(JSONArray().put(m).put(at))
         return ask(
             JSONObject().put("q", "srState").put("kind", "chat").put("msgs", JSONArray(sent.keys.toList())).put("records", records)
-                .put("text", text).put("files", JSONArray()).put("held", held).put("sent", times).put("same", JSONArray()).put("now", now()),
+                .put("text", text).put("files", filesOf(target, sent.keys)).put("held", held).put("sent", times).put("same", JSONArray()).put("now", now()),
         ) as? JSONObject
     }
+
+    /** The waiting 1:1 files among [ids] as `srState` folds them (7428). */
+    private fun filesOf(target: String?, ids: Set<String>): JSONArray {
+        val out = JSONArray()
+        val orders = target?.let { queue(JSONObject().put("op", "qLoadOf").put("target", it).put("family", "file")) as? JSONArray } ?: return out
+        for (i in 0 until orders.length()) {
+            val o = orders.optJSONObject(i) ?: continue
+            val receipt = o.optString("receipt")
+            if (receipt !in ids) continue
+            val f = JSONObject().put("msgId", receipt).put("target", target).put("ended", fileEnded(target, o, attemptsOf(o)))
+            o.opt("triesUntil").orNull()?.let { f.put("held", it) }
+            out.put(f)
+        }
+        return out
+    }
+
+    /** `tryingEndedFor` of a waiting 1:1 file. */
+    internal fun fileEnded(target: String, o: JSONObject, attempts: Int): Boolean =
+        ask(JSONObject().put("q", "tryingEndedFor").put("kind", "file").put("target", target).put("triesUntil", o.opt("triesUntil").takeIf { it is Number } ?: JSONObject.NULL)
+            .put("attempts", attempts).put("now", now()).put("hold", JSONObject.NULL)) == true
 
     /**
      * `clearPendingMessages` for a chat cleared on both ends (6147bk): its
@@ -406,6 +441,13 @@ class LineOutbox(
             }
             if (ids.length() > 0) queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", ids))
             for (i in 0 until ids.length()) delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "msg").put("key", ids.getString(i)))
+            // `clearDirectPendingFiles`: its files as well; a circle's file to the same device stays (1875).
+            val files = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "file")) as? JSONArray ?: return@runCatching
+            val gone = (0 until files.length()).mapNotNull { files.optJSONObject(it) }.filter { it.optString("kind") == "file" }.map { it.optString("receipt") }
+            if (gone.isEmpty()) return@runCatching
+            queue(JSONObject().put("op", "qRemove").put("target", target).put("receipts", JSONArray(gone)))
+            this.files.acked(room, gone)
+            for (id in gone) delivery(JSONObject().put("op", "cForget").put("room", room).put("kind", "file").put("key", id))
         }.onFailure { log(room, "clear not taken: ${it::class.simpleName}") }
     }
 
@@ -820,7 +862,7 @@ class LineOutbox(
     private fun targetOf(room: String): String? =
         ask(JSONObject().put("q", "targetOfRoom").put("me", self.me()).put("room", room).put("identity", JSONObject.NULL)) as? String
 
-    private fun attemptsOf(o: JSONObject): Int {
+    internal fun attemptsOf(o: JSONObject): Int {
         val by = o.optJSONObject("attemptsBy") ?: return 0
         return by.keys().asSequence().sumOf { (by.opt(it) as? Number)?.toInt() ?: 0 }
     }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import eu.aregoland.app.account.AddDevice
 import eu.aregoland.app.account.RestoreQuestion
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.people.SharedIn
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.KeptPage
@@ -51,6 +53,7 @@ import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.PersonChatHost
 import eu.aregoland.app.ui.people.PersonDetailHost
 import eu.aregoland.app.ui.people.QrHost
+import eu.aregoland.app.ui.people.SendToChatHost
 import eu.aregoland.app.ui.settings.SettingsHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -199,6 +202,9 @@ fun AppHome(
     /** 4478ei: a house invitation out of a tapped link; [onInvite] once its page stands. */
     invite: String? = null,
     onInvite: () -> Unit = {},
+    /** 7428d: what another app shared; [onShared] once it was sent or cancelled. */
+    shared: SharedIn? = null,
+    onShared: () -> Unit = {},
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -303,6 +309,17 @@ fun AppHome(
             CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
                 PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, wishes, houses, family, devices, if (top.key == turnOf) inviteTurn else 0, cloud, onBack = back, onMenu = onMenu, onOpen = open)
             }
+        }
+    }
+    // 7428d: „An wen senden?" over whatever stands there; the chosen chat opens with the files in it.
+    if (shared != null && booted && people != null) {
+        key(shared) {
+            SendToChatHost(people, shared, onSent = { who ->
+                LoadTimes.asked()
+                stack.raise(Place.Chat(who))
+                keep()
+                onShared()
+            }, onCancel = onShared)
         }
     }
     // 869: over whatever stands there, until it is answered.

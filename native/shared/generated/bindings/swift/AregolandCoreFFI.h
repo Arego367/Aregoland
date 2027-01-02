@@ -666,6 +666,11 @@ RustBuffer uniffi_aregoland_core_fn_method_appcore_house_version_heard(uint64_t 
 int8_t uniffi_aregoland_core_fn_method_appcore_house_version_say(uint64_t ptr, RustBuffer space_id, RustBuffer me, uint64_t lines, uint64_t side, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_CLEAN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_CLEAN
+RustBuffer uniffi_aregoland_core_fn_method_appcore_media_clean(uint64_t ptr, RustBuffer media_id, RustBuffer clean_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_APPCORE_MEDIA_DROP
 int8_t uniffi_aregoland_core_fn_method_appcore_media_drop(uint64_t ptr, RustBuffer media_id, RustCallStatus *_Nonnull out_status
@@ -2217,6 +2222,12 @@ uint16_t uniffi_aregoland_core_checksum_method_appcore_house_version_heard(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_SAY
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_HOUSE_VERSION_SAY
 uint16_t uniffi_aregoland_core_checksum_method_appcore_house_version_say(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_CLEAN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_APPCORE_MEDIA_CLEAN
+uint16_t uniffi_aregoland_core_checksum_method_appcore_media_clean(void
     
 );
 #endif

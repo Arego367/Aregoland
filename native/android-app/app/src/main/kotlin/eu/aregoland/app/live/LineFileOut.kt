@@ -6,7 +6,6 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerPacket
-import eu.aregoland.core.PeerSent
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -19,25 +18,35 @@ import java.util.concurrent.TimeUnit
  * „Files out"; cover 6147, part 6147fa) — the web's `sendFile` with
  * `awaitResumePoint` and `streamFileChunks` (`p2p-manager.ts`). The bytes
  * come from the media store (`mediaReadWindow`; a window holds 400 whole wire
- * chunks). The head (`file_start` with `size`) is the send box's packet on
- * the way `sendFile` (its row: not refused for good, held for the line, only
- * over the proven line); a large file then waits up to 5 s for the
- * receiver's resume point (`file_resume`; a refusal stops it for good), the
- * chunks follow sealed under the row's tag ([PeerLinks.sendMore]) with the
- * channel's backpressure, and the receipt timer is armed as the row says
- * ([PeerLinks.armFile]). A head held in the box goes at the next flush; its
- * chunks follow from [PeerLinks.Note.Head]. The sends live in memory only.
+ * chunks). The head (`file_start` with `size`) goes only over the proven
+ * line; a large file then waits up to 5 s for the receiver's resume point
+ * (`file_resume`; a refusal stops it for good), the chunks follow sealed
+ * under the row's tag ([PeerLinks.sendMore]) with the channel's
+ * backpressure, and the receipt timer is armed as the row says
+ * ([PeerLinks.armFile]).
+ *
+ * What waits is [FileOutbox]'s queue (7428): without a line nothing is held
+ * here, the file goes to the recipient's Nest ([offer]) and lies in the
+ * queue. Only a send whose receipt was late comes back out of the send box
+ * ([PeerLinks.Note.Head]). One send of a message on a line at a time.
  */
 class LineFileOut(
     private val core: AppCore,
     private val links: PeerLinks,
 ) {
-    private class Job(val room: String, val msgId: String, val mediaId: String, val name: String, val mime: String, val sentAt: Long?)
+    /** One file of one message to one room; [again]: not its first send. */
+    class Job(val room: String, val msgId: String, val mediaId: String, val name: String, val mime: String, val sentAt: Long?, val again: Boolean = false)
 
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "aregoland-files-out").apply { isDaemon = true } }
+    /** What became of one try: on its way, on its way already, or no proven line took it. */
+    enum class Said { ON, BUSY, HELD }
+
+    /** A few at once, as the web sends them: a long video holds no picture up. */
+    private val worker = Executors.newFixedThreadPool(FILES_AT_ONCE) { Thread(it, "aregoland-files-out").apply { isDaemon = true } }
     /** 4477vh: a task's photos on a thread of their own, so a large file never holds them up. */
     private val pieceWorker = Executors.newSingleThreadExecutor { Thread(it, "aregoland-photos-out").apply { isDaemon = true } }
     private val jobs = ConcurrentHashMap<String, Job>()
+    /** The sends streaming right now ([key]). */
+    private val going: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val resume = ConcurrentHashMap<String, Pair<CountDownLatch, IntArray>>()
     private var stopHearing: (() -> Unit)? = null
 
@@ -47,10 +56,18 @@ class LineFileOut(
      */
     var toNest: ((room: String, tag: String, payload: String, receipt: JSONObject, body: LineTransfers.Body?) -> Unit)? = null
 
+    /** Hears when a stream ended: true when every piece went. Set by [FileOutbox]. */
+    var onStreamed: ((Job, Boolean) -> Unit)? = null
+
+    /** Hears that the receiver refused a file for good (2943). Set by [FileOutbox]. */
+    var onRefused: ((room: String, msgId: String) -> Unit)? = null
+
     fun start() {
         if (stopHearing != null) return
         stopHearing = links.listen { note ->
-            if (note is PeerLinks.Note.Head && note.way == WAY) jobs[key(note.room, note.msgId)]?.let { j -> worker.execute { runCatching { stream(j) } } }
+            if (note is PeerLinks.Note.Head && note.way == WAY) jobs[key(note.room, note.msgId)]?.let { j ->
+                if (going.add(key(j.room, j.msgId))) run(Job(j.room, j.msgId, j.mediaId, j.name, j.mime, j.sentAt, again = true))
+            }
         }
     }
 
@@ -59,23 +76,31 @@ class LineFileOut(
         stopHearing = null
     }
 
-    /**
-     * Sends the medium [mediaId] (sealed in the media store) to [room] as
-     * the message [msgId]. False when the send box refused it at once.
-     */
-    fun send(room: String, mediaId: String, fileName: String, fileMime: String, msgId: String, sentAt: Long? = null): Boolean {
-        val job = Job(room, msgId, mediaId, fileName, fileMime, sentAt)
-        val head = head(job) ?: return false
-        jobs[key(room, msgId)] = job
-        val sent = links.sendPacket(room, PeerPacket(WAY, msgId, head, null))
-        if (sent is PeerSent.Dropped) {
-            jobs.remove(key(room, msgId))
-            return false
+    /** Sends [job] on its room's proven line: the head now, the pieces on a thread of their own ([onStreamed]). */
+    fun send(job: Job): Said {
+        val k = key(job.room, job.msgId)
+        if (k in going) return Said.BUSY
+        if (!links.isProven(job.room)) return Said.HELD
+        val head = head(job) ?: return Said.HELD
+        if (!going.add(k)) return Said.BUSY
+        jobs[k] = job
+        if (!links.sendHead(job.room, PeerPacket(WAY, job.msgId, head, null))) {
+            going.remove(k)
+            return Said.HELD
         }
-        if (sent is PeerSent.Went) worker.execute { runCatching { stream(job) }.onFailure { log(room, "stream failed: ${it::class.simpleName}") } }
-        // 4220bo: no line — the same frames to the peer's Nest, while the head waits in the box.
-        if (sent is PeerSent.Held && sent.why == "nestFrames") worker.execute { runCatching { offerFrames(job) }.onFailure { log(room, "Nest frames failed: ${it::class.simpleName}") } }
-        return true
+        run(job)
+        return Said.ON
+    }
+
+    /** 4220bo: no line — the same frames to the recipient's Nest. */
+    fun offer(job: Job) = worker.execute {
+        runCatching { offerFrames(job) }.onFailure { log(job.room, "Nest frames failed: ${it::class.simpleName}") }
+    }
+
+    private fun run(job: Job) = worker.execute {
+        val ok = runCatching { stream(job) }.onFailure { log(job.room, "stream failed: ${it::class.simpleName}") }.getOrDefault(false)
+        going.remove(key(job.room, job.msgId))
+        onStreamed?.invoke(job, ok)
     }
 
     /** The peer's receipt: the send is done. */
@@ -96,6 +121,7 @@ class LineFileOut(
         log(room, "file ${msgId.takeLast(6)} refused by the receiver (${reason ?: "?"})")
         jobs.remove(key(room, msgId))
         links.refuseSend(room, msgId)
+        onRefused?.invoke(room, msgId)
         resumed(key(room, msgId), -1)
     }
 
@@ -148,8 +174,9 @@ class LineFileOut(
 
     // ── the stream ─────────────────────────────────────────────────────────
 
-    private fun stream(job: Job) {
-        val size = size(job) ?: return
+    /** True when every piece went (or the receiver had them). */
+    private fun stream(job: Job): Boolean {
+        val size = size(job) ?: return false
         val total = count(size)
         val k = key(job.room, job.msgId)
         val from = if (size < RESUME_MIN_BYTES) 0 else {
@@ -160,25 +187,32 @@ class LineFileOut(
             resume.remove(k)
             box[0]
         }
-        if (from < 0) return
+        if (from < 0) return false
         val window = core.mediaWindow().toInt()
         val per = window / WIRE_CHUNK_RAW
         var held: Pair<Int, ByteArray>? = null
         for (i in from until total) {
-            if (!jobs.containsKey(k)) return
+            // Its receipt came meanwhile.
+            if (!jobs.containsKey(k)) return true
             val w = i / per
-            if (held?.first != w) held = w to (core.mediaReadWindow(job.mediaId, w.toUInt()) ?: return log(job.room, "file ${job.msgId.takeLast(6)}: window $w missing"))
+            if (held?.first != w) held = w to (core.mediaReadWindow(job.mediaId, w.toUInt()) ?: return stopped(job, "window $w missing"))
             val bytes = held!!.second
             val at = (i % per) * WIRE_CHUNK_RAW
-            if (at >= bytes.size) return
+            if (at >= bytes.size) return stopped(job, "window $w short")
             val piece = bytes.copyOfRange(at, minOf(bytes.size, at + WIRE_CHUNK_RAW))
             val frame = JSONObject().put("_t", "file_chunk").put("chunkId", job.msgId).put("idx", i)
                 .put("data", Base64.encodeToString(piece, Base64.NO_WRAP)).toString()
-            if (!links.sendMore(job.room, WAY, frame)) return log(job.room, "file ${job.msgId.takeLast(6)}: chunk $i did not go")
-            if (!drain(job.room)) return log(job.room, "file ${job.msgId.takeLast(6)}: send stalled")
+            if (!links.sendMore(job.room, WAY, frame)) return stopped(job, "chunk $i did not go")
+            if (!drain(job.room)) return stopped(job, "send stalled")
         }
         // 879: nothing left to send (the receiver had it all) — no timer: its receipt may be here already.
         head(job)?.let { links.armFile(job.room, PeerPacket(WAY, job.msgId, it, null), from < total) }
+        return true
+    }
+
+    private fun stopped(job: Job, why: String): Boolean {
+        log(job.room, "file ${job.msgId.takeLast(6)}: $why")
+        return false
     }
 
     /**
@@ -266,6 +300,7 @@ class LineFileOut(
 
     companion object {
         private const val TAG = "LineFileOut"
+        private const val FILES_AT_ONCE = 3
         const val WAY = "sendFile"
         /** The row tag of `sendFile`, and the Nest packet of several frames (`NEST_FRAMES_TAG`). */
         private const val TAG_FILE = "file"

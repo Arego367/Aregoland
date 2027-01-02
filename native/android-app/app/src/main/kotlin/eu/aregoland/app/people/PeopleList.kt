@@ -21,6 +21,7 @@ import eu.aregoland.app.house.houseSurface
 import eu.aregoland.app.house.houseText
 import eu.aregoland.app.house.housesShut
 import eu.aregoland.app.house.unseenChannels
+import eu.aregoland.app.live.FileOutbox
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -66,6 +67,9 @@ class PeopleList(
     private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
     /** The line's send states (`LineOutbox.chatSigns`, 4477fy); null where no line stands. */
     private val chatSigns: ((String, Map<String, Long>) -> JSONObject?)? = null,
+    /** The line's door of files (`FileOutbox.send`, 7428), and who tells the person of a file that could not be read. */
+    private val sendFile: ((String, FileOutbox.Outgoing) -> JSONObject?)? = null,
+    private val fileUnread: () -> Unit = {},
     /** The calendar's sends, for the answer to a waiting invitation (4477pi); null where no line stands. */
     private val calendarSend: CalendarSend? = null,
     /** The shopping list's send, for the answer to a waiting household list (7077); null where no line stands. */
@@ -238,7 +242,7 @@ class PeopleList(
     fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports, keep)
 
     /** A 1:1 chat over the same core (4.41, 4477ce), sending over the line (4.42, 4477cf). */
-    fun chat(): ChatView = ChatView(core, { me() }, sendText, chatSigns)
+    fun chat(): ChatView = ChatView(core, { me() }, sendText, chatSigns, sendFile, texts.image, fileUnread)
 
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)

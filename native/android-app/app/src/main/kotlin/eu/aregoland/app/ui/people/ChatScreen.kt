@@ -1,7 +1,12 @@
 package eu.aregoland.app.ui.people
 
+import android.Manifest
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import eu.aregoland.app.ui.PageTop
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
@@ -21,12 +26,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
@@ -48,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -60,6 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
@@ -70,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ChatView
+import eu.aregoland.app.ui.ErrorLine
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.RoundButton
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -103,9 +115,12 @@ import java.util.Locale
  * multi-line field („Nachricht schreiben", „Nachricht…", up to five lines)
  * and, once something is typed, the round primary send button („Senden").
  * Sending stores the message, then hands it to the line ([ChatView.send]);
- * the field empties at once, as on the web. The web's plus, emoji and voice
- * buttons do not stand here yet — a button that does nothing is a dead end
- * (0.1.78); they come with their parts (4477cx and later).
+ * the field empties at once, as on the web. The plus before the field (7428)
+ * opens „Fotos & Videos" (Android's own picker, no permission) and „Dokument";
+ * several at once, each a message of its own (`ChatFiles`). „Kamera" (7428c)
+ * asks for the camera and takes one photo ([CameraShot]). „Aus der Wolke" stands
+ * there with its part, as the emoji button does — one that
+ * does nothing is a dead end (0.1.78).
  *
  * Pictures and files (4477cx), as the web's ImageBubble / PlainFileBubble:
  * the bytes come from the core's media store by the message's `mediaId`
@@ -166,7 +181,9 @@ fun ChatHost(
         ModulePlaceholderScreen(PlaceholderPage(label(R.string.chat__startRecording), R.drawable.ic_mic, tone = null), onBack = { recording = false }, onMenu = onMenu)
         return
     }
-    ChatScreen(shown, name, onDetail, onBack, onMenu, send, onRecord = { recording = true }, onTask = onTask) { m -> chat.bytes(m) }
+    val context = LocalContext.current
+    val picked: ((List<Uri>) -> Unit)? = chat.files?.let { files -> { uris -> files.sendPicked(context, id, name, uris) } }
+    ChatScreen(shown, name, onDetail, onBack, onMenu, send, onRecord = { recording = true }, onTask = onTask, onPicked = picked, onPhoto = chat.files?.let { files -> { jpeg -> files.sendPhoto(id, name, jpeg) } }, here = chat::has) { m -> chat.bytes(m) }
 }
 
 /** The screen itself; [shown] null while the first read runs. */
@@ -181,6 +198,9 @@ fun ChatScreen(
     onSend: ((String) -> Unit)? = null,
     onRecord: () -> Unit = {},
     onTask: (task: String, message: String) -> Unit = { _, _ -> },
+    onPicked: ((List<Uri>) -> Unit)? = null,
+    onPhoto: ((ByteArray) -> Unit)? = null,
+    here: (ChatView.Message) -> Boolean = { false },
     media: (ChatView.Message) -> ByteArray? = { null },
 ) {
     var large by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -206,7 +226,7 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            if (onSend != null && shown?.roomId != null) Composer(onSend, onRecord)
+            if (onSend != null && shown?.roomId != null) Composer(onSend, onRecord, onPicked, onPhoto)
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
@@ -232,7 +252,7 @@ fun ChatScreen(
             items(messages.asReversed(), key = { it.id }) { m ->
                 Column {
                     bars[m.id]?.let { DayBar(it, today) }
-                    if (m.kind == "task_discussion_marker") TaskPill(m, name) { m.taskId?.let { onTask(it, m.id) } } else Bubble(m, media) { large = it }
+                    if (m.kind == "task_discussion_marker") TaskPill(m, name) { m.taskId?.let { onTask(it, m.id) } } else Bubble(m, media, here) { large = it }
                 }
             }
         }
@@ -297,49 +317,113 @@ private fun DayBar(at: Long, today: Int) {
     }
 }
 
-/** The input row: the multi-line field and, with something typed, the send button. */
+/** The web's `PlusIconWrapper`: what goes into the chat besides text. */
 @Composable
-private fun Composer(onSend: (String) -> Unit, onRecord: () -> Unit) {
-    val c = Aregoland.colors
-    var text by rememberSaveable { mutableStateOf("") }
-    Row(
-        Modifier.fillMaxWidth().background(c.surface).imePadding().navigationBarsPadding().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        val fieldLabel = label(R.string.chat__input__label)
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            placeholder = { Text(label(R.string.chat__input__placeholder)) },
-            minLines = 1,
-            maxLines = 5,
-            modifier = Modifier.weight(1f).semantics { contentDescription = fieldLabel },
-        )
-        if (text.isNotBlank()) {
-            FilledIconButton(
+private fun AttachMenu(onPicked: (List<Uri>) -> Unit, onCamera: (() -> Unit)?) {
+    val take by rememberUpdatedState(onPicked)
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { take(it) }
+    val documents = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { take(it) }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        RoundButton(onClick = { open = true }) { Glyph(R.drawable.ic_plus, label(R.string.chat__attach__label)) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(label(R.string.chat__attach__photos)) },
+                leadingIcon = { Glyph(R.drawable.ic_image, contentDescription = null) },
                 onClick = {
-                    val out = text
-                    text = ""
-                    onSend(out)
+                    open = false
+                    runCatching { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                 },
-                modifier = Modifier.size(48.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.accent, contentColor = c.accentFg),
-            ) {
-                Glyph(R.drawable.ic_send, label(R.string.chat__send), modifier = Modifier.mirrorInRtl())
+            )
+            if (onCamera != null) DropdownMenuItem(
+                text = { Text(label(R.string.chat__attach__camera)) },
+                leadingIcon = { Glyph(R.drawable.ic_camera, contentDescription = null) },
+                onClick = {
+                    open = false
+                    onCamera()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(label(R.string.chat__attach__document)) },
+                leadingIcon = { Glyph(R.drawable.ic_file_text, contentDescription = null) },
+                onClick = {
+                    open = false
+                    runCatching { documents.launch(arrayOf("*/*")) }
+                },
+            )
+        }
+    }
+}
+
+/** The input row: the plus, the multi-line field and, with something typed, the send button. */
+@Composable
+private fun Composer(onSend: (String) -> Unit, onRecord: () -> Unit, onPicked: ((List<Uri>) -> Unit)?, onPhoto: ((ByteArray) -> Unit)?) {
+    val c = Aregoland.colors
+    val context = LocalContext.current
+    var camera by remember { mutableStateOf(false) }
+    // The refusal when the camera does not open; stays until the next try, as on the web.
+    var noCamera by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) camera = true else noCamera = true }
+    val openCamera: (() -> Unit)? = if (onPhoto == null) null else ({
+        noCamera = false
+        if (hasCamera(context)) camera = true else ask.launch(Manifest.permission.CAMERA)
+    })
+    if (camera && onPhoto != null) CameraShot(
+        onPhoto = { jpeg ->
+            camera = false
+            onPhoto(jpeg)
+        },
+        onFail = {
+            camera = false
+            noCamera = true
+        },
+        onClose = { camera = false },
+    )
+    var text by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().background(c.surface).imePadding().navigationBarsPadding()) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            onPicked?.let { AttachMenu(it, openCamera) }
+            val fieldLabel = label(R.string.chat__input__label)
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = { Text(label(R.string.chat__input__placeholder)) },
+                minLines = 1,
+                maxLines = 5,
+                modifier = Modifier.weight(1f).semantics { contentDescription = fieldLabel },
+            )
+            if (text.isNotBlank()) {
+                FilledIconButton(
+                    onClick = {
+                        val out = text
+                        text = ""
+                        onSend(out)
+                    },
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.accent, contentColor = c.accentFg),
+                ) {
+                    Glyph(R.drawable.ic_send, label(R.string.chat__send), modifier = Modifier.mirrorInRtl())
+                }
+            } else {
+                // The web's secondary button with the microphone („Sprachnachricht aufnehmen", chat.startRecording).
+                RoundButton(onClick = onRecord) {
+                    Glyph(R.drawable.ic_mic, label(R.string.chat__startRecording))
+                }
             }
-        } else {
-            // The web's secondary button with the microphone („Sprachnachricht aufnehmen", chat.startRecording).
-            RoundButton(onClick = onRecord) {
-                Glyph(R.drawable.ic_mic, label(R.string.chat__startRecording))
-            }
+        }
+        Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive }) {
+            if (noCamera) ErrorLine(label(R.string.chat__camera__openFailed), Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
         }
     }
 }
 
 /** One message: mine at the end in the accent, theirs at the start on the surface with its line. */
 @Composable
-private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, onLarge: (ImageBitmap) -> Unit) {
+private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, here: (ChatView.Message) -> Boolean, onLarge: (ImageBitmap) -> Unit) {
     val c = Aregoland.colors
     val ink = if (m.mine) c.accentFg else c.text
     val shape = if (m.mine) RoundedCornerShape(16.dp, 0.dp, 16.dp, 16.dp) else RoundedCornerShape(0.dp, 16.dp, 16.dp, 16.dp)
@@ -367,7 +451,7 @@ private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?,
                 m.kind == "image" && carries -> PictureBubble(m, media, ink, onLarge)
                 m.kind == "image" -> MediaLine(R.drawable.ic_image, label(R.string.chat__messageText__image), ink)
                 m.kind == "file" && carries -> {
-                    FileBubble(m, media, ink)
+                    FileBubble(m, here, ink)
                     if (m.text.isNotEmpty()) {
                         Text(m.text, fontSize = 15.sp, lineHeight = 22.sp, color = ink)
                     }
@@ -454,9 +538,9 @@ private fun PictureBubble(m: ChatView.Message, media: (ChatView.Message) -> Byte
 
 /** The web's PlainFileBubble: the tinted row with the download glyph and the file's name, once its bytes are here. */
 @Composable
-private fun FileBubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, ink: androidx.compose.ui.graphics.Color) {
+private fun FileBubble(m: ChatView.Message, has: (ChatView.Message) -> Boolean, ink: androidx.compose.ui.graphics.Color) {
     val here by produceState<Boolean?>(null, m.id, m.mediaId) {
-        value = withContext(Dispatchers.IO) { runCatching { media(m) != null }.getOrDefault(false) }
+        value = withContext(Dispatchers.IO) { runCatching { has(m) }.getOrDefault(false) }
     }
     if (here != true) return MediaLine(R.drawable.ic_image, label(R.string.chat__mediaLoading), ink)
     Row(
