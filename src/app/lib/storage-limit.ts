@@ -32,6 +32,7 @@ import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storag
 import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
+import { appLocale } from "@/app/lib/clock-format";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { keyStoreFull, storageToast } from "@/app/lib/storage-transfer-rules";
 
@@ -372,7 +373,18 @@ export function noticeCleanupNotAllowed(opts: { cloudOff?: boolean } = {}): void
   }
 }
 
-/** Menschlich lesbare Byte-Größe (1024er-Basis, B/KB/MB/GB/TB). */
-export function formatBytes(bytes: number): string {
-  return ask<string>("format", { bytes: String(bytes) });
+/** Number and unit are the core's; the number is written in the language (7348). */
+function sizeText(bytes: number, decimal: boolean, locale: string): string {
+  const { n, unit } = ask<{ n: number; unit: string }>("size", { bytes: String(bytes), decimal });
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false }).format(n)} ${unit}`;
+}
+
+/** A file or storage size for people in the app language, 1024 steps („1,5 MB"). */
+export function formatBytes(bytes: number, locale: string = appLocale()): string {
+  return sizeText(bytes, false, locale);
+}
+
+/** The space of a provider or a Nest, 1000 steps like its limit field („1,5 TB"). */
+export function formatStorage(bytes: number): string {
+  return sizeText(bytes, true, appLocale());
 }

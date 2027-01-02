@@ -85,6 +85,7 @@ import {
 } from '@/app/lib/space-download-vault';
 import BoundDownloadViewer from '@/app/components/BoundDownloadViewer';
 import { APP_LOCK_STATE_EVENT, isAppLockedNow } from '@/app/auth/app-lock';
+import { formatBytes } from '@/app/lib/storage-limit';
 
 const DOWNLOADS_CHANGED = 'aregoland-space-index-downloads-changed';
 
@@ -100,13 +101,6 @@ interface SpaceDownloadsTabProps {
   roomId: string;
   actorDeviceId: string;
   spaceMembers: SpaceMemberLite[];
-}
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 /**

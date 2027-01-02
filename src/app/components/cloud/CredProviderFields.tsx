@@ -165,17 +165,6 @@ export function bytesToCapacity(bytes: number | null | undefined): { value: stri
   return { value: String(+(bytes / CAPACITY_FACTOR.GB).toFixed(2)), unit: 'GB' };
 }
 
-/** Bytes → menschenlesbar (dezimal, passend zu den Eingabe-Einheiten). */
-export function formatStorage(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
-  let i = 0;
-  let n = bytes;
-  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
-  const rounded = (i === 0 || n >= 100) ? Math.round(n) : +n.toFixed(1);
-  return `${rounded} ${units[i]}`;
-}
-
 /**
  * Zahl-Feld + Einheiten-Auswahl für das Anbieter-Kontingent.
  *

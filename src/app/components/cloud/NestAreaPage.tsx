@@ -44,19 +44,9 @@ import { loadIdentity } from "@/app/auth/identity";
 import { NestCaptureControls } from "./NestCapture";
 import ListRow from "../ListRow";
 import { Group } from "../settings/SettingsGroup";
+import { formatStorage } from "@/app/lib/storage-limit";
 
 export type NestByteArea = "photos" | "videos" | "documents";
-
-/** Sizes in the reader's language („16,4 GB"). */
-function formatSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "kB", "MB", "GB", "TB", "PB"];
-  let i = 0;
-  let n = bytes;
-  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
-  const digits = i === 0 || n >= 100 ? 0 : 1;
-  return `${new Intl.NumberFormat(i18n.language || "de", { maximumFractionDigits: digits }).format(n)} ${units[i]}`;
-}
 
 const AREA = {
   photos: { icon: ImageIcon, tone: "text-icon-pink", title: "cloud.nestPage.rowPhotos", count: "cloud.nestPage.countPhotos" },
@@ -105,7 +95,7 @@ export function NestAreaRows({ endpoints, onOpen }: { endpoints: NestDeviceEndpo
             key={a}
             icon={<Icon size={22} className={m.tone} aria-hidden="true" />}
             label={t(m.title)}
-            sublabel={sums ? t(m.count, { count: sums[a].count, size: formatSize(sums[a].bytes) }) : undefined}
+            sublabel={sums ? t(m.count, { count: sums[a].count, size: formatStorage(sums[a].bytes) }) : undefined}
             onClick={() => onOpen(a)}
           />
         );
@@ -296,7 +286,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                           <FileText size={22} className="text-fg-muted shrink-0" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-fg">{name}</div>
-                            <div id={`nest-file-${i}`} className="truncate text-xs text-fg-muted">{[formatSize(e.size), e.mtime > 0 ? dateText(new Date(e.mtime).toISOString()) : ""].filter(Boolean).join(" · ")}</div>
+                            <div id={`nest-file-${i}`} className="truncate text-xs text-fg-muted">{[formatStorage(e.size), e.mtime > 0 ? dateText(new Date(e.mtime).toISOString()) : ""].filter(Boolean).join(" · ")}</div>
                           </div>
                           {opening === e.path
                             ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />
@@ -366,7 +356,7 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
                     <FileText size={22} className="text-icon-blue shrink-0" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-fg">{o.name || o.hash.slice(0, 12)}</div>
-                      <div id={`nest-document-${o.hash}`} className="truncate text-xs text-fg-muted">{[formatSize(o.sizeBytes), dateText(o.storedAt)].filter(Boolean).join(" · ")}</div>
+                      <div id={`nest-document-${o.hash}`} className="truncate text-xs text-fg-muted">{[formatStorage(o.sizeBytes), dateText(o.storedAt)].filter(Boolean).join(" · ")}</div>
                     </div>
                     {opening === o.hash
                       ? <Loader2 size={18} className="animate-spin text-fg-muted shrink-0" aria-hidden="true" />

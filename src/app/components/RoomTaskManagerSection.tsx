@@ -68,6 +68,7 @@ import type {
   RoomTaskComment,
   RoomTaskStatus,
 } from "@/app/types";
+import { formatBytes } from '@/app/lib/storage-limit';
 
 // ── RoomTaskManagerSection ──────────────────────────────────────────────────
 //
@@ -932,7 +933,7 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
         {isImage ? <ImageIcon size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
         <span className="truncate">{attachment.fileName || attachment.id}</span>
         <span className="text-fg-muted">
-          · {(attachment.size / 1024).toFixed(0)} KB
+          · {formatBytes(attachment.size)}
         </span>
       </div>
       {isImage && objectUrl && (

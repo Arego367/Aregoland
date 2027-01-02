@@ -93,7 +93,7 @@ export default function LanguageSetupScreen({ onDone }: Props) {
       // Größe, nicht die entpackte) — und die Zahl steht an JEDEM Eintrag,
       // nicht nur am gewählten: sonst müsste man durchklicken, um zu
       // vergleichen.
-      description: size ? text("size", { size: formatBytes(size.gzipBytes) }) : undefined,
+      description: size ? text("size", { size: formatBytes(size.gzipBytes, selected) }) : undefined,
       // 1056aa: feste Kantenlänge für ALLE, Inhalt mittig. Vorher stand das
       // Kürzel als blanker Text im Icon-Platz, und der Platz wuchs mit seinem
       // Inhalt — „SA", „BG", „DK" fielen dadurch verschieden breit aus (Aras'

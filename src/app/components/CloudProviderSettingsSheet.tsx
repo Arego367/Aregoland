@@ -42,7 +42,7 @@ import { CLOUD_INDEX_ACCOUNT_EVENTS } from '@/app/lib/cloud-index-sync';
 import { useCloudIndexLive } from '@/app/hooks/use-cloud-index-live';
 import {
   CredProviderFields, InstalledAppNotice, OutsideEuBadge, OutsideEuNotice, providerDisplayName, normalizeProviderConfig, providerConfigProblem, providerIncompleteCode, providerTestFailedText,
-  CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
+  CapacityInput, capacityToBytes, bytesToCapacity, type CapacityUnit,
   providerUrlProblem, providerUrlProblemText, normalizeNextcloudUrl,
 } from '@/app/components/cloud/CredProviderFields';
 import { providerConfigUrlProblem, URL_BAD_SCHEME, URL_INSECURE_HTTP } from '@/app/lib/cloud-provider-url';
@@ -54,6 +54,7 @@ import {
   type GoogleOAuthReturnResult,
   revokeAndDeleteLocalPkceAccount, testLocalPkceAccount, isLocalPkceAccountId, listLocalPkceAccounts,
 } from '@/app/lib/cloud-oauth-pkce';
+import { formatStorage } from '@/app/lib/storage-limit';
 
 interface CloudProviderSettingsSheetProps {
   open: boolean;

@@ -38,6 +38,7 @@ import { recordSupportTicket } from "@/app/lib/support-tickets";
 import { takeSupportDraft } from "@/app/lib/help-target";
 import { buildSupportDiagnostics, supportDiagnosticsCount } from "@/app/lib/support-diagnostics";
 import { bedienungVorschlaege, useBedienungBodies, useBedienungIndex } from "@/app/hooks/use-bedienung";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 interface SupportNewRequestTabProps {
   onBack: () => void;
@@ -180,7 +181,7 @@ export default function SupportNewRequestTab({
                 <li key={`${i}-${f.name}`} className="flex items-center gap-2 text-sm min-w-0">
                   <Paperclip size={14} aria-hidden="true" className="shrink-0 text-fg-muted" />
                   <span className="truncate flex-1">{f.name}</span>
-                  <span className="text-xs text-fg-muted shrink-0">{(f.size / (1024 * 1024)).toLocaleString(i18n.language || "de", { maximumFractionDigits: 1 })} MB</span>
+                  <span className="text-xs text-fg-muted shrink-0">{formatBytes(f.size)}</span>
                   <Button
                     variant="ghost"
                     size="icon"

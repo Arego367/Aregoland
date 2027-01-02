@@ -53,15 +53,9 @@ import {
 } from '@/app/lib/space-download-vault';
 import { ENTITLEMENTS_CHANGED_EVENT } from '@/app/lib/space-download-entitlements';
 import { storageMayBeEvicted } from '@/app/lib/storage-persist';
+import { formatBytes } from '@/app/lib/storage-limit';
 
 const DOWNLOADS_CHANGED = 'aregoland-space-index-downloads-changed';
-
-function formatBytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
 
 export default function SpaceLibraryView() {
   const { t } = useTranslation();

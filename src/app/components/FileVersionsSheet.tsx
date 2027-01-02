@@ -24,6 +24,7 @@ import NumberField from '@/app/components/NumberField';
 import Button from '@/app/components/Button';
 import LiveRegion from '@/app/components/LiveRegion';
 import SettingRow from '@/app/components/SettingRow';
+import { formatBytes } from '@/app/lib/storage-limit';
 
 export type RetentionMode = 'all' | 'count' | 'days';
 
@@ -69,14 +70,6 @@ function formatDate(iso: string): string {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
-}
-
-function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '–';
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
-  return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
 export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.Element {
@@ -253,7 +246,7 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                         : t('cloud.versions.archivedBadge')}
                     </span>
                     <span className="rounded bg-fg/10 px-2 py-0.5 text-xs text-fg-muted">
-                      {formatBytes(v.size_bytes)}
+                      {v.size_bytes >= 0 ? formatBytes(v.size_bytes) : '–'}
                     </span>
                   </div>
                   <div className="text-xs text-fg-muted">

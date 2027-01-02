@@ -22,17 +22,9 @@ import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
 import Button from "../Button";
 import { Group } from "./SettingsGroup";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
-
-function formatBytes(bytes: number): string {
-  if (!bytes || bytes < 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let v = bytes;
-  let i = 0;
-  while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
-  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
-}
 
 interface Props {
   t: TFn;

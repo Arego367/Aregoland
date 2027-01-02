@@ -100,16 +100,6 @@ import Toggle from "../Toggle";
 import { CapacityInput, bytesToCapacity, capacityToBytes, type CapacityUnit } from "./CredProviderFields";
 import i18n from "@/i18n/i18n";
 
-/** Sizes in the reader's language („16,4 GB"), decimal like the limit field. */
-function formatStorage(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "kB", "MB", "GB", "TB", "PB"];
-  let i = 0;
-  let n = bytes;
-  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
-  const digits = i === 0 || n >= 100 ? 0 : 1;
-  return `${new Intl.NumberFormat(i18n.language || "de", { maximumFractionDigits: digits }).format(n)} ${units[i]}`;
-}
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { renameAccountDevice } from "@/app/lib/account-devices";
 import {
@@ -127,6 +117,7 @@ import { folderPlace } from "@/app/lib/nest/folder-place";
 import { recoveryCopyStands } from "@/app/auth/recovery-copy-deposit";
 import { NEST_HOME_EVENT, nestShownAddress } from "@/app/lib/nest/nest-home-way";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
+import { formatStorage } from "@/app/lib/storage-limit";
 
 type HeaderProps = {
   onOpenProfile: () => void;

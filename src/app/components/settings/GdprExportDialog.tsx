@@ -21,6 +21,7 @@ import InlineError from "../InlineError";
 import type { UserIdentity } from "@/app/auth/identity";
 import { useFileSaves, type FileSaveShown } from "@/app/lib/save-file";
 import { ACTIVE_PART, analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis, type GdprOtherChoice } from "@/app/lib/gdpr-export";
+import { formatBytes } from "@/app/lib/storage-limit";
 
 interface Props {
   open: boolean;
@@ -46,13 +47,6 @@ interface Props {
 }
 
 type Phase = "analyzing" | "ready" | "building" | "error";
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
 
 export default function GdprExportDialog({ open, onClose, identity, onExported, layer, parts }: Props) {
   const { t } = useTranslation();

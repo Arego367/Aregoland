@@ -31,8 +31,11 @@
 //! * **the two toasts** (`toast`, 5988e): the „limit reached" warning stays
 //!   8 s, the „space is tight" notice 10 s, and names only the way of making
 //!   room oneself when the cloud sync is off;
-//! * **a size for people** (`format`): 1024 steps B/KB/MB/GB/TB, one decimal
-//!   below 100 (whole bytes always), nothing, nonsense and below 0 as `0 B`.
+//! * **a size for people** (`size`, 7348): the rounded number and its unit,
+//!   apart, because the shell writes the number in the app language: 1024
+//!   steps B/KB/MB/GB/TB, or with `decimal` 1000 steps B/kB/MB/GB/TB/PB (a
+//!   provider's and a Nest's space); one decimal below 100 (whole bytes
+//!   always), nothing, nonsense and below 0 as 0 B.
 //!
 //! Numbers cross as JavaScript's `String(n)` (`null` where the web has
 //! none), read back with `Number(text)`. The device's store, the estimate,
@@ -251,20 +254,27 @@ pub fn toast(which: &str, cloud_off: bool) -> Option<(&'static str, f64)> {
     })
 }
 
-/// `formatBytes`.
-pub fn format_bytes(bytes: f64) -> String {
+/// A size for people: the rounded number and its unit. The shell writes the
+/// number in the app language (Vision, rule 188).
+pub fn size_parts(bytes: f64, decimal: bool) -> (f64, &'static str) {
     if !bytes.is_finite() || bytes <= 0.0 {
-        return "0 B".into();
+        return (0.0, "B");
     }
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let (step, units): (f64, &[&'static str]) =
+        if decimal { (1000.0, &["B", "kB", "MB", "GB", "TB", "PB"]) } else { (1024.0, &["B", "KB", "MB", "GB", "TB"]) };
     let mut n = bytes;
     let mut i = 0;
-    while n >= 1024.0 && i < UNITS.len() - 1 {
-        n /= 1024.0;
+    while n >= step && i < units.len() - 1 {
+        n /= step;
         i += 1;
     }
-    let rounded = if n >= 100.0 || i == 0 { round(n) } else { round(n * 10.0) / 10.0 };
-    format!("{} {}", text(rounded), UNITS[i])
+    (if n >= 100.0 || i == 0 { round(n) } else { round(n * 10.0) / 10.0 }, units[i])
+}
+
+/// The size as one text with a point, for the native cloud list only.
+pub fn format_bytes(bytes: f64) -> String {
+    let (n, unit) = size_parts(bytes, false);
+    format!("{} {unit}", text(n))
 }
 
 /// A count as JSON writes it: whole numbers without a fraction.
@@ -346,7 +356,10 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "refreshDue" => json!(refresh_due(num("now")?, num("last")?)),
         "warnDue" => json!(warn_due(num("now")?, num("last")?)),
         "noticeDue" => json!(notice_due(num("now")?, num("last")?, num("count")?)),
-        "format" => json!(format_bytes(num("bytes")?)),
+        "size" => {
+            let (n, unit) = size_parts(num("bytes")?, a.get("decimal") == Some(&Value::Bool(true)));
+            json!({ "n": count(n), "unit": unit })
+        }
         "full" => json!(key_store_full(raw("failure")?.as_deref())),
         "toast" => {
             let which = raw("which")?.unwrap_or_default();
