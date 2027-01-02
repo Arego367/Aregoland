@@ -58,7 +58,11 @@ export interface AppMenuAction {
   onClick?: () => void;
   /** Gruppen-Einträge — laufen flach als beschriftete Gruppe im selben Menü mit. */
   submenu?: AppMenuAction[];
-  /** Ausgewählt/aktiv — zeigt eine Häkchen-Markierung. */
+  /**
+   * Chosen / switched on: shows a tick. The tick says „what stands here is on",
+   * so only an entry whose words stay the same may carry it. An entry whose
+   * label flips to the opposite act („Alle Dateien anzeigen") never does (7383).
+   */
   active?: boolean;
   disabled?: boolean;
   /** Vorgelesener/sichtbarer Ersatz-Name im deaktivierten Zustand. */

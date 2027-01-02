@@ -1538,7 +1538,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 id: "filterDeletable",
                 label: filterDeletableReady ? t('cloud.filterDeletableReadyOff') : t('cloud.filterDeletableReady'),
                 icon: Filter,
-                active: filterDeletableReady,
                 onClick: () => setFilterDeletableReady((v) => !v),
               }]
             : []),
@@ -2114,7 +2113,6 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                                   ? t('cloud.bookmarkModeDisable')
                                   : t('cloud.bookmarkModeEnable'),
                                 icon: Bookmark,
-                                active: !!entry.bookmarkMode,
                                 onClick: () => void handleToggleBookmarkMode(entry.id, !(entry.bookmarkMode)),
                               },
                             ]
