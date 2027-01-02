@@ -4,7 +4,28 @@ import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import { whenCards } from '@/app/lib/core/app-core';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import type { NestDeviceEndpoint, NestSettings } from '@/app/lib/nest/nest-byte-transport';
+import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from '@/app/lib/nest/nest-byte-transport';
+
+/**
+ * The reads the open page makes on its own, held back for these addresses:
+ * they stay unanswered. Every other Nest is asked as always.
+ */
+function holdReads(urls: readonly string[]): () => void {
+  const transport = getNestByteTransport();
+  const real = {
+    fetchNestSettingsState: transport.fetchNestSettingsState,
+    fetchNestGuests: transport.fetchNestGuests,
+    fetchNestDiag: transport.fetchNestDiag,
+  };
+  const silent = new Promise<never>(() => {});
+  const held: typeof real = {
+    fetchNestSettingsState: (url, opts) => (urls.includes(url) ? silent : real.fetchNestSettingsState.call(transport, url, opts)),
+    fetchNestGuests: (url) => (urls.includes(url) ? silent : real.fetchNestGuests.call(transport, url)),
+    fetchNestDiag: (url) => (urls.includes(url) ? silent : real.fetchNestDiag.call(transport, url)),
+  };
+  Object.assign(transport, held);
+  return () => { Object.assign(transport, real); };
+}
 
 /**
  * 7245 (card 10 10.60, 10.88): in the wide layout a tap on another Nest's card
@@ -14,8 +35,10 @@ import type { NestDeviceEndpoint, NestSettings } from '@/app/lib/nest/nest-byte-
  * B's page does not carry A's name and nothing is remembered for B. `fields`:
  * B answers — name and internet address in „Einstellungen" are B's, not what
  * stood there for A (they would go to B with „Speichern"). `back`: A again,
- * each Nest keeps its own name. Nothing is sent to a Nest and nothing stays:
- * the two made-up names and reason notes are forgotten again.
+ * each Nest keeps its own name. Nothing is sent and nothing stays: what the
+ * page asks the two made-up Nests stops at a stand-in that never answers
+ * (7245e: the requests to their addresses were reported as security findings),
+ * the made-up names and reason notes are forgotten again.
  */
 export default scenarioOf({
   id: 'connection.nest-switch',
@@ -48,6 +71,7 @@ export default scenarioOf({
       forgetPeerDeviceNames([a.endpoint.deviceId!, b.endpoint.deviceId!]);
       for (const n of [a, b]) forgetNestSeenReasons(n.endpoint.deviceId!);
     };
+    const release = holdReads([a.endpoint.url, b.endpoint.url]);
     const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:400px;height:800px;visibility:hidden');
     const nothing = () => {};
     const open = (n: typeof a) => flushSync(() => root.render(createElement(NestPage, {
@@ -84,7 +108,6 @@ export default scenarioOf({
         if (!shows(a.name)) throw new Error(`die Seite zeigt den Namen nicht, den ${a.name} meldet`);
         openSettings();
         await settle();
-        answers(a); // its own read may have ended on „does not answer" meanwhile
         open(b);
         if (shows(a.name)) throw new Error(`die Seite von ${b.name} zeigt noch ${a.name}`);
         await settle();
@@ -112,6 +135,7 @@ export default scenarioOf({
       });
     } finally {
       done();
+      release();
       forget();
     }
   },
