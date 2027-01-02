@@ -46,13 +46,13 @@ export function CookingFilterSheet({ open, recipes, settings, activeId, onPick, 
             const n = countFitting(recipes, f, settings.allergens);
             const label = filterName(f, t);
             return (
-              <div key={id ?? "all"} className={`flex items-center gap-1 rounded-xl border ${on ? "border-accent bg-accent-soft" : "border-line bg-surface-2"}`}>
+              <div key={id ?? "all"} className={`flex flex-wrap items-center gap-1 rounded-xl border ${on ? "border-accent bg-accent-soft" : "border-line bg-surface-2"}`}>
                 <button
                   type="button"
                   role="radio"
                   aria-checked={on}
                   onClick={() => onPick(id)}
-                  className="flex-1 min-w-0 flex items-center gap-3 px-3 py-2.5 min-h-[56px] text-start rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex-1 min-w-[min(100%-48px,17ch)] flex items-center gap-3 px-3 py-2.5 min-h-[56px] text-start rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <span className={`w-5 h-5 shrink-0 rounded-full border flex items-center justify-center ${on ? "bg-accent border-accent text-accent-fg" : "border-line-strong"}`} aria-hidden="true">
                     {on && <Check size={12} />}
@@ -69,7 +69,7 @@ export function CookingFilterSheet({ open, recipes, settings, activeId, onPick, 
                     <Pencil size={15} aria-hidden="true" />
                   </Button>
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-3 text-xs text-fg-muted">
+                  <span className="ms-auto inline-flex items-center gap-1 px-3 pb-1 text-xs text-fg-muted">
                     <Lock size={12} aria-hidden="true" />
                     {t("cooking.staysAlways")}
                   </span>
@@ -195,7 +195,7 @@ export function CookingFilterEditor({ filter, recipes, settings, onBack, onSave,
             {t("cooking.filterDelete")}
           </Button>
         )}
-        <div className="flex gap-3 pt-2">
+        <div className="button-row gap-3 pt-2">
           <Button variant="secondary" onClick={onBack}>{t("common.back")}</Button>
           <Button className="flex-1" onClick={save}>{t("cooking.filterSave")}</Button>
         </div>

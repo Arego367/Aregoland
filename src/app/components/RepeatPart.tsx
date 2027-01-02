@@ -180,7 +180,7 @@ export default function RepeatPart({ value: v, onChange, anchorDate, disabled, d
             max={999}
             value={v.n}
             onChange={(raw) => set({ n: Math.max(1, Math.round(raw ?? 1)) })}
-            className="w-20 shrink-0"
+            className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
           />
           <SelectField<RecurrenceUnit>
             value={v.unit}
@@ -230,7 +230,7 @@ export default function RepeatPart({ value: v, onChange, anchorDate, disabled, d
                 max={999}
                 value={v.count}
                 onChange={(raw) => set({ count: Math.max(1, Math.round(raw ?? 1)) })}
-                className="w-20 shrink-0"
+                className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
               />
               <span className="text-sm text-fg-muted">{t("calendar.recurEndCountSuffix")}</span>
             </div>

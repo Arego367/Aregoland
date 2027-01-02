@@ -181,7 +181,7 @@ export function CookingShareSheet({ recipe, onClose }: { recipe: Recipe; onClose
             </div>
             {kind === "invite" && (
               <>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="pair-grid gap-2">
                   <SelectField<string> label={t("kreis.foodWhen")} value={date} onChange={setDate} options={dayOptions} />
                   <TextField form="time" label={t("cooking.share.inviteTime")} value={time} onChange={setTime} />
                 </div>
@@ -209,7 +209,7 @@ export function CookingShareSheet({ recipe, onClose }: { recipe: Recipe; onClose
                 {kind === "invite" && <p className="text-xs text-fg-muted">{t("cooking.share.inviteForm")}</p>}
               </section>
             )}
-            <div className="flex gap-2">
+            <div className="button-row gap-2">
               <Button variant="secondary" className="flex-1" onClick={() => { setKind(null); setGroupId(""); }}>{t("common.back")}</Button>
               <Button className="flex-1" disabled={!group} onClick={go}>{actions[kind]}</Button>
             </div>

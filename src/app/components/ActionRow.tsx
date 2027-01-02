@@ -86,9 +86,10 @@ export default function ActionRow({
   const wrapSub = wrapSubtitle ?? warns;
   const hintId = useId();
   const zeigeGrund = disabled && !!disabledHint;
+  // 7295: at very large text the action goes below the words instead of out of the card.
   return (
-    <div className={`flex items-center justify-between gap-3 p-4 ${className ?? ""}`}>
-      <div className="flex items-center gap-3 min-w-0">
+    <div className={`flex flex-wrap items-center justify-between gap-3 p-4 ${className ?? ""}`}>
+      <div className="flex-[1_1_min(100%,16ch)] flex items-center gap-3 min-w-0">
         {icon && (
           <span
             className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${ICON_TONE[iconTone]}`}
@@ -114,7 +115,7 @@ export default function ActionRow({
         title={disabled ? disabledHint : undefined}
         aria-describedby={zeigeGrund ? hintId : undefined}
         aria-label={actionAriaLabel}
-        className="shrink-0"
+        className="shrink-0 ms-auto"
       >
         {actionLabel}
       </Button>

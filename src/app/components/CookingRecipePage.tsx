@@ -196,7 +196,7 @@ export default function CookingRecipePage({
             {t("cooking.week.addTitle")}
           </Button>
 
-          <div className="flex gap-2">
+          <div className="button-row gap-2">
             <Button variant="secondary" className="flex-1" onClick={onEdit}>
               <Pencil size={15} aria-hidden="true" />
               {t("common.edit")}

@@ -300,7 +300,7 @@ export function StartScreenSettingsSections({ generalRows }: StartScreenSettings
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
+      className="text-end text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
     >
       {label}
     </button>

@@ -202,7 +202,7 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
     <div
       ref={setNodeRef}
       style={{ transform, transition, opacity: isDragging ? 0.5 : 1 }}
-      className="flex items-center gap-1 pe-3 py-1 bg-surface"
+      className="flex flex-wrap items-center gap-1 pe-3 py-1 bg-surface"
     >
       <button
         type="button"
@@ -212,7 +212,7 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
       >
         <GripVertical size={18} aria-hidden="true" />
       </button>
-      <span className={`flex-1 min-w-0 flex items-center gap-2 text-sm font-medium ${off ? "text-fg-muted" : "text-fg"}`}>
+      <span className={`flex-1 min-w-[min(100%-44px,12ch)] flex items-center gap-2 text-sm font-medium ${off ? "text-fg-muted" : "text-fg"}`}>
         <Icon size={17} aria-hidden="true" className={`shrink-0 ${off ? "text-fg-muted" : tone}`} />
         <span className="truncate">{name}</span>
       </span>
@@ -220,7 +220,7 @@ function DayCardRow({ cardKey, name, state }: { cardKey: DayCardKey; name: strin
         ariaLabel={name}
         value={state}
         onChange={(next) => setDayCardState(cardKey, next)}
-        className="shrink-0 w-[160px]"
+        className="grow-[0.001] shrink-0 basis-[max(160px,24ch)] text-xs max-w-full ps-1"
         options={[
           { value: "off", label: t("daySettings.cardOff") },
           { value: "closed", label: t("daySettings.cardClosed") },
@@ -437,7 +437,7 @@ export function BirthdaysRows() {
         {rules.length > 0 && (
           <div className="space-y-1.5">
             {rules.map((rule, i) => (
-              <div key={i} className="flex items-center gap-1">
+              <div key={i} className="flex flex-wrap items-center gap-1">
                 <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindBefore")}</span>
                 <NumberField
                   value={rule.count}
@@ -448,14 +448,14 @@ export function BirthdaysRows() {
                   min={1}
                   max={99}
                   maxLength={2}
-                  className="w-14 shrink-0"
+                  className="w-[max(3.5rem,calc(2ch+2rem))] shrink-0"
                 />
                 <SelectField<BirthdayReminderUnit>
                   ariaLabel={t("daySettings.remindUnit")}
                   value={rule.unit}
                   onChange={(unit) => changeBirthdays({ at: i, unit })}
                   size="sm"
-                  className="flex-1 min-w-[5.5rem]"
+                  className="flex-1 min-w-[min(100%-48px,9ch)]"
                   options={BIRTHDAY_REMINDER_UNITS.map((u) => ({ value: u, label: unitLabel(t, u, rule.count) }))}
                 />
                 <span className="text-xs text-fg whitespace-nowrap">{t("daySettings.remindAfter")}</span>

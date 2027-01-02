@@ -418,7 +418,7 @@ function VacationSection({
           <div key={ex.id} className="rounded-xl border border-line p-2 mb-2 space-y-2">
             {/* Die Datums-Felder behalten die volle Breite — der Entfernen-Knopf
                 sitzt in der Zeile darunter, sonst schneidet er das Datum ab. */}
-            <div className="grid grid-cols-2 gap-2">
+            <div className="pair-grid gap-2">
               <TextField
                 form="date"
                 label={t('calendar.exceptionFrom')}
@@ -515,7 +515,7 @@ function VacationSection({
                   <Toggle checked={draftInterruptible} onChange={setDraftInterruptible} aria-label={t('calendar.interruptible')} />
                 </div>
                 <p className="text-xs text-fg-muted">{t('calendar.substituteNewHint')}</p>
-                <div className="flex gap-2">
+                <div className="button-row gap-2">
                   <Button size="sm" onClick={() => createFor(ex.id)} disabled={!draftName.trim()} className="flex-1">
                     {t('calendar.substituteCreate')}
                   </Button>
@@ -802,7 +802,7 @@ function SortableBlockItem({
           </div>
 
           {/* Time range */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="pair-grid gap-2">
             <TextField form="time" label={t('calendar.from')} value={editStart} onChange={setEditStart} />
             <TextField form="time" label={t('calendar.to')} value={editEnd} onChange={setEditEnd}
               error={editWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
@@ -820,7 +820,7 @@ function SortableBlockItem({
             leading={<Timer size={14} aria-hidden="true" />}
           >
               <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="pair-grid gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
                     <NumberField
@@ -839,7 +839,7 @@ function SortableBlockItem({
                     placeholder={t('calendar.bufferNamePlaceholder')}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="pair-grid gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
                     <NumberField
@@ -956,7 +956,7 @@ function SortableBlockItem({
                           next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
                           setEditReminders(next);
                         }}
-                        className="w-24 shrink-0"
+                        className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                       />
                     )}
                     <Button variant="ghost" size="icon"
@@ -1474,7 +1474,7 @@ export function TimeBlockEditor({
           </div>
 
           {/* Time range */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="pair-grid gap-2">
             <TextField form="time" label={t('calendar.from')} value={addStart} onChange={setAddStart} />
             <TextField form="time" label={t('calendar.to')} value={addEnd} onChange={setAddEnd}
               error={addWindowValid ? undefined : t('calendar.blockEndBeforeStart')} />
@@ -1492,7 +1492,7 @@ export function TimeBlockEditor({
             leading={<Timer size={14} aria-hidden="true" />}
           >
               <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="pair-grid gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferBefore')}</label>
                     <NumberField
@@ -1511,7 +1511,7 @@ export function TimeBlockEditor({
                     placeholder={t('calendar.bufferNamePlaceholder')}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="pair-grid gap-2">
                   <div>
                     <label className="text-xs text-fg-muted mb-1 block">{t('calendar.bufferAfter')}</label>
                     <NumberField
@@ -1627,7 +1627,7 @@ export function TimeBlockEditor({
                           next[idx] = { ...r, customMinutes: Math.max(1, Math.round(raw ?? 15)) };
                           setAddReminders(next);
                         }}
-                        className="w-24 shrink-0"
+                        className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                       />
                     )}
                     <Button variant="ghost" size="icon"

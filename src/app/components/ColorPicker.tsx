@@ -226,7 +226,7 @@ export default function ColorPicker<V extends string = PaletteTone>({
               // ist rem-basiert, sonst bliebe der Name auf „Sehr groß" klein.
               <span
                 className={cn(
-                  "text-xs leading-tight",
+                  "max-w-full text-xs leading-tight break-words hyphens-auto",
                   selected ? "font-medium text-fg" : "text-fg-muted",
                 )}
               >

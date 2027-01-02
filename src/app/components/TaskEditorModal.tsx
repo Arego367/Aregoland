@@ -1011,7 +1011,7 @@ export default function TaskEditorModal({
                         value={dueTime}
                         onChange={setDueTime}
                         disabled={readOnly}
-                        className="w-28 shrink-0"
+                        className="w-[max(7rem,calc(5ch+4rem))] shrink-0"
                       />
                     </div>
                     <p className="text-xs text-fg-muted">{t("day.editorDueTimeHint")}</p>
@@ -1078,7 +1078,7 @@ export default function TaskEditorModal({
                       value={timesPerDay}
                       onChange={(n) => setTimesPerDay(Math.max(2, Math.round(n ?? 2)))}
                       disabled={readOnly}
-                      className="w-20 shrink-0"
+                      className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
                     />
                   </div>
                 )}
@@ -1225,7 +1225,7 @@ export default function TaskEditorModal({
                                                 )
                                               }
                                               disabled={readOnly}
-                                              className="w-24 shrink-0"
+                                              className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                                             />
                                             <span className="text-xs text-fg-muted">
                                               {t("day.editorTriggerCountLabel")}
@@ -1247,7 +1247,7 @@ export default function TaskEditorModal({
                                                 )
                                               }
                                               disabled={readOnly}
-                                              className="w-24 shrink-0"
+                                              className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                                             />
                                             <span className="text-xs text-fg-muted">
                                               {t("day.editorTriggerDaysLabel")}
@@ -1390,7 +1390,7 @@ export default function TaskEditorModal({
                                                     )
                                                   }
                                                   disabled={readOnly}
-                                                  className="w-24 shrink-0"
+                                                  className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                                                 />
                                                 <span className="text-xs text-fg-muted">
                                                   {t("day.editorTriggerCountLabel")}
@@ -1412,7 +1412,7 @@ export default function TaskEditorModal({
                                                     )
                                                   }
                                                   disabled={readOnly}
-                                                  className="w-24 shrink-0"
+                                                  className="w-[max(6rem,calc(5ch+1.75rem))] shrink-0"
                                                 />
                                                 <span className="text-xs text-fg-muted">
                                                   {t("day.editorTriggerDaysLabel")}
@@ -1827,12 +1827,12 @@ function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
     <div className="space-y-2">
       {rows.map((r) => (
         <div key={r.key} className="space-y-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SelectField<ReminderChoice>
               value={r.choice}
               onChange={(choice) => patch(r.key, { choice })}
               ariaLabel={t("day.taskCard.reminder")}
-              className="flex-1 min-w-0"
+              className="flex-1 min-w-[min(100%,12ch)]"
               disabled={readOnly}
               options={choices}
             />
@@ -1842,7 +1842,7 @@ function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
               value={minutesToHHMM(r.minutes)}
               onChange={(next) => patch(r.key, { minutes: hhmmToMinutes(next) })}
               disabled={readOnly}
-              className="w-28 shrink-0"
+              className="w-[max(7rem,calc(5ch+4rem))] shrink-0"
             />
             {!readOnly && (
               <Button
@@ -1856,7 +1856,7 @@ function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
             )}
           </div>
           {r.choice === "custom" && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <NumberField
                 ariaLabel={t("calendar.reminderCustomValue")}
                 min={1}
@@ -1864,7 +1864,7 @@ function ReminderRowsField({ rows, onChange, readOnly, wantsDue }: {
                 value={r.customN}
                 onChange={(raw) => patch(r.key, { customN: Math.max(1, Math.round(raw ?? 1)) })}
                 disabled={readOnly}
-                className="w-20 shrink-0"
+                className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
               />
               <SelectField<"days" | "weeks">
                 value={r.customUnit}

@@ -273,7 +273,7 @@ export default function WeekPlanDialog({
                       <Plus size={18} aria-hidden="true" />
                     </Button>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="pair-grid gap-2">
                     <SelectField
                       value={taskDay}
                       onChange={setTaskDay}

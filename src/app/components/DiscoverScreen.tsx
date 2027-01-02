@@ -93,7 +93,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
                     >
                       <Icon size={22} />
                     </div>
-                    <h3 className="min-w-0 font-semibold text-fg">{t(look.labelKey)}</h3>
+                    <h3 className="min-w-0 font-semibold text-fg break-words hyphens-auto">{t(look.labelKey)}</h3>
                   </div>
                 );
               })}

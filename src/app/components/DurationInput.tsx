@@ -198,7 +198,7 @@ export default function DurationInput({
           maxLength={5}
           surface="surface-2"
           disabled={disabled}
-          className="w-20 shrink-0"
+          className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
         />
         <ChoicePills
           ariaLabel={t("common.durationUnitAria", { label: ariaLabel })}

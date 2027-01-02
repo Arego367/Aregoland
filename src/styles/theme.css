@@ -472,6 +472,30 @@
    auf 4,24:1 (unter WCAG-AA 4,5:1). Block entfernt → die Rolle greift wieder
    (hell oklch L 0.45 ≈ 5,7:1 auf bg-surface-2). Dunkel-Theme unberührt. */
 
+/* 7295: buttons side by side (a dialog's or a form's „Abbrechen" · „Speichern").
+   As in the page's bottom bar (`PageBarRow`, card 0.1.124): each starts from its
+   own words and the room left is shared; one whose words no longer fit beside
+   the others (large text) goes to the next line and fills it. No word is split,
+   nothing leaves the screen. Use it with a gap: `button-row gap-2`. */
+@utility button-row {
+  display: flex;
+  flex-wrap: wrap;
+  /* `:not` also lifts it above a child's own `flex-1`; a button of only a sign
+     (`w-11`) keeps its size. */
+  > :not(.w-11) {
+    flex: 1 1 auto;
+  }
+}
+
+/* 7295: two fields (or tiles) side by side, never more than two; one below the
+   other once half the width is less than twelve digits, so a time like „09:00" is not
+   cut at large text. In `ch`: Android's text size enlarges the letters and with
+   them `ch`, but leaves `em` and `rem` as they are. Use it with a gap: `pair-grid gap-2`. */
+@utility pair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 12ch), 50% - 1rem), 1fr));
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -483,6 +507,10 @@
        Kommt nach dem Tailwind-Preflight → gewinnt, damit die gewählte Schrift
        auch auf nackten Elementen erbt. */
     font-family: var(--app-font);
+    /* 7295: a word wider than its box breaks instead of running out of it
+       (large text on a narrow phone). Only then: a word that fits on a line
+       of its own is never split. */
+    overflow-wrap: break-word;
   }
 
 

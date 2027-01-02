@@ -346,7 +346,7 @@ function EventColorSheet({
                 {heading(t(key))}
                 <div className={`${card} p-3`}>
                   <ColorPicker<string>
-                    className="grid grid-cols-4 gap-1"
+                    className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,calc(6ch+16px)),1fr))] gap-1"
                     value={picked}
                     onChange={(v) => { const c = offered.find((x) => x.value === v); if (c) pickReady(c); }}
                     ariaLabel={t(key)}

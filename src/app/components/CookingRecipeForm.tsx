@@ -493,10 +493,10 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
               ))}
             </div>
           )}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="button-row gap-2">
             <AddEntryButton icon={Camera} label={t("cooking.mediaTakePhoto")} disabled={mediaBusy} onClick={() => pick("recipe", "photo")} />
             <AddEntryButton icon={Video} label={t("cooking.mediaTakeVideo")} disabled={mediaBusy} onClick={() => pick("recipe", "video")} />
-            <AddEntryButton className="col-span-2" icon={ImageIcon} label={t("cooking.mediaGallery")} disabled={mediaBusy} onClick={() => pick("recipe", "gallery")} />
+            <AddEntryButton className="w-full" icon={ImageIcon} label={t("cooking.mediaGallery")} disabled={mediaBusy} onClick={() => pick("recipe", "gallery")} />
           </div>
           {media.length > 0 && <p className="text-xs text-fg-muted">{t("cooking.mediaTitleHint")}</p>}
         </div>
@@ -533,7 +533,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
                   <Trash2 size={16} aria-hidden="true" />
                 </Button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="pair-grid gap-2">
                 <SelectField<string>
                   size="sm"
                   ariaLabel={t("cooking.formShopAria")}
@@ -549,7 +549,7 @@ export default function CookingRecipeForm({ recipe, prefill, settings, onClose, 
                 />
                 <div className="flex gap-2 min-w-0">
                   <TextField
-                    className="w-16 shrink-0"
+                    className="w-[max(4rem,calc(5ch+1.5rem))] shrink-0"
                     size="sm"
                     inputMode="decimal"
                     ariaLabel={t("cooking.formAmountAria")}

@@ -2100,7 +2100,7 @@ function FromSpacesSection({
                       onChange={setRejectReason}
                       placeholder={t("spaces.roomTasks.rejectReasonPlaceholder")}
                     />
-                    <div className="flex gap-2">
+                    <div className="button-row gap-2">
                       <Button
                         variant="danger"
                         size="sm"

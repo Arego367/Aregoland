@@ -99,10 +99,10 @@ export function AddItemForm({ onDone, scope = null }: { onDone: () => void; scop
           value={amount}
           onChange={setAmount}
           placeholder={t("shopping.amountPlaceholder")}
-          className="w-28 shrink-0"
+          className="w-[max(7rem,calc(5ch+4rem))] shrink-0"
         />
       </div>
-      <div className="flex gap-2 pt-1">
+      <div className="button-row gap-2 pt-1">
         <Button type="button" variant="secondary" onClick={onDone} className="flex-1">
           {t("common.cancel")}
         </Button>

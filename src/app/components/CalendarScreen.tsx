@@ -591,7 +591,7 @@ const BAR_ARROWS_W = 2 * 44 + 2 * 2;
  * row: symbol tabs · „Heute" · date. Every step of the ladder (longest first,
  * `barSteps`) stands as an invisible print with the date button's classes
  * (`[data-bar-probe]`); the first one whose print fits wholly in the room the
- * tabs and „Heute" leave wins, else the last. „Heute" and the tabs are never
+ * tabs and „Heute" leave wins, else the date takes a line of its own (7295). „Heute" and the tabs are never
  * squeezed — they are measured as they are. The prints always carry every
  * step, so the shown one never flips back and forth. Measured again on every
  * resize and once the fonts are ready. A callback ref, because the bar is gone
@@ -617,7 +617,13 @@ function useBarStep(steps: readonly BarStep[]): [(el: HTMLDivElement | null) => 
       // A rung with arrows needs their room too (4927o).
       const fit = probes.findIndex((p) =>
         p.getBoundingClientRect().width + (p.dataset.barArrows === "1" ? BAR_ARROWS_W : 0) <= room);
-      setStep(fit < 0 ? probes.length - 1 : fit);
+      if (fit >= 0) { setStep(fit); return; }
+      // 7295: large text leaves the shortest date no room beside the tabs and
+      // „Heute": it stands on a second line (`flex-wrap`), as long as that holds.
+      const line = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const alone = probes.findIndex((p) =>
+        p.getBoundingClientRect().width + (p.dataset.barArrows === "1" ? BAR_ARROWS_W : 0) <= line);
+      setStep(alone < 0 ? probes.length - 1 : alone);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -3010,7 +3016,7 @@ export default function CalendarScreen({
           useBarStep), öffnet immer die Datumswahl (in Monat die Monatswahl); zu heute
           springt allein „Heute". Lupe und Zahnrad stehen im Kopf (0.1.1
           Ausnahme 5). */}
-      <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center justify-between gap-x-1 bg-background relative`}>
+      <div ref={barRef} className={`${SCREEN_EDGE} pt-1 pb-1 flex flex-wrap items-center justify-between gap-x-1 bg-background relative`}>
         <Tabs
           size="compact"
           symbolsOnly
@@ -4886,7 +4892,7 @@ export function EventFormModal({
                 ein Uhrzeit-Feld abschneidet (3693r): eine Zeile ab 390 px,
                 darunter rutscht die Dauer in eine eigene Zeile. */}
             <div className="flex flex-wrap gap-2">
-              <div className="flex-1 min-w-0 basis-26">
+              <div className="flex-1 min-w-0 basis-[max(6.5rem,calc(5ch+3.5rem))]">
                 {duration === "allday" ? (
                   <TextField label={t('calendar.time')} value="00:00" onChange={noop} disabled />
                 ) : (
@@ -4899,7 +4905,7 @@ export function EventFormModal({
                   />
                 )}
               </div>
-              <div className="flex-1 min-w-0 basis-26">
+              <div className="flex-1 min-w-0 basis-[max(6.5rem,calc(5ch+3.5rem))]">
                 {/* Ende: aus Startzeit + Dauer gerechnet, überschreibbar. Eine
                     getippte Endzeit setzt die Dauer auf „eigene". */}
                 {duration === "allday" ? (
@@ -4923,7 +4929,7 @@ export function EventFormModal({
                   />
                 )}
               </div>
-              <div className="flex-1 min-w-0 basis-26">
+              <div className="flex-1 min-w-0 basis-[max(6.5rem,calc(5ch+3.5rem))]">
                 {/* Hier wird nur GEWÄHLT (0.1.32): eigene Vorschläge legt der
                     Nutzer in den Einstellungen an, „Eigene Dauer …" stellt nur
                     diesen einen Termin frei ein. */}
@@ -4985,7 +4991,7 @@ export function EventFormModal({
             {/* Name des Blocks, der an dem Tag WIRKLICH dort steht — pausiert
                 wird aber der Block, dem das Zeitfenster gehört. */}
             <p className="mb-2">{t('calendar.tbHintInBlock', { name: block.name })}</p>
-            <div className="flex gap-2">
+            <div className="button-row gap-2">
               <Button variant="soft" tone="warning" size="sm" onClick={() => handlePauseBlock(source.id)} className="flex-1">
                 {t('calendar.tbHintPause')}
               </Button>
@@ -5097,7 +5103,7 @@ export function EventFormModal({
                           next[idx] = { ...r, customMinutes: toCustomReminderMinutes(val, unit) };
                           setEventReminders(next);
                         }}
-                        className="w-20 shrink-0"
+                        className="w-[max(5rem,calc(5ch+1.75rem))] shrink-0"
                       />
                       <SelectField<ReminderUnit>
                         value={r.customMinutes ? fromCustomReminderMinutes(r.customMinutes).unit : 'minutes'}
@@ -5883,7 +5889,7 @@ function ConflictModal({
                 <p className="text-[11px] text-fg-muted italic mt-2">{advice}</p>
 
                 {!proposeOpenFor && (
-                  <div className="grid grid-cols-2 gap-2 mt-3">
+                  <div className="pair-grid gap-2 mt-3">
                     <Button size="sm" onClick={() => onAccept(c)} className="text-xs font-bold">
                       {t('calendar.conflictActionAccept')}
                     </Button>
@@ -5954,7 +5960,7 @@ function ConflictModal({
                       placeholder={t('calendar.conflictProposeNote')}
                       rows={2}
                     />
-                    <div className="flex gap-2">
+                    <div className="button-row gap-2">
                       <Button size="sm" onClick={() => sendProposal(c)} className="flex-1 text-xs font-bold">
                         {t('calendar.conflictProposeSend')}
                       </Button>
@@ -6040,7 +6046,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
             onChange={setTitle}
             placeholder={t('calendar.proposal.placeholderTitle')}
           />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="pair-grid gap-3">
             <TextField
               form="date"
               label={t('calendar.proposal.fieldDate')}
@@ -6158,7 +6164,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                   <p className="text-xs text-fg-muted bg-background rounded-lg p-2 border border-line">{entry.note}</p>
                 )}
                 {!isDeclining ? (
-                  <div className="flex gap-2 pt-1">
+                  <div className="button-row gap-2 pt-1">
                     <Button size="sm" onClick={() => onApprove(entry)} className="flex-1 text-xs font-bold">
                       <Check size={14} aria-hidden="true" />
                       {t('calendar.proposal.approve')}
@@ -6184,7 +6190,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                       placeholder={t('calendar.proposal.declinePlaceholder')}
                       rows={2}
                     />
-                    <div className="flex gap-2">
+                    <div className="button-row gap-2">
                       <Button
                         variant="danger"
                         size="sm"

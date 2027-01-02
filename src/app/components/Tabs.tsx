@@ -96,7 +96,9 @@ export default function Tabs<V extends string>({
       aria-label={ariaLabel}
       onKeyDown={handleKey}
       className={cn(
-        "flex gap-1 bg-surface rounded-xl",
+        // `flex-wrap` (7295): at large text a tab whose word no longer fits beside
+        // the others goes to the next line and fills it.
+        "flex flex-wrap gap-1 bg-surface rounded-xl",
         // Schmal sitzt die Leiste neben anderen Bedienteilen und darf die Zeile
         // nicht fuellen: `inline-flex` haelt sie auf Inhaltsbreite, sonst
         // streckte ein Flex-Elternteil sie wieder auf die volle Breite.

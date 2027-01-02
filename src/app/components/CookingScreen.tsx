@@ -185,7 +185,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
     return settings.view.mode === "list" ? <RecipeRow key={r.id} {...props} /> : <RecipeTile key={r.id} {...props} />;
   };
   const block = (rs: Recipe[], label: string) => (
-    <ul aria-label={label} className={settings.view.mode === "list" ? "space-y-2" : "grid grid-cols-2 gap-2"}>
+    <ul aria-label={label} className={settings.view.mode === "list" ? "space-y-2" : "pair-grid gap-2"}>
       {rs.map(item)}
     </ul>
   );
@@ -220,7 +220,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
           <AppHeader title={t("cooking.title")} onBack={onBack} moduleGear={{ module: "cooking", onSettings: () => setSettingsOpen({}) }} {...headerProps} />
 
           {/* The bar (0.1.106): view switch left; „+ Rezept", search, filter, gear right. */}
-          <div className={`${SCREEN_EDGE} pt-1 pb-1 flex items-center gap-1 bg-background`}>
+          <div className={`${SCREEN_EDGE} pt-1 pb-1 flex flex-wrap items-center gap-1 bg-background`}>
             <AppMenu
               align="start"
               trigger={
@@ -242,9 +242,8 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
                 onClick: () => { setView(v); setSearchOpen(false); setQuery(""); },
               }))}
             />
-            <span className="flex-1" />
             {view === "recipes" && (
-            <>
+            <div className="ms-auto flex items-center gap-1">
             <Button variant="soft" size="sm" className="me-1 px-2.5" onClick={() => setAdding(true)}>
               <Plus size={15} aria-hidden="true" />
               {t("cooking.addRecipe")}
@@ -263,7 +262,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
             <Button variant="ghost" size="icon" className="rounded-xl" aria-label={t("cooking.filterTitle")} onClick={() => setFilterSheet(true)}>
               <Filter size={19} aria-hidden="true" />
             </Button>
-            </>
+            </div>
             )}
           </div>
           {searchOpen && (
@@ -285,7 +284,7 @@ export default function CookingScreen({ onBack, onOpenProfile, onOpenQRCode, onO
                   type="button"
                   onClick={() => setWeekOffset(0)}
                   aria-label={weekOffset === 0 ? t("cooking.week.thisWeek") : t("cooking.week.backToThis")}
-                  className={`min-h-[44px] px-1 text-sm font-semibold whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${weekOffset === 0 ? "text-accent" : "text-fg"}`}
+                  className={`min-h-[44px] px-1 text-sm font-semibold rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${weekOffset === 0 ? "text-accent" : "text-fg"}`}
                 >
                   {weekLabel}
                 </button>

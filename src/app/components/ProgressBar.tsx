@@ -137,9 +137,9 @@ export default function ProgressBar(props: ProgressBarProps) {
   };
 
   const head = (
-    <div className="mb-1 flex items-center justify-between gap-2 text-xs">
-      {title && <span className="min-w-0 truncate text-fg">{title}</span>}
-      <span id={labelId} className="ms-auto shrink-0 text-fg-muted">
+    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+      {title && <span className="min-w-0 max-w-full truncate text-fg">{title}</span>}
+      <span id={labelId} className="ms-auto shrink-0 max-w-full text-fg-muted">
         {label}
       </span>
     </div>

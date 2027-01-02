@@ -77,7 +77,7 @@ export default function DiscoverSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               <button
                 type="button"
                 onClick={reset}
-                className="shrink-0 text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
+                className="text-end text-xs text-fg-muted hover:text-fg px-2 rounded-lg hover:bg-surface-2 transition-colors focus-visible:ring-2 focus-visible:ring-accent min-h-[44px] -my-3"
               >
                 {t("discover.categoriesReset")}
               </button>
@@ -134,7 +134,7 @@ function CategoryRow({ pref, onToggle }: { pref: DiscoverCategoryPref; onToggle:
       <div className={`${PALETTE_SOFT_CLASS[look.tone]} p-2 rounded-lg ${PALETTE_TEXT_CLASS[look.tone]} shrink-0`}>
         <Icon size={18} aria-hidden="true" />
       </div>
-      <span className="flex-1 text-sm font-medium text-fg truncate">{name}</span>
+      <span className="flex-1 min-w-0 text-sm font-medium text-fg break-words hyphens-auto">{name}</span>
       <Toggle
         checked={pref.visible}
         onChange={onToggle}

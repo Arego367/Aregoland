@@ -9,9 +9,9 @@ import SettingsCard from "../SettingsCard";
 // (e.g. „Zurücksetzen"). `id` lets a gear scroll straight to the group (4947f).
 export function Group({ id, title, aside, hint, children }: { id?: string; title: string; aside?: ReactNode; hint?: string; children: ReactNode }) {
   return (
-    <section id={id} className={id ? "scroll-mt-4" : undefined}>
-      <div className="flex items-center justify-between gap-3 px-2 mb-2">
-        <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{title}</h3>
+    <section id={id} className={id ? "max-w-full scroll-mt-4" : "max-w-full"}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 px-2 mb-2">
+        <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider min-w-0">{title}</h3>
         {aside}
       </div>
       <SettingsCard padding="none" className="divide-y divide-line">{children}</SettingsCard>

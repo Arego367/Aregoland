@@ -177,11 +177,11 @@ export default function NumberField({
         placeholder={placeholder}
         maxLength={maxLength}
         disabled={disabled}
-        className="flex-1 min-w-0 bg-transparent px-3 min-h-[44px] text-fg placeholder:text-fg-muted focus:outline-none disabled:opacity-50"
+        className="flex-1 min-w-[calc(3ch+24px)] bg-transparent px-3 min-h-[44px] text-fg placeholder:text-fg-muted focus:outline-none disabled:opacity-50"
       />
       {unit && (
         <span
-          className="flex items-center px-3 text-sm text-fg-muted border-s border-line select-none"
+          className="flex items-center min-w-0 px-3 text-sm text-fg-muted border-s border-line select-none"
           aria-hidden="true"
         >
           {unit}

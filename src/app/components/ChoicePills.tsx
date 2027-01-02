@@ -51,6 +51,9 @@ export function choicePillClass(active: boolean, disabled = false): string {
 }
 
 /**
+ * 7295: at large text the pills that no longer fit beside each other go to the
+ * next line and fill it (`flex-wrap`); while all fit, the row is as before.
+ *
  * Auswahl-Pillen — eine Zeile gleich breiter Pillen, höchstens eine ausgewählt
  * (keine, solange der Wert unbekannt ist).
  * Echte `radiogroup`/`radio`-Semantik, Touch-Ziel ≥ 44 px, Fokus sichtbar.
@@ -69,7 +72,7 @@ export default function ChoicePills<V extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       aria-disabled={disabled || undefined}
-      className={`flex gap-2 ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
+      className={`flex flex-wrap gap-2 ${disabled ? "opacity-60" : ""} ${className ?? ""}`}
     >
       {options.map((opt) => {
         const active = opt.value === value;

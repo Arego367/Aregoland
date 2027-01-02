@@ -996,7 +996,7 @@ function renderSun({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactN
   return (
     <section
       aria-label={`${t('weather.sunrise')} / ${t('weather.sunset')}`}
-      className="rounded-2xl bg-surface border border-line p-4 mb-3 grid grid-cols-2 gap-4"
+      className="rounded-2xl bg-surface border border-line p-4 mb-3 pair-grid gap-4"
     >
       <div className="flex items-center gap-2">
         <span className="text-2xl" aria-hidden="true">🌅</span>
@@ -1132,7 +1132,7 @@ export function renderAirQuality({
         isOpen={airDetailOpen}
         onToggle={() => setAirDetailOpen((v) => !v)}
       >
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
+        <dl className="pair-grid gap-x-3 gap-y-1 text-xs">
           <dt className="text-fg-muted">{t('weather.pm25')}</dt>
           <dd className="text-fg text-end tabular-nums">{micro(airSnapshot.current.pm2_5)}</dd>
           <dt className="text-fg-muted">{t('weather.pm10')}</dt>
@@ -1227,7 +1227,7 @@ export function renderMarine({
         <span aria-hidden="true">🌊</span>
         {t('weather.waterSection')}
       </h3>
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+      <dl className="pair-grid gap-x-3 gap-y-2 text-xs">
         {wave !== null && (
           <>
             <dt className="text-fg-muted">{t('weather.waveHeight')}</dt>

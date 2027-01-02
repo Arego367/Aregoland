@@ -377,7 +377,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
               })}
           </div>
           <p className="mt-3 mb-1.5 text-xs font-semibold text-fg-muted">{t("common.typeYear")}</p>
-          <div className="flex items-start gap-2">
+          <div className="flex flex-wrap items-start gap-2">
             <NumberField
               value={typedYear}
               onChange={(v) => { setTypedYear(v); setTypedYearError(false); }}
@@ -386,7 +386,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
               min={YEAR_PICKER_START}
               max={YEAR_PICKER_END}
               maxLength={4}
-              className="flex-1 min-w-0"
+              className="flex-[1_1_min(100%,16ch)] min-w-0"
             />
             <Button size="md" onClick={submitTypedYear}>
               {t("common.typeYearGo")}
@@ -398,7 +398,7 @@ export function DatePickerSheet({ open, onClose, value, onPick, ariaLabel, pickM
       <>
       <div className="grid grid-cols-7 mb-1" aria-hidden="true">
         {weekdays.map((wd) => (
-          <div key={wd} className="text-center text-xs font-semibold text-fg-muted py-1">
+          <div key={wd} className="text-center text-xs font-semibold text-fg-muted py-1 whitespace-nowrap">
             {wd}
           </div>
         ))}
@@ -547,7 +547,7 @@ export function TimePickerSheet({
         </DialogClose>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="pair-grid gap-3">
         <TimeColumn
           label={t("common.hours")}
           values={hours}

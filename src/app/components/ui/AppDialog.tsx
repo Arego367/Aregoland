@@ -1169,7 +1169,7 @@ type HeadingProps = React.HTMLAttributes<HTMLHeadingElement>;
 type ParagraphProps = React.HTMLAttributes<HTMLParagraphElement>;
 
 export const DialogTitle = React.forwardRef<HTMLHeadingElement, HeadingProps>(
-  function DialogTitle({ children, ...rest }, ref) {
+  function DialogTitle({ children, className, ...rest }, ref) {
     const ctx = useDialogContext();
     const register = ctx?.setLabelled;
     React.useEffect(() => {
@@ -1177,7 +1177,7 @@ export const DialogTitle = React.forwardRef<HTMLHeadingElement, HeadingProps>(
       return () => register?.(false);
     }, [register]);
     return (
-      <h2 ref={ref} id={ctx?.titleId} {...rest}>
+      <h2 ref={ref} id={ctx?.titleId} className={cn("min-w-0 wrap-anywhere hyphens-auto", className)} {...rest}>
         {children}
       </h2>
     );

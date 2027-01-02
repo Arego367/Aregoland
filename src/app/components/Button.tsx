@@ -118,7 +118,7 @@ export function buttonClasses({
   variant = "primary", tone = "accent", size = "md", block, className,
 }: Pick<ButtonProps, "variant" | "tone" | "size" | "block" | "className">): string {
   return cn(
-    "inline-flex items-center justify-center shrink-0",
+    "inline-flex items-center justify-center shrink-0 max-w-full",
     // 5900: the label WRAPS when the button is squeezed below it, it never runs
     // past the button's edges. `min-w-[44px]` (TAP_ZIEL) replaces the automatic
     // content minimum of a flex or grid item, so a `flex-1` button in a shared

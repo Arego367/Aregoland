@@ -179,7 +179,7 @@ export function PastPage({ place, onPlace, onBack, onOpen, onSettings, ...header
           {settings.on && !settings.seen && (
             <NoticeBox tone="accent">
               {t("past.notice", { after: t(`past.after${settings.months}`) })}
-              <div className="flex justify-end gap-2 mt-2">
+              <div className="flex flex-wrap justify-end gap-2 mt-2">
                 <Button variant="ghost" size="sm" onClick={() => { onPlace({ tab, top: 0 }); onSettings(); }}>{t("common.change")}</Button>
                 <Button variant="secondary" size="sm" onClick={() => changePast({ seen: true })}>{t("calendarSettings.subsEndedOk")}</Button>
               </div>
@@ -249,7 +249,7 @@ export function PastSettingsGroup() {
             what: formatNameList(i18n.language, parts),
             older: t(`past.older${months}`),
           })}
-          <div className="flex justify-end gap-2 mt-2">
+          <div className="flex flex-wrap justify-end gap-2 mt-2">
             <Button variant="ghost" size="sm" onClick={() => setAsked(null)}>{t("common.cancel")}</Button>
             <Button variant="danger" size="sm" onClick={() => { setAsked(null); changePast({ on: true, months }); sweepPast(); }}>{t("common.delete")}</Button>
           </div>
