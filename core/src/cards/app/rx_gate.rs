@@ -19,7 +19,9 @@
 //!   resend (2943dl), the Termin frames between members (4113j), the group
 //!   areas' packets (4136, `areaTypes`), the Haus packets between members
 //!   (4713e) and the family's packets between guardians (6838); of a `callPeer` only the call key (`group_call_key`), everything
-//!   else as a stranger's.
+//!   else as a stranger's. The introduction (`id`) of both passes (7375), as
+//!   it does over the relay: it teaches keys and capabilities (receipts among
+//!   them), and the contact store takes nobody from it who is no contact.
 //!
 //! The lookups (blocked, the unknown rule, the vouched roster, the Haus, the
 //! running house call) stay
@@ -130,6 +132,9 @@ fn frame(verdict: &str, t: Option<&Jv>, text: &str) -> &'static str {
     }
     let stranger = verdict == "stranger" || call_peer;
     let co = verdict == "coMember";
+    if (co || call_peer) && t.is_some_and(|t| t.is_str("id")) {
+        return "pass";
+    }
     let call = (stranger || co) && t.is_some_and(|t| t.is_str("call"));
     if stranger && !call {
         return if t.is_some_and(|t| t.is_str("group_call_ring")) { "ackRing" } else { "ack" };

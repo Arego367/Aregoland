@@ -1,4 +1,4 @@
-import { coMemberFramePasses, groupAreaFrameTypes } from '@/app/lib/p2p-manager';
+import { coMemberFramePasses, groupAreaFrameTypes, senderFrameFate } from '@/app/lib/p2p-manager';
 import { loadGroupMembers } from '@/app/lib/menschen-group-members';
 import { safePinboardLink } from '@/app/lib/pinboard';
 import { isBringSenderMember } from '@/app/lib/bring-list';
@@ -14,7 +14,9 @@ import { whenCards } from '@/app/lib/core/app-core';
  * group areas reach a member of the group who is no contact of the sender —
  * the receiver's frame filter lets each area's packet of a co-member through
  * (`coMemberFramePasses`), and the area's own receive check still turns away
- * someone who is no member of the named group. Example ids only: nothing is
+ * someone who is no member of the named group. 7375: such a member's
+ * introduction passes too, else this device never learns that it answers with
+ * receipts; a stranger's stays out. Example ids only: nothing is
  * saved, nothing leaves the device.
  */
 export default scenarioOf({
@@ -32,6 +34,7 @@ export default scenarioOf({
       points: 'Punkte eines Mitglieds ohne Kontakt kommen an, ein Fremder zählt nicht als Mitglied',
       food: 'Ein Essens-Angebot eines Mitglieds ohne Kontakt kommt an, ein Fremder zählt nicht als Mitglied',
       household: 'Einkaufsliste, Mahlzeiten-Vorschlag und Einzel-Nachricht eines Fremden bleiben draußen',
+      introduction: 'Die Vorstellung eines Mitglieds ohne Kontakt wird angenommen, damit es den Empfang bestätigen kann',
     },
   },
   timeoutMs: 15_000,
@@ -63,6 +66,11 @@ export default scenarioOf({
       for (const t of ['shopping_list_post', 'meal_suggestion_post', 'msg']) {
         if (passes(t)) throw new Error(`${t} eines Fremden kommt durch`);
       }
+    });
+    await ctx.step('introduction', async () => {
+      const intro = JSON.stringify({ deviceId: fremd, supportsDelivery: true });
+      const got = (['coMember', 'callPeer', 'stranger'] as const).map((who) => senderFrameFate(who, 'id', intro)).join();
+      if (got !== 'pass,pass,ack') throw new Error(`Vorstellung von Mitglied, Anruf-Teilnehmer, Fremdem: ${got}`);
     });
   },
 });
