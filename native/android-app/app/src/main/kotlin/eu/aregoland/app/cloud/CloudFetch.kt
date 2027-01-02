@@ -67,6 +67,9 @@ class CloudFetch(
         }.isSuccess
     }
 
+    /** Why [got], which came whole, does not open here: a copy out of a house is sealed to the device it was laid in on. */
+    fun unopened(got: CloudPress.Ready) = if (got.house) CloudPress.Why.NO_PLACE_HOUSE else CloudPress.Why.NO_PLACE
+
     // A copy out of a house has no other way than this device's own access to its place.
     private fun unreached(way: JSONObject, e: Throwable? = null) = when {
         way.optBoolean("house") -> CloudPress.Why.NO_PLACE_HOUSE

@@ -125,14 +125,20 @@ class CloudPictures(context: Context, private val core: AppCore, private val fet
     private fun original(file: CloudFile, edge: Int, use: (Bitmap) -> CloudLarge): CloudLarge =
         when (val got = fetch.file(file.id, passing, check = false)) {
             null -> CloudLarge.Gone
-            is CloudPress.Ready -> try {
-                decoded(whole(got.at, got.house), edge)?.let(use) ?: CloudLarge.Failed(CloudPress.Why.NO_PLACE)
-            } finally {
-                got.at.delete()
-            }
+            is CloudPress.Ready -> shown(got, edge, use)
             is CloudPress.Failed -> CloudLarge.Failed(got.why)
             else -> CloudLarge.Failed(CloudPress.Why.NO_PLACE)
         }
+
+    private fun shown(got: CloudPress.Ready, edge: Int, use: (Bitmap) -> CloudLarge): CloudLarge {
+        try {
+            val bytes = runCatching { whole(got.at, got.house) }.onFailure { Log.w(TAG, "a picture did not open: ${it.javaClass.simpleName}") }.getOrNull()
+                ?: return CloudLarge.Failed(fetch.unopened(got))
+            return decoded(bytes, edge)?.let(use) ?: CloudLarge.Failed(CloudPress.Why.NO_PLACE)
+        } finally {
+            got.at.delete()
+        }
+    }
 
     private fun whole(at: File, house: Boolean): ByteArray = fetch.reader(at, house).use { from ->
         val out = ByteArrayOutputStream(at.length().coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
