@@ -98,6 +98,10 @@ export interface TestGroupCall {
   leave(): void;
   /** What flows from this participant; null when no group call runs. */
   media(deviceId: string): Promise<TestGroupCallMedia | null>;
+  /** 7300: the own camera on or off in it (the call screen's camera button); false when it did not happen. */
+  camera(on: boolean): Promise<boolean>;
+  /** 7300: the pictures decoded from this participant, and how many counted as key pictures (`peerPictureKinds`). */
+  pictures(deviceId: string): Promise<{ decoded: number; keys: number | null } | null>;
 }
 
 /** 7196: the app's screens as a scenario walks them (house.way-back). */

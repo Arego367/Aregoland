@@ -63,6 +63,7 @@ import { deriveRoomId } from '@/app/auth/share';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
+import { groupPictureCheck, showDrawnPicture } from '@/app/lib/testmode/group-picture-check';
 import { foreignCancelEnds } from '@/app/lib/testmode/foreign-cancel-check';
 import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
 import { acceptNestInvite, answerNestInvite, NEST_INVITES_EVENT, openNestInvites } from '@/app/lib/nest/nest-invite';
@@ -401,6 +402,7 @@ export function answerCall(chatId: string, roomId?: string): void {
       joined: () => { tag(`Gruppen-Anruf von ${from}: Anrufer im Anruf gesehen`); void sendText(peer, receiptText(groupJoinedNonce(nonce))).catch(() => {}); },
       hears: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendText(peer, receiptText(groupMediaNonce(nonce))).catch(() => {}); },
       deaf: (text) => tag(`Gruppen-Anruf von ${from}: kein Ton — ${text}`),
+      sees: (ok, text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); if (ok) void sendText(peer, receiptText(groupPictureNonce(nonce))).catch(() => {}); },
       // 5518: the caller's „released" step reads only this report — one failed send was a red with no word from here.
       ended: (text) => { tag(`Gruppen-Anruf von ${from}: ${text}`); void sendReport(peer, trailText(nonce, text), (why) => tag(`Gruppen-Anruf von ${from}: Bericht nicht gesendet (${why})`)); },
       onDone: () => { serving = false; servingGroup = false; endLease(); },
@@ -448,6 +450,11 @@ export function groupJoinedNonce(nonce: string): string {
 /** 5021 (5021d): the receipt „the caller's audio reaches me". */
 export function groupMediaNonce(nonce: string): string {
   return `${nonce}m`;
+}
+
+/** 7300: the receipt „the caller's picture reaches me whole". */
+export function groupPictureNonce(nonce: string): string {
+  return `${nonce}b`;
 }
 
 /** 5021d: how long apart the two byte counts of one media check are read. */
@@ -571,7 +578,7 @@ export function groupWatchText(now = Date.now(), peer?: string, w: GroupWatch | 
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
 export const GROUP_CALL_RELEASED = 'frei';
 /** 5021: how long the partner half watches a group call it took. */
-const GROUP_WATCH_MS = 150_000;
+const GROUP_WATCH_MS = 200_000;
 /**
  * 5021: the caller hung up — the call may run on here, alone, for this long;
  * then this side hangs up as a person would, and the report says it did.
@@ -586,7 +593,7 @@ export const GROUP_ALONE_MS = 15_000;
  * ongoing-call service („Anruf läuft") went with it.
  */
 export function serveGroupCall(
-  group: Pick<TestGroupCall, 'now' | 'leave' | 'media'>,
+  group: Pick<TestGroupCall, 'now' | 'leave' | 'media' | 'camera' | 'pictures'>,
   caller: string,
   o: {
     joined(): void;
@@ -594,6 +601,8 @@ export function serveGroupCall(
     hears(text: string): void;
     /** 5021d: a media check found it missing (each time it changes). */
     deaf(text: string): void;
+    /** 7300: the caller's picture judged here (each time the verdict changes); this side shows one too as soon as the caller's comes, so a voice call stays one. */
+    sees(ok: boolean, text: string): void;
     ended(text: string): void;
     onDone?: () => void;
     held?: () => { shell: boolean; held: boolean };
@@ -621,6 +630,25 @@ export function serveGroupCall(
       else if (deafKey(m.text) !== deafKey(lastDeaf)) { lastDeaf = m.text; o.deaf(m.text); }
     }).catch(() => {}).finally(() => { checking = false; });
   };
+  // 7300: a drawn picture as this side's camera, and the look at the caller's.
+  let hidePicture: (() => void) | null = null;
+  let saw = false, looking = false, over = false, showing = false, lastSeen: boolean | null = null;
+  const showPicture = () => {
+    if (showing) return;
+    showing = true;
+    void showDrawnPicture(group).then((hide) => { if (over) hide?.(); else hidePicture = hide; }).catch(() => {});
+  };
+  const checkPicture = () => {
+    if (saw || looking) return;
+    looking = true;
+    void groupPictureCheck(group, caller).then((p) => {
+      if (p.coming) showPicture();
+      if (p.ok === null || p.ok === lastSeen) return;
+      lastSeen = p.ok;
+      if (p.ok) saw = true;
+      o.sees(p.ok, p.text);
+    }).catch(() => {}).finally(() => { looking = false; });
+  };
   // 6329: the line to the caller, sampled beside the tick (one read at a time).
   let line: LineSeen | null | undefined;
   let lineAt = 0, lineReading = false;
@@ -637,6 +665,8 @@ export function serveGroupCall(
   const finish = (how: string) => {
     clearInterval(tick);
     groupWatch = null;
+    over = true;
+    hidePicture?.();
     const h = held();
     const service = !h.shell ? 'ohne Hülle' : h.held ? 'Anruf-läuft-Dienst noch gehalten' : 'Anruf-läuft-Dienst frei';
     const sound = heard ? 'Ton kam an' : `kein Ton${lastDeaf ? ` (${lastDeaf})` : ''}`;
@@ -650,7 +680,7 @@ export function serveGroupCall(
       seen = true;
       const there = g.participants.includes(caller);
       if (there && !joined) { joined = true; o.joined(); }
-      if (joined && there) { checkMedia(); sampleLine(now); }
+      if (joined && there) { checkMedia(); checkPicture(); sampleLine(now); }
       if (joined && !there) callerGone ??= now;
       if (callerGone !== null && !selfLeft && now - callerGone >= aloneMs) { selfLeft = true; group.leave(); }
       groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft, since: started, line };

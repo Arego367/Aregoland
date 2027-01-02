@@ -6,6 +6,9 @@
  *
  * Frame-Format (verschluesselt):
  *   [12 Byte IV][AES-GCM Ciphertext + 16 Byte Auth-Tag]
+ *
+ * 7300: the lowest bit of the IV's first byte says „this picture builds on the
+ * one before" (`generateIV`).
  */
 
 const IV_LENGTH = 12;
@@ -37,11 +40,23 @@ function tell(state: 'run' | 'nokey' | 'sent' | 'opened'): void {
   scope.postMessage?.({ type: 'state', state });
 }
 
-function generateIV(): Uint8Array {
+/**
+ * 7300: the receiving engine reads a VP8 frame's kind from the first byte of
+ * its packets, before this worker opens it: bit 0 clear is a key picture. That
+ * byte is the IV's first one. With the bare counter it was always 0, so every
+ * picture passed for a key picture: the engine never waited for a lost packet
+ * and never asked for a new key picture, and after the first loss the picture
+ * stayed broken or black for the whole call. So bit 0 carries the kind, and the
+ * counter has the other 31 bits. Devices with an older worker read such frames
+ * as before: they take the IV as it comes.
+ */
+function generateIV(buildsOnEarlier: boolean): Uint8Array {
   const iv = new Uint8Array(IV_LENGTH);
   // Deterministische IV-Basis aus Counter + Zufallskomponente
   const view = new DataView(iv.buffer);
-  view.setUint32(0, frameCounter++);
+  const count = frameCounter++;
+  view.setUint32(0, count & 0xffffff);
+  iv[0] = (((count >>> 24) & 0x7f) << 1) | (buildsOnEarlier ? 1 : 0);
   // Restliche 8 Bytes zufaellig
   crypto.getRandomValues(iv.subarray(4));
   return iv;
@@ -66,7 +81,7 @@ async function encryptFrame(
   }
 
   try {
-    const iv = generateIV();
+    const iv = generateIV((frame as RTCEncodedVideoFrame).type === 'delta');
     const encrypted = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: iv as BufferSource },
       encryptKey,

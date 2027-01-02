@@ -7,7 +7,7 @@
 //! mesh (RTCRtpScriptTransform, src/app/lib/e2ee-worker.ts)
 //!   key     the 32 raw bytes AS the AES-256-GCM key
 //!   frame   iv (12) ‖ AES-GCM(frame data) ‖ tag (16), no AAD
-//!   iv      u32 big-endian frame counter (from 0 at every new key) ‖ 8 random bytes
+//!   iv      kind and frame counter (4 bytes, `mesh_iv`; from 0 at every new key) ‖ 8 random bytes
 //!
 //! SFU (LiveKit, src/app/lib/livekit-manager.ts PerParticipantKeyProvider)
 //!   the 32 raw bytes are HKDF key material; LiveKit's e2ee worker derives
@@ -38,17 +38,24 @@ pub fn livekit_frame_key(raw: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
     crypto::hkdf_sha256(raw, LIVEKIT_SALT, &LIVEKIT_INFO, 32)
 }
 
-/// The mesh worker's IV: the frame counter big-endian, then 8 random bytes.
-pub fn mesh_iv(counter: u32, random: &[u8; 8]) -> [u8; IV] {
+/// The mesh worker's IV: 4 bytes of kind and counter, then 8 random bytes.
+/// 7300: the receiving engine reads a VP8 frame's kind from the first byte of
+/// its packets, before the frame is opened, and that byte is the IV's: bit 0
+/// clear is a key picture. So it carries the kind (`builds_on_earlier`: the
+/// picture needs the one before; false for sound), the counter has the other 31
+/// bits. Were every picture a key picture there, a lost packet would leave the
+/// picture broken for good.
+pub fn mesh_iv(counter: u32, builds_on_earlier: bool, random: &[u8; 8]) -> [u8; IV] {
     let mut iv = [0u8; IV];
-    iv[..4].copy_from_slice(&counter.to_be_bytes());
+    iv[..4].copy_from_slice(&(counter & 0x00ff_ffff).to_be_bytes());
+    iv[0] = ((((counter >> 24) & 0x7f) << 1) as u8) | u8::from(builds_on_earlier);
     iv[4..].copy_from_slice(random);
     iv
 }
 
 /// `encryptFrame` of the mesh worker: iv ‖ ciphertext ‖ tag.
-pub fn mesh_seal(key: &[u8], counter: u32, random: &[u8; 8], data: &[u8]) -> Result<Vec<u8>> {
-    let iv = mesh_iv(counter, random);
+pub fn mesh_seal(key: &[u8], counter: u32, builds_on_earlier: bool, random: &[u8; 8], data: &[u8]) -> Result<Vec<u8>> {
+    let iv = mesh_iv(counter, builds_on_earlier, random);
     let ct = crypto::aes_gcm_encrypt(key, &iv, b"", data)?;
     let mut out = Vec::with_capacity(IV + ct.len());
     out.extend_from_slice(&iv);

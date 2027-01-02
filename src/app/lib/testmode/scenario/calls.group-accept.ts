@@ -2,7 +2,8 @@ import { scenarioOf } from '@/app/lib/testmode/scenarios';
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { callDiagnosticsTrail, isCallDiagnosticsEnabled } from '@/app/lib/call-diagnostics';
 import { readTrailText } from '@/app/lib/testmode/test-text';
-import { GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, groupPictureNonce, servingPartnerCall, setOwnCall } from '@/app/lib/testmode/partner-half';
+import { groupPictureCheck, showDrawnPicture } from '@/app/lib/testmode/group-picture-check';
 import { WAKEUP_SENT_EVENT } from '@/app/lib/signal/push-wakeup';
 import { CHAT_EVENTS, hasReceipt, historyWith, partnerContact, waitFor } from '@/app/lib/testmode/peer';
 import { withCallTrail, announceCall, ringsTaken, pause } from '@/app/lib/testmode/scenario-shared';
@@ -25,6 +26,9 @@ const GROUP_CALL_MEDIA_MS = 30_000;
 /** 5382: how long the path step waits for this end's direct-way look to end (the restart's 8 s answer time and room). */
 const GROUP_CALL_PATH_MS = 12_000;
 
+/** 7300: how long both sides may take until each judged the other's picture. */
+const GROUP_CALL_PICTURE_MS = 45_000;
+
 /** 5021: the line stands this long before the caller hangs up. */
 const GROUP_CALL_TALK_MS = 10_000;
 
@@ -43,6 +47,7 @@ export default scenarioOf({
       joined: 'Beide sehen sich im Anruf',
       media: 'Ton kommt in beide Richtungen an',
       path: 'Leitung startet über den Relay, Direktweg-Suche endet, Leitung steht weiter',
+      picture: 'Bild kommt in beide Richtungen heil an',
       hangup: 'Auflegen',
       released: 'Beim Partner endet der Anruf, „Anruf läuft" verschwindet',
     },
@@ -56,6 +61,7 @@ export default scenarioOf({
     try {
       const nonce = await ctx.step('announce', () => announceCall(ctx.signal, p, calls, 'calls.group-accept'));
       setOwnCall('calling', p.deviceId);
+      const shown: { hide?: () => void } = {};
       const since = Date.now();
       const rings: string[] = [];
       const onWakeSent = (e: Event) => {
@@ -133,6 +139,27 @@ export default scenarioOf({
           }
           if (!groupCall.now()?.participants.includes(p.deviceId)) throw new Error(`${p.role} fiel nach der Direktweg-Suche aus dem Anruf`);
         })(), p.deviceId, ctx.signal));
+        // 7300: both cameras on (drawn pictures), each side judges the other's picture.
+        await ctx.step('picture', () => withCallTrail(since, (async () => {
+          const hide = await showDrawnPicture(groupCall);
+          if (!hide) throw new Error('die Kamera ging im Gruppen-Anruf nicht an');
+          shown.hide = hide;
+          const until = Date.now() + GROUP_CALL_PICTURE_MS;
+          for (;;) {
+            const mine = await groupPictureCheck(groupCall, p.deviceId);
+            if (mine.ok === false) throw new Error(`von ${p.role}: ${mine.text}`);
+            const theirs = hasReceipt(p.deviceId, groupPictureNonce(nonce));
+            if (mine.ok && theirs) return;
+            if (ctx.signal.aborted) throw new Error('abgebrochen');
+            if (Date.now() > until) {
+              throw new Error([
+                mine.ok ? null : `hier kein Bild von ${p.role}: ${mine.text}`,
+                theirs ? null : `${p.role} meldet kein heiles Bild von hier`,
+              ].filter(Boolean).join('; ') + ` (${Math.round(GROUP_CALL_PICTURE_MS / 1000)} s gewartet)`);
+            }
+            await pause(1_000, ctx.signal);
+          }
+        })(), p.deviceId, ctx.signal));
         // 5382: the trail says how the partner left (its line's last state here, its own words there).
         await ctx.step('hangup', () => withCallTrail(since, (async () => {
           await pause(GROUP_CALL_TALK_MS, ctx.signal);
@@ -158,6 +185,7 @@ export default scenarioOf({
       } finally {
         window.removeEventListener(WAKEUP_SENT_EVENT, onWakeSent);
         groupCall.leave();
+        shown.hide?.();
         try { calls.hangup(); } catch { /* nothing runs */ }
       }
     } finally {

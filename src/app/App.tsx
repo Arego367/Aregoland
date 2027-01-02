@@ -972,6 +972,8 @@ export default function App() {
       cutLine: () => testGroupCallRef.current?.cutLine?.(),
       leave: () => testGroupCallRef.current?.leave(),
       media: async (id) => (await testGroupCallRef.current?.media(id)) ?? null,
+      camera: async (on) => (await testGroupCallRef.current?.camera(on)) ?? false,
+      pictures: async (id) => (await testGroupCallRef.current?.pictures(id)) ?? null,
     };
     const way: TestWay = {
       open: (screen) => setCurrentScreen(screen),
@@ -4553,6 +4555,9 @@ export default function App() {
         sendState: await mgr.peerAudioSendState(id).then((st) => st && nativeCallIncomingSince(Date.now() - 150_000) ? `ck ${st}` : st),
       };
     },
+    // 7300: the camera button of the call screen, and what its picture looks like to the engine over there.
+    camera: async (on) => await groupCallManagerRef.current?.setCamera(on) ?? false,
+    pictures: async (id) => await groupCallManagerRef.current?.peerPictureKinds(id) ?? null,
     talking: () => groupCallConnected,
   };
   useEffect(() => {

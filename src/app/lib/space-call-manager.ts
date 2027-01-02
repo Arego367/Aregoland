@@ -940,6 +940,26 @@ export class SpaceCallManager {
   }
 
   /**
+   * 7300: the pictures decoded from this participant so far, and how many of
+   * them its engine took for key pictures (null where it does not say). Nearly
+   * all of them: it cannot tell a picture that builds on the one before, so a
+   * lost packet leaves the picture broken (`e2ee-worker.ts`, `generateIV`).
+   * Null without a mesh line.
+   */
+  async peerPictureKinds(deviceId: string): Promise<{ decoded: number; keys: number | null } | null> {
+    const pc = this.meshPeers.get(deviceId)?.pc;
+    if (!pc) return null;
+    let decoded = 0;
+    let keys: number | null = null;
+    (await pc.getStats()).forEach((r: { type?: string; kind?: string; framesDecoded?: number; keyFramesDecoded?: number }) => {
+      if (r.type !== 'inbound-rtp' || r.kind !== 'video') return;
+      decoded += r.framesDecoded ?? 0;
+      if (r.keyFramesDecoded != null) keys = (keys ?? 0) + r.keyFramesDecoded;
+    });
+    return { decoded, keys };
+  }
+
+  /**
    * 5519: everything the line to this participant received so far (its
    * transports' bytesReceived — every packet, not only audio) and whether it
    * runs direct or over the relay; null without a line or stats. grosseltern
@@ -2774,7 +2794,8 @@ export class SpaceCallManager {
    * picture's parts: in a sealed one it finds none and sends nothing, without
    * a word (measured on macOS: 45 pictures encoded, 4 packets, 0 received).
    * So `armLine` also leaves VP8 as the line's only video codec, and no byte
-   * of a picture has to stay readable (`offerOnlyVp8`).
+   * of a picture has to stay readable (`offerOnlyVp8`) but one bit: whether it
+   * is a key picture, which the worker puts in front (7300, `generateIV`).
    *
    * So: `loadLineWorkers` first (it waits), then the change, then `armLine`
    * without an await between. Only `RTCRtpScriptTransform` is used (Chrome,
