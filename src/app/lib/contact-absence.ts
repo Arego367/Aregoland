@@ -133,10 +133,10 @@ export function formatAbsenceDay(iso: string, lang: string | undefined): string 
   return new Date(y, m - 1, d).toLocaleDateString(lang || undefined, { day: "numeric", month: "numeric" });
 }
 
-/** „31.10.2026" — with the year, for the entry in Mein Profil. */
+/** „31.10.2026" — {@link formatAbsenceDay} with the year, for the entry in Mein Profil; both stand in one line, so the digits match (4476jp). */
 export function formatAbsenceDate(iso: string, lang: string | undefined): string {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(lang || undefined, { day: "2-digit", month: "2-digit", year: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString(lang || undefined, { day: "numeric", month: "numeric", year: "numeric" });
 }
 
 /** A fresh entry id — random, never derived from the dates (two entries may share them). */
