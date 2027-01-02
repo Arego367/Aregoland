@@ -421,7 +421,7 @@
     "areaGroupTasks": "Grupas uzdevumi",
     "areaHideButton": "Paslēpt: {{area}}",
     "areaHideCard": "Paslēpt",
-    "areaHideHint": "Noņem karti no šīs grupas, tikai tev. Lai to atkal rādītu: “Pārvaldīt sadaļas”.",
+    "areaHideHint": "Noņem karti no šīs grupas, tikai tev. Lai to atkal rādītu: ar zobratu grupas augšpusē.",
     "areaSettingsAria": "{{area}} iestatījumi grupā {{name}}",
     "eventsNoneComing": "Nav gaidāmu tikšanos",
     "eventsNonePast": "Nav pagājušu tikšanos",

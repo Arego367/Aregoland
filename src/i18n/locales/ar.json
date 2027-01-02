@@ -422,7 +422,7 @@
     "areaGroupTasks": "مهام المجموعة",
     "areaHideButton": "إخفاء {{area}}",
     "areaHideCard": "إخفاء",
-    "areaHideHint": "يزيل البطاقة من هذه المجموعة، لديك فقط. لإظهارها مجددًا: «إدارة الأقسام».",
+    "areaHideHint": "يزيل البطاقة من هذه المجموعة، لديك فقط. لإظهارها مجددًا: عبر رمز الترس أعلى المجموعة.",
     "areaSettingsAria": "إعدادات {{area}} في {{name}}",
     "eventsNoneComing": "لا مواعيد قادمة",
     "eventsNonePast": "لا مواعيد سابقة",

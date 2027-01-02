@@ -422,7 +422,7 @@
     "areaGroupTasks": "Compiti del gruppo",
     "areaHideButton": "Nascondi {{area}}",
     "areaHideCard": "Nascondi",
-    "areaHideHint": "Toglie la scheda da questo gruppo, solo per te. Per mostrarla di nuovo: «Gestisci le aree».",
+    "areaHideHint": "Toglie la scheda da questo gruppo, solo per te. Per mostrarla di nuovo: con l’ingranaggio in alto nel gruppo.",
     "areaSettingsAria": "Impostazioni {{area}} in {{name}}",
     "eventsNoneComing": "Nessun appuntamento in arrivo",
     "eventsNonePast": "Nessun appuntamento passato",

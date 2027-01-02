@@ -421,7 +421,7 @@
     "areaGroupTasks": "Naloge skupine",
     "areaHideButton": "Skrij: {{area}}",
     "areaHideCard": "Skrij",
-    "areaHideHint": "Odstrani kartico iz te skupine, samo pri tebi. Znova prikaži: »Upravljaj področja«.",
+    "areaHideHint": "Odstrani kartico iz te skupine, samo pri tebi. Znova prikaži: prek zobnika na vrhu skupine.",
     "areaSettingsAria": "Nastavitve: {{area}} v {{name}}",
     "eventsNoneComing": "Ni prihajajočih terminov",
     "eventsNonePast": "Ni preteklih terminov",

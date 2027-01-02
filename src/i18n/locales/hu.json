@@ -422,7 +422,7 @@
     "areaGroupTasks": "Csoportos feladatok",
     "areaHideButton": "{{area}} elrejtése",
     "areaHideCard": "Elrejtés",
-    "areaHideHint": "Leveszi a kártyát erről a csoportról, csak nálad. Újra megjelenítés: „Területek kezelése”.",
+    "areaHideHint": "Leveszi a kártyát erről a csoportról, csak nálad. Újra megjelenítés: a csoport tetején lévő fogaskerékkel.",
     "areaSettingsAria": "{{area}} beállítása itt: {{name}}",
     "eventsNoneComing": "Nincs közelgő időpont",
     "eventsNonePast": "Nincs korábbi időpont",

@@ -421,7 +421,7 @@
     "areaGroupTasks": "Zadania grupy",
     "areaHideButton": "Ukryj: {{area}}",
     "areaHideCard": "Ukryj",
-    "areaHideHint": "Usuwa kartę z tej grupy, tylko u ciebie. Aby znów ją pokazać: „Zarządzaj obszarami”.",
+    "areaHideHint": "Usuwa kartę z tej grupy, tylko u ciebie. Aby znów ją pokazać: przez koło zębate u góry grupy.",
     "areaSettingsAria": "Ustawienia: {{area}} w {{name}}",
     "eventsNoneComing": "Brak nadchodzących terminów",
     "eventsNonePast": "Brak minionych terminów",

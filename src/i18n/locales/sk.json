@@ -421,7 +421,7 @@
     "areaGroupTasks": "Úlohy skupiny",
     "areaHideButton": "Skryť: {{area}}",
     "areaHideCard": "Skryť",
-    "areaHideHint": "Odoberie kartu z tejto skupiny, len u teba. Znova zobraziť: „Spravovať oblasti“.",
+    "areaHideHint": "Odoberie kartu z tejto skupiny, len u teba. Znova zobraziť: cez ozubené koleso hore v skupine.",
     "areaSettingsAria": "Nastavenia: {{area}} v {{name}}",
     "eventsNoneComing": "Žiadne nadchádzajúce termíny",
     "eventsNonePast": "Žiadne minulé termíny",

@@ -421,7 +421,7 @@
     "areaGroupTasks": "Grupės užduotys",
     "areaHideButton": "Slėpti: {{area}}",
     "areaHideCard": "Slėpti",
-    "areaHideHint": "Pašalina kortelę iš šios grupės, tik tau. Vėl rodyti: „Tvarkyti sritis“.",
+    "areaHideHint": "Pašalina kortelę iš šios grupės, tik tau. Vėl rodyti: per krumpliaratį grupės viršuje.",
     "areaSettingsAria": "{{area}} nustatymai grupėje {{name}}",
     "eventsNoneComing": "Artėjančių susitikimų nėra",
     "eventsNonePast": "Praėjusių susitikimų nėra",

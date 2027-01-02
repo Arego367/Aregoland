@@ -422,7 +422,7 @@
     "areaGroupTasks": "Tarefas do grupo",
     "areaHideButton": "Ocultar {{area}}",
     "areaHideCard": "Ocultar",
-    "areaHideHint": "Retira o cartão deste grupo, só para ti. Para voltar a mostrá-lo: «Gerir áreas».",
+    "areaHideHint": "Retira o cartão deste grupo, só para ti. Para voltar a mostrá-lo: com a roda dentada no topo do grupo.",
     "areaSettingsAria": "Definições de {{area}} em {{name}}",
     "eventsNoneComing": "Sem compromissos futuros",
     "eventsNonePast": "Sem compromissos passados",

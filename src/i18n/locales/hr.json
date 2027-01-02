@@ -421,7 +421,7 @@
     "areaGroupTasks": "Zadaci grupe",
     "areaHideButton": "Sakrij: {{area}}",
     "areaHideCard": "Sakrij",
-    "areaHideHint": "Uklanja karticu iz ove grupe, samo kod tebe. Ponovno prikaži: „Upravljaj područjima”.",
+    "areaHideHint": "Uklanja karticu iz ove grupe, samo kod tebe. Ponovno prikaži: putem zupčanika na vrhu grupe.",
     "areaSettingsAria": "Postavke: {{area}} u {{name}}",
     "eventsNoneComing": "Nema nadolazećih termina",
     "eventsNonePast": "Nema prošlih termina",

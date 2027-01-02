@@ -421,7 +421,7 @@
     "areaGroupTasks": "Gruppens uppgifter",
     "areaHideButton": "Dölj {{area}}",
     "areaHideCard": "Dölj",
-    "areaHideHint": "Tar bort kortet från den här gruppen, bara hos dig. Visa det igen: ”Hantera områden”.",
+    "areaHideHint": "Tar bort kortet från den här gruppen, bara hos dig. Visa det igen: via kugghjulet högst upp i gruppen.",
     "areaSettingsAria": "Ställ in {{area}} i {{name}}",
     "eventsNoneComing": "Inga kommande möten",
     "eventsNonePast": "Inga tidigare möten",

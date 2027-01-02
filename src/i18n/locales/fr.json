@@ -422,7 +422,7 @@
     "areaGroupTasks": "Tâches du groupe",
     "areaHideButton": "Masquer {{area}}",
     "areaHideCard": "Masquer",
-    "areaHideHint": "Retire la carte de ce groupe, seulement pour toi. Pour la réafficher : « Gérer les domaines ».",
+    "areaHideHint": "Retire la carte de ce groupe, seulement pour toi. Pour la réafficher : avec la roue dentée en haut du groupe.",
     "areaSettingsAria": "Réglages {{area}} dans {{name}}",
     "eventsNoneComing": "Aucun rendez-vous à venir",
     "eventsNonePast": "Aucun rendez-vous passé",

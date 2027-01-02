@@ -421,7 +421,7 @@
     "areaGroupTasks": "Gruppeopgaver",
     "areaHideButton": "Skjul {{area}}",
     "areaHideCard": "Skjul",
-    "areaHideHint": "Fjerner kortet fra denne gruppe, kun hos dig. Vis det igen: »Administrer områder«.",
+    "areaHideHint": "Fjerner kortet fra denne gruppe, kun hos dig. Vis det igen: via tandhjulet øverst i gruppen.",
     "areaSettingsAria": "Indstil {{area}} i {{name}}",
     "eventsNoneComing": "Ingen kommende aftaler",
     "eventsNonePast": "Ingen tidligere aftaler",

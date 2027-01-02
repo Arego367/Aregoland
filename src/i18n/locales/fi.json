@@ -422,7 +422,7 @@
     "areaGroupTasks": "Ryhmän tehtävät",
     "areaHideButton": "Piilota {{area}}",
     "areaHideCard": "Piilota",
-    "areaHideHint": "Poistaa kortin tästä ryhmästä, vain sinulta. Näytä uudelleen: ”Hallinnoi osa-alueita”.",
+    "areaHideHint": "Poistaa kortin tästä ryhmästä, vain sinulta. Näytä uudelleen: ryhmän yläreunan rataskuvakkeesta.",
     "areaSettingsAria": "{{area}}: asetukset ryhmässä {{name}}",
     "eventsNoneComing": "Ei tulevia tapaamisia",
     "eventsNonePast": "Ei menneitä tapaamisia",

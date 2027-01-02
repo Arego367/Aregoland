@@ -421,7 +421,7 @@
     "areaGroupTasks": "Groepstaken",
     "areaHideButton": "{{area}} verbergen",
     "areaHideCard": "Verbergen",
-    "areaHideHint": "Haalt de kaart uit deze groep, alleen bij jou. Weer tonen: “Onderdelen beheren”.",
+    "areaHideHint": "Haalt de kaart uit deze groep, alleen bij jou. Weer tonen: via het tandwiel bovenaan in de groep.",
     "areaSettingsAria": "{{area}} instellen in {{name}}",
     "eventsNoneComing": "Geen komende afspraken",
     "eventsNonePast": "Geen eerdere afspraken",
