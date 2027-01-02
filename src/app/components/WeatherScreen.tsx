@@ -1,4 +1,4 @@
-import { appLocale } from "@/app/lib/clock-format";
+import { appLocale, formatDecimal } from "@/app/lib/clock-format";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from "@/i18n/react";
 import {
@@ -646,7 +646,7 @@ export default function WeatherScreen({
                   value:
                     visibilityKm >= 1
                       ? t('weather.visibilityValueKm', {
-                          km: visibilityKm.toFixed(visibilityKm >= 10 ? 0 : 1),
+                          km: formatDecimal(visibilityKm, visibilityKm >= 10 ? 0 : 1),
                         })
                       : t('weather.visibilityValueM', {
                           m: Math.round(snapshot.current.visibility),
@@ -880,7 +880,7 @@ function renderSimple({ icon, label, value }: SimpleCellProps): ReactNode {
   );
 }
 
-function renderCurrent({
+export function renderCurrent({
   active,
   snapshot,
   loading,
@@ -932,13 +932,13 @@ function renderCurrent({
                 {rainToday >= 0.1 && (
                   <span aria-label={t('weather.rainTodayAria')}>
                     <span aria-hidden="true">💧</span>{' '}
-                    {t('weather.rainTodayValue', { mm: rainToday.toFixed(1) })}
+                    {t('weather.rainTodayValue', { mm: formatDecimal(rainToday, 1) })}
                   </span>
                 )}
                 {snowToday >= 0.1 && (
                   <span aria-label={t('weather.snowTodayAria')}>
                     <span aria-hidden="true">❄️</span>{' '}
-                    {t('weather.snowTodayValue', { cm: snowToday.toFixed(1) })}
+                    {t('weather.snowTodayValue', { cm: formatDecimal(snowToday, 1) })}
                   </span>
                 )}
               </p>
@@ -965,7 +965,7 @@ function renderCurrent({
   );
 }
 
-function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNode {
+export function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNode {
   // Immer den aktuellen Stunden-Wert zeigen — nicht das Tages-Maximum.
   // Nachts ist der aktuelle UV-Index 0, und das ist korrekt.
   const uvShown = snapshot.current.uvIndex;
@@ -980,7 +980,7 @@ function renderUv({ snapshot, t }: { snapshot: WeatherSnapshot; t: T }): ReactNo
           Stand in Worten, der damit an der Sprachausgabe hängt. */}
       <ProgressBar
         title={t('weather.uvIndex')}
-        label={`${uvShown.toFixed(1)} · ${t(`weather.uvLevel.${level}`)}`}
+        label={`${formatDecimal(uvShown, 1)} · ${t(`weather.uvLevel.${level}`)}`}
         value={uvShown}
         max={11}
         tone="scale"
@@ -1090,7 +1090,7 @@ function renderCloudLayers({
   );
 }
 
-function renderAirQuality({
+export function renderAirQuality({
   airSnapshot,
   airDetailOpen,
   setAirDetailOpen,
@@ -1105,7 +1105,7 @@ function renderAirQuality({
   // No index sent = no bar: a missing value shown as 0 would read „gut".
   if (aqi === null) return null;
   const level = aqiLevel(aqi);
-  const micro = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} µg/m³`);
+  const micro = (v: number | null) => (v === null ? '—' : `${formatDecimal(v, 1)} µg/m³`);
   return (
     <section
       aria-label={t('weather.airQuality')}
@@ -1199,7 +1199,7 @@ function renderPollen({
   );
 }
 
-function renderMarine({
+export function renderMarine({
   marineSnapshot,
   marineDetailOpen,
   setMarineDetailOpen,
@@ -1232,7 +1232,7 @@ function renderMarine({
           <>
             <dt className="text-fg-muted">{t('weather.waveHeight')}</dt>
             <dd className="text-fg text-end tabular-nums">
-              {wave.toFixed(2)} m
+              {formatDecimal(wave, 2)} m
               {dir !== null && (
                 <span className="text-fg-muted ms-2">
                   {t(`weather.compass.${compassDirection(dir)}`)} ({Math.round(dir)}°)
@@ -1245,7 +1245,7 @@ function renderMarine({
           <>
             <dt className="text-fg-muted">{t('weather.seaSurfaceTemperature')}</dt>
             <dd className="text-fg text-end tabular-nums">
-              {t('weather.seaSurfaceTemperatureValue', { c: sst.toFixed(1) })}
+              {t('weather.seaSurfaceTemperatureValue', { c: formatDecimal(sst, 1) })}
             </dd>
           </>
         )}
@@ -1261,7 +1261,7 @@ function renderMarine({
                 <span className="text-fg-muted tabular-nums flex-1">{formatTideTime(tide.time)}</span>
                 <span className="text-fg-muted tabular-nums shrink-0">
                   {tide.height >= 0 ? '+' : ''}
-                  {tide.height.toFixed(2)} m
+                  {formatDecimal(tide.height, 2)} m
                 </span>
               </li>
             ))}
@@ -1282,7 +1282,7 @@ function renderMarine({
                 <span className="col-span-2 text-fg-muted mt-1">{t('weather.windWaves')}</span>
                 <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
                 <span className="text-fg text-end tabular-nums">
-                  {(m.windWaveHeight ?? 0).toFixed(2)} m
+                  {formatDecimal(m.windWaveHeight ?? 0, 2)} m
                 </span>
                 {m.windWaveDirection !== null && (
                   <>
@@ -1297,7 +1297,7 @@ function renderMarine({
                   <>
                     <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
                     <span className="text-fg text-end tabular-nums">
-                      {m.windWavePeriod.toFixed(1)} s
+                      {formatDecimal(m.windWavePeriod, 1)} s
                     </span>
                   </>
                 )}
@@ -1308,7 +1308,7 @@ function renderMarine({
                 <span className="col-span-2 text-fg-muted mt-2">{t('weather.swellWaves')}</span>
                 <span className="text-fg-muted ps-3">{t('weather.waveHeight')}</span>
                 <span className="text-fg text-end tabular-nums">
-                  {(m.swellWaveHeight ?? 0).toFixed(2)} m
+                  {formatDecimal(m.swellWaveHeight ?? 0, 2)} m
                 </span>
                 {m.swellWaveDirection !== null && (
                   <>
@@ -1323,7 +1323,7 @@ function renderMarine({
                   <>
                     <span className="text-fg-muted ps-3">{t('weather.wavePeriod')}</span>
                     <span className="text-fg text-end tabular-nums">
-                      {m.swellWavePeriod.toFixed(1)} s
+                      {formatDecimal(m.swellWavePeriod, 1)} s
                     </span>
                   </>
                 )}
@@ -1336,7 +1336,7 @@ function renderMarine({
   );
 }
 
-function renderHourly({
+export function renderHourly({
   snapshot,
   t,
 }: {
@@ -1380,18 +1380,18 @@ function renderHourly({
               {rainMm >= 0.1 && (
                 <span
                   className="text-[10px] text-accent tabular-nums"
-                  aria-label={t('weather.rainAmountAria', { mm: rainMm.toFixed(1) })}
+                  aria-label={t('weather.rainAmountAria', { mm: formatDecimal(rainMm, 1) })}
                 >
-                  {rainMm.toFixed(1)} mm
+                  {formatDecimal(rainMm, 1)} mm
                 </span>
               )}
               {snowCm >= 0.1 && (
                 <span
                   className="text-[10px] text-icon-cyan tabular-nums flex items-center gap-0.5"
-                  aria-label={t('weather.snowAmountAria', { cm: snowCm.toFixed(1) })}
+                  aria-label={t('weather.snowAmountAria', { cm: formatDecimal(snowCm, 1) })}
                 >
                   <span aria-hidden="true">❄️</span>
-                  {snowCm.toFixed(1)} cm
+                  {formatDecimal(snowCm, 1)} cm
                 </span>
               )}
             </div>
@@ -1516,7 +1516,7 @@ interface ClimateBodyProps {
   onScenarioChange: (s: ClimateScenario) => void;
 }
 
-function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps) {
+export function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps) {
   const { t } = useTranslation();
   // Vergangenheit ist ein fester Ortswert: immer aus dem Basis-Szenario, damit die
   // Szenario-Knöpfe sichtbar nur die Zukunfts-Projektion ändern, nie den Verlauf bis
@@ -1554,9 +1554,9 @@ function ClimateBody({ snapshot, scenario, onScenarioChange }: ClimateBodyProps)
         {dec1980 && dec2010 && (
           <p className="text-xs text-fg-muted mb-2">
             {t('weather.climateHistoryNote', {
-              from: dec1980.temperatureMean.toFixed(1),
-              to: dec2010.temperatureMean.toFixed(1),
-              delta: (dec2010.temperatureMean - dec1980.temperatureMean).toFixed(1),
+              from: formatDecimal(dec1980.temperatureMean, 1),
+              to: formatDecimal(dec2010.temperatureMean, 1),
+              delta: formatDecimal(dec2010.temperatureMean - dec1980.temperatureMean, 1),
             })}
           </p>
         )}
@@ -1711,7 +1711,7 @@ function ClimateLineChart({ points, unit, tone, ariaLabel, highlightFrom }: Char
             fontSize={9}
             fill="var(--text-muted)"
           >
-            {v.toFixed(1)}
+            {formatDecimal(v, 1)}
           </text>
         </g>
       ))}

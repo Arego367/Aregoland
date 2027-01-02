@@ -94,3 +94,10 @@ export function formatDateTime(at: Date | number | string, options?: Intl.DateTi
   const d = at instanceof Date ? at : new Date(at);
   return d.toLocaleString(appLocale(), options);
 }
+
+/** A reading with a fixed number of decimals, written in the app language („1,5" in German). */
+export function formatDecimal(value: number, digits: number, locale: string = appLocale()): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false,
+  }).format(value);
+}
