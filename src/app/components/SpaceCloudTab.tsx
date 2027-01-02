@@ -530,13 +530,15 @@ export default function SpaceCloudTab({
   // 524a A5 / 5729: every house-index change (delete requests too) re-reads the
   // open view; back online, the house line open or the page in front asks the
   // members again (`use-space-cloud-live`).
-  useSpaceCloudLive(spaceId, reloadQuiet, !!(spaceId && actorDeviceId && signingKey && getOpeningKey(hausIdentity(spaceId))));
+  // 7168: the effects that ask others hang on whether there is a key, never on the
+  // key object: a new object is no new opening, and the first ask wakes phones.
+  const canSign = !!signingKey;
+  // 2952: what comes back is opened with `getOpeningKey` (the seal key on a
+  // keystore/passkey device), so that device asks too.
+  const canAsk = !!(spaceId && actorDeviceId && canSign && getOpeningKey(hausIdentity(spaceId)));
+  useSpaceCloudLive(spaceId, reloadQuiet, canAsk);
   useEffect(() => {
-    if (!spaceId || !actorDeviceId || !signingKey) return;
-    const identity = hausIdentity(spaceId);
-    // 2952: what comes back is opened with `getOpeningKey` (the seal key on a
-    // keystore/passkey device), so that device asks too.
-    if (!getOpeningKey(identity)) return;
+    if (!canAsk) return;
     // 524a A5: den Haus-Wolke-Metadaten-Index P2P von den Mitgliedern nachfragen
     // (Catch-up beim Öffnen / nach Beitritt). Eintreffende Schnappschüsse mergen
     // per LWW und feuern die Reaktivitäts-Events, die `reload` neu lesen lassen.
@@ -562,7 +564,7 @@ export default function SpaceCloudTab({
     const onKeysChanged = () => { void reloadRef.current(); };
     window.addEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged);
     return () => { window.removeEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged); };
-  }, [spaceId, actorDeviceId, signingKey]);
+  }, [spaceId, actorDeviceId, canAsk]);
 
   // 7092: while a listed file's folder key is missing here, keep asking for it.
   const filesRef = useRef(files);
@@ -578,11 +580,12 @@ export default function SpaceCloudTab({
 
   // 7102: whoever gains the right to decide while the view is open gets the open
   // requests now — they were not sent to this device before; losing it drops them.
+  // The opening has asked before it, so this one wakes nobody (7168).
   const couldDecide = useRef(mayDecide);
   useEffect(() => {
     if (couldDecide.current === mayDecide) return;
     couldDecide.current = mayDecide;
-    requestSpaceCloudIndex(spaceId);
+    requestSpaceCloudIndex(spaceId, { still: true });
   }, [spaceId, mayDecide]);
 
   // A change this device could not sign stays local (the members drop it) —
@@ -604,7 +607,7 @@ export default function SpaceCloudTab({
   // Der Gründer hat keinen eigenen Nachweis (er darf immer) → bleibt false und
   // nutzt canDelete.
   useEffect(() => {
-    if (!spaceId || !actorDeviceId || !signingKey) return;
+    if (!spaceId || !actorDeviceId || !canSign) return;
     let cancelled = false;
     const checkGrant = async () => {
       const grant = await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
@@ -618,7 +621,7 @@ export default function SpaceCloudTab({
       cancelled = true;
       window.removeEventListener(DELEGATIONS_CHANGED_EVENT, onDelegationsChanged);
     };
-  }, [spaceId, actorDeviceId, signingKey]);
+  }, [spaceId, actorDeviceId, canSign]);
 
   // 418y (Ablauf-Modell, Kern): Solange eine Rolle im gründer-lokalen Merker
   // „darf verwalten" steht, erneuert der Gründer beim Raum-Öffnen die Nachweise,

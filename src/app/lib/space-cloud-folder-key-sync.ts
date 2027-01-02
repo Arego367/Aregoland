@@ -509,12 +509,14 @@ const KEY_CHASE_FIRST_MS = 35_000;
 const KEY_CHASE_ASKS = 6;
 const lastKeyAsk = new Map<string, number>();
 
-function askForFolderKeys(spaceId: string, setters: readonly string[]): void {
+/** `still` (7168): wakes nobody. It never holds back an ask that may wake, only the other way round. */
+function askForFolderKeys(spaceId: string, setters: readonly string[], still = false): void {
   const tag = `${spaceId}|${[...setters].sort().join(',')}`;
   const now = Date.now();
-  if (now - (lastKeyAsk.get(tag) ?? -Infinity) < KEY_ASK_GAP_MS) return;
-  lastKeyAsk.set(tag, now);
-  void requestSpaceCloudFolderKeys(spaceId, setters).catch(() => {});
+  const recent = (key: string) => now - (lastKeyAsk.get(key) ?? -Infinity) < KEY_ASK_GAP_MS;
+  if (recent(tag) || (still && recent(`${tag}|still`))) return;
+  lastKeyAsk.set(still ? `${tag}|still` : tag, now);
+  void requestSpaceCloudFolderKeys(spaceId, setters, { still }).catch(() => {});
 }
 
 /** Does a restriction on one of these folders leave this member out? The founder and the admins are never left out. */
@@ -568,7 +570,7 @@ export async function awaitFolderKey<T>(args: {
 
 /**
  * An open view lists files whose key may be missing: asks for it at once and
- * again in growing pauses until every key is here. `missing` names the
+ * again in growing pauses until every key is here; the repeats wake nobody. `missing` names the
  * uploaders of the files still without a key. Returns the stop.
  */
 export function chaseFolderKeys(spaceId: string, folderIds: readonly string[], missing: () => Promise<string[]>): () => void {
@@ -578,7 +580,7 @@ export function chaseFolderKeys(spaceId: string, folderIds: readonly string[], m
     if (!cardsReady()) await whenCards();
     const setters = await missing().catch(() => [] as string[]);
     if (stopped || !setters.length || foldersNotForMe(spaceId, folderIds)) return;
-    askForFolderKeys(spaceId, setters);
+    askForFolderKeys(spaceId, setters, asked > 0); // 7168: only the first ask may wake the uploader
     if (asked + 1 < KEY_CHASE_ASKS) timer = setTimeout(() => { void go(asked + 1); }, KEY_CHASE_FIRST_MS * 2 ** asked);
   };
   void go(0);

@@ -1188,6 +1188,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskFloorSeenBump, setFskFloorSeenBump] = useState(0);
   // 3301 (H1): me in the OPEN Haus (its profile when bound, else the page's identity).
   const identity = useMemo(() => meIn(selectedSpace?.id), [meIn, selectedSpace?.id]);
+  // 7168: one key object per identity. `getSigningKey` builds a new one on every
+  // call; made in the markup it looked to the open house cloud like a new key,
+  // and so like a new opening, on every redraw of this screen.
+  const houseSigningKey = useMemo(() => trySigningKey(identity), [identity]);
   // 3005ai (card 4, 2943t #2): my name on what goes to the whole open Haus —
   // posts, comments, chat messages. A profile's nickname passes; the page's
   // name only if every member may see „Persönliche Daten".
@@ -12917,7 +12921,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           spaceId={selectedSpace.id}
                           spaceName={selectedSpace.name}
                           actorDeviceId={identity.deviceId}
-                          signingKey={getSigningKey(identity)}
+                          signingKey={houseSigningKey}
                           {...houseCloudRights(myRole)}
                           spaceMembers={(selectedSpace.members ?? []).map((m) => ({
                             deviceId: m.deviceId,

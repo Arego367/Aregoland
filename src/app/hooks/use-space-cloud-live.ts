@@ -51,8 +51,10 @@ export function useSpaceCloudLive(spaceId: string | null | undefined, reload: ()
       const now = Date.now();
       if (!force && now - lastAsk < ASK_GAP_MS) return;
       lastAsk = now;
-      try { requestSpaceCloudIndex(spaceId); } catch { /* offline again */ }
-      void requestSpaceCloudFolderKeys(spaceId).catch(() => {});
+      // 7168: the opening asked and woke whoever was away; these repeats wake nobody.
+      // A member who comes back later opens the house line, and that asks again.
+      try { requestSpaceCloudIndex(spaceId, { still: true }); } catch { /* offline again */ }
+      void requestSpaceCloudFolderKeys(spaceId, [], { still: true }).catch(() => {});
       void reloadRef.current();
     };
     const onOnline = () => {
