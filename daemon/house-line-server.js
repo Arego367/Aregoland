@@ -17,8 +17,14 @@
 //      `aregoland/ws-session/v1|<id>|<x>|<y>|<ts>` naming a session key; the
 //      session key (plain ECDSA) signs
 //      `aregoland/ws-bind/v1|<id>|<nonce>|auth|<frame_key>`.
-// So the app proves itself here with the very proof it already makes for us —
-// a captured frame carries its own line's nonce and proves nothing here.
+// A captured frame carries its own line's nonce and proves nothing here.
+//
+// 7347: that proof names nobody it is for. A node that hands on a nonce of OUR
+// server gets a login of the member there. So a member's line has a form of its
+// own, `{type:'auth_house', …}`: the same fields, but the session key signs
+// `aregoland/house-bind/v1|<id>|<node_id>|<HOUSE_LINE_URL>|<nonce>`, worth
+// nothing at our server or at any other node. `auth` is still taken from apps
+// that do not know the new form yet.
 //
 // WHO GETS IN: a device of a member of THIS house as the node's checked house
 // state names it (house-state.js; a member's further devices count through
@@ -119,6 +125,12 @@ export async function verifyLineProof(msg, nonce, { now = Date.now() } = {}) {
   return verifyBoundProof(msg, nonce, now, (id, frameKey) => `aregoland/ws-bind/v1|${id}|${nonce}|auth|${frameKey}`);
 }
 
+/** 7347: the proof of an `auth_house` frame, a member's, made for this node at this address (see the head). */
+export async function verifyHouseLineProof(msg, nonce, { nodeId, url, now = Date.now() }) {
+  if (!nodeId || !url) return false;
+  return verifyBoundProof(msg, nonce, now, (id) => `aregoland/house-bind/v1|${id}|${nodeId}|${url}|${nonce}`);
+}
+
 /** 5530ey: the proof of an `auth_guest` frame, made for this node at this address (see the head). */
 export async function verifyGuestLineProof(msg, nonce, { nodeId, url, now = Date.now() }) {
   if (!nodeId || !url) return false;
@@ -174,7 +186,7 @@ export function isHouseDevice(state, anchor, deviceId) {
  * plain HTTP — for a TLS front on the same machine and for tests only.
  * `houseState()` gives the node's checked state (or null), `anchor()` the
  * founder named at login. `url` is the address members and guests dial
- * (`HOUSE_LINE_URL`); without it no guest is let in (5530ey). `onFrame(deviceId, msg, line, text)` gets every
+ * (`HOUSE_LINE_URL`); without it neither `auth_house` (7347) nor a guest (5530ey) is let in. `onFrame(deviceId, msg, line, text)` gets every
  * frame of a proven line with its text as it came (5642a hangs the house's
  * rooms there, house-rooms.js); `onClose(line)` hears a proven line go, `onOpen(deviceId)` a member's come.
  */
@@ -320,16 +332,16 @@ export function startHouseLineServer({
         onPeer(peer, ws);
         return;
       }
-      if (msg.type === 'auth' || msg.type === 'auth_guest') {
+      if (msg.type === 'auth' || msg.type === 'auth_house' || msg.type === 'auth_guest') {
         const asGuest = msg.type === 'auth_guest';
         if (ws._houseDevice || ws._checking) return; // one identity per line
         ws._checking = true;
         const deviceId = typeof msg.deviceId === 'string' ? msg.deviceId.slice(0, 64) : '';
         let proven = false;
         try {
-          proven = asGuest
-            ? await verifyGuestLineProof(msg, ws._nonce, { nodeId, url, now: now() })
-            : await verifyLineProof(msg, ws._nonce, { now: now() });
+          proven = asGuest ? await verifyGuestLineProof(msg, ws._nonce, { nodeId, url, now: now() })
+            : msg.type === 'auth_house' ? await verifyHouseLineProof(msg, ws._nonce, { nodeId, url, now: now() })
+              : await verifyLineProof(msg, ws._nonce, { now: now() });
         } catch { proven = false; }
         if (ws.readyState !== OPEN) return;
         if (!proven) {
