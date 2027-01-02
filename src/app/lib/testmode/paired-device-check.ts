@@ -72,7 +72,9 @@ async function certificate(): Promise<void> {
   try {
     save(before);
     if (getAccountKeyCertSig() === before) throw new Error('die Beglaubigung der früheren Kennung gilt weiter — kein Haus nähme dieses Gerät auf');
-    const made = await ensureAccountKeyCert();
+    // 7365: the app asks from several places at once (the device list going out, the houses): one certificate for all.
+    const [made, beside] = await Promise.all([ensureAccountKeyCert(), ensureAccountKeyCert()]);
+    if (made !== beside) throw new Error('zwei gleichzeitige Anfragen stellten zwei verschiedene Beglaubigungen aus');
     const holds = await verifyAccountKeyCertificate({ deviceId: me.deviceId, identityPublicKeyJwk: me.publicKeyJwk, accountKeyJwk, accountKeyCert: made });
     if (!holds) throw new Error('die neu ausgestellte Beglaubigung passt nicht zu diesem Gerät');
     if (entryOf(me.deviceId)?.accountKeyCert !== made) throw new Error('die neue Beglaubigung steht nicht in den eigenen Angaben');

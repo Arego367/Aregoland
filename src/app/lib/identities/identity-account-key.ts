@@ -42,6 +42,7 @@ import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cr
 import { hereText, num } from '@/app/lib/core/identity-places-core';
 import { asText, registryAsk } from '@/app/lib/core/identity-registry-core';
 import type { PeerBundleOffer } from '@/app/lib/space-bundle-exchange';
+import { oneRun } from '@/app/lib/one-run';
 import { loadLocalSignalBundle, saveSiblingBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { readIdentityKeys, writeIdentityKeys, type IdentityAccountKey, type IdentityKeys, type IdentitySiblingCert } from './keys';
 
@@ -113,6 +114,10 @@ export async function ensureIdentityAccountKey(identityId: string): Promise<Iden
 export async function ensureIdentityAccountKeyCert(identityId: string): Promise<string | null> {
   const existing = identityAccountKeyCertSig(identityId);
   if (existing) return existing;
+  return oneRun(`identity-cert:${identityId}`, () => issueIdentityCert(identityId));
+}
+
+async function issueIdentityCert(identityId: string): Promise<string | null> {
   const key = await ensureIdentityAccountKey(identityId);
   const keys = readIdentityKeys(identityId);
   if (!key || !keys) return null;
@@ -139,6 +144,10 @@ export function identityDeviceBindingSig(identityId: string): string | null {
 export async function ensureIdentityDeviceBinding(identityId: string): Promise<string | null> {
   const existing = identityDeviceBindingSig(identityId);
   if (existing) return existing;
+  return oneRun(`identity-binding:${identityId}`, () => issueIdentityBinding(identityId));
+}
+
+async function issueIdentityBinding(identityId: string): Promise<string | null> {
   const key = await ensureIdentityAccountKey(identityId);
   const keys = readIdentityKeys(identityId);
   if (!key || !keys) return null;

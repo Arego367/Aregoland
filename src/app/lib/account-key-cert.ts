@@ -27,11 +27,12 @@
  * ({@link account-key}). Gilt für Verwalter UND Kind (beide sind Fingerabdruck-Konten).
  */
 
-import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey, requiresTouchToSign, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { localKey } from "@/app/lib/local-store";
+import { oneRun } from "@/app/lib/one-run";
 import { ensureSealCert } from "@/app/lib/device-seal-key";
 import { furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { ensureIdentityAccountKeyCert, identityAccountKeyCertSig, identityDeviceBindingSig } from "@/app/lib/identities/identity-account-key";
@@ -101,6 +102,7 @@ export function getAccountKeyCertSig(as?: string | null): string | null {
  *    interaktiver Einrichtungs-Moment). Aus dem Hintergrund (`allowTouch` falsch)
  *    passiert NICHTS — die Nachricht geht dann ohne Beglaubigung, der Empfänger fällt
  *    auf den nicht-beglaubigten Weg zurück, bis der Touch nachgeholt ist.
+ * Calls at the same moment share one signature (7365, `one-run.ts`).
  * Liefert die Signatur oder null (kein Schlüssel / kein Touch erlaubt / Signieren
  * fehlgeschlagen — z.B. Nutzer bricht den Fingerabdruck ab).
  */
@@ -115,6 +117,10 @@ export async function ensureAccountKeyCert(opts?: { allowTouch?: boolean }, as?:
   if (!identity || !accountKeyJwk) return null;
   // Fingerabdruck-Konto ohne Touch-Erlaubnis (Hintergrund) → nicht signieren.
   if (requiresTouchToSign(identity) && !opts?.allowTouch) return null;
+  return oneRun(`cert:${identity.deviceId}:${certPayload(accountKeyJwk)}`, () => issueAccountKeyCert(identity, accountKeyJwk));
+}
+
+async function issueAccountKeyCert(identity: UserIdentity, accountKeyJwk: JsonWebKey): Promise<string | null> {
   try {
     const sig = await signData(getSigningKey(identity), certPayload(accountKeyJwk));
     act({ op: "save", jwk: wire(accountKeyJwk), sig: wire(sig) });
@@ -400,10 +406,12 @@ export async function ensureAccountDeviceBinding(): Promise<string | null> {
   const identity = loadIdentity();
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!identity || !accountKeyJwk) return null;
-  const sig = await signWithAccountKey(deviceBindingPayload(identity.deviceId));
-  if (!sig) return null;
-  act({ op: "saveBinding", jwk: wire(accountKeyJwk), deviceId: wire(identity.deviceId), sig: wire(sig) });
-  return sig;
+  return oneRun(`binding:${identity.deviceId}:${certPayload(accountKeyJwk)}`, async () => {
+    const sig = await signWithAccountKey(deviceBindingPayload(identity.deviceId));
+    if (!sig) return null;
+    act({ op: "saveBinding", jwk: wire(accountKeyJwk), deviceId: wire(identity.deviceId), sig: wire(sig) });
+    return sig;
+  });
 }
 
 /**
